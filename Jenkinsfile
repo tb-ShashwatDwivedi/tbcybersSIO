@@ -333,42 +333,232 @@ pipeline {
             }
         }
         
-        stage('Deployment Ready') {
+        stage('Run & Validate Containers') {
+            agent { label "${env.DEPLOY_AGENT}" }
+        
             steps {
                 script {
-                    def builtServices = []
-                    if (env.BUILD_TYPE == 'Both' || env.BUILD_TYPE == 'Frontend Only') {
-                        builtServices.addAll(["shared-lib", "root-config", "root-container", "tb-cybersio-ui", "tb-thirdParty-ui", "tb-rbac"])
+                    withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
+        
+                        withEnv([
+                            "BASE_DIR=${env.ARTIFACT_ROOT}",
+                            "PRODUCT_NAME=${params.PRODUCT}",
+                            "ARTIFACT_KEYS=${env.ARTIFACT_KEYS}",
+                            "VERSION=${params.VERSION}",
+                            "PROJECT_PREFIX=${env.SERVICE_NAME}"
+                        ]) {
+        
+                            sh '''
+                            #!/bin/bash
+                            set -e
+        
+                            echo "======================================"
+                            echo "Running Containers for Validation"
+                            echo "======================================"
+        
+                            if [ ! -f "$ENV_FILE" ]; then
+                                echo "❌ ENV file not found!"
+                                exit 1
+                            fi
+        
+                            # ========================================
+                            # GENERIC CLEANUP - Works for any product
+                            # ========================================
+                            echo "--------------------------------------"
+                            echo "Cleaning up existing containers for ${PRODUCT_NAME}..."
+                            echo "--------------------------------------"
+                            
+                            # Remove containers by artifact keys
+                            echo "Removing containers based on artifact keys..."
+                            for key in $(echo $ARTIFACT_KEYS | tr ',' ' '); do
+                                # Remove containers that exactly match the key name
+                                if docker ps -a --format '{{.Names}}' | grep -q "^${key}$"; then
+                                    echo "Removing container: $key"
+                                    docker rm -f "$key" 2>/dev/null || true
+                                fi
+                                
+                                # Also remove containers that start with the key
+                                docker ps -a --format '{{.Names}}' | grep "^${key}" | while read container; do
+                                    echo "Removing container: $container"
+                                    docker rm -f "$container" 2>/dev/null || true
+                                done
+                            done
+                            
+                            # Remove containers by product name patterns
+                            echo "Removing containers by product patterns..."
+                            PRODUCT_LOWER=$(echo "$PRODUCT_NAME" | tr '[:upper:]' '[:lower:]')
+                            
+                            for pattern in "$PRODUCT_LOWER" "tb-${PRODUCT_LOWER}" "$PRODUCT_NAME" "$PROJECT_PREFIX"; do
+                                docker ps -a --format '{{.Names}}' | grep -i "$pattern" | while read container; do
+                                    echo "Removing container matching pattern: $container"
+                                    docker rm -f "$container" 2>/dev/null || true
+                                done
+                            done
+                            
+                            # Remove dependency containers created recently
+                            echo "Removing recently created dependency containers..."
+                            for dep in zookeeper kafka redis mysql postgres mongodb; do
+                                docker ps -a --filter "name=$dep" -q | while read container; do
+                                    CREATED=$(docker inspect --format='{{.Created}}' "$container")
+                                    CREATED_TIMESTAMP=$(date -d "$CREATED" +%s 2>/dev/null || echo "0")
+                                    CURRENT_TIMESTAMP=$(date +%s)
+                                    AGE=$((CURRENT_TIMESTAMP - CREATED_TIMESTAMP))
+                                    
+                                    if [ "$AGE" -lt 3600 ] 2>/dev/null; then
+                                        echo "Removing recently created dependency: $container"
+                                        docker rm -f "$container" 2>/dev/null || true
+                                    fi
+                                done
+                            done
+                            
+                            # Clean up networks
+                            echo "Cleaning up orphaned networks..."
+                            docker network prune -f 2>/dev/null || true
+                            
+                            echo "✅ Cleanup completed"
+                            
+                            # ========================================
+                            # START VALIDATION
+                            # ========================================
+                            FAILED=0
+        
+                            for key in $(echo $ARTIFACT_KEYS | tr ',' ' '); do
+                                DIR=$BASE_DIR/${key}-$VERSION
+        
+                                echo "--------------------------------------"
+                                echo "Processing: $DIR"
+                                echo "--------------------------------------"
+        
+                                if [ ! -d "$DIR" ]; then
+                                    echo "⚠️ Directory not found, skipping"
+                                    continue
+                                fi
+        
+                                cd $DIR
+        
+                                COMPOSE_FILE=""
+        
+                                if [ -f "docker-compose.yaml" ]; then
+                                    COMPOSE_FILE="docker-compose.yaml"
+        
+                                elif [ -d "docker-compose-files" ]; then
+                                    echo "📁 Found docker-compose-files directory"
+        
+                                    PRODUCT_LOWER=$(echo "$PRODUCT_NAME" | tr '[:upper:]' '[:lower:]')
+        
+                                    COMPOSE_FILE=$(ls docker-compose-files/docker-compose-* 2>/dev/null | grep "$PRODUCT_LOWER" | head -n 1 || true)
+        
+                                    if [ -z "$COMPOSE_FILE" ]; then
+                                        echo "⚠️ No product-specific compose found, using fallback"
+                                        COMPOSE_FILE=$(ls docker-compose-files/docker-compose-*.yaml 2>/dev/null | head -n 1 || true)
+                                    fi
+        
+                                    if [ -z "$COMPOSE_FILE" ]; then
+                                        echo "❌ No compose files found"
+                                        FAILED=1
+                                        continue
+                                    fi
+                                else
+                                    echo "⚠️ No compose file, skipping"
+                                    continue
+                                fi
+        
+                                echo "Using compose file: $COMPOSE_FILE"
+        
+                                # Clean up compose-specific resources
+                                docker compose -f "$COMPOSE_FILE" down --remove-orphans --volumes 2>/dev/null || true
+        
+                                # Start services
+                                echo "Starting containers..."
+                                docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --remove-orphans
+        
+                                sleep 10
+        
+                                echo "--------------------------------------"
+                                echo "Fetching container list..."
+                                echo "--------------------------------------"
+        
+                                CONTAINER_NAMES=$(docker compose -f "$COMPOSE_FILE" ps -a --format "{{.Name}}")
+        
+                                if [ -z "$CONTAINER_NAMES" ]; then
+                                    echo "❌ No containers found for compose!"
+                                    FAILED=1
+                                    continue
+                                fi
+        
+                                echo "Containers detected:"
+                                echo "$CONTAINER_NAMES"
+        
+                                echo "--------------------------------------"
+                                echo "Validating containers..."
+                                echo "--------------------------------------"
+                                
+                                for cname in $CONTAINER_NAMES; do
+                                    SECONDS_WAITED=0
+                                    MAX_WAIT=90
+                                    INTERVAL=5
+                                
+                                    while true; do
+                                        STATUS=$(docker inspect -f '{{.State.Status}}' "$cname")
+                                        
+                                        echo "🔍 $cname → Status=$STATUS"
+                                        
+                                        if [ "$STATUS" = "exited" ] || [ "$STATUS" = "restarting" ] || [ "$STATUS" = "dead" ]; then
+                                            echo "❌ $cname is in bad state: $STATUS"
+                                            FAILED=1
+                                            
+                                            echo "----- LOGS: $cname -----"
+                                            docker logs --tail 50 "$cname" || true
+                                            echo "------------------------"
+                                            
+                                            break
+                                        fi
+                                        
+                                        if [ "$STATUS" = "running" ]; then
+                                            echo "✅ $cname is running"
+                                            break
+                                        fi
+                                        
+                                        if [ "$STATUS" = "created" ]; then
+                                            echo "⏳ $cname is created, waiting to start..."
+                                        fi
+                                        
+                                        if [ "$SECONDS_WAITED" -ge "$MAX_WAIT" ]; then
+                                            echo "❌ $cname did not become running in $MAX_WAIT seconds"
+                                            FAILED=1
+                                            
+                                            echo "----- LOGS: $cname -----"
+                                            docker logs --tail 50 "$cname" || true
+                                            echo "------------------------"
+                                            
+                                            break
+                                        fi
+                                        
+                                        echo "⏳ Waiting... ($SECONDS_WAITED/$MAX_WAIT)"
+                                        sleep $INTERVAL
+                                        SECONDS_WAITED=$((SECONDS_WAITED+INTERVAL))
+                                    done
+                                done
+                            done
+        
+                            echo "======================================"
+                            echo "Final Container Status"
+                            echo "======================================"
+                            docker ps -a
+        
+                            if [ "$FAILED" -eq 1 ]; then
+                                echo "======================================"
+                                echo "❌ VALIDATION FAILED"
+                                echo "======================================"
+                                exit 1
+                            fi
+        
+                            echo "======================================"
+                            echo "✅ ALL SERVICES RUNNING SUCCESSFULLY"
+                            echo "======================================"
+                            '''
+                        }
                     }
-                    if (env.BUILD_TYPE == 'Both' || env.BUILD_TYPE == 'Backend Only') {
-                        builtServices.addAll(["dist-api-gateway", "tb-rbac-backend"])
-                    }
-                    
-                    echo """
-                        ========================================
-                        BUILD COMPLETED SUCCESSFULLY
-                        ========================================
-                        Build Type: ${env.BUILD_TYPE}
-                        Version: ${params.VERSION}
-                        Host: 192.168.0.127 (agent-127)
-                        
-                        Frontend Artifacts: ${env.FRONTEND_WORKSPACE}
-                        Backend Artifacts: ${env.BACKEND_WORKSPACE}
-                        
-                        Services Built:
-                        ${builtServices.collect { "✓ ${it}:${params.VERSION}" }.join("\n")}
-                        
-                        To deploy:
-                        cd ${env.FRONTEND_WORKSPACE}
-                        docker compose -f docker-compose.yaml up -d
-                        
-                        To check status:
-                        docker compose -f docker-compose.yaml ps
-                        
-                        To view logs:
-                        docker compose -f docker-compose.yaml logs -f
-                        ========================================
-                    """
                 }
             }
         }
