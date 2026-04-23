@@ -135,31 +135,50 @@ pipeline {
         
         stage('Build') {
             tools { nodejs 'NodeJS_24.5.0' }
-            steps {
-                script {
-                    def parallelBuilds = [:]
-                    
-                    if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') {
-                        echo "🏗️ Building shared-lib (dependency)..."
-                        buildFrontendService('shared-lib')
-                        
-                        def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
-                        for (svc in otherServices) {
-                            parallelBuilds[svc] = { buildFrontendService(svc) }
-                        }
+            parallel {
+                stage('Frontend Services') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
                     }
-                    
-                    if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') {
-                        for (backend in BACKEND_SERVICES) {
-                            parallelBuilds[backend.name] = { 
-                                buildBackendService(backend.name, backend.needExtraPackages) 
+                    steps {
+                        script {
+                            // Build shared-lib first
+                            stage('Build: shared-lib (Dependency)') {
+                                buildFrontendService('shared-lib')
+                            }
+                            
+                            // Build the rest frontend services in parallel
+                            stage('Build the rest frontend') {
+                                script {
+                                    def frontendBuilds = [:]
+                                    def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
+                                    for (svc in otherServices) {
+                                        frontendBuilds[svc] = { buildFrontendService(svc) }
+                                    }
+                                    
+                                    if (frontendBuilds.size() > 0) {
+                                        parallel frontendBuilds
+                                    }
+                                }
                             }
                         }
                     }
-                    
-                    if (parallelBuilds.size() > 0) {
-                        echo "🚀 Executing parallel builds for ${parallelBuilds.size()} services"
-                        parallel parallelBuilds
+                }
+                
+                stage('Backend Services') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+                    }
+                    steps {
+                        script {
+                            def backendBuilds = [:]
+                            for (backend in BACKEND_SERVICES) {
+                                backendBuilds[backend.name] = { 
+                                    buildBackendService(backend.name, backend.needExtraPackages) 
+                                }
+                            }
+                            parallel backendBuilds
+                        }
                     }
                 }
             }
