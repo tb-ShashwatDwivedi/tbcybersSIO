@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM my-node-base:24.5.0
+FROM tb-cybersio-base:latest
 
 WORKDIR /app
 
