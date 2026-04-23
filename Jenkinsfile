@@ -10,6 +10,15 @@ def buildFrontendService(serviceName) {
             set -e
             echo "📦 Building frontend: ${serviceName}"
             
+            # Validate package.json exists
+            if [ ! -f "package.json" ]; then
+                echo "❌ package.json not found in ${serviceName}"
+                echo "Current directory: \$(pwd)"
+                echo "Contents:"
+                ls -la
+                exit 1
+            fi
+            
             if [ -f package-lock.json ]; then
                 npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
             else
@@ -32,6 +41,15 @@ def buildBackendService(serviceName, useExtraPackages = false) {
         sh """
             set -e
             echo "📦 Building backend: ${serviceName}"
+            
+            # Validate package.json exists
+            if [ ! -f "package.json" ]; then
+                echo "❌ package.json not found in ${serviceName}"
+                echo "Current directory: \$(pwd)"
+                echo "Contents:"
+                ls -la
+                exit 1
+            fi
             
             npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
             
@@ -96,22 +114,21 @@ pipeline {
             tools { nodejs 'NodeJS_24.5.0' }
             steps {
                 script {
-                    if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') {
-                        dir('Frontend') {
-                            checkout scm
-                            echo "✅ Frontend repository checked out"
-                        }
-                    }
+                    // Checkout entire repository at root level
+                    checkout scm
+                    echo "✅ Repository checked out successfully"
                     
-                    if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') {
-                        dir('Backend/dist-api-gateway') {
-                            checkout scm
-                        }
-                        dir('Backend/tb-rbac-backend') {
-                            checkout scm
-                        }
-                        echo "✅ Backend repositories checked out"
-                    }
+                    // Verify structure
+                    sh """
+                        echo "📁 Repository structure:"
+                        ls -la
+                        echo ""
+                        echo "📁 Frontend services:"
+                        ls -la Frontend/ || echo "Frontend directory not found"
+                        echo ""
+                        echo "📁 Backend services:"
+                        ls -la Backend/ || echo "Backend directory not found"
+                    """
                 }
             }
         }
