@@ -1,0 +1,68 @@
+const ENDPOINT_LABELS = {
+  //siem
+  // "POST /tbsiem/customDashboard/areaChart": "Create SIEM Custom Dashboard",
+  "DELETE /tbsiem/serverManagement/deleteCDB": "Delete SIEM CDB List",
+  "PUT /tbsiem/serverManagement/addCDB": "Add SIEM CDB List",
+  "POST /tbsiem/customDashboard/createVisualization": "Create SIEM Custom Visualization",
+  "PUT /tbsiem/customDashboard/createVisualization": "Update SIEM Custom Visualization",
+  "POST /tbsiem/customDashboard/createDashboard": "Create SIEM Custom Dashboard",
+  "PUT /tbsiem/customDashboard/createDashboard": "Update SIEM Custom Dashboard",
+  "DELETE /tbsiem/customDashboard/deleteDashboards": "Delete SIEM Custom Dashboard",
+  "DELETE /tbsiem/customDashboard/deleteVisualizations": "Delete SIEM Custom Visualization",
+  "DELETE /tbsiem/snapshotManagement/deletePolicy": "Delete SIEM Snapshot Policy",
+  "DELETE /tbsiem/snapshotManagement/deleteSnapshot": "Delete SIEM Snapshot",
+  "PUT /tbsiem/snapshotManagement/updatePolicy": "Update SIEM Snapshot Policy",
+  "DELETE /tbsiem/snapshotManagement/deleteRepository": "Delete SIEM Snapshot Repository",
+  "PUT /tbsiem/snapshotManagement/createFSRepository": "Create SIEM Snapshot Repository",
+  "POST /tbsiem/snapshotManagement/createPolicy": "Create SIEM Snapshot Policy",
+  "POST /tbsiem/snapshotManagement/takeSnapshot": "Take SIEM Snapshot",
+  "POST /tbsiem/snapshotManagement/startSnapshot": "Start SIEM Snapshot",
+  "POST /tbsiem/snapshotManagement/stopSnapshot": "Stop SIEM Snapshot",
+  "POST /tbsiem/snapshotManagement/restoreSnapshot": "Restore SIEM Snapshot",
+  "POST /tbsiem/indexManagement/policy": "Create SIEM Index Policy",
+  "PUT /tbsiem/indexManagement/policy": "Update SIEM Index Policy",
+  "DELETE /tbsiem/indexManagement/policy": "Delete SIEM Index Policy",
+  "DELETE /tbsiem/indexManagement/deleteIndex": "Delete SIEM Index",
+  "POST /tbsiem/indexManagement/openIndex": "Open SIEM Index",
+  "POST /tbsiem/indexManagement/closeIndex": "Close SIEM Index",
+  "POST /tbsiem/serverManagement/getDecoderFiles": "Get SIEM Decoder Files",
+  "POST /tbsiem/serverManagement/addDecoders": "Add SIEM Decoder File",
+  "DELETE /tbsiem/serverManagement/deleteDecoderFile": "Delete SIEM Decoder File",
+  "POST /tbsiem/reportSchedule/createSchedule" : "SIEM Report Schedule",
+  "PATCH /tbsiem/reportSchedule/resume" : "Resume SIEM Report Schedule",
+  "PATCH /tbsiem/reportSchedule/pause" : "Pause SIEM Report Schedule",
+  "DELETE /tbsiem/reportSchedule" : "Delete SIEM Report Schedule",
+  "PUT /tbsiem/reportSchedule" : "Update SIEM Report Schedule",
+  "GET /tbsiem/download/csv": "Download SIEM Report",
+  "GET /tbsiem/serverManagement/downloadCDBlist": "Download SIEM CDB List",
+  "GET /tbsiem/download/csv/history": "Download SIEM Report History",
+  "GET /syslog/downloadSourceCount": "Download Syslog Source Count",
+  "GET /api/auditlogs/download": "Download Audit Logs",
+
+  //syslog
+  'POST /syslog/stopServer': 'Stop Syslog Server',
+  'POST /syslog/startServer': 'Start Syslog Server',
+  'POST /syslog/sys_input_item': 'Create Syslog Input',
+  'PUT /syslog/sys_input_item': 'Update Syslog Input',
+  'GET /syslog/downloadLogsWithCaching': 'Download Syslog Logs',
+  'DELETE /syslog/sys_input_item': 'Delete Syslog Input',
+  //auth
+  'POST /api/auth/login': 'User Login',
+  'POST /api/auth/register': 'User Register',
+  'POST /api/auth/sso/tbiam/ropc': 'User Login',
+  'POST /api/auth/logout': 'User Logout',
+  'POST /api/auth/signup': 'User Signup',
+  'GET /api/auditlogs': 'List Audit Logs',
+
+  //assets
+  "POST /api/assets/create": "Create Asset",
+
+  // 'GET /api/': 'API Get',
+  // 'POST /api/': 'API Create',
+  // 'PUT /api/': 'API Update',
+  // 'PATCH /api/': 'API Patch',
+  // 'DELETE /api/': 'API Delete',
+}
+module.exports = {
+  ENDPOINT_LABELS
+};

@@ -1,0 +1,235 @@
+import { api as sharedApi } from "@tb/cybersio-platform-shared";
+
+// Get base URL from localStorage BACKEND_URL, then window.config, else fallback
+// const getBaseURL = () => {
+//   try {
+//     const fromLocalStorage = localStorage.getItem('BACKEND_URL');
+//     if (fromLocalStorage && typeof fromLocalStorage === 'string') {
+//       return fromLocalStorage.replace(/\/$/, '');
+//     }
+//   } catch (_) {
+//     // ignore storage access errors
+//   }
+//   if (window.config && window.config.rbacServiceUrl) {
+//     return window.config.rbacServiceUrl;
+//   }
+//   return 'http://192.168.0.19:8081';
+// };
+
+// Use shared axios instance
+const api = sharedApi;
+
+// Resolve API base from localStorage BACKEND_URL, falling back to existing URL
+export const API_BASE = (() => {
+  try {
+    const fromLocalStorage = localStorage.getItem("BACKEND_URL");
+    return fromLocalStorage;
+  } catch (_) { }
+  return "https://192.168.0.19:8080";
+})();
+
+// Remove local interceptors; shared api handles tokens and refresh
+
+// RBAC API functions
+export const rbacAPI = {
+  // Dropdown roles for selects
+  getDropdownRoles: async () => {
+    try {
+      const response = await api.get(`${API_BASE}/api/v1/rbac/dropdown-roles`);
+      const roles = response?.data?.data?.roles || [];
+      const options = Array.isArray(roles)
+        ? roles.map((r) => ({
+          value: r.role_name || "",
+          label: r.role_name || "",
+        }))
+        : [];
+      return options;
+    } catch (error) {
+      const message =
+        error?.response?.data?.message || "Failed to fetch dropdown roles";
+      throw new Error(message);
+    }
+  },
+  // Role management
+  getRoles: async () => {
+    try {
+      const response = await api.get(`${API_BASE}/api/v1/rbac/roles`);
+      const roles = response?.data?.data?.roles || [];
+
+      // Normalize roles to UI shape
+      const normalized = Array.isArray(roles)
+        ? roles.map((r) => ({
+          id: r.name, // backend does not provide id; use unique name
+          name: r.name || "",
+          product: Array.isArray(r.product)
+            ? r.product
+            : r.product
+              ? [r.product]
+              : null,
+          status: r.status || "inactive",
+          description: r.description || null,
+          createdat: r.created_at || null,
+          updatedat: r.updated_at || null,
+          // roles: optional; UI handles undefined/empty
+        }))
+        : [];
+
+      return normalized;
+    } catch (error) {
+      const message = error?.response?.data?.message || "Failed to fetch roles";
+      throw new Error(message);
+    }
+  },
+
+  createRole: async (roleData) => {
+    try {
+      const response = await api.post(
+        `${API_BASE}/api/v1/rbac/roles`,
+        roleData
+      );
+      return response.data;
+    } catch (error) {
+      const message = error?.response?.data?.message || "Failed to create role";
+      throw new Error(message);
+    }
+  },
+
+  updateRole: async (roleName, updates) => {
+    try {
+      const response = await api.put(
+        `${API_BASE}/api/v1/rbac/roles/${encodeURIComponent(roleName)}`,
+        updates
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to update role");
+    }
+  },
+
+  activateRole: async (roleName) => {
+    try {
+      const response = await api.patch(
+        `${API_BASE}/api/v1/rbac/roles/${encodeURIComponent(roleName)}/activate`
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to activate role");
+    }
+  },
+
+  deactivateRole: async (roleName) => {
+    try {
+      const response = await api.patch(
+        `${API_BASE}/api/v1/rbac/roles/${encodeURIComponent(
+          roleName
+        )}/deactivate`
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to deactivate role");
+    }
+  },
+
+  deleteRole: async (roleName) => {
+    try {
+      const response = await api.delete(
+        `${API_BASE}/api/v1/rbac/roles/${roleName}`
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to delete role");
+    }
+  },
+
+  // User role management
+  getUserRoles: async (userId) => {
+    try {
+      const response = await api.get(
+        `${API_BASE}/api/v1/rbac/users/${userId}/roles`
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to fetch user roles");
+    }
+  },
+
+  assignUserRole: async (userId, role) => {
+    try {
+      const response = await api.post(
+        `${API_BASE}/api/v1/rbac/users/${userId}/roles`,
+        { role }
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to assign role to user");
+    }
+  },
+
+  removeUserRole: async (userId, role) => {
+    try {
+      const response = await api.delete(
+        `${API_BASE}/api/v1/rbac/users/${userId}/roles/${role}`
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to remove role from user");
+    }
+  },
+
+  // Permission management
+  getRolePermissions: async (role) => {
+    try {
+      const response = await api.get(
+        `${API_BASE}/api/v1/rbac/roles/${role}/permissions`
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to fetch role permissions");
+    }
+  },
+
+  addPermission: async (permissionData) => {
+    try {
+      const response = await api.post(
+        `${API_BASE}/api/v1/rbac/permissions`,
+        permissionData
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to add permission");
+    }
+  },
+
+  removePermission: async (permissionData) => {
+    try {
+      const response = await api.delete(`${API_BASE}/api/v1/rbac/permissions`, {
+        data: permissionData,
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to remove permission");
+    }
+  },
+
+  // Policy management
+  getPolicies: async () => {
+    try {
+      const response = await api.get(`${API_BASE}/api/v1/rbac/policies`);
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to fetch policies");
+    }
+  },
+
+  // Health check
+  healthCheck: async () => {
+    try {
+      const response = await api.get(`${API_BASE}/health`);
+      return response.data;
+    } catch (error) {
+      throw new Error("Service health check failed");
+    }
+  },
+};
+
+export default api;

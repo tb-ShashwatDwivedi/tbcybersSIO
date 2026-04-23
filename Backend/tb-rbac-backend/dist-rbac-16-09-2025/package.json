@@ -1,0 +1,66 @@
+{
+  "name": "rbac-authorization-service",
+  "version": "1.0.0",
+  "description": "RBAC/ABAC Authorization Microservice using Casbin with PostgreSQL",
+  "main": "src/index.js",
+  "bin": {
+    "rbac-authz": "src/index.js"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "build:linux": "pkg -t node18-linux-x64 -o dist/rbac-authz src/index.js",
+    "dev": "nodemon src/index.js",
+    "test": "jest",
+    "migrate": "node src/database/migrate.js",
+    "lint": "eslint src/",
+    "status": "ps aux | grep node | grep rbac",
+    "build": "webpack --config webpack.config.js"
+  },
+  "keywords": [
+    "rbac",
+    "abac",
+    "casbin",
+    "authorization",
+    "microservice"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "axios": "^1.5.0",
+    "casbin": "^5.38.0",
+    "casbin-pg-adapter": "^1.4.0",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^6.10.0",
+    "express-validator": "^7.0.1",
+    "helmet": "^7.0.0",
+    "http-status": "^1.7.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "node-cache": "^5.1.2",
+    "pg": "^8.11.3",
+    "winston": "^3.10.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nodemon": "^3.1.10",
+    "pkg": "^5.8.1",
+    "supertest": "^6.3.3",
+    "webpack": "^5.101.3",
+    "webpack-cli": "^6.0.1"
+  },
+  "pkg": {
+    "scripts": [
+      "src/index.js"
+    ],
+    "assets": [
+      "config/*.conf"
+    ],
+    "targets": [
+      "node18-linux-x64"
+    ],
+    "outputPath": "dist"
+  }
+}

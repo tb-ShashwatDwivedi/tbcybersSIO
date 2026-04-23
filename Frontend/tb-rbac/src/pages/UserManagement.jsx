@@ -1,0 +1,821 @@
+import React, { useState, useEffect } from "react";
+import {
+  DataTable,
+  StatusBadge,
+  useSharedUser,
+  Loader,
+  api as sharedApi,
+} from "@tb/cybersio-platform-shared";
+import { Plus, Edit, Trash2, UserCheck, UserX } from "lucide-react";
+import Swal from "sweetalert2";
+import UserModal from "../components/UserModal";
+import { API_BASE } from "../services/api";
+
+function getAuthHeaders() {
+  const token = localStorage.getItem("access_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export function getBackendErrorMessage(error) {
+  if (!error) return "Unknown error";
+
+  // Axios error format
+  const response = error.response;
+  if (response) {
+    const data = response.data;
+    if (data) {
+      if (typeof data === "string") {
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed?.error?.message) return parsed.error.message;
+          if (parsed?.message) return parsed.message;
+        } catch (e) {
+          // ignore parse error
+        }
+      }
+      if (data?.error?.message) return data.error.message;
+      if (data?.message) return data.message;
+    }
+    if (response.statusText) return `${response.statusText} (${response.status})`;
+  }
+
+  if (error.message) return error.message;
+  return "Unknown error";
+}
+
+// Use shared axios client with centralized refresh handling
+async function fetchWithAuthRetry(url, options = {}) {
+  const axiosConfig = {
+    method: options.method || "GET",
+    url,
+    headers: options.headers,
+    data: options.body,
+  };
+  const res = await sharedApi(axiosConfig);
+  // Emulate fetch-like response usage in this file
+  return {
+    ok: true,
+    status: res?.status,
+    json: async () => res?.data,
+    text: async () =>
+      typeof res?.data === "string" ? res.data : JSON.stringify(res?.data),
+  };
+}
+
+function fetchUsers() {
+  return fetchWithAuthRetry(`${API_BASE}/api/auth/users`, {
+    headers: { ...getAuthHeaders() },
+  })
+    .then((res) => {
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      return res.json();
+    })
+    .then((data) => {
+      // Validate that data is an array
+      if (!Array.isArray(data.users)) {
+        console.error("API returned non-array data:", data);
+        return [];
+      }
+
+      // Map the API response to match the expected format
+      return data.users
+        .map((user) => {
+          // Ensure user object has required properties
+          if (!user || typeof user !== "object") {
+            console.warn("Invalid user object:", user);
+            return null;
+          }
+
+          return {
+            id: user.user_id || `unknown-${Math.random()}`,
+            name:
+              user.user_name ||
+              user.first_name ||
+              user.last_name ||
+              "Unknown User",
+            email: user.user_email || "No email",
+            role: user.roles && user.roles.length > 0 ? user.roles[0] : "user",
+            loginstatus: user.user_active_status ? "True" : "False",
+            createdat: user.created_at,
+            groups: Array.isArray(user.groups) ? user.groups : [],
+            roles: Array.isArray(user.roles) ? user.roles : [],
+            first_name: user.first_name,
+            last_name: user.last_name,
+            user_contact: user.user_contact,
+            is_deleted: Boolean(user.is_deleted),
+          };
+        })
+        .filter(Boolean); // Remove any null entries
+    })
+    .catch((error) => {
+      Swal.fire({
+        title: "Error!",
+        text: "Failed to fetch users. Please try again.",
+        icon: "error",
+      });
+      console.error("Error fetching users:", error);
+      throw error;
+    });
+}
+
+function fetchDropdownRoles() {
+  return fetchWithAuthRetry(`${API_BASE}/api/v1/rbac/roles`, {
+    headers: { ...getAuthHeaders() },
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(
+          errorText || `Failed to fetch dropdown roles (status: ${res.status})`
+        );
+      }
+      return res.json();
+    })
+    .then((data) => {
+      const roles = data?.data?.roles || [];
+      return Array.isArray(roles)
+        ? roles.map((r) => ({
+          value: r.name || "",
+          label: r.name
+            ? r.name.charAt(0).toUpperCase() + r.name.slice(1)
+            : "",
+        }))
+        : [];
+    })
+    .catch((error) => {
+      console.error("Error fetching dropdown roles:", error);
+      return [];
+    });
+}
+
+function createUser(data) {
+  return fetchWithAuthRetry(`${API_BASE}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({
+      username: data.name,
+      email: data.email,
+      password: data.password,
+      user_active_status: data.status === "active",
+      admin_id: data.admin_id,
+      roles: Array.isArray(data.roles)
+        ? data.roles
+        : [data.role].filter(Boolean),
+      groups: Array.isArray(data.groups) ? data.groups : [],
+    }),
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(errorText || "Failed to create user");
+      }
+      const text = await res.text();
+      try {
+        return text
+          ? JSON.parse(text)
+          : { message: "User created successfully" };
+      } catch (err) {
+        console.error("Error parsing JSON:", err);
+        return { message: "User created successfully" };
+      }
+    })
+    .catch((error) => {
+      console.error("Error creating user:", error);
+      throw new Error(getBackendErrorMessage(error));
+    });
+}
+
+function updateUser(id, data) {
+  const userInfo = JSON.parse(localStorage.getItem("user_info") || "{}");
+  const adminId = userInfo.admin_id || userInfo.user_id || null;
+  return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({
+      username: data.name,
+      email: data.email,
+      admin_id: adminId,
+      password: data.password || undefined,
+      roles: Array.isArray(data.roles) ? data.roles : [data.role],
+      groups: Array.isArray(data.groups) ? data.groups : [],
+      user_active_status: data.status === "active",
+    }),
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(
+          errorText || `Failed to update user (status: ${res.status})`
+        );
+      }
+      const text = await res.text();
+      try {
+        return text
+          ? JSON.parse(text)
+          : { message: "User updated successfully" };
+      } catch (err) {
+        console.error("Error parsing JSON:", err);
+        return { message: "User updated successfully" };
+      }
+    })
+    .catch((error) => {
+      console.error("Error updating user:", error);
+      throw new Error(getBackendErrorMessage(error));
+    });
+}
+
+function deleteUser(id, roles) {
+  return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body : JSON.stringify({roles})  
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(errorText || "Failed to delete user");
+      }
+      return { message: "User deleted successfully" };
+    })
+    .catch((error) => {
+      console.error("Error deleting user:", error);
+      throw error;
+    });
+}
+
+function toggleUserStatus(id, currentStatus) {
+  const newStatus = currentStatus === "True" ? 0 : 1;
+  return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({ status: newStatus }),
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(errorText || "Failed to update user status");
+      }
+      return {
+        message: "User status updated successfully",
+        user_active_status: newStatus,
+      };
+    })
+    .catch((error) => {
+      console.error("Error updating user status:", error);
+      throw error;
+    });
+}
+
+export default function UserManagement() {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editUser, setEditUser] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [deletingUsers, setDeletingUsers] = useState(new Set());
+  const [togglingUsers, setTogglingUsers] = useState(new Set());
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [dropdownRoles, setDropdownRoles] = useState([]);
+  const { user_info} = useSharedUser()
+  const isSuperAdmin = user_info?.roles.includes("super_admin");
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, users]);
+
+  useEffect(() => {
+    loadUsers();
+    if(isSuperAdmin){
+      setDropdownRoles([{ value: "admin", label: "Admin" }]);
+    }else {
+      fetchDropdownRoles().then(setDropdownRoles);
+    }
+  }, []);
+
+  function loadUsers() {
+    setLoading(true);
+    fetchUsers()
+      .then((d) => {
+        setUsers(d || []);
+        setLoading(false);
+      })
+      .catch(() => {
+        setLoading(false);
+      });
+  }
+
+  function handleOpenAdd() {
+    setEditUser(null);
+    setModalOpen(true);
+  }
+
+  function handleOpenEdit(user) {
+    // Map the API fields to the expected format for the modal
+    const mappedUser = {
+      ...user,
+      status: user.loginstatus === "True" ? "active" : "inactive",
+      // Ensure we have the original roles array for editing
+      roles: user.roles || [],
+      // Ensure we have the original groups array for editing
+      groups: user.groups || [],
+    };
+    setEditUser(mappedUser);
+    setModalOpen(true);
+  }
+
+  function handleDelete(user) {
+    Swal.fire({
+      title: "Are you sure?",
+      text: `Do you want to delete user ${user.name}? This action cannot be undone.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "Yes, delete!",
+      cancelButtonText: "Cancel",
+    }).then((result) => {
+      if (result.isConfirmed) {
+        setDeletingUsers((prev) => new Set(prev).add(user.id));
+
+        deleteUser(user.id , user.roles)
+          .then(() => {
+            Swal.fire({
+              title: "Success!",
+              text: "User deleted successfully",
+              icon: "success",
+              timer: 3000,
+              timerProgressBar: true,
+            });
+            loadUsers(); // Refresh the user list
+          })
+          .catch((error) => {
+            Swal.fire({
+              title: "Error!",
+              text: "Failed to delete user",
+              icon: "error",
+            });
+          })
+          .finally(() => {
+            setDeletingUsers((prev) => {
+              const newSet = new Set(prev);
+              newSet.delete(user.id);
+              return newSet;
+            });
+          });
+      }
+    });
+  }
+
+  function handleToggleStatus(user) {
+    const actionText = user.loginstatus === "True" ? "deactivate" : "activate";
+    Swal.fire({
+      title: "Are you sure?",
+      text: `Do you want to ${actionText} user ${user.name}?`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#3085d6",
+      cancelButtonColor: "#d33",
+      confirmButtonText: `Yes, ${actionText}!`,
+      cancelButtonText: "Cancel",
+    }).then((result) => {
+      if (result.isConfirmed) {
+        setTogglingUsers((prev) => new Set(prev).add(user.id));
+
+        toggleUserStatus(user.id, user.loginstatus || "False")
+          .then(() => {
+            Swal.fire({
+              title: "Success!",
+              text: `User ${actionText}d successfully`,
+              icon: "success",
+              timer: 3000,
+              timerProgressBar: true,
+            });
+            loadUsers(); // Refresh the user list
+          })
+          .catch((error) => {
+            Swal.fire({
+              title: "Error!",
+              text: `Failed to ${actionText} user`,
+              icon: "error",
+            });
+          })
+          .finally(() => {
+            setTogglingUsers((prev) => {
+              const newSet = new Set(prev);
+              newSet.delete(user.id);
+              return newSet;
+            });
+          });
+      }
+    });
+  }
+
+  // async function handleSubmit(formData) {
+  //   setSaving(true);
+  //   Swal.fire({
+  //     title: editUser ? 'Updating user...' : 'Creating user...',
+  //     allowOutsideClick: false,
+  //     didOpen: () => {
+  //       Swal.showLoading();
+  //     }
+  //   });
+
+  //   // Map the form data to API format
+  //   const apiData = {
+  //     ...formData,
+  //     password: formData.password,
+  //     status: formData.status === 'active' ? 'active' : 'inactive',
+  //     // Ensure roles is an array
+  //     roles: Array.isArray(formData.roles) ? formData.roles : [formData.role],
+  //     // Ensure groups is an array
+  //     groups: Array.isArray(formData.groups) ? formData.groups : []
+  //   };
+
+  //   createUser(apiData)
+  //     .then(() => {
+  //       Swal.fire({
+  //         title: 'Success!',
+  //         text: editUser ? 'User updated successfully' : 'User created successfully',
+  //         icon: 'success',
+  //         timer: 3000,
+  //         timerProgressBar: true
+  //       });
+  //       setModalOpen(false);
+  //       loadUsers();
+  //     })
+  //     .catch(error => {
+  //       console.error('Error saving user:', error);
+  //       Swal.fire({
+  //         title: 'Error!',
+  //         text: error.message || (editUser ? 'Failed to update user' : 'Failed to create user'),
+  //         icon: 'error'
+  //       });
+  //     })
+  //     .finally(() => {
+  //       setSaving(false);
+  //     });
+  // }
+
+  async function handleSubmit(formData) {
+    setSaving(true);
+    const userInfo = JSON.parse(localStorage.getItem("user_info") || "{}");
+
+    const adminId = userInfo.admin_id || userInfo.user_id || null;
+    try {
+      if (editUser) {
+        await updateUser(editUser.id, formData);
+        Swal.fire("Success!", "User updated successfully.", "success");
+      } else {
+        const apiData = {
+          ...formData,
+          password: formData.password,
+          admin_id: adminId,
+          status: formData.status === "active" ? "active" : "inactive",
+          // Ensure roles is an array
+          roles: Array.isArray(formData.roles)
+            ? formData.roles
+            : [formData.role],
+          // Ensure groups is an array
+          groups: Array.isArray(formData.groups) ? formData.groups : [],
+        };
+
+
+        await createUser(apiData);
+        Swal.fire("Success!", "User created successfully.", "success");
+      }
+      setModalOpen(false);
+      loadUsers();
+    } catch (e) {
+      Swal.fire(
+        "Error!",
+        getBackendErrorMessage(e),
+        "error"
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const columns = [
+    { key: "name", label: "Name", sortable: true },
+    { key: "email", label: "Email", sortable: true },
+    {
+      key: "role",
+      label: "Role",
+      sortable: true,
+      render: (value, user) => {
+        if (!user.roles || user.roles.length === 0) {
+          return <span className="text-gray-400">No role assigned</span>;
+        }
+        // Display first role with option to show more
+        const primaryRole = user.roles[0];
+        const roleLabel =
+          dropdownRoles.find((r) => r.value === primaryRole)?.label ||
+          primaryRole;
+
+        if (user.roles.length === 1) {
+          return <StatusBadge status={roleLabel} variant="info" />;
+        }
+
+        return (
+          <div className="flex items-center space-x-1">
+            <StatusBadge status={roleLabel} variant="info" />
+            <span className="text-xs text-gray-500">
+              +{user.roles.length - 1} more
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: "loginstatus",
+      label: "Status",
+      sortable: true,
+      render: (value) => {
+        const status = value === "True" ? "active" : "inactive";
+        return (
+          <div className="flex items-center space-x-2">
+            <StatusBadge
+              status={status}
+              variant={status === "active" ? "success" : "error"}
+            />
+            <div
+              className={`w-2 h-2 rounded-full ${status === "active" ? "bg-green-500" : "bg-red-500"
+                }`}
+            ></div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "createdat",
+      label: "Created On",
+      render: (v) => (v ? new Date(v).toLocaleString() : "N/A"),
+    },
+  ];
+
+  // Filter users based on status and exclude deleted users
+  const activeUsers = users.filter(
+    (user) => user.loginstatus === "True" && !user.is_deleted
+  );
+  const inactiveUsers = users.filter(
+    (user) => user.loginstatus === "False" && !user.is_deleted
+  );
+  const filteredUsers =
+    statusFilter === "all"
+      ? users.filter((user) => !user.is_deleted)
+      : users.filter(
+        (user) => user.loginstatus === statusFilter && !user.is_deleted
+      );
+
+  // Calculate user statistics
+  const userStats = {
+    total: users.filter((user) => !user.is_deleted).length,
+    active: activeUsers.length,
+    inactive: inactiveUsers.length,
+  };
+
+  // Pagination derived data
+  const totalRows = filteredUsers.length;
+  const totalPages = Math.ceil(totalRows / pageSize) || 1;
+  const startIndex = (currentPage - 1) * pageSize;
+  const paginatedUsers = filteredUsers.slice(startIndex, startIndex + pageSize);
+
+  return (
+    <div className="space-y-7">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center space-x-3">
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+              User Management
+            </h2>
+            {loading && (
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 dark:border-blue-400"></div>
+            )}
+          </div>
+          <p className="text-gray-600 dark:text-gray-400 mt-1">
+            {loading
+              ? "Loading user data..."
+              : "Manage users and their permissions"}
+          </p>
+
+          {/* User Statistics */}
+          <div className="flex items-center space-x-4 mt-3">
+            {loading ? (
+              <div className="flex items-center space-x-2 text-sm text-gray-500 dark:text-gray-400">
+                <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-blue-500"></div>
+                <span>Loading statistics...</span>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center space-x-2 text-sm">
+                  <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+                  <span className="text-gray-600 dark:text-gray-400">
+                    Total: {userStats.total}
+                  </span>
+                </div>
+                <div className="flex items-center space-x-2 text-sm">
+                  <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                  <span className="text-gray-600 dark:text-gray-400">
+                    Active: {userStats.active}
+                  </span>
+                </div>
+                <div className="flex items-center space-x-2 text-sm">
+                  <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                  <span className="text-gray-600 dark:text-gray-400">
+                    Inactive: {userStats.inactive}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center justify-end space-x-3">
+          {/* Status Filter */}
+          <div className="relative">
+            <select
+              value={statusFilter}
+              id="status-filter"
+              onChange={(e) => setStatusFilter(e.target.value)}
+              disabled={loading}
+              className={`pl-3 pr-7 py-2 border rounded-lg focus:outline-none focus:ring-2 text-sm appearance-none transition-colors ${loading
+                ? "border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed"
+                : "border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white cursor-pointer focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500"
+                }`}
+            >
+              <option id="all" value="all">
+                {loading ? "Loading..." : `All Users (${userStats.total})`}
+              </option>
+              <option id="True" value="True">
+                {loading ? "Loading..." : `Active (${userStats.active})`}
+              </option>
+              <option id="False" value="False">
+                {loading ? "Loading..." : `Inactive (${userStats.inactive})`}
+              </option>
+            </select>
+            <div className="absolute inset-y-0 right-1 flex items-center pointer-events-none">
+              {loading ? (
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 dark:border-blue-400"></div>
+              ) : (
+                <svg
+                  className="h-4 w-4 text-gray-400 dark:text-gray-500"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M19 9l-7 7-7-7"
+                  />
+                </svg>
+              )}
+            </div>
+          </div>
+
+          <button
+            onClick={handleOpenAdd}
+            disabled={loading}
+            className={`flex items-center px-4 py-2 rounded-lg transition-colors ${loading
+              ? "bg-gray-400 dark:bg-gray-600 text-gray-200 dark:text-gray-300 cursor-not-allowed"
+              : "bg-blue-600 text-white hover:bg-blue-700"
+              }`}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            {loading ? "Loading..." : "Add User"}
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <Loader />
+      ) : paginatedUsers.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-12">
+          <div className="text-gray-400 dark:text-gray-500 mb-4">
+            <svg
+              className="h-16 w-16"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1}
+                d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"
+              />
+            </svg>
+          </div>
+          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+            No users found
+          </h3>
+          <p className="text-gray-500 dark:text-gray-400 text-center">
+            {statusFilter === "all"
+              ? "No users found. All users may be deleted or there was an issue loading the data."
+              : `No ${statusFilter === "True" ? "active" : "inactive"
+              } users found. Try adjusting your filter.`}
+          </p>
+        </div>
+      ) : (
+        <DataTable
+          data={paginatedUsers}
+          columns={columns}
+          searchable
+          searchKey="name"
+          tableId="user-management-table"
+          paginated={true}
+          pageSize={pageSize}
+          totalPages={totalPages}
+          currentPage={currentPage}
+          pageSizeOptions={[10, 20, 50, 100]}
+          totalRows={totalRows}
+          onPageChange={(page) => setCurrentPage(page)}
+          onPageSizeChange={(newSize, newCurrentPage) => {
+            setPageSize(newSize);
+            setCurrentPage(newCurrentPage);
+          }}
+          actions={(user) => (
+            <div className="flex space-x-2 items-center justify-center">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggleStatus(user);
+                }}
+                disabled={togglingUsers.has(user.id)}
+                className={`transition-colors ${togglingUsers.has(user.id)
+                  ? "text-gray-400 cursor-not-allowed"
+                  : user.loginstatus === "True"
+                    ? "text-orange-600 hover:text-orange-800"
+                    : "text-green-600 hover:text-green-800"
+                  }`}
+                title={
+                  user.loginstatus === "True"
+                    ? "Deactivate user"
+                    : "Activate user"
+                }
+              >
+                {togglingUsers.has(user.id) ? (
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                ) : user.loginstatus === "True" ? (
+                  <UserX className="h-4 w-4" />
+                ) : (
+                  <UserCheck className="h-4 w-4" />
+                )}
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenEdit(user);
+                }}
+                disabled={
+                  togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                }
+                className={`transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                  ? "text-gray-400 cursor-not-allowed"
+                  : "text-blue-600 hover:text-blue-800"
+                  }`}
+                title="Edit user"
+              >
+                <Edit className="h-4 w-4" />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDelete(user);
+                }}
+                disabled={
+                  togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                }
+                className={`transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                  ? "text-gray-400 cursor-not-allowed"
+                  : "text-red-600 hover:text-red-800"
+                  }`}
+                title="Delete user"
+              >
+                {deletingUsers.has(user.id) ? (
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          )}
+        />
+      )}
+
+      <UserModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        editUser={editUser}
+        onSubmit={handleSubmit}
+        saving={saving}
+        roles={dropdownRoles}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,310 @@
+import React, { useState, useEffect } from 'react';
+import { Modal, StatusBadge, FormSelect, FormMultiSelect } from '@tb/cybersio-platform-shared';
+import Swal from 'sweetalert2';
+import { rbacAPI } from '../services/api';
+
+// Static data for products and roles
+const PRODUCTS = [
+  { value: 'tbpatch', label: 'tbpatch' },
+  { value: 'tbva', label: 'tbva' },
+  { value: 'cybersio', label: 'cybersio' },
+  { value: 'tbpam', label: 'tbpam' },
+  { value: 'tbsiem', label: 'tbsiem' },
+  { value: 'tbsyslog', label: 'tbsyslog' },
+  { value: 'tbsoar', label: 'tbsoar' },
+  { value: 'tbnac', label: 'tbnac' },
+  { value: 'tbueba', label: 'tbueba' },
+  { value: 'tbiam', label: 'tbiam' }
+];
+
+// Dropdown roles will be fetched from API
+
+export default function RoleModal({
+  isOpen,
+  onClose,
+  editRole,
+  onSubmit,
+  saving = false
+}) {
+  const [form, setForm] = useState({
+    name: '',
+    product: [],
+    inheritedRole: '',
+    status: 'active',
+    description: ''
+  });
+  const [validationErrors, setValidationErrors] = useState({});
+  const [roleOptions, setRoleOptions] = useState([]);
+  const [rolesLoading, setRolesLoading] = useState(false);
+  const [rolesError, setRolesError] = useState('');
+
+  // Initialize form when editRole changes
+  useEffect(() => {
+    if (editRole) {
+      setForm({
+        name: editRole.name,
+        product: Array.isArray(editRole.product)
+          ? editRole.product
+          : (editRole.product ? [editRole.product] : []),
+        inheritedRole: editRole.inheritedRole || '',
+        status: editRole.status || 'active',
+        description: editRole.description || ''
+      });
+    } else {
+      setForm({ name: '', product: [], inheritedRole: '', status: 'active', description: '' });
+    }
+    setValidationErrors({});
+  }, [editRole]);
+
+  // Fetch dropdown roles for inheritedRole
+  useEffect(() => {
+    let isMounted = true;
+    setRolesLoading(true);
+    setRolesError('');
+    rbacAPI.getDropdownRoles()
+      .then((options) => {
+        if (!isMounted) return;
+        setRoleOptions(options);
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        console.error('Failed to load dropdown roles:', err);
+        setRolesError('Failed to load roles. Please try again later.');
+        setRoleOptions([]);
+      })
+      .finally(() => {
+        if (!isMounted) return;
+        setRolesLoading(false);
+      });
+    return () => { isMounted = false; };
+  }, []);
+
+  function handleChange(e) {
+    const { name, value } = e.target;
+    setForm(f => ({ ...f, [name]: value }));
+
+    // Clear validation errors when user starts typing
+    if (validationErrors[name]) {
+      setValidationErrors(prev => ({ ...prev, [name]: '' }));
+    }
+  }
+
+  function handleInheritedRoleChange(e) {
+    const value = e.target.value;
+    setForm(f => ({ ...f, inheritedRole: value }));
+    if (validationErrors.inheritedRole) {
+      setValidationErrors(prev => ({ ...prev, inheritedRole: '' }));
+    }
+  }
+
+  function validateForm() {
+    const errors = {};
+
+    // Name validation
+    if (!form.name.trim()) {
+      errors.name = 'Name is required';
+    }
+
+    // Product validation (multi-select must have at least one)
+    if (!Array.isArray(form.product) || form.product.length === 0) {
+      errors.product = 'Select at least one product';
+    }
+
+    // Inherited role validation (single select)
+    if (!form.inheritedRole) {
+      errors.inheritedRole = 'Inherited role is required';
+    }
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+
+    if (!validateForm()) {
+      Swal.fire({
+        title: 'Validation Error',
+        text: 'Please fix the form errors before submitting.',
+        icon: 'error'
+      });
+      return;
+    }
+
+    await onSubmit(form);
+    // Reset form to initial state after submit
+    setForm({ name: '', product: [], inheritedRole: '', status: 'active', description: '' });
+    setValidationErrors({});
+  }
+
+  // No-op
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={() => {
+        setForm({
+          name: '',
+          product: [],
+          inheritedRole: '',
+          status: 'active',
+          description: ''
+        })
+        onClose()
+      }}
+      title={editRole ? 'Edit Role' : 'Add Role'}
+    >
+      <form className="space-y-6" onSubmit={handleSubmit}>
+        {/* Name Field */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+            Name <span className="text-red-500">*</span>
+          </label>
+          <input
+            name="name"
+            value={form.name}
+            onChange={handleChange}
+            disabled={!!editRole}
+            className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] placeholder-gray-500 dark:placeholder-gray-400 ${validationErrors.name
+              ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
+              : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
+              } text-gray-900 dark:text-white`}
+            placeholder="Enter role name"
+          />
+          {validationErrors.name && (
+            <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-start">
+              <span className="mr-1">⚠</span>
+              {validationErrors.name}
+            </p>
+          )}
+        </div>
+
+        {/* Product Field (multi-select) */}
+        <FormMultiSelect
+          label="Products"
+          required
+          options={PRODUCTS}
+          value={Array.isArray(form.product) ? form.product : []}
+          onChange={(newValues) => {
+            setForm((prev) => ({ ...prev, product: newValues }));
+            if (validationErrors.product) {
+              setValidationErrors((prev) => ({ ...prev, product: '' }));
+            }
+          }}
+          error={validationErrors.product}
+          helpText="Choose one or more products this role applies to"
+          placeholder="Select products"
+        />
+
+        {/* Description Field */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+            Description
+          </label>
+          <textarea
+            name="description"
+            value={form.description}
+            onChange={handleChange}
+            rows={3}
+            className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base placeholder-gray-500 dark:placeholder-gray-400 ${validationErrors.description
+              ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
+              : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
+              } text-gray-900 dark:text-white`}
+            placeholder="Enter role description"
+          />
+        </div>
+
+        {/* Inherited Role Field (single select from API) */}
+        <FormSelect
+          label="Inherited Role"
+          required
+          value={form.inheritedRole}
+          onChange={handleInheritedRoleChange}
+          name="inheritedRole"
+          options={roleOptions}
+          placeholder={rolesLoading ? 'Loading roles...' : 'Select inherited role'}
+          error={rolesError || validationErrors.inheritedRole}
+          helpText={rolesError ? undefined : 'Choose a base role to inherit from'}
+          disabled={rolesLoading}
+        />
+
+        {/* Status Field */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+            Status <span className="text-red-500">*</span>
+          </label>
+          <div className="relative">
+            <select
+              name="status"
+              value={form.status}
+              onChange={handleChange}
+              className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] appearance-none pr-12 cursor-pointer ${validationErrors.status
+                ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
+                : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
+                } text-gray-900 dark:text-white`}
+            >
+              <option value="active" className="bg-white dark:bg-gray-700">Active</option>
+              <option value="inactive" className="bg-white dark:bg-gray-700">Inactive</option>
+            </select>
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+              <svg className="h-5 w-5 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
+          {validationErrors.status && (
+            <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-start">
+              <span className="mr-1">⚠</span>
+              {validationErrors.status}
+            </p>
+          )}
+          <div className="mt-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+            <div className="flex items-center space-x-2">
+              <StatusBadge
+                status={form.status === 'active' ? 'Active' : 'Inactive'}
+                variant={form.status === 'active' ? 'success' : 'error'}
+              />
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {form.status === 'active' ? 'Role is active and can be assigned to users' : 'Role is inactive and cannot be assigned'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Form Actions */}
+        <div className="flex justify-end space-x-4 pt-6 border-t border-gray-200 dark:border-gray-600">
+          <button
+            type="button"
+            onClick={() => {
+              setForm({
+                name: '',
+                product: [],
+                inheritedRole: '',
+                status: 'active',
+                description: ''
+              })
+              onClose()
+            }}
+            className="px-6 py-3 text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-600 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors min-h-[44px] text-base font-medium"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors min-h-[44px] text-base font-medium flex items-center justify-center"
+          >
+            {saving ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                Saving...
+              </>
+            ) : (
+              editRole ? 'Update Role' : 'Add Role'
+            )}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

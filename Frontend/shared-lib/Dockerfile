@@ -1,0 +1,18 @@
+FROM my-node-base:24.5.0
+
+WORKDIR /app
+
+# Copy dist files to /app
+COPY dist/ ./dist/
+COPY shared-lib.sh ./shared-lib.sh
+RUN chmod +x ./shared-lib.sh
+COPY certificate.pem /opt/certificate.pem
+COPY key.pem /opt/key.pem
+
+
+
+# Expose port
+EXPOSE 9002
+
+# Run bundle.js with PM2
+CMD ["./shared-lib.sh"]
