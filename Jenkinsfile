@@ -5,7 +5,7 @@ def BACKEND_SERVICES = [
 ]
 
 def buildFrontendService(serviceName) {
-    dir("frontend/${serviceName}") {
+    dir("Frontend/${serviceName}") {
         sh """
             set -e
             echo "📦 Building frontend: ${serviceName}"
@@ -28,7 +28,7 @@ def buildFrontendService(serviceName) {
 }
 
 def buildBackendService(serviceName, useExtraPackages = false) {
-    dir("backend/${serviceName}") {
+    dir("Backend/${serviceName}") {
         sh """
             set -e
             echo "📦 Building backend: ${serviceName}"
@@ -97,17 +97,17 @@ pipeline {
             steps {
                 script {
                     if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') {
-                        dir('frontend') {
+                        dir('Frontend') {
                             checkout scm
                             echo "✅ Frontend repository checked out"
                         }
                     }
                     
                     if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') {
-                        dir('backend/dist-api-gateway') {
+                        dir('Backend/dist-api-gateway') {
                             checkout scm
                         }
-                        dir('backend/tb-rbac-backend') {
+                        dir('Backend/tb-rbac-backend') {
                             checkout scm
                         }
                         echo "✅ Backend repositories checked out"
@@ -159,7 +159,7 @@ pipeline {
                             rm -rf ${env.FRONTEND_WORKSPACE}
                             mkdir -p ${env.FRONTEND_WORKSPACE}
                             
-                            cd frontend
+                            cd Frontend
                             for svc in ${FRONTEND_SERVICES.join(" ")}; do
                                 if [ -d "\$svc/dist" ]; then
                                     mkdir -p ${env.FRONTEND_WORKSPACE}/\$svc
@@ -195,8 +195,8 @@ pipeline {
                                 rm -rf ${versionFolder}
                                 mkdir -p ${versionFolder}
                                 
-                                cp -r backend/${service}/dist ${versionFolder}/
-                                cp backend/${service}/Dockerfile ${versionFolder}/ 2>/dev/null || true
+                                cp -r Backend/${service}/dist ${versionFolder}/
+                                cp Backend/${service}/Dockerfile ${versionFolder}/ 2>/dev/null || true
                                 
                                 if [ ! -d "${versionFolder}/dist" ]; then
                                     echo "❌ dist not found for ${service}!"
