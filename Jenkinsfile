@@ -15,11 +15,10 @@ def buildFrontendService(serviceName) {
                 exit 1
             fi
             
-            # Simple fix: use --no-package-lock to avoid write conflicts
             if [ -f package-lock.json ]; then
-                npm ci --legacy-peer-deps --no-audit --no-fund --no-package-lock
+                npm ci --legacy-peer-deps --no-audit --no-fund 
             else
-                npm install --legacy-peer-deps --no-audit --no-fund --no-package-lock
+                npm install --legacy-peer-deps --no-audit --no-fund 
             fi
             
             npm run build:webpack
