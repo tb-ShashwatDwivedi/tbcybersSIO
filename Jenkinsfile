@@ -281,10 +281,9 @@ pipeline {
                     
                     echo "🧪 Starting container validation..."
                     echo "Scope: ${env.BUILD_TYPE}"
+                    echo "Compose file: ${env.DOCKER_COMPOSE_FILE}"
                     
-                    cd ${env.FRONTEND_WORKSPACE}
-                    
-                    echo "🧹 Cleaning up existing containers..."
+                    # No need to cd anywhere - use the absolute path
                     docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes 2>/dev/null || true
                     
                     echo "🚀 Starting containers..."
@@ -297,6 +296,7 @@ pipeline {
                         docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \${BACKEND_NAMES}
                     fi
                     
+                    # Rest of validation stays exactly the same...
                     check_container() {
                         local cname=\$1
                         local max_wait=60
