@@ -192,9 +192,11 @@ pipeline {
                             set -e
                             echo "📁 Preparing frontend artifacts..."
                             
+                            # Clean and create frontend workspace
                             rm -rf ${env.FRONTEND_WORKSPACE}
                             mkdir -p ${env.FRONTEND_WORKSPACE}
                             
+                            # Copy artifacts from repository Frontend directory
                             cd Frontend
                             for svc in ${FRONTEND_SERVICES.join(" ")}; do
                                 if [ -d "\$svc/dist" ]; then
@@ -208,6 +210,7 @@ pipeline {
                                 fi
                             done
                             
+                            # Copy config files
                             if [ -f "root-config/dist/microfrontends.json" ]; then
                                 cp root-config/dist/microfrontends.json ${env.FRONTEND_WORKSPACE}/
                             fi
@@ -215,7 +218,7 @@ pipeline {
                                 cp root-config/dist/config.json ${env.FRONTEND_WORKSPACE}/
                             fi
                             
-                            echo "✅ Frontend artifacts ready"
+                            echo "✅ Frontend artifacts ready at ${env.FRONTEND_WORKSPACE}"
                         """
                     }
                     
@@ -239,7 +242,7 @@ pipeline {
                                     exit 1
                                 fi
                                 
-                                echo "✅ ${service} artifacts ready"
+                                echo "✅ ${service} artifacts ready at ${versionFolder}"
                             """
                         }
                     }
@@ -250,24 +253,42 @@ pipeline {
         stage('Docker Build') {
             steps {
                 script {
+                    // Validate docker-compose.yaml exists
                     sh """
                         if [ ! -f "${env.DOCKER_COMPOSE_FILE}" ]; then
                             echo "❌ docker-compose.yaml not found at ${env.DOCKER_COMPOSE_FILE}"
                             exit 1
                         fi
                         echo "✅ Using docker-compose.yaml from VM"
+                        echo "📄 Compose file location: ${env.DOCKER_COMPOSE_FILE}"
                     """
                     
+                    // Build only the services that were built based on BUILD_TYPE
                     sh """
-                        cd ${env.FRONTEND_WORKSPACE}
                         echo "🐳 Building Docker images..."
+                        echo "Scope: ${env.BUILD_TYPE}"
                         echo "Version: ${params.VERSION}"
+                        echo "Host IP: ${env.CYB_MF_HOST_IP}"
                         
-                        DOCKER_BUILDKIT=0 CYB_MF_HOST_IP=${env.CYB_MF_HOST_IP} VERSION=${params.VERSION} \\
-                        docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
+                        # Build only necessary services based on BUILD_TYPE
+                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            echo "Building frontend images only..."
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${FRONTEND_SERVICES.join(" ")}
+                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            echo "Building backend images only..."
+                            BACKEND_NAMES="${BACKEND_SERVICES.collect { it.name }.join(" ")}"
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel \${BACKEND_NAMES}
+                        else
+                            echo "Building all images..."
+                            DOCKER_BUILDKIT=0 CYB_MF_HOST_IP=${env.CYB_MF_HOST_IP} VERSION=${params.VERSION} \\
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
+                        fi
                         
+                        echo ""
                         echo "✅ Docker images built successfully"
-                        docker images | grep "cybersio" | grep "${params.VERSION}" || true
+                        echo ""
+                        echo "📋 Built images:"
+                        docker images | grep "cybersio" | grep "${params.VERSION}" || echo "No cybersio images found for version ${params.VERSION}"
                     """
                 }
             }
