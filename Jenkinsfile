@@ -13,9 +13,6 @@ def buildFrontendService(serviceName) {
             # Validate package.json exists
             if [ ! -f "package.json" ]; then
                 echo "❌ package.json not found in ${serviceName}"
-                echo "Current directory: \$(pwd)"
-                echo "Contents:"
-                ls -la
                 exit 1
             fi
             
@@ -38,7 +35,6 @@ def buildFrontendService(serviceName) {
 
 def buildBackendService(serviceName, useExtraPackages = false) {
     dir("Backend/${serviceName}") {
-        // First step: npm ci
         sh """
             set -e
             echo "📦 Building backend: ${serviceName}"
@@ -46,31 +42,16 @@ def buildBackendService(serviceName, useExtraPackages = false) {
             # Validate package.json exists
             if [ ! -f "package.json" ]; then
                 echo "❌ package.json not found in ${serviceName}"
-                echo "Current directory: \$(pwd)"
-                echo "Contents:"
-                ls -la
                 exit 1
             fi
             
-            # Clean node_modules if exists to avoid conflicts
-            if [ -d "node_modules" ]; then
-                echo "🧹 Cleaning existing node_modules..."
-                rm -rf node_modules package-lock.json
-            fi
-            
             npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
-        """
-        
-        // Conditionally install extra packages (only for tb-rbac-backend)
-        if (useExtraPackages == true) {
-            sh """
-                echo "Installing extra packages for webpack..."
-                npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
-            """
-        }
-        
-        // Run the build
-        sh """
+            
+            ${useExtraPackages ? '''
+            echo "Installing extra packages for webpack..."
+            npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
+            ''' : ''}
+            
             npm run build
             
             if [ ! -d "dist" ]; then
