@@ -16,7 +16,13 @@ const auditMiddleware = ({
                 // if (req.method === "GET" || req.originalUrl === 'api/auth/refresh-token') return;
 
                 // Skip refresh-token endpoint from audit logs
-                if (req.path === "/refresh-token") {
+
+                // console.log("req.path:::::::",req.path);
+                
+                if (req.path === "/api/auth/refresh-token") {
+                    return;
+                }
+                if (req.path === "/tbsiem/download/csv/history") {
                     return;
                 }
 

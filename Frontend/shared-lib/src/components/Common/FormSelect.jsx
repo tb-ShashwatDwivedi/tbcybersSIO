@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
 const FormSelect = React.forwardRef(({
@@ -49,12 +50,17 @@ const FormSelect = React.forwardRef(({
   const isMultiple = !!props.multiple;
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
+  const [openDirection, setOpenDirection] = useState('down');
   const containerRef = useRef(null);
+  const menuRef = useRef(null);
+  const [menuStyle, setMenuStyle] = useState({});
 
   useEffect(() => {
     if (!open) return;
     function onDocClick(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const clickedInsideContainer = containerRef.current && containerRef.current.contains(e.target);
+      const clickedInsideMenu = menuRef.current && menuRef.current.contains(e.target);
+      if (!clickedInsideContainer && !clickedInsideMenu) {
         setOpen(false);
         setHighlightIndex(-1);
       }
@@ -62,6 +68,63 @@ const FormSelect = React.forwardRef(({
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || isMultiple) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    const spaceBelow = viewportHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    // 64 = max-h-64 -> 16rem (256px), plus small spacing buffer.
+    const estimatedMenuHeight = Math.min((options?.length || 0) * 36, 256) + 16;
+
+    if (spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow) {
+      setOpenDirection('up');
+      return;
+    }
+    setOpenDirection('down');
+  }, [open, isMultiple, options]);
+
+  useEffect(() => {
+    if (!open || isMultiple) return;
+
+    const updateMenuPosition = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+
+      if (openDirection === 'up') {
+        setMenuStyle({
+          position: 'fixed',
+          left: rect.left,
+          width: rect.width,
+          bottom: viewportHeight - rect.top + 8,
+          zIndex: 9999,
+        });
+        return;
+      }
+
+      setMenuStyle({
+        position: 'fixed',
+        left: rect.left,
+        width: rect.width,
+        top: rect.bottom + 8,
+        zIndex: 9999,
+      });
+    };
+
+    updateMenuPosition();
+    window.addEventListener('resize', updateMenuPosition);
+    window.addEventListener('scroll', updateMenuPosition, true);
+    return () => {
+      window.removeEventListener('resize', updateMenuPosition);
+      window.removeEventListener('scroll', updateMenuPosition, true);
+    };
+  }, [open, openDirection, isMultiple]);
 
   const selectedOption = options.find(o => o.value === value);
 
@@ -169,11 +232,13 @@ const FormSelect = React.forwardRef(({
             <ChevronDown className="h-5 w-5 text-gray-400 dark:text-gray-500" />
           </div>
 
-          {open && (
+          {open && createPortal(
             <div
+              ref={menuRef}
               role="listbox"
               tabIndex={-1}
-              className="absolute z-20 mt-2 w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg overflow-hidden"
+              style={menuStyle}
+              className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg overflow-hidden"
             >
               <ul className="max-h-64 overflow-auto py-1">
                 {options.map((option, index) => {
@@ -203,7 +268,8 @@ const FormSelect = React.forwardRef(({
                   <li className="px-4 py-2 text-sm text-gray-500 dark:text-gray-400">No options</li>
                 )}
               </ul>
-            </div>
+            </div>,
+            document.body
           )}
         </div>
       )}

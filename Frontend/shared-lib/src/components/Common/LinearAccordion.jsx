@@ -22,7 +22,7 @@ const Header = ({ headerOptions, activeTab, setActiveTab }) => {
 };
 
 // Body component for the accordion content
-const Body = ({ activeTab, allOptions }) => {
+const Body = ({ activeTab, allOptions, bodyClassName = '' }) => {
     const activeOption = allOptions.find(option => option.key === activeTab);
     
     if (!activeOption) {
@@ -34,13 +34,13 @@ const Body = ({ activeTab, allOptions }) => {
     }
 
     return (
-        <div className="flex-1 min-h-0 overflow-y-auto h-full">
+        <div className={`flex-1 min-h-0 overflow-y-auto h-full ${bodyClassName}`.trim()}>
             {activeOption.component()}
         </div>
     );
 };
 
-const LinearAccordion = ({ allOptions, children, onTabChange, activeTab, setActiveTab }) => {
+const LinearAccordion = ({ allOptions, children, onTabChange, activeTab, setActiveTab, bodyClassName }) => {
     const impValues = useMemo(() => allOptions.map((option) => option.key), [allOptions]);
 
     const getDefaultTab = () => {
@@ -78,6 +78,7 @@ const LinearAccordion = ({ allOptions, children, onTabChange, activeTab, setActi
             <Body 
                 activeTab={currentActiveTab} 
                 allOptions={allOptions} 
+                bodyClassName={bodyClassName}
             />
         </div>
     );

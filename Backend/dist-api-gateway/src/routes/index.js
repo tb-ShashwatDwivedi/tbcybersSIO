@@ -23,6 +23,15 @@ const proxyAgent = new https.Agent({
   rejectUnauthorized: false
 });
 
+const auditLogsAuthMiddleware = (req, res, next) => {
+  // Keep insert endpoint token-free while preserving auth for read/download APIs.
+  if (req.method === 'POST' && (req.path === '/' || req.path === '')) {
+    return next();
+  }
+
+  return authMiddleware(req, res, next);
+};
+
 router.use('/api/auth', auditMiddleware({ serviceName: 'authentication' }), authRoutes);
 router.use('/api/auditlogs', auditMiddleware({ serviceName: 'cybersio-audit-logs' }), auditLogsRoutes);
 router.use('/api/assets', auditMiddleware({ serviceName: 'cybersio-assets' }), assetsRoutes);
@@ -77,6 +86,43 @@ router.use(
           error: 'Bad Gateway',
           code: 'PROXY_ERROR',
           service: 'TBPAM',
+          message: 'Service temporarily unavailable'
+        });
+      }
+    }
+  })
+);
+router.use(
+  "/connect/api/v1",
+  // licenseMiddleware(process.env.TBPAM_PRODUCT_ID),
+  createProxyMiddleware({
+    target: `${process.env.TBCONNECTOR_SERVICE_URL}`.replace('/connect/api/v1', ''),
+    changeOrigin: true,
+    secure: false, // TBVA likely uses self-signed SSL
+    pathRewrite: { "^/connect/api/v1": "/connect/api/v1" },
+
+    onProxyRes: (proxyRes, req, res) => {
+      // Preserve the original status code from the microservice
+      if (proxyRes.statusCode) {
+        res.statusCode = proxyRes.statusCode;
+      }
+      logger.debug('Proxied response', {
+        statusCode: proxyRes.statusCode,
+        url: req.originalUrl,
+        service: 'TBCONNECTOR'
+      });
+    },
+    onError: (err, req, res) => {
+      logger.error('Proxy error', {
+        error: err.message,
+        url: req.originalUrl,
+        service: 'TBCONNECTOR'
+      });
+      if (!res.headersSent) {
+        res.status(502).json({
+          error: 'Bad Gateway',
+          code: 'PROXY_ERROR',
+          service: 'TBCONNECTOR',
           message: 'Service temporarily unavailable'
         });
       }

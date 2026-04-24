@@ -1,0 +1,18 @@
+{
+  "REACT_APP_URL": "oYo66snzKmgOVYifHppYm6vOmiZKSlpt8wyd73aL6UU=",
+  "SIEM": "oYo66snzKmgOVYifHppYmw0oCpu6lqlt5ezBKnRC0bM=",
+  "VA": "Qw06LUnJleYOq2lrsy6oKACxU2Y9V0mTou3eBpM/YKw=",
+  "PATCH": "Qw06LUnJleYOq2lrsy6oKO3oE32I4qu7lCYohpzjcV8=x",
+  "IAM": "Qw06LUnJleYOq2lrsy6oKO3oE32I4qu7lCYohpzjcV8=x",
+  "TB_PAM_BACKEND_API": "Qw06LUnJleYOq2lrsy6oKHjm8kJILRYjql1qu0mSgj0=",
+  "Antivirus": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "CiscoPrime": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "FortiAnalyzer": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "FortiManager": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "GaujShield": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "TB_PAM_LUNA_URL": "oYo66snzKmgOVYifHppYm8pHGWEfoPY/Mhfj8cWF8/4=",
+  "Configuration":"izjCbBjrbaSqfFx0VmXHO3xFwmF3m90Gee+GA6op3tZR2mcSwDZfuaRIY7SK1zpyAzTisJzJ+Lnyv4gQMpUczCVxlxx0t0Fb4SvMpWg82DkhpdGacnVqA9Q2ZkOkHgCUTlQB++dmmRWO8VK9ogxK/LnkeG7mu8Zy0VfQzgHQOIIXLa7xTBIVTFNn6HQwBrgRXIKmBhmrOMpXkDFGDMS/dGMYbmLiHA0d+vD76ORHbeQL1W9kuT8TjpaPmSYR1buqAywUfnoDPG/rf6+iVZB3Ihv8AkfVrFj+/3nmxlcB62SDUaKMHWXzt6U/c/JlrAlOvIHyc3fxSxXOdjeWsDFs37Dc4PYdDj4H7bxYvV+fHwDAc0OFFGateCJXIkjbFulXeYAhvLWTfAnJlEumiD74l+5vv/lwQZjFVUr5qLsQX4GegOwzONwKdUFhml6UrUx2DE3LXfsaF14NROWW0oppEMbEdkWIOjHfcFu+o/+hhd0=",
+  "idleTimeout": "3000",
+  "sessionTimeout": "3000",
+  "Products": "XDa9CZQb4TtoJTUlhN04SZcysi6piHbIAFZRj9cNm9M="
+}

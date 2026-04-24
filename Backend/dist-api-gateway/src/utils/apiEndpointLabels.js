@@ -38,6 +38,19 @@ const ENDPOINT_LABELS = {
   "GET /tbsiem/download/csv/history": "Download SIEM Report History",
   "GET /syslog/downloadSourceCount": "Download Syslog Source Count",
   "GET /api/auditlogs/download": "Download Audit Logs",
+  "POST /connect/api/v1/connectors": "Create Connector",
+  "PUT /connect/api/v1/connectors": "Update Connector",
+  "DELETE /connect/api/v1/connectors": "Delete Connector",
+  "PATCH /connect/api/v1/connectors/:connectorId": "Update Connector Status",
+  //report schedule
+  "POST /tbsiem/reportSchedule/createSchedule": "Create SIEM Report Schedule",
+  "GET /tbsiem/reportSchedule/": "Get SIEM Report Schedule",
+  "PUT /tbsiem/reportSchedule": "Update SIEM Report Schedule",
+  "GET /tbsiem/download/pdf": "Download SIEM Report PDF",
+  "DELETE /tbsiem/reportSchedule/:scheduleId": "Delete SIEM Report Schedule",
+  "PATCH /tbsiem/reportSchedule/:scheduleId/resume": "Resume SIEM Report Schedule",
+  "PATCH /tbsiem/reportSchedule/:scheduleId/pause": "Pause SIEM Report Schedule",
+ 
 
   //syslog
   'POST /syslog/stopServer': 'Stop Syslog Server',

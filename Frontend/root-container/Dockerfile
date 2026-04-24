@@ -1,4 +1,4 @@
-FROM tb-cybersio-base:latest
+FROM my-node-base:24.5.0
 
 WORKDIR /app
 

@@ -34,6 +34,7 @@ export { default as logoDark } from "./assets/cyberlogo.png";
 export { default as indiaMap } from "./assets/indiamap.png";
 export { default as LogotbUpper } from "./assets/logo.jpg";
 export { default as imgToBeUse } from "./assets/tbVA Logo new.JPG";
+export { default as tb_white_logo } from "./assets/tb-logo-white.png";
 
 // components exports
 export {

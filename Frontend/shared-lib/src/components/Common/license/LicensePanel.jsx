@@ -243,7 +243,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     if (!licenses.length) return;
 
     const breached = licenses.some((lic) => {
-      const eps = epsMap[lic.license_key];
+      const eps = epsMap[lic.license_key.toLowerCase()];
       const status = getLicenseStatus(eps);
 
       return !!status;
@@ -357,13 +357,30 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                     <div className="font-medium text-gray-900 dark:text-gray-100">{formatDate(platformLicense.end_date)}</div>
                   </div>
                   <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                    <div className="text-gray-500 dark:text-gray-400">Max admins</div>
+                    <div className="font-medium text-gray-900 dark:text-gray-100">{platformLicense.max_admins ?? '-'}</div>
+                  </div>
+                  <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                    <div className="text-gray-500 dark:text-gray-400">Current admins</div>
+                    <div className="font-medium text-gray-900 dark:text-gray-100">{platformLicense.current_admins ?? '-'}</div>
+                  </div>
+                  <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
                     <div className="text-gray-500 dark:text-gray-400">Max users</div>
                     <div className="font-medium text-gray-900 dark:text-gray-100">{platformLicense.max_users ?? '-'}</div>
+                  </div>
+                  <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                    <div className="text-gray-500 dark:text-gray-400">Current users</div>
+                    <div className="font-medium text-gray-900 dark:text-gray-100">{platformLicense.current_users ?? '-'}</div>
                   </div>
                   <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
                     <div className="text-gray-500 dark:text-gray-400">Max assets</div>
                     <div className="font-medium text-gray-900 dark:text-gray-100">{platformLicense.max_assets ?? '-'}</div>
                   </div>
+                  <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                    <div className="text-gray-500 dark:text-gray-400">Current assets</div>
+                    <div className="font-medium text-gray-900 dark:text-gray-100">{platformLicense.current_assets ?? '-'}</div>
+                  </div>
+                  
                 </div>
               </div>
             )}
@@ -372,7 +389,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
             ) : (
               <ul className="divide-y divide-gray-200 dark:divide-gray-800">
                 {licenses.map((lic) => {
-                  const eps = epsMap[lic.license_key] || {};
+                  const eps = epsMap[lic.license_key.toLowerCase()] || {};
                   const licenseStatus = getLicenseStatus(eps);
                   const licenseMaxEPS = parseFloat(eps?.licenseMaxEPS || 0);
                   const licenseMaxStorage = parseFloat(eps?.licenseMaxStorageGB || 0);
@@ -404,6 +421,13 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                     if (percent < 90) return "bg-orange-500";
                     if (percent <= 100) return "bg-red-500";
                     return "bg-red-700";
+                  };
+
+                  const getUsageTextColor = (percent) => {
+                    if (percent < 75) return "text-green-600 dark:text-green-400";
+                    if (percent < 90) return "text-orange-600 dark:text-orange-400";
+                    if (percent <= 100) return "text-red-600 dark:text-red-400";
+                    return "text-red-700 dark:text-red-500";
                   };
                   return (
                     <li key={lic.license_id} className="p-4">
@@ -519,8 +543,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                               }
                               <div>
                                 <div className="text-gray-500 dark:text-gray-400">Maximum EPS Reached</div>
-                                <div className={`font-medium ${licenseStatus?.textColor || 'text-gray-900 dark:text-gray-100'
-                                  }`}>
+                                <div className={`font-medium ${getUsageTextColor(epsPercent)}`}>
 
                                   {eps?.maxEPS || '-'}
                                 </div>
@@ -547,8 +570,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                               }
                               <div>
                                 <div className="text-gray-500 dark:text-gray-400">Maximum Storage Reached (GB)</div>
-                                <div className={`font-medium ${licenseStatus?.textColor || 'text-gray-900 dark:text-gray-100'
-                                  }`}>
+                                <div className={`font-medium ${getUsageTextColor(storagePercent)}`}>
                                   {eps?.maxStorageGB || '-'}
                                 </div>
                               </div>

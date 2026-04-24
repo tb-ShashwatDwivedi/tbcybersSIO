@@ -17,15 +17,32 @@ const getActivePlatformLicense = async () => {
     return result?.rows?.[0] || null;
 };
 
-const adjustPlatformAssetUsage = async (delta) => {
+const assertAssetCapacity = (platformLicense, toAdd) => {
+    if (!platformLicense) {
+        const err = new Error("No active platform license found");
+        err.status = 403;
+        throw err;
+    }
+
+    const nextCount = Number(platformLicense.current_assets || 0) + Number(toAdd || 0);
+    if (nextCount > Number(platformLicense.max_assets || 0)) {
+        const err = new Error("Asset limit reached");
+        err.status = platformLicense.enforcement_mode === "soft" ? 429 : 403;
+        throw err;
+    }
+};
+
+const adjustPlatformAssetUsage = async (licenseId, delta) => {
+    if (!licenseId) return;
     if (!Number.isFinite(delta) || delta === 0) return;
 
     if (delta > 0) {
         await query(
             `UPDATE platform_license
-             SET current_assets = current_assets + $1,
-                 updated_at = CURRENT_TIMESTAMP`,
-            [delta],
+             SET current_assets = LEAST(current_assets + $1, max_assets),
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = $2`,
+            [delta, licenseId],
             { isWrite: true }
         );
         return;
@@ -34,8 +51,9 @@ const adjustPlatformAssetUsage = async (delta) => {
     await query(
         `UPDATE platform_license
          SET current_assets = GREATEST(current_assets - $1, 0),
-             updated_at = CURRENT_TIMESTAMP`,
-        [Math.abs(delta)],
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2`,
+        [Math.abs(delta), licenseId],
         { isWrite: true }
     );
 };
@@ -45,21 +63,11 @@ assetController.createAsset = async (req, res) => {
     
     try {
         const platformLicense = await getActivePlatformLicense();
-        if (!platformLicense) {
-            const err = new Error("No active platform license found");
-            err.status = 403;
-            throw err;
-        }
-
-        if (platformLicense.current_assets >= platformLicense.max_assets) {
-            const err = new Error("Asset limit reached");
-            err.status = platformLicense.enforcement_mode === "soft" ? 429 : 403;
-            throw err;
-        }
+        assertAssetCapacity(platformLicense, 1);
 
         const assetResult = await assetService.createAsset(payload);
         try {
-            await adjustPlatformAssetUsage(1);
+            await adjustPlatformAssetUsage(platformLicense.id, 1);
         } catch (licenseError) {
             logger.error("Failed to update platform license asset count after create", {
                 error: licenseError.message
@@ -77,13 +85,28 @@ assetController.createAsset = async (req, res) => {
             mac_address: req?.body?.mac_address,
             asset_type: req?.body?.asset_type
         });
-        return res.status(status).json({ message: "Failed to create asset", error: error.message });
+        return res.status(status).json({ error: "Failed to create asset", message: error.message });
     }
 };
 
 assetController.bulkCreateAssets = async (req, res) => {
     try {
+        const platformLicense = await getActivePlatformLicense();
+        const assets = Array.isArray(req.body) ? req.body : req.body?.assets;
+        const requestedCount = Array.isArray(assets) ? assets.length : 0;
+
+        assertAssetCapacity(platformLicense, requestedCount);
         const result = await assetService.bulkCreateAssets(req.body);
+        if (result?.count > 0) {
+            try {
+                await adjustPlatformAssetUsage(platformLicense.id, result.count);
+            } catch (licenseError) {
+                logger.error("Failed to update platform license asset count after bulk create", {
+                    error: licenseError.message,
+                    count: result.count
+                });
+            }
+        }
         return res.status(201).json({
             message: "Assets created successfully",
             count: result.count,
@@ -95,7 +118,7 @@ assetController.bulkCreateAssets = async (req, res) => {
             error: error.message,
             code: error.code
         });
-        return res.status(status).json({ message: "Failed to bulk create assets", error: error.message });
+        return res.status(status).json({ error: "Failed to bulk create assets", message: error.message });
     }
 };
 
@@ -151,11 +174,12 @@ assetController.importAssets = async (req, res) => {
 assetController.deleteAsset = async (req, res) => {
     const assetIds = req.body.asset_ids;
     try {
+        const platformLicense = await getActivePlatformLicense();
         const result = await assetService.deleteAsset(assetIds);
         const deletedCount = Array.isArray(result) ? result.length : 0;
-        if (deletedCount > 0) {
+        if (deletedCount > 0 && platformLicense?.id) {
             try {
-                await adjustPlatformAssetUsage(-deletedCount);
+                await adjustPlatformAssetUsage(platformLicense.id, -deletedCount);
             } catch (licenseError) {
                 logger.error("Failed to update platform license asset count after delete", {
                     error: licenseError.message,

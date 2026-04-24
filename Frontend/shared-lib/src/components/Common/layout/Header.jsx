@@ -370,6 +370,9 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isUserDropdownOpen]);
 
+  console.log("hasEpsViolation", hasEpsViolation , isExpired , hasEpsViolation || isExpired);
+ 
+
   const handleLogout = async () => {
     logoutInProgressRef.current = true;
     if (onLogout) {
@@ -540,7 +543,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
                 <span className="relative inline-flex">
                   <BadgeCheck className="h-5 w-5" />
 
-                  {hasEpsViolation || isExpired && (
+                  {(hasEpsViolation || isExpired) && (
                     <span
                       className="absolute -top-1 -right-1 h-2.5 w-2.5
                    rounded-full bg-red-500
