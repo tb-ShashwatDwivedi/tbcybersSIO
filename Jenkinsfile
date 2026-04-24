@@ -45,7 +45,7 @@ def buildBackendService(serviceName, useExtraPackages = false) {
                 exit 1
             fi
             
-            npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
+            npm ci --legacy-peer-deps --no-audit --no-fund --no-package-lock
             
             ${useExtraPackages ? '''
             echo "Installing extra packages for webpack..."
