@@ -85,11 +85,11 @@ pipeline {
             choices: ['Default', 'Frontend', 'Backend'],
             description: 'Select build scope'
         )
-        
-        choice(
+
+        string(
             name: 'VERSION',
-            choices: ['2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13'],
-            description: 'Release version'
+            defaultValue: '2.0.0',
+            description: 'Release Version'
         )
         
         string(
