@@ -15,11 +15,15 @@ def buildFrontendService(serviceName) {
                 exit 1
             fi
             
-            if [ -f package-lock.json ]; then
-                npm ci --legacy-peer-deps --no-audit --no-fund 
-            else
-                npm install --legacy-peer-deps --no-audit --no-fund 
-            fi
+            # Use file locking to prevent npm race conditions
+            (
+                flock -x -w 300 200
+                if [ -f package-lock.json ]; then
+                    npm ci --legacy-peer-deps --no-audit --no-fund
+                else
+                    npm install --legacy-peer-deps --no-audit --no-fund
+                fi
+            ) 200>/tmp/npm-install.lock
             
             npm run build:webpack
             
@@ -44,12 +48,16 @@ def buildBackendService(serviceName, useExtraPackages = false) {
                 exit 1
             fi
             
-            npm ci --legacy-peer-deps --no-audit --no-fund --no-package-lock
-            
-            ${useExtraPackages ? '''
-            echo "Installing extra packages for webpack..."
-            npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
-            ''' : ''}
+            # Use file locking to prevent npm race conditions
+            (
+                flock -x -w 300 200
+                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
+                
+                ${useExtraPackages ? '''
+                echo "Installing extra packages for webpack..."
+                npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
+                ''' : ''}
+            ) 200>/tmp/npm-install.lock
             
             npm run build
             
