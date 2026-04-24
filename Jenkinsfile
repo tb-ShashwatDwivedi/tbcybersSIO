@@ -10,22 +10,22 @@ def buildFrontendService(serviceName) {
             set -e
             echo "📦 Building frontend: ${serviceName}"
             
-            # Validate package.json exists
             if [ ! -f "package.json" ]; then
                 echo "❌ package.json not found in ${serviceName}"
                 exit 1
             fi
             
+            # Simple fix: use --no-package-lock to avoid write conflicts
             if [ -f package-lock.json ]; then
-                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
+                npm ci --legacy-peer-deps --no-audit --no-fund --no-package-lock
             else
-                npm install --legacy-peer-deps --no-audit --no-fund --prefer-offline
+                npm install --legacy-peer-deps --no-audit --no-fund --no-package-lock
             fi
             
             npm run build:webpack
             
             if [ ! -d "dist" ]; then
-                echo "❌ Build failed: dist directory not found for ${serviceName}"
+                echo "❌ Build failed: dist directory not found"
                 exit 1
             fi
             echo "✅ ${serviceName} built successfully"
