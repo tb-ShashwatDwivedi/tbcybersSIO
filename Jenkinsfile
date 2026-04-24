@@ -10,21 +10,25 @@ def buildFrontendService(serviceName) {
             set -e
             echo "📦 Building frontend: ${serviceName}"
             
+            # Validate package.json exists
             if [ ! -f "package.json" ]; then
                 echo "❌ package.json not found in ${serviceName}"
+                echo "Current directory: \$(pwd)"
+                echo "Contents:"
+                ls -la
                 exit 1
             fi
             
             if [ -f package-lock.json ]; then
-                npm ci --legacy-peer-deps --no-audit --no-fund
+                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
             else
-                npm install --legacy-peer-deps --no-audit --no-fund
+                npm install --legacy-peer-deps --no-audit --no-fund --prefer-offline
             fi
             
             npm run build:webpack
             
             if [ ! -d "dist" ]; then
-                echo "❌ Build failed: dist directory not found"
+                echo "❌ Build failed: dist directory not found for ${serviceName}"
                 exit 1
             fi
             echo "✅ ${serviceName} built successfully"
@@ -38,12 +42,16 @@ def buildBackendService(serviceName, useExtraPackages = false) {
             set -e
             echo "📦 Building backend: ${serviceName}"
             
+            # Validate package.json exists
             if [ ! -f "package.json" ]; then
                 echo "❌ package.json not found in ${serviceName}"
+                echo "Current directory: \$(pwd)"
+                echo "Contents:"
+                ls -la
                 exit 1
             fi
             
-            npm ci --legacy-peer-deps --no-audit --no-fund
+            npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
             
             ${useExtraPackages ? '''
             echo "Installing extra packages for webpack..."
@@ -82,9 +90,9 @@ pipeline {
             description: 'Select build scope'
         )
         
-        string(
+        choice(
             name: 'VERSION',
-            defaultValue: '2.0.0',
+            choices: ['2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13'],
             description: 'Release version'
         )
         
@@ -109,9 +117,11 @@ pipeline {
         stage('Checkout') {
             steps {
                 script {
+                    // Checkout entire repository at root level
                     checkout scm
                     echo "✅ Repository checked out successfully"
                     
+                    // Verify structure
                     sh """
                         echo "📁 Repository structure:"
                         ls -la
@@ -127,28 +137,47 @@ pipeline {
         }
         
         stage('Build') {
-            steps {
-                script {
-                    // Build Frontend (Sequential)
-                    if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') {
-                        echo "🏗️ Building Frontend Services..."
-                        
-                        // shared-lib first (dependency)
-                        buildFrontendService('shared-lib')
-                        
-                        // Then the rest sequentially
-                        def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
-                        for (svc in otherServices) {
-                            buildFrontendService(svc)
+            parallel {
+                stage('Frontend Services') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
+                    }
+                    steps {
+                        script {
+                            stage('Build: shared-lib (Dependency)') {
+                                buildFrontendService('shared-lib')
+                            }
+                            
+                            stage('Build the rest frontend') {
+                                script {
+                                    def frontendBuilds = [:]
+                                    def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
+                                    for (svc in otherServices) {
+                                        frontendBuilds[svc] = { buildFrontendService(svc) }
+                                    }
+                                    
+                                    if (frontendBuilds.size() > 0) {
+                                        parallel frontendBuilds
+                                    }
+                                }
+                            }
                         }
                     }
-                    
-                    // Build Backend (Sequential)
-                    if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') {
-                        echo "🏗️ Building Backend Services..."
-                        
-                        for (backend in BACKEND_SERVICES) {
-                            buildBackendService(backend.name, backend.needExtraPackages)
+                }
+                
+                stage('Backend Services') {
+                    when {
+                        expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
+                    }
+                    steps {
+                        script {
+                            def backendBuilds = [:]
+                            for (backend in BACKEND_SERVICES) {
+                                backendBuilds[backend.name] = { 
+                                    buildBackendService(backend.name, backend.needExtraPackages) 
+                                }
+                            }
+                            parallel backendBuilds
                         }
                     }
                 }
@@ -163,9 +192,11 @@ pipeline {
                             set -e
                             echo "📁 Preparing frontend artifacts..."
                             
+                            # Clean and create frontend workspace
                             rm -rf ${env.FRONTEND_WORKSPACE}
                             mkdir -p ${env.FRONTEND_WORKSPACE}
                             
+                            # Copy artifacts from repository Frontend directory
                             cd Frontend
                             for svc in ${FRONTEND_SERVICES.join(" ")}; do
                                 if [ -d "\$svc/dist" ]; then
@@ -179,6 +210,7 @@ pipeline {
                                 fi
                             done
                             
+                            # Copy config files
                             if [ -f "root-config/dist/microfrontends.json" ]; then
                                 cp root-config/dist/microfrontends.json ${env.FRONTEND_WORKSPACE}/
                             fi
@@ -221,31 +253,44 @@ pipeline {
         stage('Docker Build') {
             steps {
                 script {
+                    // Validate docker-compose.yaml exists
                     sh """
                         if [ ! -f "${env.DOCKER_COMPOSE_FILE}" ]; then
                             echo "❌ docker-compose.yaml not found at ${env.DOCKER_COMPOSE_FILE}"
                             exit 1
                         fi
                         echo "✅ Using docker-compose.yaml from VM"
+                        echo "📄 Compose file location: ${env.DOCKER_COMPOSE_FILE}"
                     """
                     
+                    // Build only the services that were built based on BUILD_TYPE
                     sh """
                         echo "🐳 Building Docker images..."
                         echo "Scope: ${env.BUILD_TYPE}"
                         echo "Version: ${params.VERSION}"
+                        echo "Host IP: ${env.CYB_MF_HOST_IP}"
                         
+                        # Build only necessary services based on BUILD_TYPE
                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            echo "Building frontend images only..."
+                            DOCKER_BUILDKIT=0 CYB_MF_HOST_IP=${env.CYB_MF_HOST_IP} VERSION=${params.VERSION} \\
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${FRONTEND_SERVICES.join(" ")}
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            echo "Building backend images only..."
                             BACKEND_NAMES="${BACKEND_SERVICES.collect { it.name }.join(" ")}"
+                            DOCKER_BUILDKIT=0 CYB_MF_HOST_IP=${env.CYB_MF_HOST_IP} VERSION=${params.VERSION} \\
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel \${BACKEND_NAMES}
                         else
+                            echo "Building all images..."
                             DOCKER_BUILDKIT=0 CYB_MF_HOST_IP=${env.CYB_MF_HOST_IP} VERSION=${params.VERSION} \\
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
                         fi
                         
+                        echo ""
                         echo "✅ Docker images built successfully"
-                        docker images | grep "cybersio" | grep "${params.VERSION}" || true
+                        echo ""
+                        echo "📋 Built images:"
+                        docker images | grep "cybersio" | grep "${params.VERSION}" || echo "No cybersio images found for version ${params.VERSION}"
                     """
                 }
             }
@@ -259,9 +304,12 @@ pipeline {
                     
                     echo "🧪 Starting container validation..."
                     echo "Scope: ${env.BUILD_TYPE}"
+                    echo "Compose file: ${env.DOCKER_COMPOSE_FILE}"
                     
+                    # No need to cd anywhere - use the absolute path
                     docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes 2>/dev/null || true
                     
+                    echo "🚀 Starting containers..."
                     if [ "${env.BUILD_TYPE}" = "Default" ]; then
                         docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
                     elif [ "${env.BUILD_TYPE}" = "Frontend" ]; then
@@ -271,6 +319,7 @@ pipeline {
                         docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \${BACKEND_NAMES}
                     fi
                     
+                    # Rest of validation stays exactly the same...
                     check_container() {
                         local cname=\$1
                         local max_wait=60
