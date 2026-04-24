@@ -72,6 +72,10 @@ def buildBackendService(serviceName, useExtraPackages = false) {
 pipeline {
     agent { label 'agent-127' }
     
+    tools {
+        nodejs 'NodeJS_24.5.0'
+    }
+    
     options {
         skipDefaultCheckout(true)
         timestamps()
@@ -85,11 +89,11 @@ pipeline {
             choices: ['Default', 'Frontend', 'Backend'],
             description: 'Select build scope'
         )
-
+        
         string(
             name: 'VERSION',
             defaultValue: '2.0.0',
-            description: 'Release Version'
+            description: 'Release version'
         )
         
         string(
@@ -111,7 +115,6 @@ pipeline {
     
     stages {
         stage('Checkout') {
-            tools { nodejs 'NodeJS_24.5.0' }
             steps {
                 script {
                     // Checkout entire repository at root level
@@ -134,7 +137,6 @@ pipeline {
         }
         
         stage('Build') {
-            tools { nodejs 'NodeJS_24.5.0' }
             parallel {
                 stage('Frontend Services') {
                     when {
