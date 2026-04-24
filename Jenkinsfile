@@ -19,10 +19,17 @@ def buildFrontendService(serviceName) {
                 exit 1
             fi
             
+            # Clean node_modules but keep package-lock.json
+            rm -rf node_modules
+            
+            # Use npm ci for faster, reliable CI builds
             if [ -f package-lock.json ]; then
+                echo "📦 Using npm ci from package-lock.json"
                 npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
             else
-                npm install --legacy-peer-deps --no-audit --no-fund --prefer-offline
+                echo "⚠️ No package-lock.json found, generating one..."
+                npm install --legacy-peer-deps --no-audit --no-fund --package-lock-only
+                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
             fi
             
             npm run build:webpack
