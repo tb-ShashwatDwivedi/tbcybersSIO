@@ -21,6 +21,12 @@ def buildFrontendService(serviceName) {
             else
                 npm install --legacy-peer-deps --no-audit --no-fund --no-package-lock
             fi
+
+            # Fix esbuild corruption issue from parallel installs
+            if [ -d "node_modules/esbuild" ]; then
+                echo "🔧 Repairing esbuild binary..."
+                node node_modules/esbuild/install.js || true
+            fi
             
             npm run build:webpack
             
