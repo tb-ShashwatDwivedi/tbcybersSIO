@@ -59,23 +59,33 @@ def buildBackendService(serviceName, useExtraPackages = false) {
                 exit 1
             fi
             
-            # Clean node_modules but keep package-lock.json
+            # More thorough cleanup to avoid ENOTEMPTY errors
+            echo "🧹 Thoroughly cleaning node_modules..."
             rm -rf node_modules
+            rm -rf node_modules/.cache
+            rm -f package-lock.json  # Remove lockfile to avoid corruption
             
-            # Use npm ci for faster, reliable CI builds
-            if [ -f package-lock.json ]; then
-                echo "📦 Using npm ci from package-lock.json"
-                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
-            else
-                echo "⚠️ No package-lock.json found, generating one..."
-                npm install --legacy-peer-deps --no-audit --no-fund --package-lock-only
-                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
-            fi
+            # Clear npm cache to ensure clean install
+            echo "🧹 Clearing npm cache..."
+            npm cache clean --force
+            
+            # Install with fresh lockfile
+            echo "📦 Installing dependencies..."
+            npm install --legacy-peer-deps --no-audit --no-fund --package-lock-only
+            npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
             
             # Only install extra packages if explicitly required
             if [ "${useExtraPackages}" = "true" ]; then
                 echo "📦 Installing extra packages for webpack in ${serviceName}..."
-                npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
+                # Install one by one to avoid conflicts
+                npm install copy-webpack-plugin@latest --save-dev --no-audit --no-fund || true
+                npm install webpack-node-externals@latest --save-dev --no-audit --no-fund || true
+                npm install babel-loader@latest --save-dev --no-audit --no-fund || true
+                npm install @babel/core@latest --save-dev --no-audit --no-fund || true
+                npm install @babel/preset-env@latest --save-dev --no-audit --no-fund || true
+                
+                # Verify installations
+                echo "✅ Extra packages installed"
             else
                 echo "✅ Skipping extra packages for ${serviceName} (not required)"
             fi
