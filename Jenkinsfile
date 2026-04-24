@@ -38,6 +38,7 @@ def buildFrontendService(serviceName) {
 
 def buildBackendService(serviceName, useExtraPackages = false) {
     dir("Backend/${serviceName}") {
+        // First step: npm ci
         sh """
             set -e
             echo "📦 Building backend: ${serviceName}"
@@ -51,13 +52,25 @@ def buildBackendService(serviceName, useExtraPackages = false) {
                 exit 1
             fi
             
+            # Clean node_modules if exists to avoid conflicts
+            if [ -d "node_modules" ]; then
+                echo "🧹 Cleaning existing node_modules..."
+                rm -rf node_modules package-lock.json
+            fi
+            
             npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
-            
-            ${useExtraPackages ? '''
-            echo "Installing extra packages for webpack..."
-            npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
-            ''' : ''}
-            
+        """
+        
+        // Conditionally install extra packages (only for tb-rbac-backend)
+        if (useExtraPackages == true) {
+            sh """
+                echo "Installing extra packages for webpack..."
+                npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
+            """
+        }
+        
+        // Run the build
+        sh """
             npm run build
             
             if [ ! -d "dist" ]; then
