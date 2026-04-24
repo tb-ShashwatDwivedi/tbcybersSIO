@@ -48,6 +48,7 @@ def buildBackendService(serviceName, useExtraPackages = false) {
         sh """
             set -e
             echo "📦 Building backend: ${serviceName}"
+            echo "📦 Extra packages needed: ${useExtraPackages}"
             
             # Validate package.json exists
             if [ ! -f "package.json" ]; then
@@ -58,20 +59,42 @@ def buildBackendService(serviceName, useExtraPackages = false) {
                 exit 1
             fi
             
-            npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
+            # Clean node_modules but keep package-lock.json
+            rm -rf node_modules
             
-            ${useExtraPackages ? '''
-            echo "Installing extra packages for webpack..."
-            npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
-            ''' : ''}
+            # Use npm ci for faster, reliable CI builds
+            if [ -f package-lock.json ]; then
+                echo "📦 Using npm ci from package-lock.json"
+                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
+            else
+                echo "⚠️ No package-lock.json found, generating one..."
+                npm install --legacy-peer-deps --no-audit --no-fund --package-lock-only
+                npm ci --legacy-peer-deps --no-audit --no-fund --prefer-offline
+            fi
             
+            # Only install extra packages if explicitly required
+            if [ "${useExtraPackages}" = "true" ]; then
+                echo "📦 Installing extra packages for webpack in ${serviceName}..."
+                npm install copy-webpack-plugin webpack-node-externals babel-loader @babel/core @babel/preset-env --save-dev --no-audit --no-fund
+            else
+                echo "✅ Skipping extra packages for ${serviceName} (not required)"
+            fi
+            
+            # Run build
+            echo "🔨 Running build command for ${serviceName}..."
             npm run build
             
+            # Validate build output
             if [ ! -d "dist" ]; then
                 echo "❌ Build failed: dist directory not found for ${serviceName}"
+                echo "Contents of directory:"
+                ls -la
                 exit 1
             fi
+            
             echo "✅ ${serviceName} built successfully"
+            echo "📊 Build output size:"
+            du -sh dist/ || true
         """
     }
 }
