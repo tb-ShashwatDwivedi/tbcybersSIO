@@ -142,12 +142,10 @@ pipeline {
                     }
                     steps {
                         script {
-                            // Build shared-lib first
                             stage('Build: shared-lib (Dependency)') {
                                 buildFrontendService('shared-lib')
                             }
                             
-                            // Build the rest frontend services in parallel
                             stage('Build the rest frontend') {
                                 script {
                                     def frontendBuilds = [:]
