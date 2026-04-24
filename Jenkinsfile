@@ -273,10 +273,12 @@ pipeline {
                         # Build only necessary services based on BUILD_TYPE
                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
                             echo "Building frontend images only..."
+                            DOCKER_BUILDKIT=0 CYB_MF_HOST_IP=${env.CYB_MF_HOST_IP} VERSION=${params.VERSION} \\
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${FRONTEND_SERVICES.join(" ")}
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
                             echo "Building backend images only..."
                             BACKEND_NAMES="${BACKEND_SERVICES.collect { it.name }.join(" ")}"
+                            DOCKER_BUILDKIT=0 CYB_MF_HOST_IP=${env.CYB_MF_HOST_IP} VERSION=${params.VERSION} \\
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel \${BACKEND_NAMES}
                         else
                             echo "Building all images..."
