@@ -184,22 +184,24 @@ pipeline {
                     }
                     steps {
                         script {
-                            stage('Build: shared-lib (Dependency)') {
-                                buildFrontendService('shared-lib')
+                            // Build shared-lib first
+                            buildFrontendService('shared-lib')
+                            
+                            // Then build the rest in parallel
+                            def frontendBuilds = [:]
+                            def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
+                            
+                            // CRITICAL FIX: Use unique() to prevent duplicates
+                            otherServices = otherServices.unique()
+                            
+                            for (svc in otherServices) {
+                                frontendBuilds[svc] = {
+                                    buildFrontendService(svc)
+                                }
                             }
                             
-                            stage('Build the rest frontend') {
-                                script {
-                                    def frontendBuilds = [:]
-                                    def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
-                                    for (svc in otherServices) {
-                                        frontendBuilds[svc] = { buildFrontendService(svc) }
-                                    }
-                                    
-                                    if (frontendBuilds.size() > 0) {
-                                        parallel frontendBuilds
-                                    }
-                                }
+                            if (frontendBuilds.size() > 0) {
+                                parallel frontendBuilds
                             }
                         }
                     }
@@ -212,7 +214,10 @@ pipeline {
                     steps {
                         script {
                             def backendBuilds = [:]
-                            for (backend in BACKEND_SERVICES) {
+                            // CRITICAL FIX: Ensure unique backend services
+                            def uniqueBackends = BACKEND_SERVICES.unique { it.name }
+                            
+                            for (backend in uniqueBackends) {
                                 backendBuilds[backend.name] = { 
                                     buildBackendService(backend.name, backend.needExtraPackages) 
                                 }
