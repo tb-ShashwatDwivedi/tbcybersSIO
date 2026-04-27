@@ -119,7 +119,7 @@ app.use((req, res, next) => {
   });
 });
 
-app.use(compression());
+// app.use(compression());
 
 // Request logging middleware
 const nodeEnv = process.env.NODE_ENV || 'development';

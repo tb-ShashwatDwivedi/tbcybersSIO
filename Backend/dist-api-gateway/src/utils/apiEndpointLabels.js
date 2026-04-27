@@ -42,6 +42,10 @@ const ENDPOINT_LABELS = {
   "PUT /connect/api/v1/connectors": "Update Connector",
   "DELETE /connect/api/v1/connectors": "Delete Connector",
   "PATCH /connect/api/v1/connectors/:connectorId": "Update Connector Status",
+  "POST /api/assets/importAssets": "Import Assets",
+  "POST /api/assets/bulkImport": "Bulk Import Assets",
+  "DELETE /api/assets/deleteAsset": "Delete Asset",
+  "PUT /api/assets/updateAsset": "Update Asset",
   //report schedule
   "POST /tbsiem/reportSchedule/createSchedule": "Create SIEM Report Schedule",
   "GET /tbsiem/reportSchedule/": "Get SIEM Report Schedule",

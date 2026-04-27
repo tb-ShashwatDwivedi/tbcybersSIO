@@ -447,7 +447,7 @@ const validateLicense = async (licenseData) => {
 const renewLicense = async (licenseId, payload) => {
   try {
     const {
-      new_end_date,
+      end_date,
       eps_value,
       storage_value,
       status,
@@ -460,9 +460,9 @@ const renewLicense = async (licenseId, payload) => {
     let index = 1;
 
     // Optional updates
-    if (new_end_date) {
+    if (end_date !== undefined) {
       updates.push(`end_date = $${index++}`);
-      values.push(new_end_date);
+      values.push(end_date);
     }
 
     if (eps_value !== undefined) {
@@ -525,7 +525,7 @@ const renewLicense = async (licenseId, payload) => {
     logger.info('License renewed successfully', {
       licenseId,
       updatedFields: {
-        new_end_date,
+        end_date,
         eps_value,
         storage_value,
         status,

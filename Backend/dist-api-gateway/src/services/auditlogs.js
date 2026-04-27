@@ -56,49 +56,49 @@ function buildSummary(method = '', endpoint = '', statusCode = 0) {
 }
 
 const auditLogs = {};
-auditLogs.insertLog = async (payload = {}) => {
-    const {
-        userId = null,
-        username = null,
-        productId = null,
-        serviceName = null,
-        method = null,
-        endpoint = null,
-        statusCode = null,
-        ipAddress = null,
-        userAgent = null,
-        responseTimeMs = null,
-        metadata = {},
-        summary = null
-    } = payload;
+// auditLogs.insertLog = async (payload = {}) => {
+//     const {
+//         userId = null,
+//         username = null,
+//         productId = null,
+//         serviceName = null,
+//         method = null,
+//         endpoint = null,
+//         statusCode = null,
+//         ipAddress = null,
+//         userAgent = null,
+//         responseTimeMs = null,
+//         metadata = {},
+//         summary = null
+//     } = payload;
 
-    const result = await query(
-        `
-        INSERT INTO cybersio_audit_logs
-        (user_id, username, product_id, service_name, method, endpoint, status_code,
-         ip_address, user_agent, response_time_ms, metadata, summary)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-        RETURNING *;
-        `,
-        [
-            userId,
-            username,
-            productId,
-            serviceName,
-            method,
-            endpoint,
-            statusCode,
-            ipAddress,
-            userAgent,
-            responseTimeMs,
-            metadata,
-            summary
-        ],
-        { isWrite: true }
-    );
+//     const result = await query(
+//         `
+//         INSERT INTO cybersio_audit_logs
+//         (user_id, username, product_id, service_name, method, endpoint, status_code,
+//          ip_address, user_agent, response_time_ms, metadata, summary)
+//         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+//         RETURNING *;
+//         `,
+//         [
+//             userId,
+//             username,
+//             productId,
+//             serviceName,
+//             method,
+//             endpoint,
+//             statusCode,
+//             ipAddress,
+//             userAgent,
+//             responseTimeMs,
+//             metadata,
+//             summary
+//         ],
+//         { isWrite: true }
+//     );
 
-    return result.rows[0];
-};
+//     return result.rows[0];
+// };
 
 auditLogs.getLogs = async (page, limit, search) => {
     const offset = page * limit;

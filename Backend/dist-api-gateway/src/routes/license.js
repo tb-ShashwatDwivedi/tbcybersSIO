@@ -299,7 +299,7 @@ router.patch(
       .isInt({ min: 1 })
       .withMessage('Valid numeric license ID is required'),
 
-    body('new_end_date')
+    body('end_date')
       .optional()
       .isISO8601()
       .withMessage('new_end_date must be a valid ISO 8601 date'),
@@ -327,7 +327,7 @@ router.patch(
       .withMessage('support_end_date must be a valid ISO 8601 date'),
     body().custom((value) => {
       const hasUpdatableField =
-        value?.new_end_date !== undefined ||
+        value?.end_date !== undefined ||
         value?.eps_value !== undefined ||
         value?.storage_value !== undefined ||
         value?.status !== undefined ||

@@ -10,10 +10,12 @@ const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
 const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
+const auditLogRoutes = require('./auditLog');
 const requestContext = require('../utils/requestContext');
 const { licenseMiddleware } = require('../middleware/licenseMiddleware');
 const { auditMiddleware } = require('../middleware/auditLogMiddleware');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
+const { authMiddleware } = require('../middleware/authMiddleware');
 const assetsRoutes = require('./assets');
 const { getActiveLicenseByProduct } = require('../services/licenseService');
 // Load environment variables directly from .env
@@ -33,8 +35,9 @@ const auditLogsAuthMiddleware = (req, res, next) => {
 };
 
 router.use('/api/auth', auditMiddleware({ serviceName: 'authentication' }), authRoutes);
-router.use('/api/auditlogs', auditMiddleware({ serviceName: 'cybersio-audit-logs' }), auditLogsRoutes);
-router.use('/api/assets', auditMiddleware({ serviceName: 'cybersio-assets' }), assetsRoutes);
+router.use('/api/auditlogs', authMiddleware, auditMiddleware({ serviceName: 'cybersio-audit-logs' }), auditLogsRoutes);
+router.use('/api/auditlog',  auditLogRoutes);
+router.use('/api/assets',authMiddleware, auditMiddleware({ serviceName: 'cybersio-assets' }), assetsRoutes);
 router.use('/api/v1/license', licenseRoutes);
 router.use('/third-party', thirdPartyRoutes);
 // router.use('/v1/tbpam', tbpamRoutes);
