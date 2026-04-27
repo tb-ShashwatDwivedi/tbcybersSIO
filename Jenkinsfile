@@ -184,30 +184,22 @@ pipeline {
                     }
                     steps {
                         script {
-                            // Build shared-lib first
-                            buildFrontendService('shared-lib')
-                            
-                            // Build the rest in parallel
-                            def frontendBuilds = [:]
-                            
-                            // Convert to Set to remove duplicates, then back to list
-                            def otherServices = []
-                            def seen = [:]
-                            for (svc in FRONTEND_SERVICES) {
-                                if (svc != 'shared-lib' && !seen.containsKey(svc)) {
-                                    seen[svc] = true
-                                    otherServices.add(svc)
-                                }
+                            stage('Build: shared-lib (Dependency)') {
+                                buildFrontendService('shared-lib')
                             }
                             
-                            for (svc in otherServices) {
-                                frontendBuilds[svc] = {
-                                    buildFrontendService(svc)
+                            stage('Build the rest frontend') {
+                                script {
+                                    def frontendBuilds = [:]
+                                    def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
+                                    for (svc in otherServices) {
+                                        frontendBuilds[svc] = { buildFrontendService(svc) }
+                                    }
+                                    
+                                    if (frontendBuilds.size() > 0) {
+                                        parallel frontendBuilds
+                                    }
                                 }
-                            }
-                            
-                            if (frontendBuilds.size() > 0) {
-                                parallel frontendBuilds
                             }
                         }
                     }
@@ -220,18 +212,7 @@ pipeline {
                     steps {
                         script {
                             def backendBuilds = [:]
-                            
-                            // Remove duplicates from BACKEND_SERVICES
-                            def uniqueBackends = []
-                            def seenNames = [:]
                             for (backend in BACKEND_SERVICES) {
-                                if (!seenNames.containsKey(backend.name)) {
-                                    seenNames[backend.name] = true
-                                    uniqueBackends.add(backend)
-                                }
-                            }
-                            
-                            for (backend in uniqueBackends) {
                                 backendBuilds[backend.name] = { 
                                     buildBackendService(backend.name, backend.needExtraPackages) 
                                 }
