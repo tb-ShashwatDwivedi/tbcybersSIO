@@ -187,12 +187,18 @@ pipeline {
                             // Build shared-lib first
                             buildFrontendService('shared-lib')
                             
-                            // Then build the rest in parallel
+                            // Build the rest in parallel
                             def frontendBuilds = [:]
-                            def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
                             
-                            // CRITICAL FIX: Use unique() to prevent duplicates
-                            otherServices = otherServices.unique()
+                            // Convert to Set to remove duplicates, then back to list
+                            def otherServices = []
+                            def seen = [:]
+                            for (svc in FRONTEND_SERVICES) {
+                                if (svc != 'shared-lib' && !seen.containsKey(svc)) {
+                                    seen[svc] = true
+                                    otherServices.add(svc)
+                                }
+                            }
                             
                             for (svc in otherServices) {
                                 frontendBuilds[svc] = {
@@ -214,8 +220,16 @@ pipeline {
                     steps {
                         script {
                             def backendBuilds = [:]
-                            // CRITICAL FIX: Ensure unique backend services
-                            def uniqueBackends = BACKEND_SERVICES.unique { it.name }
+                            
+                            // Remove duplicates from BACKEND_SERVICES
+                            def uniqueBackends = []
+                            def seenNames = [:]
+                            for (backend in BACKEND_SERVICES) {
+                                if (!seenNames.containsKey(backend.name)) {
+                                    seenNames[backend.name] = true
+                                    uniqueBackends.add(backend)
+                                }
+                            }
                             
                             for (backend in uniqueBackends) {
                                 backendBuilds[backend.name] = { 
