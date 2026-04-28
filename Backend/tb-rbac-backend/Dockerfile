@@ -5,7 +5,7 @@ WORKDIR /app
 
 # Copy the dist directory containing bundle files
 COPY dist/ ./dist/
-CMD ["cd /app/dist && npm install --only=production --legacy-peer-deps"]
+RUN cd /app/dist && npm install --only=production --legacy-peer-deps
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
 COPY dist/config/ ./config/
