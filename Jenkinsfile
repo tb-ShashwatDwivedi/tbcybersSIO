@@ -121,7 +121,7 @@ pipeline {
         
         stage('Build') {
             parallel {
-                stage('Frontend Services') {
+                stage('Frontend') {
                     when {
                         expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend' }
                     }
@@ -149,7 +149,7 @@ pipeline {
                     }
                 }
                 
-                stage('Backend Services') {
+                stage('Backend') {
                     when {
                         expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' }
                     }
@@ -179,7 +179,7 @@ pipeline {
         
         /* ===== REST OF YOUR PIPELINE UNCHANGED ===== */
         
-        stage('Prepare Artifacts') {
+        stage('Artifacts Generation') {
             steps {
                 script {
                     if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Frontend') {
