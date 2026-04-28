@@ -12,7 +12,7 @@ COPY dist/ ./dist/
 COPY tb-thirdParty-ui.sh ./tb-thirdParty-ui.sh
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
-RUN chmod +x ./tb-thirdParty-ui.sh
+CMD ["chmod +x ./tb-thirdParty-ui.sh"]
 
 # Expose port
 EXPOSE 9005
