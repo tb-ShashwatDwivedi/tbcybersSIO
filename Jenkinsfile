@@ -195,6 +195,7 @@ pipeline {
                                 if [ -d "\$svc/dist" ]; then
                                     mkdir -p ${env.FRONTEND_WORKSPACE}/\$svc
                                     cp -r \$svc/dist ${env.FRONTEND_WORKSPACE}/\$svc/
+                                    cp -r \$svc/*.sh ${env.FRONTEND_WORKSPACE}/\$svc/
                                     cp \$svc/Dockerfile ${env.FRONTEND_WORKSPACE}/\$svc/ 2>/dev/null || true
                                 else
                                     echo "❌ \$svc/dist not found!"
