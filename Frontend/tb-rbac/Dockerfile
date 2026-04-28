@@ -12,7 +12,7 @@ COPY dist/ ./dist/
 COPY tb-rbac.sh ./tb-rbac.sh
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
-RUN chmod +x ./tb-rbac.sh
+CMD ["chmod +x ./tb-rbac.sh"]
 
 # Expose port
 EXPOSE 9003
