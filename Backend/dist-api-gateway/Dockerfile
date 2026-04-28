@@ -1,4 +1,4 @@
-FROM my-node-base:24.5.0
+FROM tb-cybersio-base:latest
 
 # Set working directory
 WORKDIR /app
@@ -13,5 +13,3 @@ EXPOSE 8085
 
 # Run the application from dist directory
 CMD ["bash", "-c", "pm2 start --name=dist-api-gateway \"node dist/bundle.js\" && tail -f /dev/null"]
-
-
