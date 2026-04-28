@@ -10,8 +10,8 @@ WORKDIR /app
 # Copy dist files to /app
 COPY dist/ ./dist/
 COPY tb-cybersio-ui.sh ./tb-cybersio-ui.sh
-COPY certificate.pem /opt/certificate.pem
-COPY key.pem /opt/key.pem
+# COPY certificate.pem /opt/certificate.pem
+# COPY key.pem /opt/key.pem
 RUN chmod +x ./tb-cybersio-ui.sh
 
 # Expose port
