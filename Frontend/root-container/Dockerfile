@@ -11,7 +11,7 @@ COPY dist/ ./dist/
 COPY root-container.sh ./root-container.sh
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
-RUN chmod +x ./root-container.sh
+CMD ["chmod +x ./root-container.sh"]
 
 
 # Expose port
