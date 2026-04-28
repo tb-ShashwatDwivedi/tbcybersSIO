@@ -12,7 +12,7 @@ COPY dist/ ./dist/
 COPY tb-cybersio-ui.sh ./tb-cybersio-ui.sh
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
-CMD ["chmod +x ./tb-cybersio-ui.sh"]
+RUN chmod +x ./tb-cybersio-ui.sh
 
 # Expose port
 EXPOSE 9004
