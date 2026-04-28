@@ -222,6 +222,37 @@ pipeline {
                 }
             }
         }
+
+        stage('Certificate Generation') {
+            steps {
+                script {
+                    sh """
+                        set -e
+        
+                        CERT_DIR="/home/jenkins/workspace/tb-CyberSIO/certs"
+        
+                        mkdir -p \$CERT_DIR
+                        cd \$CERT_DIR
+        
+                        if [ ! -f certificate.pem ] || [ ! -f key.pem ]; then
+                            echo "🔐 Generating SSL certificates..."
+        
+                            openssl req -x509 -nodes -days 365 \\
+                            -newkey rsa:2048 \\
+                            -keyout key.pem \\
+                            -out certificate.pem \\
+                            -subj "/C=IN/ST=DL/L=Delhi/O=Cybersio/OU=DevOps/CN=localhost"
+        
+                            echo "✅ Certificates generated"
+                        else
+                            echo "✅ Certificates already exist, skipping..."
+                        fi
+        
+                        ls -la
+                    """
+                }
+            }
+        }
         
         stage('Docker Build') {
             steps {
