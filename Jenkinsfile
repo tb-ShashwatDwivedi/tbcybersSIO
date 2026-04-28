@@ -134,9 +134,11 @@ pipeline {
                             stage('Build the rest frontend') {
                                 def frontendBuilds = [:]
                                 def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
-                                
                                 for (svc in otherServices) {
-                                    frontendBuilds[svc] = { buildFrontend(svc) }
+                                    def serviceName = svc
+                                    frontendBuilds[serviceName] = {
+                                        buildFrontend(serviceName)
+                                    }
                                 }
                                 
                                 if (frontendBuilds.size() > 0) {
@@ -156,13 +158,14 @@ pipeline {
                             def backendBuilds = [:]
                             
                             for (backend in BACKEND_SERVICES) {
-                                if (backend.needExtraPackages) {
-                                    backendBuilds[backend.name] = {
-                                        buildBackendWithExtras(backend.name)
-                                    }
-                                } else {
-                                    backendBuilds[backend.name] = {
-                                        buildBackend(backend.name)
+                                def svc = backend.name
+                                def needExtras = backend.needExtraPackages
+                            
+                                backendBuilds[svc] = {
+                                    if (needExtras) {
+                                        buildBackendWithExtras(svc)
+                                    } else {
+                                        buildBackend(svc)
                                     }
                                 }
                             }
