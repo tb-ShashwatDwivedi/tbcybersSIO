@@ -8,7 +8,7 @@ COPY dist/ ./dist/
 COPY root-config.sh ./root-config.sh
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
-CMD "[chmod +x ./root-config.sh"]
+RUN chmod +x ./root-config.sh
 # Expose port
 EXPOSE 9000
 
