@@ -1,4 +1,4 @@
-def FRONTEND_SERVICES = ["shared-lib", "root-config", "root-container", "tb-cybersio-ui", "tb-thirdParty-ui", "tb-rbac"]
+def FRONTEND_SERVICES = ["shared-lib", "root-config", "root-container", "tb-cybersio-ui", "tb-thirdparty-ui", "tb-rbac"]
 
 def BACKEND_SERVICES = [
     [name: "dist-api-gateway", needExtraPackages: false],
