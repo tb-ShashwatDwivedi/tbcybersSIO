@@ -207,7 +207,7 @@ pipeline {
                     if (env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend') {
                         for (backend in BACKEND_SERVICES) {
                             def service = backend.name
-                            def versionFolder = "${env.BACKEND_WORKSPACE}/${service}-${params.VERSION}"
+                            def versionFolder = "${env.BACKEND_WORKSPACE}/${service}"
                             
                             sh """
                                 set -e
@@ -226,19 +226,25 @@ pipeline {
         stage('Docker Build') {
             steps {
                 script {
+                    def backendNames = BACKEND_SERVICES.collect { it.name }.join(" ")
+        
                     sh """
                         if [ ! -f "${env.DOCKER_COMPOSE_FILE}" ]; then
                             echo "❌ docker-compose.yaml not found"
                             exit 1
                         fi
+        
+                        export DOCKER_BUILDKIT=1
+                        export COMPOSE_DOCKER_CLI_BUILD=1
                         
                         echo "🐳 Building Docker images..."
                         
                         if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${FRONTEND_SERVICES.join(" ")}
+                        
                         elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            BACKEND_NAMES="${BACKEND_SERVICES.collect { it.name }.join(" ")}"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel \${BACKEND_NAMES}
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel ${backendNames}
+                        
                         else
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} build --parallel
                         fi
