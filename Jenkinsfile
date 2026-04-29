@@ -291,7 +291,7 @@ pipeline {
                     set -e
         
                     echo "🧹 Cleaning previous containers..."
-                    docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes 2>/dev/null || true
+                    docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes || true
         
                     echo "🚀 Starting containers..."
                     docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
@@ -305,28 +305,24 @@ pipeline {
                     while [ \$ELAPSED -lt \$TIMEOUT ]; do
                         echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
         
-                        # Get status of all containers
                         STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
         
-                        # Check if all are running
-                        NOT_RUNNING=\$(echo "\$STATUS" | jq -r '.[] | select(.State != "running")')
+                        NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
         
                         if [ -z "\$NOT_RUNNING" ]; then
                             echo "✅ All containers are running!"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
                             exit 0
                         fi
+        
+                        echo "⚠️ Some containers not running yet:"
+                        echo "\$NOT_RUNNING"
         
                         sleep \$INTERVAL
                         ELAPSED=\$((ELAPSED + INTERVAL))
                     done
         
-                    echo "❌ Validation failed: Some containers are not running"
+                    echo "❌ Timeout reached. Some containers failed to start!"
                     docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
-        
-                    echo "📜 Container logs (last 50 lines):"
-                    docker compose -f ${env.DOCKER_COMPOSE_FILE} logs --tail=50
-        
                     exit 1
                 """
             }
