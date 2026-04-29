@@ -18,4 +18,4 @@ RUN chmod +x ./tb-rbac.sh
 EXPOSE 9003
 
 # Start nginx with dynamic configuration
-CMD ["./tb-rbac.sh"]
+CMD ["bash", "./tb-rbac.sh"]
