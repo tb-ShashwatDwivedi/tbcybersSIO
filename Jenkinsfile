@@ -75,9 +75,9 @@ pipeline {
             description: 'Select build scope'
         )
         
-        choice(
+        string(
             name: 'VERSION',
-            choices: ['2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13'],
+            defaultValue: '2.0.0',
             description: 'Release version'
         )
         
@@ -127,11 +127,11 @@ pipeline {
                     }
                     steps {
                         script {
-                            stage('Build: shared-lib (Dependency)') {
+                            stage('shared-lib (Dependency)') {
                                 buildFrontend('shared-lib')
                             }
                             
-                            stage('Build the rest frontend') {
+                            stage('Frontstack') {
                                 def frontendBuilds = [:]
                                 def otherServices = FRONTEND_SERVICES.findAll { it != 'shared-lib' }
                                 for (svc in otherServices) {
