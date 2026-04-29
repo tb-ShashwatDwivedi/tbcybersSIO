@@ -15,4 +15,4 @@ RUN chmod +x ./shared-lib.sh
 EXPOSE 9002
 
 # Run bundle.js with PM2
-CMD ["./shared-lib.sh"]
+CMD ["bash", "./shared-lib.sh"]
