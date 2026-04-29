@@ -18,4 +18,4 @@ RUN chmod +x ./tb-thirdParty-ui.sh
 EXPOSE 9005
 
 # Start nginx with dynamic configuration
-CMD ["./tb-thirdParty-ui.sh"]
+CMD ["bash", "./tb-thirdParty-ui.sh"]
