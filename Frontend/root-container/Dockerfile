@@ -17,7 +17,5 @@ RUN chmod +x ./root-container.sh
 # Expose port
 EXPOSE 9001
 
-
-
 # Start nginx with dynamic configuration
-CMD ["./root-container.sh"]
+CMD ["bash", "./root-container.sh"]
