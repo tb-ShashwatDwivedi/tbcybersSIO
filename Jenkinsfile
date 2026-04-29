@@ -282,45 +282,37 @@ pipeline {
         stage('Docker Run & Validate') {
             steps {
                 script {
-                    def backendNames = BACKEND_SERVICES.collect { it.name }.join(" ")
-                    def frontendNames = FRONTEND_SERVICES.join(" ")
+                    def backendNames = BACKEND_SERVICES.collect { it.name }
+                    def services = []
+        
+                    if (env.BUILD_TYPE == "Frontend") {
+                        services = FRONTEND_SERVICES
+                    } else if (env.BUILD_TYPE == "Backend") {
+                        services = backendNames
+                    } else {
+                        services = [] // empty means ALL
+                    }
+        
+                    def serviceList = services.join(" ")
         
                     sh """
                         set -e
-
-                        echo "🧹 Cleaning relevant containers..."
-
-                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            SERVICES="${frontendNames}"
-                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            SERVICES="${backendNames}"
+        
+                        echo "🧹 Cleaning previous containers..."
+        
+                        if [ -n "${serviceList}" ]; then
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} stop ${serviceList} || true
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f ${serviceList} || true
                         else
-                            SERVICES=""
-                        fi
-                        
-                        if [ -z "$SERVICES" ]; then
-                            echo "⚠️ Cleaning ALL services"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes
-                        else
-                            echo "⚠️ Cleaning only selected services: $SERVICES"
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} stop $SERVICES || true
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f $SERVICES || true
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes || true
                         fi
         
                         echo "🚀 Starting containers..."
         
-                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
-                            SERVICES="${frontendNames}"
-                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
-                            SERVICES="${backendNames}"
+                        if [ -n "${serviceList}" ]; then
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d ${serviceList}
                         else
-                            SERVICES=""
-                        fi
-        
-                        if [ -z "\$SERVICES" ]; then
                             docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
-                        else
-                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
                         fi
         
                         echo "⏳ Waiting for containers to be healthy/running..."
@@ -332,10 +324,10 @@ pipeline {
                         while [ \$ELAPSED -lt \$TIMEOUT ]; do
                             echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
         
-                            if [ -z "\$SERVICES" ]; then
-                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
+                            if [ -n "${serviceList}" ]; then
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps ${serviceList} --format json)
                             else
-                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES)
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
                             fi
         
                             NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
@@ -353,7 +345,13 @@ pipeline {
                         done
         
                         echo "❌ Timeout reached. Some containers failed to start!"
-                        docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
+        
+                        if [ -n "${serviceList}" ]; then
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} ps ${serviceList}
+                        else
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
+                        fi
+        
                         exit 1
                     """
                 }
