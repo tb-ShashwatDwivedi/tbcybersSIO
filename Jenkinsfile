@@ -293,9 +293,25 @@ pipeline {
         
                     sh """
                         set -e
-        
-                        echo "🧹 Cleaning previous containers..."
-                        docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes || true
+
+                        echo "🧹 Cleaning relevant containers..."
+
+                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            SERVICES="${frontendNames}"
+                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            SERVICES="${backendNames}"
+                        else
+                            SERVICES=""
+                        fi
+                        
+                        if [ -z "$SERVICES" ]; then
+                            echo "⚠️ Cleaning ALL services"
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes
+                        else
+                            echo "⚠️ Cleaning only selected services: $SERVICES"
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} stop $SERVICES || true
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} rm -f $SERVICES || true
+                        fi
         
                         echo "🚀 Starting containers..."
         
