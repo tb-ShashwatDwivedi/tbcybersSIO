@@ -13,4 +13,4 @@ RUN chmod +x ./root-config.sh
 EXPOSE 9000
 
 # Start nginx with dynamic configuration
-CMD ["./root-config.sh"]
+CMD ["bash", "./root-config.sh"]
