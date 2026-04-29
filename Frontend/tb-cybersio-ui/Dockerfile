@@ -18,4 +18,4 @@ RUN chmod +x ./tb-cybersio-ui.sh
 EXPOSE 9004
 
 # Start nginx with dynamic configuration
-CMD ["./tb-cybersio-ui.sh"]
+CMD ["bash", "./tb-cybersio-ui.sh"]
