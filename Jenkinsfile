@@ -287,44 +287,66 @@ pipeline {
         
         stage('Docker Run & Validate') {
             steps {
-                sh """
-                    set -e
+                script {
+                    def backendNames = BACKEND_SERVICES.collect { it.name }.join(" ")
+                    def frontendNames = FRONTEND_SERVICES.join(" ")
         
-                    echo "🧹 Cleaning previous containers..."
-                    docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes || true
+                    sh """
+                        set -e
         
-                    echo "🚀 Starting containers..."
-                    docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
+                        echo "🧹 Cleaning previous containers..."
+                        docker compose -f ${env.DOCKER_COMPOSE_FILE} down --remove-orphans --volumes || true
         
-                    echo "⏳ Waiting for containers to be healthy/running..."
+                        echo "🚀 Starting containers..."
         
-                    TIMEOUT=60
-                    INTERVAL=5
-                    ELAPSED=0
-        
-                    while [ \$ELAPSED -lt \$TIMEOUT ]; do
-                        echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
-        
-                        STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
-        
-                        NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
-        
-                        if [ -z "\$NOT_RUNNING" ]; then
-                            echo "✅ All containers are running!"
-                            exit 0
+                        if [ "${env.BUILD_TYPE}" = "Frontend" ]; then
+                            SERVICES="${frontendNames}"
+                        elif [ "${env.BUILD_TYPE}" = "Backend" ]; then
+                            SERVICES="${backendNames}"
+                        else
+                            SERVICES=""
                         fi
         
-                        echo "⚠️ Some containers not running yet:"
-                        echo "\$NOT_RUNNING"
+                        if [ -z "\$SERVICES" ]; then
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d
+                        else
+                            docker compose -f ${env.DOCKER_COMPOSE_FILE} up -d \$SERVICES
+                        fi
         
-                        sleep \$INTERVAL
-                        ELAPSED=\$((ELAPSED + INTERVAL))
-                    done
+                        echo "⏳ Waiting for containers to be healthy/running..."
         
-                    echo "❌ Timeout reached. Some containers failed to start!"
-                    docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
-                    exit 1
-                """
+                        TIMEOUT=60
+                        INTERVAL=5
+                        ELAPSED=0
+        
+                        while [ \$ELAPSED -lt \$TIMEOUT ]; do
+                            echo "🔍 Checking container status... (\$ELAPSED/\$TIMEOUT sec)"
+        
+                            if [ -z "\$SERVICES" ]; then
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json)
+                            else
+                                STATUS=\$(docker compose -f ${env.DOCKER_COMPOSE_FILE} ps --format json \$SERVICES)
+                            fi
+        
+                            NOT_RUNNING=\$(echo "\$STATUS" | jq -s -r '.[] | select(.State != "running")')
+        
+                            if [ -z "\$NOT_RUNNING" ]; then
+                                echo "✅ All containers are running!"
+                                exit 0
+                            fi
+        
+                            echo "⚠️ Some containers not running yet:"
+                            echo "\$NOT_RUNNING"
+        
+                            sleep \$INTERVAL
+                            ELAPSED=\$((ELAPSED + INTERVAL))
+                        done
+        
+                        echo "❌ Timeout reached. Some containers failed to start!"
+                        docker compose -f ${env.DOCKER_COMPOSE_FILE} ps
+                        exit 1
+                    """
+                }
             }
         }
     }
