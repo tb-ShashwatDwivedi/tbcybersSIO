@@ -11,7 +11,7 @@ const pgHosts = process.env.PGHOST
       ? JSON.parse(process.env.PGHOST) 
       : [process.env.PGHOST])
   : ['localhost']; // Ensure it's always an array with default
-  console.log("pgHosts", pgHosts);
+  // console.log("pgHosts", pgHosts);
 
 // Database connection configuration
 const dbConfig = {
@@ -94,9 +94,9 @@ const updatePrimaryAndSecondary = async () => {
   primaryDBPool = newPrimary;
   secondaryDBPool = newSecondary;
 
-  console.log(
-    `Database roles updated. Primary: ${primaryDBPool?.options.host}, Secondary: ${secondaryDBPool?.options.host || "None"}`
-  );
+  // console.log(
+  //   `Database roles updated. Primary: ${primaryDBPool?.options.host}, Secondary: ${secondaryDBPool?.options.host || "None"}`
+  // );
 };
 
 // Function to get the current primary database pool
@@ -111,7 +111,7 @@ const getPrimaryDatabase = async () => {
 // Function to get the current secondary database pool
 const getSecondaryDatabase = async () => {
   if (!secondaryDBPool) {
-    console.log("Secondary database not available, using primary database instead");
+    // console.log("Secondary database not available, using primary database instead");
     await updatePrimaryAndSecondary();
     return await getPrimaryDatabase();
   }

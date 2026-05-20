@@ -244,7 +244,7 @@ console.log("licenseResult:::::::::", licenseResult.rows);
       const platformLicense = licenseResult.rows[0];
       if (!platformLicense) {
         return res.status(403).json({
-          error: 'No active platform license found',
+          message: 'No active platform license found',
           code: 'PLATFORM_LICENSE_NOT_ACTIVE'
         });
       }

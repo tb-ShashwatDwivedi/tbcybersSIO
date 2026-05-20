@@ -1,33 +1,9 @@
-const jwt = require('jsonwebtoken');
 const logger = require('../utils/logger');
+const { verifyToken } = require('./verifyTokenMiddleware');
 
 /**
  * RBAC Middleware for TBSYSLOG Services
  */
-
-const verifyToken = (req, res, next) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Access token required', code: 'TOKEN_REQUIRED', message: 'Authorization header with Bearer token is required' });
-    }
-    const token = authHeader.substring(7);
-    console.log('🔑 Raw JWT Token received (TBSYSLOG):', token ? token.substring(0, 50) + '...' : token);
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretkey');
-    req.user = {
-      userId: decoded.user_id,
-      roles: Array.isArray(decoded.roles) ? decoded.roles : (decoded.roles ? [decoded.roles] : []),
-      groups: Array.isArray(decoded.groups) ? decoded.groups : (decoded.groups ? [decoded.groups] : [])
-    };
-    logger.debug('Token verified successfully (TBSYSLOG)', { userId: req.user.userId, roles: req.user.roles });
-    next();
-  } catch (error) {
-    logger.error('Token verification failed (TBSYSLOG)', { error: error.message, token: req.headers.authorization ? 'present' : 'missing' });
-    if (error.name === 'JsonWebTokenError') return res.status(401).json({ error: 'Invalid token', code: 'INVALID_TOKEN', message: 'The provided token is invalid or malformed' });
-    if (error.name === 'TokenExpiredError') return res.status(401).json({ error: 'Token expired', code: 'TOKEN_EXPIRED', message: 'The provided token has expired' });
-    return res.status(401).json({ error: 'Authentication failed', code: 'AUTH_FAILED', message: 'Token verification failed' });
-  }
-};
 
 const checkSyslogRole = (req, res, next) => {
   try {

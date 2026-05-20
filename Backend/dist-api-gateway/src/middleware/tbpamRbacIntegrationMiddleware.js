@@ -1,6 +1,6 @@
-const jwt = require('jsonwebtoken');
 const logger = require('../utils/logger');
 const { checkPermission } = require('../services/rbacIntegration_temp');
+const { verifyToken } = require('./verifyTokenMiddleware');
 
 /**
  * RBAC Integration Middleware for TBPAM Services
@@ -8,82 +8,6 @@ const { checkPermission } = require('../services/rbacIntegration_temp');
  * This middleware integrates with the external RBAC service for policy-based authorization.
  * It provides a fallback mechanism to basic role-based checks if the RBAC service is unavailable.
  */
-
-/**
- * JWT Token verification and user extraction
- */
-const verifyToken = (req, res, next) => {
-  try {
-    const authHeader = req.headers.authorization;
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({
-        error: 'Access token required',
-        code: 'TOKEN_REQUIRED',
-        message: 'Authorization header with Bearer token is required'
-      });
-    }
-
-    const token = authHeader.substring(7); // Remove 'Bearer ' prefix
-    
-    // Log raw token for debugging
-    console.log('🔑 Raw JWT Token received (TBPAM Integration):', token.substring(0, 50) + '...');
-    
-    if (!token) {
-      return res.status(401).json({
-        error: 'Access token required',
-        code: 'TOKEN_REQUIRED',
-        message: 'Token cannot be empty'
-      });
-    }
-
-    // Verify JWT token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretkey');
-    
-    // Log decoded token information
-    // console.log('🔐 Decoded JWT Token (TBPAM Integration):', {
-    //   user_id: decoded.user_id,
-    //   roles: decoded.roles,
-    //   groups: decoded.groups,
-    //   iat: decoded.iat,
-    //   exp: decoded.exp,
-    //   fullToken: decoded
-    // });
-    
-    // Extract user information
-    req.user = {
-      userId: decoded.user_id,
-      roles: decoded.roles || [],
-      groups: decoded.groups || []
-    };
-    
-    next();
-  } catch (error) {
-    logger.error('JWT verification failed:', error);
-    
-    if (error.name === 'TokenExpiredError') {
-      return res.status(401).json({
-        error: 'Token expired',
-        code: 'TOKEN_EXPIRED',
-        message: 'Access token has expired'
-      });
-    }
-    
-    if (error.name === 'JsonWebTokenError') {
-      return res.status(401).json({
-        error: 'Invalid token',
-        code: 'INVALID_TOKEN',
-        message: 'Access token is invalid'
-      });
-    }
-    
-    return res.status(401).json({
-      error: 'Authentication failed',
-      code: 'AUTH_FAILED',
-      message: 'Failed to verify access token'
-    });
-  }
-};
 
 /**
  * Policy-based authorization using external RBAC service

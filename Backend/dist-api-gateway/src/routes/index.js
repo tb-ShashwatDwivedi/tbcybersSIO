@@ -1,616 +1,662 @@
 const express = require('express');
 const router = express.Router();
+
 const logger = require('../utils/logger');
-const { HttpsProxyAgent } = require("https-proxy-agent");
-const { createProxyMiddleware } = require("http-proxy-middleware");
+const { createProxyMiddleware } = require('http-proxy-middleware');
 const https = require('https');
-const newRbacRoutes = require('./rbac');
-const proxy = require("express-http-proxy");
+const axios = require('axios');
+
 const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
 const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
 const auditLogRoutes = require('./auditLog');
+const assetsRoutes = require('./assets');
+
 const requestContext = require('../utils/requestContext');
+
 const { licenseMiddleware } = require('../middleware/licenseMiddleware');
 const { auditMiddleware } = require('../middleware/auditLogMiddleware');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
 const { authMiddleware } = require('../middleware/authMiddleware');
-const assetsRoutes = require('./assets');
+const { asyncHandler } = require('../middleware/errorHandler');
+
 const { getActiveLicenseByProduct } = require('../services/licenseService');
-// Load environment variables directly from .env
+const { getProxyStats } = require('../middleware/proxy');
+
 require('dotenv').config();
 
 const proxyAgent = new https.Agent({
   rejectUnauthorized: false
 });
 
-const auditLogsAuthMiddleware = (req, res, next) => {
-  // Keep insert endpoint token-free while preserving auth for read/download APIs.
-  if (req.method === 'POST' && (req.path === '/' || req.path === '')) {
-    return next();
-  }
+const SERVICE_TARGET_CACHE_TTL_MS =
+  parseInt(process.env.SERVICE_TARGET_CACHE_TTL_MS, 10) || 10000;
 
-  return authMiddleware(req, res, next);
-};
+const SERVICE_HEALTH_TIMEOUT_MS =
+  parseInt(process.env.SERVICE_HEALTH_TIMEOUT_MS, 10) || 3000;
 
-router.use('/api/auth', auditMiddleware({ serviceName: 'authentication' }), authRoutes);
-router.use('/api/auditlogs', authMiddleware, auditMiddleware({ serviceName: 'cybersio-audit-logs' }), auditLogsRoutes);
-router.use('/api/auditlog',  auditLogRoutes);
-router.use('/api/assets',authMiddleware, auditMiddleware({ serviceName: 'cybersio-assets' }), assetsRoutes);
-router.use('/api/v1/license', licenseRoutes);
-router.use('/third-party', thirdPartyRoutes);
-// router.use('/v1/tbpam', tbpamRoutes);
-
-router.use(
-  "/v1/tbpam",
-  licenseMiddleware(process.env.TBPAM_PRODUCT_ID),
-  createProxyMiddleware({
-    target: `${process.env.TBPAM_SERVICE_URL}`.replace('/v1/tbpam', ''),
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/v1/tbpam": "/v1/tbpam" },
-
-    onProxyReq: (proxyReq, req, res) => {
-      // Capture and forward pam_token header
-      const pamToken = req.headers['pam_token'];
-      console.log('pamToken', pamToken);
-      if (pamToken) {
-        proxyReq.setHeader('pam_token', pamToken);
-        // Store in request context for any middleware that needs it
-        requestContext.run({ pam_token: pamToken }, () => { });
-      }
-      logger.debug('Proxying TBPAM request', {
-        url: req.originalUrl,
-        method: req.method,
-        hasPamToken: !!pamToken
-      });
-    },
-
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBPAM'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBPAM'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBPAM',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-router.use(
-  "/connect/api/v1",
-  // licenseMiddleware(process.env.TBPAM_PRODUCT_ID),
-  createProxyMiddleware({
-    target: `${process.env.TBCONNECTOR_SERVICE_URL}`.replace('/connect/api/v1', ''),
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/connect/api/v1": "/connect/api/v1" },
-
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBCONNECTOR'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBCONNECTOR'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBCONNECTOR',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-
-
-router.use(
-  "/api/v1/rbac",
-  createProxyMiddleware({
-    target: `${process.env.RBAC_SERVICE_URL}`.replace('/api/v1/rbac', ''),
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/api/v1/rbac": "/api/v1/rbac" },
-
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBRBAC'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBRBAC'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBRBAC',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-
-router.use(
-  "/api/v1",
-  licenseMiddleware(process.env.TBVA_PRODUCT_ID),
-  createProxyMiddleware({
-    target: `${process.env.TBVA_SERVICE_URL}`.replace('/api/v1', ''),
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/api/v1": "/api/v1" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBVA'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBVA'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBVA',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-
-router.use(
-  "/tbsiem",
-  verifyToken,
-  licenseMiddleware(process.env.TBSIEM_PRODUCT_ID),
-  auditMiddleware({ serviceName: 'tbSIEM' }),
-  createProxyMiddleware({
-    target: `${process.env.TBSIEM_SERVICE_URL}`,
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/tbsiem": "/tbsiem" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBSIEM'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBSIEM'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBSIEM',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-
-router.use(
-  "/v1/tbiam",
-  licenseMiddleware(process.env.TBIAM_PRODUCT_ID),
-  createProxyMiddleware({
-    target: `${process.env.TBIAM_SERVICE_URL}`,
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/v1/tbiam": "/v1/tbiam" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBIAM'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBIAM'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBIAM',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-router.use(
-  "/syslog",
-  verifyToken,
-  licenseMiddleware(process.env.TBSYSLOG_PRODUCT_ID),
-  auditMiddleware({ serviceName: 'tbsyslog' }),
-  createProxyMiddleware({
-    target: `${process.env.SYSLOG_SERVICE_URL}`,
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/syslog": "/syslog" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'SYSLOG'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'SYSLOG'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'SYSLOG',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-router.use(
-  "/tbsoar",
-  licenseMiddleware(process.env.TBSOAR_PRODUCT_ID),
-  createProxyMiddleware({
-    target: `${process.env.TBSOAR_SERVICE_URL}`,
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/tbsoar": "/tbsoar" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBSOAR'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBSOAR'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBSOAR',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-router.use(
-  "/tbueba",
-  licenseMiddleware(process.env.TBUEBA_PRODUCT_ID),
-  createProxyMiddleware({
-    target: `${process.env.TBUEBA_SERVICE_URL}`,
-    changeOrigin: true,
-    secure: false, // TBVA likely uses self-signed SSL
-    pathRewrite: { "^/tbueba": "/tbueba" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBUEBA'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBUEBA'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBUEBA',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-
-router.use(
-  "/v1/tbnac",
-  licenseMiddleware(process.env.TBNAC_PRODUCT_ID),
-  createProxyMiddleware({
-    target: process.env.TBNAC_SERVICE_URL || "https://192.168.0.81:9005",
-    changeOrigin: true,
-    secure: false,
-    agent: proxyAgent,
-    pathRewrite: { "^/v1/tbnac": "/v1/tbnac" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBNAC'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBNAC'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBNAC',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-
-router.use(
-  "/mcp",
-  createProxyMiddleware({
-    target: process.env.TBCHATBOT_SERVICE_URL,
-    changeOrigin: true,
-    secure: false,
-    agent: proxyAgent,
-    pathRewrite: { "^/chatbot": "/chatbot" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBNAC'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'CHATBOT'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'CHATBOT',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-router.use(
-  "/v1/tbpatch",
-  licenseMiddleware(process.env.TBPATCH_PRODUCT_ID),
-  createProxyMiddleware({
-    target: process.env.TBPATCH_SERVICE_URL,
-    changeOrigin: true,
-    secure: false,
-    agent: proxyAgent,
-    pathRewrite: { "^/v1/tbva": "/v1/tbva" },
-    onProxyRes: (proxyRes, req, res) => {
-      // Preserve the original status code from the microservice
-      if (proxyRes.statusCode) {
-        res.statusCode = proxyRes.statusCode;
-      }
-      logger.debug('Proxied response', {
-        statusCode: proxyRes.statusCode,
-        url: req.originalUrl,
-        service: 'TBPATCH'
-      });
-    },
-    onError: (err, req, res) => {
-      logger.error('Proxy error', {
-        error: err.message,
-        url: req.originalUrl,
-        service: 'TBPATCH'
-      });
-      if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Bad Gateway',
-          code: 'PROXY_ERROR',
-          service: 'TBPATCH',
-          message: 'Service temporarily unavailable'
-        });
-      }
-    }
-  })
-);
-
-
-
-
-
-
-const { asyncHandler } = require('../middleware/errorHandler');
-const { getProxyStats } = require('../middleware/proxy');
-
-
-
-
-// const rbacRoutes = require('./rbac_temp');
-// const tbsiemRoutes = require('./tbsiem');
-// const syslogRoutes = require('./syslog');
-// const tbiamRoutes = require('./tbiam');
-// const tbuebaRoutes = require('./tbueba');
-// const tbvaRoutes = require('./tbva');
-// at the top, with other requires
-
-// after other router.use(...) calls
-
-// RBAC routes (integrated directly)
-// router.use('/api/v1', rbacRoutes);
-
-// new RBAC routes (integrated directly)
-// router.use('/api/v1', newRbacRoutes);
-
-// Auth routes (integrated directly)
-
-// TBPAM routes (integrated directly)
-
-// License routes (integrated directly)
-
-// TBSIEM routes (integrated directly)
-// router.use('/tbsiem', tbsiemRoutes);
-
-
-// Syslog routes (integrated directly)
-// router.use('/syslog', syslogRoutes);
-
-// TBIAM routes (integrated directly)
-// router.use('/v1/tbiam', tbiamRoutes);
-
-// TBUEBA routes (integrated directly)
-// router.use('/tbueba', tbuebaRoutes);
-
-// TBVA routes (integrated directly)
-// router.use('/api/v1', tbvaRoutes);
-
+const HEALTHY_TARGET_CACHE = new Map();
 
 /**
- * Gateway Health Check
+ * Parse service targets from env
+ */
+const parseServiceTargets = (rawValue, fallbackValue) => {
+  if (!rawValue && !fallbackValue) return [];
+
+  const value = (rawValue || fallbackValue || '').trim();
+
+  if (!value) return [];
+
+  // JSON array support
+  if (value.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(value);
+
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item) => String(item).trim())
+          .filter(Boolean);
+      }
+    } catch (error) {
+      logger.warn('Failed to parse service target JSON array', {
+        value,
+        error: error.message
+      });
+    }
+  }
+
+  // CSV support
+  if (value.includes(',')) {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  return [value];
+};
+
+/**
+ * Remove trailing slash and optional suffix
+ */
+const stripTargetSuffix = (target, suffixToStrip) => {
+  let normalized = target.trim().replace(/\/+$/, '');
+
+  if (suffixToStrip && normalized.endsWith(suffixToStrip)) {
+    normalized = normalized.slice(
+      0,
+      normalized.length - suffixToStrip.length
+    );
+  }
+
+  return normalized;
+};
+
+/**
+ * Get healthy backend target
+ */
+const getHealthyTargetForService = async (
+  serviceName,
+  options = {}
+) => {
+  const {
+    envVarName,
+    fallbackTarget,
+    healthPath = '/health',
+    targetSuffixToStrip
+  } = options;
+
+  const now = Date.now();
+
+  const cachedTarget = HEALTHY_TARGET_CACHE.get(serviceName);
+
+  if (
+    cachedTarget &&
+    now - cachedTarget.checkedAt < SERVICE_TARGET_CACHE_TTL_MS
+  ) {
+    return cachedTarget.target;
+  }
+
+  const candidates = parseServiceTargets(
+    process.env[envVarName],
+    fallbackTarget
+  ).map((target) => ({
+    original: target,
+    proxyTarget: stripTargetSuffix(target, targetSuffixToStrip)
+  }));
+
+  for (const candidate of candidates) {
+    const healthUrl =
+      `${candidate.original.replace(/\/+$/, '')}${healthPath}`;
+
+    const requestOptions = {
+      timeout: SERVICE_HEALTH_TIMEOUT_MS
+    };
+
+    if (candidate.original.startsWith('https://')) {
+      requestOptions.httpsAgent = proxyAgent;
+    }
+
+    try {
+      const response = await axios.get(
+        healthUrl,
+        requestOptions
+      );
+
+      if (response.status >= 200 && response.status < 300) {
+        HEALTHY_TARGET_CACHE.set(serviceName, {
+          target: candidate.proxyTarget,
+          checkedAt: Date.now()
+        });
+
+        logger.info('Healthy service discovered', {
+          service: serviceName,
+          target: candidate.proxyTarget
+        });
+
+        return candidate.proxyTarget;
+      }
+    } catch (error) {
+      logger.warn('Service target health check failed', {
+        service: serviceName,
+        target: candidate.original,
+        healthUrl,
+        error: error.message
+      });
+    }
+  }
+
+  HEALTHY_TARGET_CACHE.delete(serviceName);
+
+  return null;
+};
+
+/**
+ * Resolve dynamic healthy proxy target
+ */
+const resolveHealthyProxyTarget = (
+  serviceName,
+  options = {}
+) => {
+  return async (req, res, next) => {
+    try {
+      const target = await getHealthyTargetForService(
+        serviceName,
+        options
+      );
+
+      if (!target) {
+        return res.status(503).json({
+          error: 'Service unavailable',
+          code: `${serviceName}_ALL_TARGETS_UNHEALTHY`,
+          service: serviceName,
+          message: `No healthy ${serviceName} target available`
+        });
+      }
+
+      req.dynamicProxyTarget = target;
+
+      return next();
+    } catch (error) {
+      logger.error('Dynamic proxy target resolution failed', {
+        service: serviceName,
+        error: error.message
+      });
+
+      return res.status(500).json({
+        error: 'Internal server error',
+        service: serviceName
+      });
+    }
+  };
+};
+
+/**
+ * Get initial proxy target
+ */
+const getInitialProxyTarget = (
+  envVarName,
+  fallbackTarget,
+  targetSuffixToStrip
+) => {
+  const firstTarget = parseServiceTargets(
+    process.env[envVarName],
+    fallbackTarget
+  )[0];
+
+  return firstTarget
+    ? stripTargetSuffix(firstTarget, targetSuffixToStrip)
+    : 'http://localhost';
+};
+
+/**
+ * Shared proxy handlers
+ */
+const createProxyConfig = ({
+  serviceName,
+  envVarName,
+  fallbackTarget,
+  routePrefix,
+  healthPath = '/health',
+  targetSuffixToStrip,
+  extraOnProxyReq
+}) => ({
+  target: getInitialProxyTarget(
+    envVarName,
+    fallbackTarget,
+    targetSuffixToStrip
+  ),
+
+  router: (req) => req.dynamicProxyTarget,
+
+  changeOrigin: true,
+
+  secure: false,
+
+  agent: proxyAgent,
+
+  pathRewrite: {
+    [`^${routePrefix}`]: routePrefix
+  },
+
+  onProxyReq: (proxyReq, req, res) => {
+    if (extraOnProxyReq) {
+      extraOnProxyReq(proxyReq, req, res);
+    }
+
+    logger.debug('Proxying request', {
+      service: serviceName,
+      url: req.originalUrl,
+      method: req.method,
+      target: req.dynamicProxyTarget
+    });
+  },
+
+  onProxyRes: (proxyRes, req, res) => {
+    if (proxyRes.statusCode) {
+      res.statusCode = proxyRes.statusCode;
+    }
+
+    logger.debug('Proxied response', {
+      service: serviceName,
+      url: req.originalUrl,
+      statusCode: proxyRes.statusCode
+    });
+  },
+
+  onError: (err, req, res) => {
+    logger.error('Proxy error', {
+      service: serviceName,
+      url: req.originalUrl,
+      error: err.message
+    });
+
+    if (!res.headersSent) {
+      return res.status(502).json({
+        error: 'Bad Gateway',
+        code: 'PROXY_ERROR',
+        service: serviceName,
+        message: 'Service temporarily unavailable'
+      });
+    }
+  }
+});
+
+/**
+ * Generic proxy route registration
+ */
+const registerProxyRoute = ({
+  route,
+  serviceName,
+  envVarName,
+  fallbackTarget,
+  productId,
+  verifyAuth = false,
+  enableAudit = false,
+  auditServiceName,
+  healthPath = '/health',
+  targetSuffixToStrip,
+  extraMiddleware = [],
+  extraOnProxyReq
+}) => {
+  const middlewares = [];
+
+  if (verifyAuth) {
+    middlewares.push(verifyToken);
+  }
+
+  if (productId) {
+    middlewares.push(
+      licenseMiddleware(productId)
+    );
+  }
+
+  if (enableAudit) {
+    middlewares.push(
+      auditMiddleware({
+        serviceName: auditServiceName || serviceName
+      })
+    );
+  }
+
+  if (extraMiddleware.length) {
+    middlewares.push(...extraMiddleware);
+  }
+
+  middlewares.push(
+    resolveHealthyProxyTarget(serviceName, {
+      envVarName,
+      fallbackTarget,
+      healthPath,
+      targetSuffixToStrip
+    })
+  );
+
+  middlewares.push(
+    createProxyMiddleware(
+      createProxyConfig({
+        serviceName,
+        envVarName,
+        fallbackTarget,
+        routePrefix: route,
+        healthPath,
+        targetSuffixToStrip,
+        extraOnProxyReq
+      })
+    )
+  );
+
+  router.use(route, ...middlewares);
+};
+
+/**
+ * Base routes
+ */
+router.use(
+  '/api/auth',
+  auditMiddleware({ serviceName: 'authentication' }),
+  authRoutes
+);
+
+router.use(
+  '/api/auditlogs',
+  authMiddleware,
+  auditMiddleware({
+    serviceName: 'cybersio-audit-logs'
+  }),
+  auditLogsRoutes
+);
+
+router.use('/api/auditlog', auditLogRoutes);
+
+router.use(
+  '/api/assets',
+  authMiddleware,
+  auditMiddleware({
+    serviceName: 'cybersio-assets'
+  }),
+  assetsRoutes
+);
+
+router.use('/api/v1/license', licenseRoutes);
+
+router.use('/third-party', thirdPartyRoutes);
+
+/**
+ * TBPAM
+ */
+registerProxyRoute({
+  route: '/v1/tbpam',
+  serviceName: 'TBPAM',
+  envVarName: 'TBPAM_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.81:9003',
+  productId: process.env.TBPAM_PRODUCT_ID,
+  healthPath: '/health',
+
+  extraOnProxyReq: (proxyReq, req) => {
+    const pamToken = req.headers['pam_token'];
+
+    if (pamToken) {
+      proxyReq.setHeader('pam_token', pamToken);
+
+      requestContext.run(
+        { pam_token: pamToken },
+        () => {}
+      );
+    }
+  }
+});
+
+/**
+ * TBCONNECTOR
+ */
+registerProxyRoute({
+  route: '/connect/api/v1',
+  serviceName: 'TBCONNECTOR',
+  envVarName: 'TBCONNECTOR_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.188:8080',
+  healthPath: '/health',
+  targetSuffixToStrip: '/connect/api/v1'
+});
+
+/**
+ * RBAC
+ */
+registerProxyRoute({
+  route: '/api/v1/rbac',
+  serviceName: 'RBAC',
+  envVarName: 'RBAC_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.178:9006',
+  healthPath: '/health',
+  targetSuffixToStrip: '/api/v1/rbac'
+});
+
+/**
+ * TBVA
+ */
+registerProxyRoute({
+  route: '/api/v1',
+  serviceName: 'TBVA',
+  envVarName: 'TBVA_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.33:3001/api/v1',
+  productId: process.env.TBVA_PRODUCT_ID,
+  healthPath: '/api/v1/health',
+  targetSuffixToStrip: '/api/v1'
+});
+
+/**
+ * TBSIEM
+ */
+registerProxyRoute({
+  route: '/tbsiem',
+  serviceName: 'TBSIEM',
+  envVarName: 'TBSIEM_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.20:5001',
+  productId: process.env.TBSIEM_PRODUCT_ID,
+  verifyAuth: true,
+  enableAudit: true,
+  auditServiceName: 'tbSIEM',
+  healthPath: '/health'
+});
+
+/**
+ * TBIAM
+ */
+registerProxyRoute({
+  route: '/v1/tbiam',
+  serviceName: 'TBIAM',
+  envVarName: 'TBIAM_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.34:9001',
+  productId: process.env.TBIAM_PRODUCT_ID,
+  healthPath: '/health'
+});
+
+/**
+ * SYSLOG
+ */
+registerProxyRoute({
+  route: '/syslog',
+  serviceName: 'SYSLOG',
+  envVarName: 'SYSLOG_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.20:5204',
+  productId: process.env.TBSYSLOG_PRODUCT_ID,
+  verifyAuth: true,
+  enableAudit: true,
+  auditServiceName: 'tbsyslog',
+  healthPath: '/health'
+});
+
+/**
+ * TBSOAR
+ */
+registerProxyRoute({
+  route: '/tbsoar',
+  serviceName: 'TBSOAR',
+  envVarName: 'TBSOAR_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.34:8001',
+  productId: process.env.TBSOAR_PRODUCT_ID,
+  healthPath: '/health'
+});
+
+/**
+ * TBUEBA
+ */
+registerProxyRoute({
+  route: '/tbueba',
+  serviceName: 'TBUEBA',
+  envVarName: 'TBUEBA_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.20:1443',
+  productId: process.env.TBUEBA_PRODUCT_ID,
+  healthPath: '/health'
+});
+
+/**
+ * TBNAC
+ */
+registerProxyRoute({
+  route: '/v1/tbnac',
+  serviceName: 'TBNAC',
+  envVarName: 'TBNAC_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.61:9005',
+  productId: process.env.TBNAC_PRODUCT_ID,
+  healthPath: '/'
+});
+
+/**
+ * CHATBOT
+ */
+registerProxyRoute({
+  route: '/mcp',
+  serviceName: 'TBCHATBOT',
+  envVarName: 'TBCHATBOT_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.72:5005',
+  healthPath: '/mcp/agent/health'
+});
+
+/**
+ * TBPATCH
+ */
+registerProxyRoute({
+  route: '/v1/tbpatch',
+  serviceName: 'TBPATCH',
+  envVarName: 'TBPATCH_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.19:8084',
+  productId: process.env.TBPATCH_PRODUCT_ID,
+  healthPath: '/health'
+});
+
+/**
+ * Gateway health
  */
 router.get('/health', asyncHandler(async (req, res) => {
   const serviceStats = await getProxyStats();
 
-  const gatewayName = process.env.GATEWAY_NAME || 'cybersio-api-gateway';
-  const gatewayVersion = process.env.GATEWAY_VERSION || '1.0.0';
-  const nodeEnv = process.env.NODE_ENV || 'development';
-
   const healthData = {
-    service: gatewayName,
-    version: gatewayVersion,
+    service:
+      process.env.GATEWAY_NAME ||
+      'cybersio-api-gateway',
+
+    version:
+      process.env.GATEWAY_VERSION || '1.0.0',
+
     status: 'OK',
+
     timestamp: new Date().toISOString(),
+
     uptime: process.uptime(),
-    environment: nodeEnv,
+
+    environment:
+      process.env.NODE_ENV || 'development',
+
     checks: {
       memory: {
-        used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
-        total: Math.round(process.memoryUsage().heapTotal / 1024 / 1020),
+        used: Math.round(
+          process.memoryUsage().heapUsed /
+          1024 /
+          1024
+        ),
+
+        total: Math.round(
+          process.memoryUsage().heapTotal /
+          1024 /
+          1024
+        ),
+
         unit: 'MB'
       },
+
       services: serviceStats.serviceStats
     }
   };
 
-  // Check if any critical services are down
-  const criticalServices = ['rbac', 'tbsiem', 'tbpam', 'tbiam', 'tbueba', 'tbva'];
-  const unhealthyServices = criticalServices.filter(service =>
-    !serviceStats.serviceStats.services[service]?.healthy
-  );
+  const criticalServices = [
+    'rbac',
+    'tbsiem',
+    'tbpam',
+    'tbiam',
+    'tbueba',
+    'tbva'
+  ];
+
+  const unhealthyServices =
+    criticalServices.filter(
+      (service) =>
+        !serviceStats.serviceStats.services?.[
+          service
+        ]?.healthy
+    );
 
   if (unhealthyServices.length > 0) {
     healthData.status = 'DEGRADED';
-    healthData.unhealthyServices = unhealthyServices;
+    healthData.unhealthyServices =
+      unhealthyServices;
+
     return res.status(503).json(healthData);
   }
 
-  res.status(200).json(healthData);
+  return res.status(200).json(healthData);
 }));
 
 /**
- * Clear Service Cache
+ * Clear cache
  */
 router.post('/cache/clear', asyncHandler(async (req, res) => {
   const { service } = req.body;
 
-  const { clearHealthCache } = require('../services/ServiceDiscovery');
+  const {
+    clearHealthCache
+  } = require('../services/ServiceDiscovery');
 
   if (service) {
     clearHealthCache(service);
-    logger.info('Health cache cleared for service', { service });
+
+    logger.info('Health cache cleared', {
+      service
+    });
   } else {
     clearHealthCache();
+
     logger.info('All health caches cleared');
   }
 
@@ -621,79 +667,77 @@ router.post('/cache/clear', asyncHandler(async (req, res) => {
 }));
 
 /**
- * Get Circuit Breaker Status
+ * Circuit breaker status
  */
 router.get('/circuit-breakers', asyncHandler(async (req, res) => {
-  const { getCircuitBreakerStatus } = require('../services/ServiceDiscovery');
-  const circuitBreakerStatus = getCircuitBreakerStatus();
+  const {
+    getCircuitBreakerStatus
+  } = require('../services/ServiceDiscovery');
 
   res.json({
-    circuitBreakers: circuitBreakerStatus,
+    circuitBreakers:
+      getCircuitBreakerStatus(),
+
     timestamp: new Date().toISOString()
   });
 }));
 
 /**
- * Get License Status / Enforce Limits
+ * Generic license endpoint creator
  */
-router.get('/getLicenseInfo', asyncHandler(async (req, res) => {
-  const productId = process.env.TBSIEM_PRODUCT_ID;
+const createLicenseEndpoint = (
+  route,
+  productEnvKey
+) => {
+  router.get(route, asyncHandler(async (req, res) => {
+    const productId =
+      process.env[productEnvKey];
 
-  if (!productId) {
-    const err = new Error('productId is required');
-    err.status = 400;
-    throw err;
-  }
+    if (!productId) {
+      const err = new Error(
+        'productId is required'
+      );
 
-  const lic = await getActiveLicenseByProduct(productId);
+      err.status = 400;
 
-  if (!lic) {
-    const err = new Error('No active license for product');
-    err.status = 402;
-    throw err;
-  }
-  console.log("-----------------lic--------------------", lic);
-  // If everything is OK
-  res.json({
-    success: true,
-    eps: lic.eps_value,
-    license_key: lic.license_key,
-    storage_GB: lic.storage_value,
-    created_at: lic.created_at,
-    updated_at: lic.updated_at,
-    timestamp: new Date().toISOString()
-  });
-}));
+      throw err;
+    }
 
-router.get('/getLicenseSyslogInfo', asyncHandler(async (req, res) => {
-  const productId = process.env.TBSYSLOG_PRODUCT_ID;
+    const lic =
+      await getActiveLicenseByProduct(
+        productId
+      );
 
-  if (!productId) {
-    const err = new Error('productId is required');
-    err.status = 400;
-    throw err;
-  }
+    if (!lic) {
+      const err = new Error(
+        'No active license for product'
+      );
 
-  const lic = await getActiveLicenseByProduct(productId);
+      err.status = 402;
 
-  if (!lic) {
-    const err = new Error('No active license for product');
-    err.status = 402;
-    throw err;
-  }
-  console.log("-----------------lic--------------------", lic);
-  // If everything is OK
-  res.json({
-    success: true,
-    eps: lic.eps_value,
-    license_key: lic.license_key,
-    storage_GB: lic.storage_value,
-    created_at: lic.created_at,
-    updated_at: lic.updated_at,
-    timestamp: new Date().toISOString()
-  });
-}));
+      throw err;
+    }
 
+    res.json({
+      success: true,
+      eps: lic.eps_value,
+      license_key: lic.license_key,
+      storage_GB: lic.storage_value,
+      created_at: lic.created_at,
+      updated_at: lic.updated_at,
+      timestamp: new Date().toISOString()
+    });
+  }));
+};
 
+createLicenseEndpoint(
+  '/getLicenseInfo',
+  'TBSIEM_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseSyslogInfo',
+  'TBSYSLOG_PRODUCT_ID'
+);
 
 module.exports = router;

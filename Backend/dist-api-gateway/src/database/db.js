@@ -482,7 +482,35 @@ ON CONFLICT (product_id) DO NOTHING;`,
   last_seen_at TIMESTAMP,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);`
+);`,
+
+`CREATE TABLE IF NOT EXISTS user_sessions (
+   session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+   user_id UUID NOT NULL
+     REFERENCES users(user_id)
+     ON DELETE CASCADE,
+
+   jwt_id UUID UNIQUE NOT NULL,
+
+   device_info TEXT,
+   ip_address TEXT,
+
+   refresh_token TEXT,
+
+   is_active BOOLEAN DEFAULT TRUE,
+   revoked BOOLEAN DEFAULT FALSE,
+
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   expires_at TIMESTAMP
+);`,
+
+`CREATE INDEX IF NOT EXISTS  idx_user_sessions_user_id ON user_sessions(user_id);`,
+
+`CREATE INDEX IF NOT EXISTS  idx_user_sessions_jwt_id ON user_sessions(jwt_id);`,
+
+`CREATE INDEX IF NOT EXISTS idx_user_sessions_active ON user_sessions(user_id, is_active, revoked);`
 ];
 
 

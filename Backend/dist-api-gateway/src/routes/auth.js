@@ -8,6 +8,19 @@ const { verifyToken } = require('../middleware/verifyTokenMiddleware');
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
 
+const clientIpFromReq = (req) => {
+  const forwardedForHeader = req.headers['x-forwarded-for'];
+  if (typeof forwardedForHeader === 'string' && forwardedForHeader.trim()) {
+    return forwardedForHeader.split(',')[0].trim();
+  }
+  return req.ip || undefined;
+};
+
+const sessionMetaFromReq = (req) => ({
+  ipAddress: clientIpFromReq(req) || null,
+  deviceInfo: req.get('user-agent') || null
+});
+
 // Add JSON parsing middleware specifically for auth routes
 router.use(express.json({ limit: '10mb' }));
 
@@ -41,6 +54,25 @@ router.get('/users',
   })
 );
 
+// Get basic user info by username
+router.get('/users/by-username/:username',
+  [
+    param('username').notEmpty().withMessage('Username is required')
+  ],
+  asyncHandler(async (req, res) => {
+    const { username } = req.params;
+
+    const result = await authIntegration.getUserBasicInfoByUsername(username);
+
+    logger.info('User basic info retrieved via gateway', {
+      username: result.user?.user_name,
+      userId: result.user?.user_id
+    });
+
+    res.json(result);
+  })
+);
+
 // Get Keycloak SSO authorization URL
 router.get('/sso/tbiam/url',
   asyncHandler(async (req, res) => {
@@ -63,7 +95,7 @@ router.post('/sso/tbiam/callback',
   asyncHandler(async (req, res) => {
     const { code } = req.body;
 
-    const result = await authIntegration.keycloakLogin(code);
+    const result = await authIntegration.keycloakLogin(code, sessionMetaFromReq(req));
 
     logger.info('Keycloak SSO login successful via gateway', {
       userId: result.user?.user_id,
@@ -115,7 +147,7 @@ router.post('/sso/tbiam/ropc',
   asyncHandler(async (req, res) => {
     const { username, password } = req.body;
 
-    const result = await authIntegration.keycloakRopcLogin(username, password);
+    const result = await authIntegration.keycloakRopcLogin(username, password, sessionMetaFromReq(req));
 
     console.log("result in ropc>>>>>>>", result);
 
@@ -168,7 +200,8 @@ router.post('/register',
       user_active_status,
       groups,
       roles,
-      admin_id: admin_id || null
+      admin_id: admin_id || null,
+      ...sessionMetaFromReq(req)
     });
 
     logger.info('User registered via gateway', {
@@ -186,15 +219,31 @@ router.post('/login',
   [
     body('email').isEmail().withMessage('Valid email is required'),
     body('password').notEmpty().withMessage('Password is required'),
-    body('useLdap').optional().isBoolean().withMessage('Use LDAP must be a boolean')
+    body('useLdap').optional().isBoolean().withMessage('Use LDAP must be a boolean'),
+    body('guacTotp').optional(),
+    body('guac-totp').optional()
   ],
   asyncHandler(async (req, res) => {
-    const { email, password, useLdap, username } = req.body;
+    const { email, password, useLdap, username, guacTotp: guacTotpCamel } = req.body;
+    const guacTotpRaw = req.body['guac-totp'] ?? guacTotpCamel;
+    const guacTotp =
+      guacTotpRaw == null || String(guacTotpRaw).trim() === ''
+        ? undefined
+        : String(guacTotpRaw).trim();
+
+    const forwardedForHeader = req.headers['x-forwarded-for'];
+    const tbpamForwardedFor =
+      (typeof forwardedForHeader === 'string' && forwardedForHeader.split(',')[0].trim()) ||
+      req.ip ||
+      undefined;
 
     const result = await authIntegration.loginUser({
       username,
       password,
-      useLdap
+      useLdap,
+      guacTotp,
+      tbpamForwardedFor,
+      ...sessionMetaFromReq(req)
     });
 
     logger.info('User logged in via gateway', {
@@ -234,10 +283,9 @@ router.post('/login',
 router.post('/logout',
   verifyToken,
   asyncHandler(async (req, res) => {
-    const { token } = req.body;
+    await authIntegration.revokeUserSession(req.user.userId, req.user.sessionId);
     res.json({
-      message: 'Logout successful',
-
+      message: 'Logout successful'
     });
   })
 );
