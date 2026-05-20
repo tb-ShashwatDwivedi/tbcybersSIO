@@ -44,13 +44,16 @@ const formatYTick = (value) => {
     }
     return value;
 };
-function BarChartComp({ showPopover = false, popoverContent = '', data = [], xAxisKey, yAxisKey, color = '#22c55e', height = 250, barSize = 12, title = "", onBarClick = () => { }, type = "dateAndTime" }) {
+function BarChartComp({ showPopover = false, popoverContent = '', data = [], xAxisKey, yAxisKey, color = '#22c55e', height = 250, barSize = 12, title = "", onBarClick = () => { }, type = "dateAndTime", compact = false }) {
 
+    const hasData = Array.isArray(data) && data.length > 0;
+    const titleClassName = compact ? "text-base font-semibold theme-text-primary" : "text-lg font-semibold theme-text-primary";
+    const axisFontSize = compact ? 10 : 12;
 
     return (
-        <Card fullHeight fullWidth>
+        <Card fullHeight fullWidth className="flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold theme-text-primary">
+                <h3 className={titleClassName}>
                     {title}
                 </h3>
 
@@ -67,19 +70,18 @@ function BarChartComp({ showPopover = false, popoverContent = '', data = [], xAx
                     )
                 }
             </div>
-            <ResponsiveContainer width="100%" height={height}>
-                {
-                    data && data.length > 0 ? (
+            {hasData ? (
+                <ResponsiveContainer width="100%" height={height}>
                         <BarChart data={data} barCategoryGap="30%">
                             <XAxis
                                 dataKey={xAxisKey}
-                                tick={{ fill: 'var(--text-secondary)' }}
+                                tick={{ fill: 'var(--text-secondary)', fontSize: axisFontSize }}
                                 axisLine={{ stroke: 'var(--border-primary)' }}
                                 // tickFormatter={formatDateTick}
                                  tickFormatter={(value) => formatDateTick(value, type)}
                             />
                             <YAxis
-                                tick={{ fill: 'var(--text-secondary)' }}
+                                tick={{ fill: 'var(--text-secondary)', fontSize: axisFontSize }}
                                 axisLine={{ stroke: 'var(--border-primary)' }}
                                 tickFormatter={formatYTick}
                             />
@@ -108,15 +110,17 @@ function BarChartComp({ showPopover = false, popoverContent = '', data = [], xAx
                             </Bar>
 
                         </BarChart>
-
-                    ) : (
-                        <div className="flex justify-center items-center h-full">
-                            <p className="text-gray-500">No data available for this range</p>
-                        </div>
-                    )
-                }
-
-            </ResponsiveContainer>
+                </ResponsiveContainer>
+            ) : (
+                <div
+                    className="flex items-center justify-center w-full"
+                    style={{ height }}
+                >
+                    <p className="text-sm theme-text-secondary text-center">
+                        No data available for this range
+                    </p>
+                </div>
+            )}
         </Card>
     )
 }

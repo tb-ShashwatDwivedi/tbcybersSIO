@@ -1,4 +1,10 @@
-/* esm.sh - react-dom@18.3.1/client */
-import*as __0$ from"./react-dom.mjs";var require=n=>{const e=m=>typeof m.default<"u"?m.default:m,c=m=>Object.assign({__esModule:true},m);switch(n){case"react-dom":return e(__0$);default:console.error('module "'+n+'" not found');return null;}};
-var R=Object.create;var c=Object.defineProperty;var l=Object.getOwnPropertyDescriptor;var y=Object.getOwnPropertyNames;var E=Object.getPrototypeOf,_=Object.prototype.hasOwnProperty;var f=(t=>typeof require<"u"?require:typeof Proxy<"u"?new Proxy(t,{get:(o,e)=>(typeof require<"u"?require:o)[e]}):t)(function(t){if(typeof require<"u")return require.apply(this,arguments);throw Error('Dynamic require of "'+t+'" is not supported')});var d=(t,o)=>()=>(o||t((o={exports:{}}).exports,o),o.exports);var m=(t,o,e,a)=>{if(o&&typeof o=="object"||typeof o=="function")for(let r of y(o))!_.call(t,r)&&r!==e&&c(t,r,{get:()=>o[r],enumerable:!(a=l(o,r))||a.enumerable});return t};var h=(t,o,e)=>(e=t!=null?R(E(t)):{},m(o||!t||!t.__esModule?c(e,"default",{value:t,enumerable:!0}):e,t));var u=d(i=>{"use strict";var s=f("react-dom");i.createRoot=s.createRoot,i.hydrateRoot=s.hydrateRoot;var C});var n=h(u()),{createRoot:O,hydrateRoot:g}=n,x=n.default??n;export{O as createRoot,x as default,g as hydrateRoot};
-//# sourceMappingURL=client.mjs.map
+
+import * as __ext_react from 'react';
+import * as __ext_react_dom from 'react-dom';
+function require(id) {
+  if (id === 'react') return __ext_react.default ?? __ext_react;
+  if (id === 'react-dom') return __ext_react_dom.default ?? __ext_react_dom;
+  throw new Error('Dynamic require of "' + id + '" is not supported');
+}
+
+var i=(t=>typeof require<"u"?require:typeof Proxy<"u"?new Proxy(t,{get:(e,r)=>(typeof require<"u"?require:e)[r]}):t)(function(t){if(typeof require<"u")return require.apply(this,arguments);throw Error('Dynamic require of "'+t+'" is not supported')});var a=(t,e)=>()=>(e||t((e={exports:{}}).exports,e),e.exports);var c=a(o=>{var n=i("react-dom");o.createRoot=n.createRoot,o.hydrateRoot=n.hydrateRoot;var u});export default c();

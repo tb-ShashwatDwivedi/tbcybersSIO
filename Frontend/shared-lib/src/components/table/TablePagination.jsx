@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const TablePagination = ({
@@ -10,6 +10,7 @@ const TablePagination = ({
   endItem,
   onPageChange
 }) => {
+
   // Generate page numbers for pagination
   const getPageNumbers = () => {
     const pages = [];

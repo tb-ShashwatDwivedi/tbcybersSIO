@@ -16,7 +16,7 @@ const COLORS = [
 ];
 
 
-const renderLegend = ({ payload }) => {
+const renderLegend = ({ payload, compact = false }) => {
     if (!payload) return null;
 
     return (
@@ -63,7 +63,7 @@ const renderLegend = ({ payload }) => {
                         />
                         <span
                             style={{
-                                fontSize: 12,
+                                fontSize: compact ? 10 : 12,
                                 marginLeft: 8,
                                 cursor: fullText.length > 20 ? 'help' : 'default'
                             }}
@@ -92,15 +92,19 @@ const PieChartCard = ({
     onPieClick = () => { },
     showPopover = false,
     popoverContent = '',
-    showPercentLabel = true
+    showPercentLabel = true,
+    compact = false
 }) => {
 
     const isDataEmpty = !data || data.length === 0;
+    const titleClassName = compact ? "text-base font-semibold theme-text-primary mb-4" : "text-lg font-semibold theme-text-primary mb-4";
+    const titleInlineClassName = compact ? "text-base font-semibold theme-text-primary" : "text-lg font-semibold theme-text-primary";
+    const minHeightClassName = compact ? "flex flex-col min-h-[220px]" : "flex flex-col min-h-[300px]";
 
     if (isDataEmpty) {
         return (
-            <Card fullHeight fullWidth className="flex flex-col min-h-[300px]">
-                <h3 className="text-lg font-semibold theme-text-primary mb-4">
+            <Card fullHeight fullWidth className={minHeightClassName}>
+                <h3 className={titleClassName}>
                     {title}
                 </h3>
                 <div className="flex justify-center items-center h-full">
@@ -111,9 +115,9 @@ const PieChartCard = ({
     }
 
     return (
-        <Card fullHeight fullWidth className="flex flex-col min-h-[300px]">
+        <Card fullHeight fullWidth className={minHeightClassName}>
             <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold theme-text-primary">
+                <h3 className={titleInlineClassName}>
                     {title}
                 </h3>
 
@@ -189,7 +193,7 @@ const PieChartCard = ({
                             align="right"
                             layout="vertical"
                             iconType="circle"
-                            content={renderLegend}
+                            content={(legendProps) => renderLegend({ ...legendProps, compact })}
                         />
                     </PieChart>
                 </ResponsiveContainer>

@@ -14,7 +14,6 @@ import {
   Book,
   BadgeQuestionMark,
 } from "lucide-react";
-import { successModal } from "../../../helper/swalModal";
 import ThemeToggle from "../ThemeToggle";
 import CommandPalette from "../CommandPalette";
 import { useUser } from "../contexts/UserContext";
@@ -22,13 +21,20 @@ import FormSelect from "../FormSelect";
 import LicensePanel from "../license/LicensePanel";
 import { fetchConfig } from "../../../config";
 
+const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
+
 export default function Header({ onLogout, onNavigate, config, productName }) {
-  const { user, logout } = useUser();
+  const { user, logout, userProfile } = useUser();
   const logoutInProgressRef = useRef(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isProductsDropdownOpen, setIsProductsDropdownOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(() => {
-    return getCategoryFromRoute() || "Threat";
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(SELECTED_CATEGORY_STORAGE_KEY);
+      if (saved) return saved;
+    }
+    return getCategoryFromRoute() || "";
   });
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [isLicenseOpen, setIsLicenseOpen] = useState(false);
@@ -36,15 +42,10 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
   const [isExpired, setIsExpired] = useState(false);
   const [products, setProducts] = useState({
     Threat: [],
-    Identity: [],
-    Others: [],
-    Risk: [],
   });
-
+  const isPam = localStorage.getItem("isPam") //checking if pam is enabled
   const { isAuthenticated } = useUser();
   const [epsData, setEpsData] = useState(null);
-  // const [maxEps, setMaxEps] = useState(localStorage.getItem('maxSiemEps') ? parseInt(localStorage.getItem('maxSiemEps')) : 0);
-  const token = useMemo(() => localStorage.getItem('access_token') || '', []);
   const [showTbWiki, setShowTbWiki] = useState(() => {
     const saved = localStorage.getItem("show_tbwiki");
     return saved !== null ? JSON.parse(saved) : true;
@@ -68,67 +69,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
   const [currentPath, setCurrentPath] = useState(
     typeof window !== "undefined" ? window.location.pathname : ""
   );
-  // const loadEpsStats = async () => {
-  //   try {
-  //     const cfg = await fetchConfig();
-  //     const baseUrl = cfg?.BACKEND_URL?.replace(/\/$/, '') || '';
 
-  //     const res = await fetch(`https://192.168.1.88:3001/v1/eps`, {
-  //       headers: {
-  //         Authorization: `Bearer ${token}`,
-  //         'Content-Type': 'application/json'
-  //       }
-  //     });
-
-  //     if (!res.ok) throw new Error('Failed to fetch EPS');
-
-  //     const data = await res.json();
-  //     if (data.currentEPS > maxEps) {
-  //       setMaxEps(data.currentEPS);
-  //       localStorage.setItem('maxSiemEps', data.currentEPS.toString());
-  //     }
-  //     setEpsData(data);
-  //     setHasEpsViolation(data.breached);
-  //   } catch (e) {
-  //     console.error('EPS fetch error', e);
-  //   }
-  // };
-  // useEffect(() => {
-  //   loadEpsStats();
-  // }, []);
-
-  // useEffect(() => {
-  //   const es = new EventSource(
-  //     'https://192.168.1.88:5001/tbsiem/eps/Monitoring'
-  //   );
-
-  //   es.onopen = () => {
-  //     console.log(' EPS SSE connected');
-  //   };
-
-  //   es.addEventListener('eps', (event) => {
-  //     const data = JSON.parse(event.data);
-  //     console.log(' EPS SSE data:', data);
-
-  //     setMaxEps((prev) => {
-  //       if (data.currentEPS > prev) {
-  //         localStorage.setItem('maxSiemEps', data.currentEPS.toString());
-  //         return data.currentEPS;
-  //       }
-  //       return prev;
-  //     });
-
-  //     setEpsData(data);
-  //     setHasEpsViolation(data.breached);
-  //   });
-
-  //   es.onerror = (err) => {
-  //     console.error(' EPS SSE error', err);
-  //     es.close();
-  //   };
-
-  //   return () => es.close();
-  // }, []);
 
 
   // Update selected category based on current route
@@ -137,49 +78,125 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
     if (!isAuthenticated) window.location.href = "/login";
   }, [isAuthenticated]);
 
-  const parseConfigProducts = async () => {
-    try {
-      // If config prop is passed, use it; otherwise fetch from config
-      let configData;
-      configData = await fetchConfig();
-      configData = JSON.parse(configData.Configuration);
+  // const parseConfigProducts = async () => {
+  //   try {
+  //     // If config prop is passed, use it; otherwise fetch from config
+  //     let configData;
+  //     configData = await fetchConfig();
+  //     configData = JSON.parse(configData.Configuration);
 
 
 
-      const products = {
-        Threat: [],
-        Identity: [],
-        Others: [],
-        Risk: [],
-      };
-      if (Array.isArray(configData)) {
-        configData.forEach((item) => {
-          if (item.siem) {
-            if (item.siem.comprehensive === "1") products.Threat.push("tbSIEM");
-          }
-          if (item.va === "1") products.Risk.push("tbVA");
-          if (item.patch === "1") products.Risk.push("tbPatch");
-          if (item.patchmanager === "1") products.Risk.push("tbPatchManager");
-          if (item.nac === "1") products.Identity.push("tbNAC");
-          if (item.iam === "1") products.Identity.push("tbIAM");
-          if (item.ueba === "1") products.Threat.push("tbUEBA");
-          if (item.pam === "1") products.Identity.push("tbPAM");
-          if (item.third === "1") products.Others.push("Third Party");
-          if (item.soar === "1") products.Threat.push("tbSOAR");
-        });
-      }
-      // setEnabledProucts(products)
-      return products;
-    } catch (error) {
-      console.error("Error parsing config:", error);
-      return {
-        Threat: [],
-        Identity: [],
-        Others: [],
-        Risk: [],
-      };
-    }
-  };
+  //     const products = {};
+  //     const pushProduct = (category, product) => {
+  //       if (!products[category]) products[category] = [];
+  //       if (!products[category].includes(product)) {
+  //         products[category].push(product);
+  //       }
+  //     };
+  //     if (Array.isArray(configData)) {
+  //       configData.forEach((item) => {
+  //         if (item.siem) {
+  //           if (item.siem.comprehensive === "1") pushProduct("Threat", "tbSIEM");
+  //         }
+  //         if (item.va === "1") pushProduct("Risk", "tbVA");
+  //         if (item.patch === "1") pushProduct("Risk", "tbPatch");
+  //         if (item.patchmanager === "1") pushProduct("Risk", "tbPatchManager");
+  //         if (item.nac === "1") pushProduct("Identity", "tbNAC");
+  //         if (item.iam === "1") pushProduct("Identity", "tbIAM");
+  //         if (item.ueba === "1") pushProduct("Threat", "tbUEBA");
+  //         if (item.pam === "1") pushProduct("Identity", "tbPAM");
+  //         if (item.third === "1") pushProduct("Others", "Third Party");
+  //         if (item.soar === "1") pushProduct("Threat", "tbSOAR");
+  //       });
+  //     }
+  //     // setEnabledProucts(products)
+  //     return products;
+  //   } catch (error) {
+  //     console.error("Error parsing config:", error);
+  //     return {
+  //       Threat: [],
+  //     };
+  //   }
+  // };
+  useEffect(() => {
+    if (!userProfile?.role_assignments) return;
+
+    const categorizedProducts = {
+      Threat: [],
+      Identity: [],
+      Risk: [],
+      Others: [],
+    };
+
+    const productCategoryMap = {
+      tbsiem: "Threat",
+      tbueba: "Threat",
+      tbsoar: "Threat",
+
+      tbnac: "Identity",
+      tbiam: "Identity",
+      tbpam: "Identity",
+
+      tbva: "Risk",
+      tbpatch: "Risk",
+      tbpatchmanager: "Risk",
+
+      thirdparty: "Others",
+    };
+
+    const productLabelMap = {
+      tbsiem: "tbSIEM",
+      tbueba: "tbUEBA",
+      tbsoar: "tbSOAR",
+
+      tbnac: "tbNAC",
+      tbiam: "tbIAM",
+      tbpam: "tbPAM",
+
+      tbva: "tbVA",
+      tbpatch: "tbPatch",
+      tbpatchmanager: "tbPatchManager",
+
+      thirdparty: "Third Party",
+    };
+
+    userProfile.role_assignments.forEach((assignment) => {
+      assignment?.role?.product?.forEach((prod) => {
+        let value = prod?.value?.toLowerCase();
+        if (value === "tbsyslog") {
+          value = "tbsiem";
+        }
+
+        const category = productCategoryMap[value];
+        const productName = productLabelMap[value];
+
+        if (
+          category &&
+          productName &&
+          !categorizedProducts[category].includes(productName)
+        ) {
+          categorizedProducts[category].push(productName);
+        }
+      });
+    });
+
+    setProducts(categorizedProducts);
+  }, [userProfile]);
+  const categoryOptions = useMemo(() => {
+    const labelMap = {
+      Threat: "Threat Management",
+      Identity: "Identity Management",
+      Risk: "Risk Management",
+      Others: "Others",
+    };
+    return Object.entries(products || {})
+      .filter(([, values]) => Array.isArray(values) && values.length > 0)
+      .map(([value]) => ({
+        value,
+        label: labelMap[value] || value,
+      }));
+  }, [products]);
 
   function getProductFromRoute(pathname) {
     if (!pathname) return null;
@@ -258,12 +275,44 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
   }, []);
 
   useEffect(() => {
-    const categoryFromRoute = getCategoryFromRoute();
-    if (categoryFromRoute) {
-      setSelectedCategory(categoryFromRoute);
-      localStorage.setItem("selectedCategory", categoryFromRoute);
+    if (categoryOptions.length === 0) {
+      setSelectedCategory("");
+      return;
     }
-  }, [currentPath]);
+    const hasCurrentSelection =
+      !!selectedCategory && categoryOptions.some((o) => o.value === selectedCategory);
+    if (hasCurrentSelection && products?.[selectedCategory]?.length > 0) return;
+
+    const saved = localStorage.getItem(SELECTED_CATEGORY_STORAGE_KEY);
+    const savedIsValid =
+      !!saved &&
+      categoryOptions.some((option) => option.value === saved) &&
+      products?.[saved]?.length > 0;
+    if (savedIsValid) {
+      setSelectedCategory(saved);
+      return;
+    }
+
+    const categoryFromRoute = getCategoryFromRoute();
+    const routeIsValid =
+      !!categoryFromRoute &&
+      categoryOptions.some((option) => option.value === categoryFromRoute) &&
+      products?.[categoryFromRoute]?.length > 0;
+    if (routeIsValid) {
+      setSelectedCategory(categoryFromRoute);
+      return;
+    }
+
+    setSelectedCategory(categoryOptions[0].value);
+  }, [categoryOptions, selectedCategory, products, currentPath]);
+
+  useEffect(() => {
+    if (!selectedCategory) {
+      localStorage.removeItem(SELECTED_CATEGORY_STORAGE_KEY);
+      return;
+    }
+    localStorage.setItem(SELECTED_CATEGORY_STORAGE_KEY, selectedCategory);
+  }, [selectedCategory]);
 
 
   // Resolve app route for a given product key
@@ -291,6 +340,21 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
         return "/thirdParty";
       default:
         return null;
+    }
+  }
+
+  function withNacTokenIfNeeded(route) {
+    if (!route || !route.startsWith("/nac")) return route;
+    try {
+      const token =
+        localStorage.getItem("access_token") ||
+        localStorage.getItem("userJWT") ||
+        "";
+      if (!token) return route;
+      const separator = route.includes("?") ? "&" : "?";
+      return `${route}${separator}token=${encodeURIComponent(token)}`;
+    } catch {
+      return route;
     }
   }
 
@@ -333,12 +397,13 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
       }
     };
 
-    const loadProducts = async () => {
-      const productsData = await parseConfigProducts();
-      // console.log("productsData in header", productsData);
-      setProducts(productsData);
-    };
-    loadProducts();
+    // const loadProducts = async () => {
+    //   const productsData = await parseConfigProducts();
+    //   // console.log("productsData in header", productsData);
+    //   // console.log("productsData in header", productsData);
+    //   setProducts(productsData);
+    // };
+    // loadProducts();
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
@@ -370,63 +435,77 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isUserDropdownOpen]);
 
-  console.log("hasEpsViolation", hasEpsViolation , isExpired , hasEpsViolation || isExpired);
- 
+
+
 
   const handleLogout = async () => {
+    if (logoutInProgressRef.current || isLoggingOut) return;
+
     logoutInProgressRef.current = true;
-    if (onLogout) {
-      onLogout();
-    } else {
-      try {
+    setIsLoggingOut(true);
+
+    try {
+      if (onLogout) {
+        await onLogout();
+      } else {
         await logout();
         await successModal("Success!", "Logged out successfully");
-        if (onNavigate) {
-          onNavigate("/login");
-        }
-      } catch (error) {
-        console.error("Logout error:", error);
-        // Still try to navigate to login even if logout fails
+
         if (onNavigate) {
           onNavigate("/login");
         }
       }
+    } catch (error) {
+      console.error("Logout error:", error);
+
+      // Still try to navigate to login even if logout fails
+      if (onNavigate) {
+        onNavigate("/login");
+      }
+    } finally {
+      logoutInProgressRef.current = false;
+      setIsLoggingOut(false);
     }
   };
-  const isAdmin = ["admin", "super_admin"].some(role =>
-    user?.roles?.includes(role)
+
+  const isAdmin = ["cyb.admin", "cyb.super_admin", "admin", "super_admin"].some(
+    role =>
+      userProfile?.catalog_permissions?.some(
+        itm => itm.permission_name === role
+      )
   );
-  const isSuperAdmin = user?.roles?.includes("super_admin");
+
+
+
+
+  const isSuperAdmin =  userProfile?.catalog_permissions?.some((itm)=>itm.permission_name==='super_admin') ?? user?.roles?.includes("super_admin");
 
   return (
     <>
       <header className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center justify-between px-6 py-4">
-        
+
           <div className="flex items-center gap-2">
+            {/* {!isPam &&  */}
+            <>
             {/* Category Select */}
             <div className="w-[17vw]">
               {
                 !isSuperAdmin && (
                   <FormSelect
-                  value={selectedCategory}
-                  onChange={(e) => {
-                    const newCategory = e.target.value;
-                    setSelectedCategory(newCategory);
-                  }}
-                  options={[
-                    { value: "Threat", label: "Threat Management" },
-                    { value: "Identity", label: "Identity Management" },
-                    { value: "Risk", label: "Risk Management" },
-                    { value: 'Others', label: 'Others' },
-                  ]}
-                  size="sm"
-                  className="font-semibold italic"
-                  placeholder={null}
-                />
+                    value={selectedCategory}
+                    onChange={(e) => {
+                      const newCategory = e.target.value;
+                      setSelectedCategory(newCategory);
+                    }}
+                    options={categoryOptions}
+                    size="sm"
+                    className="font-semibold italic"
+                    placeholder="Select category"
+                  />
                 )
               }
-             
+
             </div>
             <div className="flex items-center gap-3 max-w-[40vw] overflow-x-auto">
               {!isSuperAdmin && (
@@ -478,7 +557,12 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
                 </>
               )}
             </div>
+            </>
+          {/* } */}
+
           </div>
+          
+          
 
           <div className="flex items-center space-x-2">
             {/* Selected category products row */}
@@ -502,9 +586,11 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
             </button>
 
             <div className="flex  justify-center">
+              {!isPam && 
               <button className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-300 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors">
                 <Bell className="h-5 w-5" />
               </button>
+              }
 
               {/* External Tool Icon - opens in new tab */}
               {
@@ -553,6 +639,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
                 </span>
               </button>
             </div>
+            
 
 
             <div className="flex items-center space-x-3 relative user-dropdown">
@@ -580,7 +667,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {user?.user_name || user?.name || "User"}
+                    {user?.username || user?.name || user?.user_name || "User"}
                   </span>
                   <span
                     className={`text-xs font-medium ${user?.user_active_status === "inactive"
@@ -647,6 +734,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
 
               <button
                 onClick={handleLogout}
+                disabled={isLoggingOut}
                 className="p-2 text-gray-400 hover:text-red-600 dark:text-gray-300 dark:hover:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors"
                 title="Logout"
               >

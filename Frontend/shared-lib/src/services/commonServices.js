@@ -79,7 +79,7 @@ export const getInterfaceDataChatYAxisLabel = (values) => {
 };
 
 export const generateReport = (data) => {
-  const workbook = new ExcelJS.Workbook(); // Create a new workbook
+  const workbook = new ExcelJS.Workbook();
   for (let i = 0; i < data.interface_data.length; i++) {
     const worksheet_overall = workbook.addWorksheet(
       `${data.interface_data[i].table_name}`
@@ -210,6 +210,9 @@ export const logoutApp = () => {
   localStorage.removeItem("access_token");
   localStorage.removeItem("isAdmin");
   localStorage.removeItem("user_info");
+
+  //clear session storage
+  sessionStorage.clear();
   window.location.reload();
 };
 

@@ -46,14 +46,14 @@ const FormTextarea = React.forwardRef(({
       : 'hover:border-gray-400 dark:hover:border-gray-500'
     }
     text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400
-    focus:outline-none focus:ring-2 shadow-sm
+    focus:outline-none focus:ring-2 shadow-sm 
     ${className}
   `.trim().replace(/\s+/g, ' ');
 
   const currentLength = value ? value.length : 0;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 mt-2">
       {label && (
         <label htmlFor={textareaId} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
           {label}

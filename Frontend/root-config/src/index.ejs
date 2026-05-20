@@ -35,11 +35,11 @@
         // Microfrontends from runtime JSON
         imports["single-spa"] = "/vendor/single-spa.js";
         imports["single-spa-layout"] = "/vendor/single-spa-layout.js";
-        // Point to mirrored esm.sh nested ESM paths to avoid duplicate React instances
-        imports["react"] = "/react@18.3.1/es2022/react.mjs";
-        imports["react/jsx-runtime"] = "/react@18.3.1/es2022/jsx-runtime.mjs";
-        imports["react-dom"] = "/react-dom@18.3.1/es2022/react-dom.mjs";
-        imports["react-dom/client"] = "/react-dom@18.3.1/es2022/client.mjs";
+        // Vendor bridges: esbuild react*.mjs only export default; libraries need named exports.
+        imports["react"] = "/vendor/react.js";
+        imports["react/jsx-runtime"] = "/vendor/react-jsx-runtime.js";
+        imports["react-dom"] = "/vendor/react-dom.js";
+        imports["react-dom/client"] = "/vendor/react-dom-client.js";
         // Map scheduler absolute specifiers emitted by esm.sh to our local vendor file
         imports["scheduler"] = "/vendor/scheduler.js";
         imports["/scheduler@^0.23.2?target=es2022"] = "/vendor/scheduler.js";
@@ -56,6 +56,7 @@
         imports["@tb/root-config"] = mfe.TB_ROOT_CONFIG_URL;
         imports["@tb/syslog-ui"] = mfe.TB_SYSLOG_UI_URL;
         imports["@tb/iam-ui"] = mfe.TB_IAM_UI_URL;
+        imports["@tb/iamuser-ui"] = mfe.TB_IAMUSER_UI_URL;
         imports["@tb/nac-ui"] = mfe.TB_NAC_UI_URL;
         imports["@tb/patch-ui"] = mfe.TB_PATCH_UI_URL;
         imports["@tb/cybersio-ui"] = mfe.TB_CYBERSIO_UI_URL;

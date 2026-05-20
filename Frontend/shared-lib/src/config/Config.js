@@ -47,8 +47,8 @@ export const TOAST_ERROR_CONFIG = {
   position: "bottom-right",
   showConfirmButton: false,
   timer: 3000,
-  color: "#fff",
-  iconColor: "#fff",
+  color: "black",
+  iconColor: "red",
 };
 export const DURATION_ARR = [
   {

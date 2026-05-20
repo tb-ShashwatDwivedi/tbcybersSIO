@@ -32,7 +32,7 @@ NGINX_SITE="/etc/nginx/sites-available/${APP_NAME}"
 NGINX_LINK="/etc/nginx/sites-enabled/${APP_NAME}"
 
 echo "📝 Writing Nginx site config to $NGINX_SITE"
-bash -c "cat > $NGINX_SITE" <<EOF
+sudo bash -c "cat > $NGINX_SITE" <<EOF
 server {
     listen ${APP_PORT} ssl;
     server_name ${HOST_IP};
@@ -80,24 +80,24 @@ server {
 EOF
 
 echo "🔗 Enabling Nginx site ${APP_NAME}"
-ln -sf "$NGINX_SITE" "$NGINX_LINK"
+sudo ln -sf "$NGINX_SITE" "$NGINX_LINK"
 
 echo "🧹 Disabling default Nginx site if present"
 if [ -f /etc/nginx/sites-enabled/default ]; then
-  rm -f /etc/nginx/sites-enabled/default
+  sudo rm -f /etc/nginx/sites-enabled/default
 fi
 
 echo "📁 Preparing web root at ${WEB_ROOT}"
-mkdir -p "${WEB_ROOT}"
+sudo mkdir -p "${WEB_ROOT}"
 echo "📦 Syncing build artifacts from ${BUILD_DIR} -> ${WEB_ROOT}"
-rsync -a --delete "${BUILD_DIR}/" "${WEB_ROOT}/"
+sudo rsync -a --delete "${BUILD_DIR}/" "${WEB_ROOT}/"
 echo "🔐 Setting permissions for nginx"
-chown -R www-data:www-data "${WEB_ROOT}"
-find "${WEB_ROOT}" -type d -exec chmod 755 {} +
-find "${WEB_ROOT}" -type f -exec chmod 644 {} +
+sudo chown -R www-data:www-data "${WEB_ROOT}"
+sudo find "${WEB_ROOT}" -type d -exec chmod 755 {} +
+sudo find "${WEB_ROOT}" -type f -exec chmod 644 {} +
 
 echo "🔎 Testing Nginx configuration"
-nginx -t
+sudo nginx -t
 
 echo "🚀 Starting Nginx to serve ${APP_NAME} at https://${HOST_IP}:${APP_PORT}"
 nginx -g "daemon off;"

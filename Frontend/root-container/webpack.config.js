@@ -115,7 +115,13 @@ module.exports = (webpackConfigEnv = {}, argv) => {
         "react-dom": "react-dom",
         "react/jsx-runtime": "react/jsx-runtime",
         "@tb/cybersio-platform-shared": "@tb/cybersio-platform-shared",
-      }
+      },
+
+    // Default 244 KiB is too strict for shell MFEs + full-bleed images (e.g. login_bg2.png).
+    performance: {
+      maxEntrypointSize: 512 * 1024,
+      maxAssetSize: 2 * 1024 * 1024,
+    },
   });
 
   return finalConfig;

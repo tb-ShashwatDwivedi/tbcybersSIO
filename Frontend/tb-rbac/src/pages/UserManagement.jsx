@@ -9,7 +9,7 @@ import {
 import { Plus, Edit, Trash2, UserCheck, UserX } from "lucide-react";
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
-import { API_BASE } from "../services/api";
+import { API_BASE, rbacAPI } from "../services/api";
 
 function getAuthHeaders() {
   const token = localStorage.getItem("access_token");
@@ -41,6 +41,35 @@ export function getBackendErrorMessage(error) {
 
   if (error.message) return error.message;
   return "Unknown error";
+}
+
+/**
+ * Role id for external-user-role-mappings URL.
+ * - Plain id: "2" → "2"
+ * - cyb-prefixed: "cyb.user" / "cyb.admin" → "user" / "admin"
+ * - Comma-separated: uses first entry only
+ */
+function normalizeExternalRoleId(role) {
+  if (role == null || role === "") return "";
+  let value = String(role).trim();
+  if (!value) return "";
+
+  if (value.includes(",")) {
+    value = value.split(",")[0].trim();
+  }
+
+  if (!value.includes(".")) {
+    return value;
+  }
+
+  const parts = value.split(".").map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return value;
+
+  if (parts[0].toLowerCase() === "cyb") {
+    return parts.slice(1).join(".");
+  }
+
+  return parts[parts.length - 1];
 }
 
 // Use shared axios client with centralized refresh handling
@@ -135,12 +164,15 @@ function fetchDropdownRoles() {
     })
     .then((data) => {
       const roles = data?.data?.roles || [];
+
       return Array.isArray(roles)
         ? roles.map((r) => ({
           value: r.name || "",
           label: r.name
             ? r.name.charAt(0).toUpperCase() + r.name.slice(1)
             : "",
+          id: r.id
+
         }))
         : [];
     })
@@ -159,7 +191,6 @@ function createUser(data) {
       email: data.email,
       password: data.password,
       user_active_status: data.status === "active",
-      admin_id: data.admin_id,
       roles: Array.isArray(data.roles)
         ? data.roles
         : [data.role].filter(Boolean),
@@ -188,15 +219,12 @@ function createUser(data) {
 }
 
 function updateUser(id, data) {
-  const userInfo = JSON.parse(localStorage.getItem("user_info") || "{}");
-  const adminId = userInfo.admin_id || userInfo.user_id || null;
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
       username: data.name,
       email: data.email,
-      admin_id: adminId,
       password: data.password || undefined,
       roles: Array.isArray(data.roles) ? data.roles : [data.role],
       groups: Array.isArray(data.groups) ? data.groups : [],
@@ -230,7 +258,7 @@ function deleteUser(id, roles) {
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-    body : JSON.stringify({roles})  
+    body: JSON.stringify({ roles })
   })
     .then(async (res) => {
       if (!res.ok) {
@@ -280,8 +308,7 @@ export default function UserManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [dropdownRoles, setDropdownRoles] = useState([]);
-  const { user_info} = useSharedUser()
-  const isSuperAdmin = user_info?.roles.includes("super_admin");
+  const { user_info } = useSharedUser()
 
   useEffect(() => {
     setCurrentPage(1);
@@ -289,11 +316,9 @@ export default function UserManagement() {
 
   useEffect(() => {
     loadUsers();
-    if(isSuperAdmin){
-      setDropdownRoles([{ value: "admin", label: "Admin" }]);
-    }else {
-      fetchDropdownRoles().then(setDropdownRoles);
-    }
+
+    fetchDropdownRoles().then(setDropdownRoles);
+
   }, []);
 
   function loadUsers() {
@@ -341,7 +366,7 @@ export default function UserManagement() {
       if (result.isConfirmed) {
         setDeletingUsers((prev) => new Set(prev).add(user.id));
 
-        deleteUser(user.id , user.roles)
+        deleteUser(user.id, user.roles)
           .then(() => {
             Swal.fire({
               title: "Success!",
@@ -461,19 +486,34 @@ export default function UserManagement() {
   // }
 
   async function handleSubmit(formData) {
+
+
     setSaving(true);
     const userInfo = JSON.parse(localStorage.getItem("user_info") || "{}");
 
     const adminId = userInfo.admin_id || userInfo.user_id || null;
+    console.log("editUser", editUser);
+    
+
+
     try {
       if (editUser) {
+        const editRoleMappingPayload = {
+          user_id: editUser.name,
+          role_id: formData?.role,
+
+        }
+        const userRole = normalizeExternalRoleId(
+          editUser?.roles?.[0] ?? editUser?.role,
+        );
         await updateUser(editUser.id, formData);
-        Swal.fire("Success!", "User updated successfully.", "success");
+        await rbacAPI.updateExternalRoleMapping(userRole, editRoleMappingPayload);
+        await
+          Swal.fire("Success!", "User updated successfully.", "success");
       } else {
         const apiData = {
           ...formData,
           password: formData.password,
-          admin_id: adminId,
           status: formData.status === "active" ? "active" : "inactive",
           // Ensure roles is an array
           roles: Array.isArray(formData.roles)
@@ -482,9 +522,14 @@ export default function UserManagement() {
           // Ensure groups is an array
           groups: Array.isArray(formData.groups) ? formData.groups : [],
         };
-
+        const externalRoleMappingPayload = {
+          //for now name 
+          user_id: formData.name,
+          role_id: formData.role
+        }
 
         await createUser(apiData);
+        await rbacAPI.externalRoleMapping(externalRoleMappingPayload);
         Swal.fire("Success!", "User created successfully.", "success");
       }
       setModalOpen(false);
@@ -512,10 +557,12 @@ export default function UserManagement() {
           return <span className="text-gray-400">No role assigned</span>;
         }
         // Display first role with option to show more
+
         const primaryRole = user.roles[0];
         const roleLabel =
-          dropdownRoles.find((r) => r.value === primaryRole)?.label ||
+          dropdownRoles.find((r) => r.id === Number(primaryRole))?.label ||
           primaryRole;
+
 
         if (user.roles.length === 1) {
           return <StatusBadge status={roleLabel} variant="info" />;
@@ -551,11 +598,11 @@ export default function UserManagement() {
         );
       },
     },
-    {
-      key: "createdat",
-      label: "Created On",
-      render: (v) => (v ? new Date(v).toLocaleString() : "N/A"),
-    },
+    // {
+    //   key: "createdat",
+    //   label: "Created On",
+    //   render: (v) => (v ? new Date(v).toLocaleString() : "N/A"),
+    // },
   ];
 
   // Filter users based on status and exclude deleted users

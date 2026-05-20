@@ -50,6 +50,25 @@ export const rbacAPI = {
       throw new Error(message);
     }
   },
+  /** Catalog permissions for role create/update (returns raw permission rows). */
+  getCatalogPermissions: async () => {
+    try {
+      const response = await api.get(
+        `${API_BASE}/api/v1/rbac/catalog/permissions`
+      );
+      const perms =
+        response?.data?.data?.permissions ??
+        response?.data?.permissions ??
+        [];
+      return Array.isArray(perms) ? perms : [];
+    } catch (error) {
+      const message =
+        error?.response?.data?.message ||
+        "Failed to fetch catalog permissions";
+      throw new Error(message);
+    }
+  },
+
   // Role management
   getRoles: async () => {
     try {
@@ -70,6 +89,9 @@ export const rbacAPI = {
           description: r.description || null,
           createdat: r.created_at || null,
           updatedat: r.updated_at || null,
+          permission_ids: Array.isArray(r.permission_ids)
+            ? r.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+            : [],
           // roles: optional; UI handles undefined/empty
         }))
         : [];
@@ -230,6 +252,31 @@ export const rbacAPI = {
       throw new Error("Service health check failed");
     }
   },
+  externalRoleMapping :async (mappingData)=>{
+    try {
+      const response = await api.post(
+        `${API_BASE}/api/v1/rbac/catalog/external-user-role-mappings`,
+        mappingData
+      );
+      return response.data;
+    } catch (error) {
+      const message = error?.response?.data?.message || "Failed to create role";
+      throw new Error(message);
+    }
+
+  },
+  updateExternalRoleMapping : async(roleID , updates)=>{
+    try {
+      const response = await api.patch(
+        `${API_BASE}/api/v1/rbac/catalog/external-user-role-mappings/role/${roleID}`,
+        updates
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error("Failed to update role");
+    }
+
+  }
 };
 
 export default api;

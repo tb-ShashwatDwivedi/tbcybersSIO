@@ -38,6 +38,7 @@ export default function UserModal({
   saving = false,
   roles = [] // Accept roles as prop with default empty array
 }) {
+  
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -121,6 +122,7 @@ export default function UserModal({
       });
       return;
     }
+   
 
     await onSubmit(form);
     // Reset form to initial state after submit
@@ -246,7 +248,7 @@ export default function UserModal({
                 {roles.length === 0 ? 'Loading roles...' : 'Select a role'}
               </option>
               {roles.map(role => (
-                <option key={role.value} value={role.value} className="bg-white dark:bg-gray-700">
+                <option key={role.value} value={role.id} className="bg-white dark:bg-gray-700">
                   {role.label}
                 </option>
               ))}

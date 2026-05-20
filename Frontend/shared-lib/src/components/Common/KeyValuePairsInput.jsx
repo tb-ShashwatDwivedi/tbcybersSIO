@@ -101,13 +101,18 @@ export default function KeyValuePairsInput({
     keyLabel = "Key",
     valueLabel = "Value",
     required = false,
+    maxPairs,
 }) {
     const [keyInput, setKeyInput] = useState("");
     const [valueInput, setValueInput] = useState("");
     const [editIndex, setEditIndex] = useState(null); // 🔥 track editing row
+    const hasMaxPairs = Number.isInteger(maxPairs) && maxPairs > 0;
+    const isAtMaxPairs = hasMaxPairs && pairs.length >= maxPairs;
+    const isAddDisabled = !keyInput.trim() || (editIndex === null && isAtMaxPairs);
 
     const handleAddOrUpdate = () => {
         if (!keyInput.trim()) return;
+        if (editIndex === null && isAtMaxPairs) return;
 
         let updated;
 
@@ -181,10 +186,11 @@ export default function KeyValuePairsInput({
                 <button
                     type="button"
                     onClick={handleAddOrUpdate}
+                    disabled={isAddDisabled}
                     className={`h-9 px-3 text-sm rounded text-white ${editIndex !== null
                             ? "bg-green-600 hover:bg-green-700"
                             : "bg-blue-600 hover:bg-blue-700"
-                        }`}
+                        } ${isAddDisabled ? "opacity-60 cursor-not-allowed" : ""}`}
                 >
                     {editIndex !== null ? "Update" : "Add"}
                 </button>
@@ -234,6 +240,12 @@ export default function KeyValuePairsInput({
                         </div>
                     ))}
                 </div>
+            )}
+
+            {hasMaxPairs && (
+                <p className="text-xs theme-text-secondary">
+                    {pairs.length}/{maxPairs} pairs
+                </p>
             )}
         </div>
     );

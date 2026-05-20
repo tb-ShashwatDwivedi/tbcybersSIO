@@ -12,8 +12,26 @@ import { rbacAPI } from "../services/api";
 import { API_BASE } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
 
+/** Map catalog `permission_name` (e.g. cyb.admin) to short UI label — same as RoleModal. */
+function catalogPermissionLabel(permissionName) {
+  const key = (permissionName || "").toLowerCase();
+  if (key === "cyb.admin" || key.endsWith(".admin")) return "admin";
+  if (key === "cyb.user" || key.endsWith(".user")) return "user";
+  const last = (permissionName || "").split(".").pop();
+  return (last || permissionName || "permission").toLowerCase();
+}
+
+/** Short label for a catalog row (for table chips). */
+function permissionTableLabel(p) {
+  if (!p) return "";
+  const raw = p.permission_name || p.name || p.label || "";
+  if (raw) return catalogPermissionLabel(raw);
+  return p.id != null ? `#${p.id}` : "";
+}
+
 const RolesManagement = () => {
   const [roles, setRoles] = useState([]);
+  const [permissionCatalog, setPermissionCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editRole, setEditRole] = useState(null);
@@ -58,6 +76,23 @@ const RolesManagement = () => {
     fetchRoles();
   }, []);
 
+  useEffect(() => {
+    let mounted = true;
+    rbacAPI
+      .getCatalogPermissions()
+      .then((rows) => {
+        if (!mounted) return;
+        setPermissionCatalog(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setPermissionCatalog([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const fetchRoles = async () => {
     try {
       setLoading(true);
@@ -83,6 +118,9 @@ const RolesManagement = () => {
           description: r.description || null,
           createdat: r.created_at || null,
           updatedat: r.updated_at || null,
+          permission_ids: Array.isArray(r.permission_ids)
+            ? r.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+            : [],
         }))
         : [];
       setRoles(normalized);
@@ -116,6 +154,17 @@ const RolesManagement = () => {
     if (statusFilter === "all") return safeRoles;
     return safeRoles.filter((role) => role.status === statusFilter);
   }, [safeRoles, statusFilter]);
+
+  const permissionNameById = useMemo(() => {
+    const map = new Map();
+    for (const p of permissionCatalog) {
+      const id = Number(p?.id);
+      if (!Number.isNaN(id)) {
+        map.set(id, permissionTableLabel(p) || `#${id}`);
+      }
+    }
+    return map;
+  }, [permissionCatalog]);
 
   const columns = [
     {
@@ -157,37 +206,42 @@ const RolesManagement = () => {
       ),
     },
     {
-      key: "roles",
-      label: "Assigned Roles",
+      key: "permission_ids",
+      label: "Permissions",
       sortable: true,
       render: (value) => {
         if (!Array.isArray(value) || value.length === 0) {
           return (
-            <span className="text-gray-400 text-xs">No roles assigned</span>
+            <span className="text-gray-400 text-xs">No Permissions</span>
           );
         }
         return (
           <div className="flex flex-wrap gap-1">
-            {value.map((role, index) => (
-              <span
-                key={index}
-                className="px-2 py-0.5 bg-blue-100 text-blue-700 text-xs rounded"
-              >
-                {role
-                  .replace("_", " ")
-                  .replace(/\b\w/g, (l) => l.toUpperCase())}
-              </span>
-            ))}
+            {value.map((permissionId) => {
+              const id = Number(permissionId);
+              const label = Number.isNaN(id)
+                ? String(permissionId)
+                : permissionNameById.get(id) ?? `#${id}`;
+              return (
+                <span
+                  key={id !== 0 && !Number.isNaN(id) ? id : String(permissionId)}
+                  className="px-2 py-0.5 bg-blue-100 text-blue-700 text-xs rounded dark:bg-blue-900/40 dark:text-blue-200"
+                  title={label}
+                >
+                  {label}
+                </span>
+              );
+            })}
           </div>
         );
       },
     },
-    {
-      key: "createdat",
-      label: "Created On",
-      sortable: true,
-      render: (value) => (value ? new Date(value).toLocaleString() : "N/A"),
-    },
+    // {
+    //   key: "createdat",
+    //   label: "Created On",
+    //   sortable: true,
+    //   render: (value) => (value ? new Date(value).toLocaleString() : "N/A"),
+    // },
   ];
 
   const handleOpenAdd = () => {
@@ -317,6 +371,9 @@ const RolesManagement = () => {
           status: formData.status,
           description: formData.description,
           inheritedRole: formData.inheritedRole,
+          permission_ids: Array.isArray(formData.permission_ids)
+            ? formData.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+            : [],
         };
         await rbacAPI.updateRole(editRole.name, updates);
         await fetchRoles();
@@ -331,10 +388,13 @@ const RolesManagement = () => {
         // Create new role using API
         const roleData = {
           role: formData.name.toLowerCase().replace(/\s+/g, "_"),
-          inheritedRole: formData.inheritedRole,
+          // inheritedRole: formData.inheritedRole,
           product: formData.product,
           status: formData.status,
           description: formData.description,
+          permission_ids: Array.isArray(formData.permission_ids)
+            ? formData.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+            : [],
         };
 
         await rbacAPI.createRole(roleData);

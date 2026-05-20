@@ -24,7 +24,7 @@ const FormDateTime = React.forwardRef(({
         w-full rounded-lg border transition-all duration-200 ease-in-out
         ${sizeClasses[size]}
         ${error 
-          ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20' 
+          ? 'border-red-500 dark:border-red-400 bg-white dark:bg-gray-900' 
           : 'border-gray-300 dark:border-gray-800 bg-white dark:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20'}
         ${disabled 
           ? 'opacity-60 cursor-not-allowed bg-gray-100 dark:bg-gray-950' 
@@ -36,13 +36,19 @@ const FormDateTime = React.forwardRef(({
 
     return (
         <div className="space-y-2">
-            {label && (
+            <div className="flex gap-2 items-center">
+                {label && (
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                     {label}
                     {required && <span className="text-red-500 ml-1">*</span>}
                 </label>
+               
             )}
-            <input  type={type} value={value} onChange={onChange} onBlur={onBlur} disabled={disabled} required={required} className={inputClasses} {...props}/>
+            {
+                error && <p className="text-sm text-red-500 dark:text-red-700 font-medium"> {error}</p>
+            }
+            </div>
+            <input  type={type}  min={type === 'date' ? new Date().toISOString().slice(0, 10) : new Date().toISOString().slice(0, 16)} value={value} onChange={onChange} onBlur={onBlur} disabled={disabled} required={required} className={inputClasses} {...props}/>
         </div>
     )
 })

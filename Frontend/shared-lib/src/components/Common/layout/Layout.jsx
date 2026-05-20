@@ -32,12 +32,14 @@ export default function Layout({
       let configData;
       configData = await fetchConfig();
       configData = JSON.parse(configData.Configuration);
-      const chatBotObj = configData.find(item => item.chatBot !== undefined);
-      setIsChatBot(chatBotObj?.chatBot === '1');
+      const chatBotObj = configData.find(item => item.chatBot !== undefined || item.chatbot !== undefined);
+      setIsChatBot(chatBotObj?.chatBot === '1' || chatBotObj?.chatbot === '1');
     } catch (error) {
       console.error("Error parsing config data:", error);
     }
   }
+
+  
 
   useEffect(() => {
     parsedConfigData();

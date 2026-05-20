@@ -101,6 +101,11 @@ body {
   color: var(--text-secondary);
 }
 
+/* Hide browser native password reveal/clear when we show our own Eye/EyeOff toggle */
+.hide-native-password-reveal::-ms-reveal,
+.hide-native-password-reveal::-ms-clear {
+  display: none !important;
+}
 
 /* Enhanced Form Input Styles for consistent sizing across the app */
 @layer components {
@@ -450,4 +455,13 @@ html.dark ::-webkit-scrollbar-thumb:active {
 
 .bg-transparent {
   background-color: transparent !important;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0);
+}
+
+
+.dark input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
 }

@@ -11,6 +11,9 @@ import { getBackendAPI } from '../../config/getBackendAPI';
 import { api, getRowsData } from '../../tb-shared';
 const token = localStorage.getItem('access_token');
 
+// Stable default so extraParams in useEffect deps doesn't trigger refetch on every render
+const EMPTY_EXTRA_PARAMS = {};
+
 const Table = forwardRef(({
       data = [],
       columns = [],
@@ -52,11 +55,18 @@ const Table = forwardRef(({
       enableRowSelection,
     selectedRows=[],
       setSelectedRows,
-      extraParams = {},
+      extraParams = EMPTY_EXTRA_PARAMS,
       dataLoading = false,
       rowIdKey="id",
       returnIdsOnly = true,
-      ...props
+      // When true, data is already paginated on the server
+  // and should not be sliced again on the client.
+  externalPagination = false,
+  // When true, send page as 1-based (first page = 1) for backends that use OFFSET = (page - 1) * limit
+  pageOneBased = false,
+  // When set (e.g. "logs"), use response.data[responseDataKey] as the rows array instead of response.data.data / response.data
+  responseDataKey = null,
+  ...props
 }, ref) => {
     const [apiData, setApiData] = useState([]);
     const [apiLoading, setApiLoading] = useState(false);
@@ -127,12 +137,16 @@ const Table = forwardRef(({
     }, [filteredColumns]);
 
 
-    const getPaginatedData = () => {
-      if (!pagination || apiEndpoint) return tableData;
-      const startIndex = paginationModel.page * paginationModel.pageSize;
-      const endIndex = startIndex + paginationModel.pageSize;
-      return tableData.slice(startIndex, endIndex);
-    };
+  const getPaginatedData = () => {
+    // If pagination is disabled, handled via apiEndpoint,
+    // or managed externally (server-side), return the full data.
+    if (!pagination || apiEndpoint || externalPagination) return tableData;
+
+    console.log(paginationModel, paginationModel.pageSize);
+    const startIndex = paginationModel.page * paginationModel.pageSize;
+    const endIndex = startIndex + paginationModel.pageSize;
+    return tableData.slice(startIndex, endIndex);
+  };
 
     const toggleColumnVisibility = (columnKey) => {
     setVisibleColumns(prev => {
@@ -154,12 +168,12 @@ const Table = forwardRef(({
       }
     };
 
-    const getTotal = () => {
-      if (apiEndpoint && apiPagination) {
+  const getTotal = () => {
+    if (apiEndpoint && apiPagination) {
 
-        return apiPagination.total;
-      }
-      if (!apiEndpoint) {
+      return apiPagination.total || apiPagination.totalRecords;
+    }
+    if (!apiEndpoint) {
 
         return total;
       }
@@ -238,10 +252,11 @@ const Table = forwardRef(({
         // Build URL with query parameters
         let apiUrl = backendUrl + apiEndpoint;
 
-        // Add pagination parameters if enabled
-        const params = new URLSearchParams();
-        if (pagination) {
-        params.append('page', paginationModel.page);
+      // Add pagination parameters if enabled
+      const params = new URLSearchParams();
+      if (pagination) {
+        const pageParam = pageOneBased ? paginationModel.page + 1 : paginationModel.page;
+        params.append('page', pageParam);
         params.append('limit', paginationModel.pageSize);
         }
         if (startDate) {
@@ -277,25 +292,38 @@ const Table = forwardRef(({
         'Authorization': `Bearer ${token}`,
       }
 
-        if (pamToken) {
-        headers['pam_token'] = localStorage.getItem('pam_token');
-        }
+      if (pamToken) {
+        console.log(pamToken)
+        headers['access_token'] = localStorage.getItem('access_token');
+      }
 
-        const response = await api.get(apiUrl, {
-          // timeout: 10000,
-          headers: headers,
-        });
-        // Handle different response formats
-        let fetchedData = response.data?.data || response.data || [];
+      const response = await api.get(apiUrl, {
+        // timeout: 10000,
+        headers: headers,
+      });
+      console.log(response)
+      // Handle different response formats (support both response.data.logs and response.data.data.logs)
+      let fetchedData = responseDataKey
+        ? (response.data?.[responseDataKey] ?? response.data?.data?.[responseDataKey] ?? [])
+        : response.data?.data || response.data || [];
 
+      // Convert object to array if needed (handle PAM API response format)
+      if (fetchedData && typeof fetchedData === 'object' && !Array.isArray(fetchedData)) {
+        fetchedData = Object.entries(fetchedData)
+          .filter(([key]) => key !== 'lastActive') // Exclude metadata fields
+          .map(([key, value]) => ({
+            id: key,
+            ...value
+          }));
+      }
 
         setApiData(fetchedData);
         setRowsData(fetchedData);
 
 
-        // Handle pagination data from API
-        if (pagination) {
-          const paginationData = response.data?.pagination;
+      // Handle pagination data from API (support both response.data.pagination and response.data.data.pagination)
+      if (pagination) {
+        const paginationData = response.data?.pagination ?? response.data?.data?.pagination;
 
           if (paginationData) {
 
@@ -321,7 +349,15 @@ const Table = forwardRef(({
       }
     };
 
-
+  useEffect(() => {
+    if (typeof props.page === "number") {
+      setPaginationModel(prev => ({
+        ...prev,
+        page: props.page
+      }));
+    }
+  }, [props.page]);
+  
 
     useEffect(() => {
       if (dateBasedSearch && !startDate && !endDate) {
@@ -329,42 +365,45 @@ const Table = forwardRef(({
       }
       fetchApiData();
 
-    }, [
-      paginationModel.page,
-      paginationModel.pageSize,
-      startDate,
-      endDate,
-      filters?.length,
-      selectedAgent,
-      refreshTrigger,
-    searchQuery
-    ]);
+  }, [
+    paginationModel.page,
+    paginationModel.pageSize,
+    startDate,
+    endDate,
+    filters?.length,
+    selectedAgent,
+    refreshTrigger,
+    searchQuery,
+    extraParams,
+  ]);
 
 
-    // Reset pagination when search, filters, or dates change
-    const prevParamsRef = useRef({
+  // Reset pagination when search, filters, dates, or extraParams change
+  const prevParamsRef = useRef({
     searchQuery: '',
     startDate: '',
     endDate: '',
-    filtersKey: ''
-    });
+    filtersKey: '',
+    extraParamsKey: '',
+  });
 
-    useEffect(() => {
-      const filtersKey = JSON.stringify(filters || []);
-      const prev = prevParamsRef.current;
-      const changed =
-        prev.searchQuery !== searchQuery ||
-        prev.startDate !== startDate ||
-        prev.endDate !== endDate ||
-        prev.filtersKey !== filtersKey;
+  useEffect(() => {
+    const filtersKey = JSON.stringify(filters || []);
+    const extraParamsKey = JSON.stringify(extraParams || {});
+    const prev = prevParamsRef.current;
+    const changed =
+      prev.searchQuery !== searchQuery ||
+      prev.startDate !== startDate ||
+      prev.endDate !== endDate ||
+      prev.filtersKey !== filtersKey ||
+      prev.extraParamsKey !== extraParamsKey;
 
       if (changed && paginationModel.page !== 0) {
       setPaginationModel(prevModel => ({ ...prevModel, page: 0 }));
       }
 
-      // Update previous params after checking
-      prevParamsRef.current = { searchQuery, startDate, endDate, filtersKey };
-    }, [searchQuery, startDate, endDate, filters]);
+    prevParamsRef.current = { searchQuery, startDate, endDate, filtersKey, extraParamsKey };
+  }, [searchQuery, startDate, endDate, filters, extraParams]);
 
 
     // Handle pagination change
@@ -448,8 +487,24 @@ const Table = forwardRef(({
   const totalPages = apiEndpoint && pagination && apiPagination ?
     apiPagination.totalPages :
     Math.ceil(currentTotal / paginationModel.pageSize);
-    const startItem = paginationModel.page * paginationModel.pageSize + 1;
-  const endItem = Math.min((paginationModel.page + 1) * paginationModel.pageSize, currentTotal);
+ const totalRecords = apiEndpoint
+  ? (apiPagination?.total ?? apiPagination?.totalRecords ?? 0)
+  : currentTotal;
+
+const startItem =
+  totalRecords === 0
+    ? 0
+    : paginationModel.page * paginationModel.pageSize + 1;
+
+const endItem = Math.min(
+  (paginationModel.page + 1) * paginationModel.pageSize,
+  totalRecords
+);
+
+
+
+
+
 
     if (apiLoading || dataLoading) {
     return (

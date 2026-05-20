@@ -5,17 +5,22 @@ import { useUser } from '../contexts/UserContext';
 import { getLicenseStatus } from './getLicenseStatus';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
-  const {  user, setLicenseAlerts } = useUser();
-  const isAdmin = ["admin", "super_admin"].some(role =>
-    user?.roles?.includes(role)
+  const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
+  const isAdmin = ["cyb.admin", "cyb.super_admin", "admin", "super_admin"].some(
+    role =>
+      userProfile?.catalog_permissions?.some(
+        itm => itm.permission_name === role
+      )
   );
+
   const [licenses, setLicenses] = useState([]);
   const [platformLicense, setPlatformLicense] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const token = useMemo(() => localStorage.getItem('access_token') || '', []);
   const [epsMap, setEpsMap] = useState({});
-  const [products, setProducts] = useState([])
+  const [products, setProducts] = useState([]);
+  const [nacTotalNodes, setNacTotalNodes] = useState(null);
   const fetchConfigData = async () => {
     try {
       const configData = await fetchConfig();
@@ -93,7 +98,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
     return null;
   };
-  const startEpsStream = (url) => {
+  const startEpsStream = (url, { syncSiemEpsToContext = false } = {}) => {
     const eventSource = new EventSource(url);
     eventSource.addEventListener("monitor", (event) => {
       try {
@@ -101,18 +106,22 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         const eps = parsed?.data;
 
         if (eps?.licenseKey) {
+          const entry = {
+            maxEPS: eps.maxEPS,
+            maxStorageGB: eps.maxStorageGB,
+            currentEPS: eps.currentEPS,
+            currentStorageGB: eps?.currentStorageGB,
+            licenseMaxEPS: eps?.licenseMaxEPS,
+            licenseMaxStorageGB: eps?.licenseMaxStorageGB,
+            isBreach: eps?.isBreach,
+          };
           setEpsMap(prev => ({
             ...prev,
-            [normalizeKey(eps.licenseKey)]: {
-              maxEPS: eps.maxEPS,
-              maxStorageGB: eps.maxStorageGB,
-              currentEPS: eps.currentEPS,
-              currentStorageGB: eps?.currentStorageGB,
-              licenseMaxEPS: eps?.licenseMaxEPS,
-              licenseMaxStorageGB: eps?.licenseMaxStorageGB,
-              isBreach: eps?.isBreach
-            }
+            [normalizeKey(eps.licenseKey)]: entry,
           }));
+          if (syncSiemEpsToContext) {
+            setSiemEps(entry);
+          }
         }
 
       } catch (e) {
@@ -130,14 +139,19 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     let streams = [];
 
     const init = async () => {
-      const baseUrl = localStorage.getItem("BACKEND_URL")
-      const token = localStorage.getItem("access_token");
+      const baseUrl = localStorage.getItem("BACKEND_URL");
+      const streamToken = localStorage.getItem("access_token");
       if (!products || products.length === 0) return;
+
+      if (!products.includes("nac")) {
+        setNacTotalNodes(null);
+      }
 
       // If SIEM exists
       if (products.includes("dashboard")) {
         const siemStream = startEpsStream(
-          baseUrl + `/tbsiem/eps/Monitoring?token=${token}`
+          baseUrl + `/tbsiem/eps/Monitoring?token=${streamToken}`,
+          { syncSiemEpsToContext: true }
         );
         streams.push(siemStream);
       }
@@ -145,16 +159,37 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       // If SYSLOGNG exists
       if (products.includes("syslog")) {
         const syslogStream = startEpsStream(
-          baseUrl + `/syslog/monitor?token=${token}`
+          baseUrl + `/syslog/monitor?token=${streamToken}`
         );
         streams.push(syslogStream);
+      }
+
+      // NAC enabled in config: current assets = total_nodes from dashboard_status SSE
+      if (products.includes("nac") && baseUrl && streamToken) {
+        const nacUrl = `${baseUrl.replace(/\/$/, "")}/v1/tbnac/dashboard_status?token=${encodeURIComponent(streamToken)}`;
+        const nacStream = new EventSource(nacUrl);
+        nacStream.onmessage = (event) => {
+          try {
+            const parsed = JSON.parse(event.data);
+            const total = parsed?.data?.total_nodes;
+            if (total != null) setNacTotalNodes(Number(total));
+          } catch (e) {
+            console.error("Bad NAC dashboard_status event", e);
+          }
+        };
+        nacStream.onerror = (err) => {
+          console.error("NAC dashboard_status SSE error", err);
+          nacStream.close();
+        };
+        streams.push(nacStream);
       }
     };
     init();
     return () => {
       streams.forEach(stream => stream?.close());
+      setSiemEps(null);
     };
-  }, [products.length]);
+  }, [products.length, setSiemEps]);
 
   const formatDate = (value) => {
     if (!value) return '-';
@@ -297,6 +332,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
 
   if (!isOpen) return null;
+
+  
   
 
 
@@ -378,7 +415,11 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                   </div>
                   <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
                     <div className="text-gray-500 dark:text-gray-400">Current assets</div>
-                    <div className="font-medium text-gray-900 dark:text-gray-100">{platformLicense.current_assets ?? '-'}</div>
+                    <div className="font-medium text-gray-900 dark:text-gray-100">
+                      {products.includes("nac")
+                        ? (nacTotalNodes != null ? nacTotalNodes : "-")
+                        : (platformLicense.current_assets ?? "-")}
+                    </div>
                   </div>
                   
                 </div>

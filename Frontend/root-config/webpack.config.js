@@ -94,6 +94,7 @@ module.exports = (webpackConfigEnv, argv) => {
           TB_UEBA_UI_URL: mfe.TB_UEBA_UI_URL,
           TB_SYSLOG_UI_URL: mfe.TB_SYSLOG_UI_URL,
           TB_IAM_UI_URL: mfe.TB_IAM_UI_URL,
+          TB_IAMUSER_UI_URL: mfe.TB_IAMUSER_UI_URL,
           TB_NAC_UI_URL: mfe.TB_NAC_UI_URL,
           TB_SOAR_UI_URL: mfe.TB_SOAR_UI_URL,
           TB_PATCH_UI_URL: mfe.TB_PATCH_UI_URL,
@@ -129,8 +130,7 @@ module.exports = (webpackConfigEnv, argv) => {
             context: "public",
             noErrorOnMissing: true,
           },
-          { from: "scheduler@0.23.2/**", context: "public", noErrorOnMissing: true },
-          { from: "scheduler@^0.23.2", context: "public", noErrorOnMissing: true },
+          { from: "scheduler@*/**", context: "public", noErrorOnMissing: true },
           {
             from: "vendor/**",
             context: "public",

@@ -144,6 +144,10 @@ module.exports = (webpackConfigEnv = {}, argv) => {
       historyApiFallback: true,
     },
 
+    performance: {
+      maxEntrypointSize: 512 * 1024,
+      maxAssetSize: 512 * 1024,
+    },
   });
 
   return finalConfig;

@@ -1,4 +1,4 @@
-FROM tb-cybersio-base:latest
+FROM my-node-base:24.5.0
 
 WORKDIR /app
 
@@ -6,8 +6,8 @@ WORKDIR /app
 COPY dist/ ./dist/
 COPY shared-lib.sh ./shared-lib.sh
 RUN chmod +x ./shared-lib.sh
-# COPY certificate.pem /opt/certificate.pem
-# COPY key.pem /opt/key.pem
+COPY certificate.pem /opt/certificate.pem
+COPY key.pem /opt/key.pem
 
 
 
@@ -15,4 +15,4 @@ RUN chmod +x ./shared-lib.sh
 EXPOSE 9002
 
 # Run bundle.js with PM2
-CMD ["bash", "./shared-lib.sh"]
+CMD ["./shared-lib.sh"]

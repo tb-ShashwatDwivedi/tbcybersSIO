@@ -89,7 +89,7 @@ function getLineKeys(originalData, dataType) {
   return ['doc_count'];
 }
 
-function renderLegend(keys) {
+function renderLegend(keys, compact = false) {
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {keys.map((key, idx) => (
@@ -102,54 +102,89 @@ function renderLegend(keys) {
             backgroundColor: COLORS[idx % COLORS.length],
             marginRight: 8
           }} />
-          <span style={{ fontSize: 12, marginLeft: 8 }}>{key}</span>
+          <span style={{ fontSize: compact ? 10 : 12, marginLeft: 8 }}>{key}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-const LineChartComp = ({ title, data = [], xAxisDataKey = 'date', dataType = '', height = 300 , onLineClick = () => {} , showPopover = false, popoverContent = '' }) => {
+const LineChartComp = ({
+  title,
+  data = [],
+  xAxisDataKey = 'date',
+  dataType = '',
+  height = 300,
+  onLineClick = () => { },
+  showPopover = false,
+  popoverContent = '', compact = false,
+  xAxisTickFormatter,
+  tooltipLabelFormatter,
+}) => {
   const chartData = transformData(data, dataType);
   const keys = getLineKeys(data, dataType);
+  const axisFontSize = compact ? 10 : 12;
+  const tooltipFontSize = compact ? '12px' : '14px';
+  const titleClassName = compact ? "text-base font-semibold theme-text-primary" : "text-lg font-semibold theme-text-primary";
+  const minHeightClassName = compact ? "flex flex-col min-h-[220px]" : "flex flex-col min-h-[300px]";
+  const useInlineLegend = compact && keys.length <= 1;
+  const chartMargin = compact
+    ? { top: 4, right: 8, left: 0, bottom: 0 }
+    : { top: 5, right: 30, left: 20, bottom: 5 };
+  const resolvedXAxisTickFormatter = xAxisTickFormatter || formatDateLabel;
+  const resolvedTooltipLabelFormatter = tooltipLabelFormatter || formatDateLabel;
 
   return (
-    <Card fullHeight fullWidth className="flex flex-col min-h-[300px]">
-       <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold theme-text-primary">
-                    {title}
-                </h3>
+    <Card fullHeight fullWidth className={minHeightClassName}>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className={titleClassName}>
+          {title}
+        </h3>
 
-                {
-                    showPopover && (
-                        <InfoPopover
-                            tooltipText="Click to view info"
-                            title=""
-                            position="right"
-                            width="w-44"
-                        >
-                            {popoverContent}
-                        </InfoPopover>
-                    )
-                }
-            </div>
+        {
+          showPopover && (
+            <InfoPopover
+              tooltipText="Click to view info"
+              title=""
+              position="right"
+              width="w-44"
+            >
+              {popoverContent}
+            </InfoPopover>
+          )
+        }
+      </div>
+      {useInlineLegend && keys.length > 0 ? (
+        <div className="mb-2 flex items-center gap-2 text-[11px] theme-text-secondary">
+          <span
+            style={{
+              display: 'inline-block',
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              backgroundColor: COLORS[0],
+            }}
+          />
+          <span className="truncate">{keys[0]}</span>
+        </div>
+      ) : null}
       <div className="flex flex-row w-full" style={{ minHeight: `${height}px`, height: `${height}px` }}>
         <div className="flex-1 min-w-0">
           {
             data && data.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+                <LineChart data={chartData} margin={chartMargin}>
                   <XAxis
                     dataKey={xAxisDataKey}
-                    tickFormatter={formatDateLabel}
+                    tickFormatter={resolvedXAxisTickFormatter}
                     interval="preserveStartEnd"
                     minTickGap={20}
                     stroke="var(--text-secondary)"
-                    fontSize={12}
+                    fontSize={axisFontSize}
                   />
-                  <YAxis stroke="var(--text-secondary)" fontSize={12} />
+                  <YAxis stroke="var(--text-secondary)" fontSize={axisFontSize} />
                   <Tooltip
-                    labelFormatter={formatDateLabel}
+                    labelFormatter={resolvedTooltipLabelFormatter}
                     formatter={(value, name) => [value, String(name).replace(/\s*\(\d+\)$/, '')]}
                     wrapperStyle={{ zIndex: 9999 }}
                     contentStyle={{
@@ -158,14 +193,14 @@ const LineChartComp = ({ title, data = [], xAxisDataKey = 'date', dataType = '',
                       border: '1px solid #333',
                       borderRadius: '8px',
                       boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
-                      fontSize: '14px'
+                      fontSize: tooltipFontSize
                     }}
                   />
                   {keys.map((key, idx) => (
                     <Line key={key} type="monotone" dataKey={key} stroke={COLORS[idx % COLORS.length]} activeDot={{
                       r: 6,
                       cursor: 'pointer',
-                      onClick: (event, payload) => onLineClick(payload) 
+                      onClick: (event, payload) => onLineClick(payload)
                     }} />
                   ))}
                 </LineChart>
@@ -178,9 +213,11 @@ const LineChartComp = ({ title, data = [], xAxisDataKey = 'date', dataType = '',
           }
 
         </div>
-        <div className="w-40 flex items-center justify-center max-h-[220px] overflow-y-auto hide-scrollbar">
-          {keys.length > 0 && renderLegend(keys)}
-        </div>
+        {!useInlineLegend ? (
+          <div className={`${compact ? "w-28" : "w-40"} flex items-center justify-center max-h-[220px] overflow-y-auto hide-scrollbar`}>
+            {keys.length > 0 && renderLegend(keys, compact)}
+          </div>
+        ) : null}
       </div>
     </Card>
   );

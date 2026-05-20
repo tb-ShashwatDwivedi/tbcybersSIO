@@ -36,8 +36,12 @@ const AuthCallback = () => {
         localStorage.setItem('access_token', response.data.token);
         localStorage.setItem('refresh_token', response.data.refreshToken);
         localStorage.setItem('pam_token', response.data.tbpamToken || '');
-        localStorage.setItem('keycloakAccessToken', response.data.keycloakAccessToken);
-        localStorage.setItem('keycloakRefreshToken', response.data.keycloakRefreshToken);
+        localStorage.setItem('keycloakAccessToken', response.data.keycloakAccessToken || '');
+        localStorage.setItem('keycloakRefreshToken', response.data.keycloakRefreshToken || '');
+        localStorage.setItem(
+          'keycloak_id_token',
+          response.data.idToken || response.data.id_token || response.data.keycloakIdToken || ''
+        );
 
         // Store user info with the correct key and format that UserContext expects
         localStorage.setItem('user_info', JSON.stringify(response.data.user));

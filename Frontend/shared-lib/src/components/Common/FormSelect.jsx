@@ -36,13 +36,14 @@ const FormSelect = React.forwardRef(({
       // ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20' 
       // : 'border-gray-300 dark:border-white bg-white dark:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20'
     }
-    ${disabled 
-      ? 'opacity-60 cursor-not-allowed bg-gray-100 dark:bg-gray-950' 
-      : 'hover:border-gray-400 dark:hover:border-gray-500 cursor-pointer'
+    ${disabled
+      ? 'opacity-60 cursor-not-allowed bg-gray-100 dark:bg-gray-950'
+      : 'hover:border-gray-400 dark:hover:border-gray-600 cursor-pointer'
     }
     border-gray-300 dark:border-white bg-white dark:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20
     text-gray-900 dark:text-white
-    focus:outline-none focus:ring-2 shadow-sm
+    focus:outline-none focus:ring-2
+    shadow-sm
     ${className}
   `.trim().replace(/\s+/g, ' ');
 
@@ -183,50 +184,39 @@ const FormSelect = React.forwardRef(({
           <select
             ref={ref}
             id={selectId}
-            value={Array.isArray(value) ? value : []}
+            value={value}
             onChange={onChange}
             onBlur={onBlur}
             disabled={disabled}
-            required={required}
-            tabIndex={0}
             className={selectClasses}
+            multiple
             {...props}
           >
             {placeholder && (
-              <option value="" disabled className="text-gray-500 dark:text-gray-400">
+              <option value="" disabled>
                 {placeholder}
               </option>
             )}
             {options.map((option, index) => (
-              <option 
-                key={option.value !== null && option.value !== undefined ? option.value : `option-${index}`}
-                value={option.value !== null && option.value !== undefined ? option.value : ''}
-                className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
-              >
+              <option key={index} value={option.value}>
                 {option.label || option.text}
               </option>
             ))}
           </select>
-          <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-            <ChevronDown className="h-5 w-5 text-gray-400 dark:text-gray-500" />
-          </div>
+          <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 dark:text-gray-400 pointer-events-none" />
         </div>
       ) : (
         // Single-select: custom dropdown
-        <div className="relative">
+        <div className="relative" ref={containerRef}>
           <button
-            id={selectId}
+            ref={ref}
             type="button"
             disabled={disabled}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            className={selectClasses}
+            className={`${selectClasses} w-1/2`}
             onClick={() => !disabled && setOpen(o => !o)}
             onKeyDown={onKeyDown}
           >
-            <span className={selectedOption ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'}>
-              {selectedOption ? (selectedOption.label || selectedOption.text) : (placeholder || 'Select...')}
-            </span>
+            {selectedOption ? (selectedOption.label || selectedOption.text) : (placeholder || 'Select...')}
           </button>
           <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
             <ChevronDown className="h-5 w-5 text-gray-400 dark:text-gray-500" />
@@ -275,9 +265,9 @@ const FormSelect = React.forwardRef(({
       )}
       
       {helpText && !error && (
-        <p className="text-sm text-gray-500 dark:text-gray-400">
+        <div className="mt-2 text-sm text-gray-500 dark:text-gray-400">
           {helpText}
-        </p>
+        </div>
       )}
     </div>
   );
@@ -285,4 +275,4 @@ const FormSelect = React.forwardRef(({
 
 FormSelect.displayName = 'FormSelect';
 
-export default FormSelect; 
+export default FormSelect;

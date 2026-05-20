@@ -4,9 +4,15 @@ import Swal from 'sweetalert2';
 import { getBackendAPI } from '../config/getBackendAPI';
 
 // Create axios instance with default configuration
+const isPam = localStorage.getItem("isPam");
 const api = axios.create({
     // Note: baseURL should be a string; callers typically pass absolute URLs using getBackendAPI
-    headers: {
+    // Generous default for slow LAN / Keycloak-adjacent APIs (avoids premature ECONNABORTED)
+    timeout: 120000,
+    headers: isPam ? {
+        // 'tbpam_token': localStorage.getItem('access_token') || '',
+        'Content-Type': 'application/json',
+    } : {
         'Content-Type': 'application/json',
     }
 });
@@ -14,6 +20,7 @@ const api = axios.create({
 // --- Centralized Refresh Token Handling ---
 let isRefreshing = false;
 let failedQueue = [];
+let logoutRedirectInProgress = false;
 
 const processQueue = (error, token = null) => {
     failedQueue.forEach(p => {
@@ -32,6 +39,37 @@ const getRefreshTokenLocal = () => {
     try {
         return localStorage.getItem('refresh_token');
     } catch (_) { return null; }
+};
+
+const clearAuthStorage = () => {
+    const authKeys = [
+        'access_token',
+        'userJWT',
+        'refresh_token',
+        'pam_token',
+        'BACKEND_URL',
+        'PAM_LUNA_URL',
+        'isAdmin',
+        'user_info',
+        'board',
+        'keycloakAccessToken',
+        'keycloakRefreshToken',
+        'keycloak_id_token',
+    ];
+    try {
+        authKeys.forEach((key) => localStorage.removeItem(key));
+    } catch (_) { }
+    try {
+        authKeys.forEach((key) => sessionStorage.removeItem(key));
+    } catch (_) { }
+};
+
+const forceLogoutRedirect = () => {
+    clearAuthStorage();
+    window.dispatchEvent(new Event('tb:force-logout'));
+    if (logoutRedirectInProgress) return;
+    logoutRedirectInProgress = true;
+    window.location.assign('/login');
 };
 
 const refreshToken = async () => {
@@ -54,8 +92,20 @@ const refreshToken = async () => {
         localStorage.setItem('access_token', newToken);
         localStorage.setItem('userJWT', newToken);
         localStorage.setItem('refresh_token', newRefresh);
-    } catch (_) {}
+    } catch (_) { }
     return newToken;
+};
+
+const isKeycloakSessionExpiredResponse = (error) => {
+    const status = error?.response?.status;
+    const data = error?.response?.data || {};
+    if (status !== 401) return false;
+
+    return (
+        data?.code === 'KEYCLOAK_SESSION_EXPIRED' ||
+        data?.sessionExpired === true ||
+        data?.code === 'KEYCLOAK_TOKEN_REQUIRED'
+    );
 };
 
 
@@ -65,78 +115,78 @@ const handleApiError = (error) => {
     let errorMessage = 'An unexpected error occurred';
     let errorTitle = 'Error';
     let isNetworkError = false;
-    
+
     console.log('Error details:', {
         code: error.code,
         message: error.message,
         status: error.response?.status,
         response: error.response
     });
-    
+
     // Check for network connectivity issues
     if (!navigator.onLine) {
         errorTitle = 'No Internet Connection';
         errorMessage = 'Please check your internet connection and try again.';
         isNetworkError = true;
-    } 
+    }
     // Backend completely down scenarios
     else if (error.code === 'ERR_NETWORK') {
         errorTitle = 'Server Unreachable';
         errorMessage = 'Server Unreachable';
         isNetworkError = true;
-    } 
+    }
     else if (error.code === 'ERR_CONNECTION_REFUSED') {
         errorTitle = 'Server Not Responding';
         errorMessage = 'Server Not Responding.';
         isNetworkError = true;
-    } 
+    }
     else if (error.code === 'ERR_NAME_NOT_RESOLVED') {
         errorTitle = 'Server Address Not Found';
         errorMessage = 'Unable to resolve the server address. Please check your network connection.';
         isNetworkError = true;
-    } 
+    }
     else if (error.code === 'ERR_INTERNET_DISCONNECTED') {
         errorTitle = 'No Internet Connection';
         errorMessage = 'No Internet Connection.';
         isNetworkError = true;
-    } 
+    }
     else if (error.code === 'ECONNABORTED' || error.name === 'AbortError') {
         errorTitle = 'Request Timeout';
         errorMessage = 'Request Timeout . Please try again later.';
         isNetworkError = true;
-    } 
+    }
     else if (error.response?.status === 0) {
         // Status 0 usually means network error or CORS issue
         errorTitle = 'Server Unreachable';
         errorMessage = 'Unable to reach the server.';
         isNetworkError = true;
-    } 
+    }
     else if (error.response?.status === 401) {
         errorTitle = 'Authentication Error';
         errorMessage = 'Your session has expired. Please log in again.';
         // Redirect to login page
-        window.location.href = '/login';
-    } 
+        forceLogoutRedirect();
+    }
     else if (error.response?.status === 403) {
         errorTitle = 'Access Denied';
         errorMessage = 'You do not have permission to access this resource.';
-    } 
+    }
     else if (error.response?.status === 404) {
         errorTitle = 'Not Found';
         errorMessage = 'The requested resource was not found.';
-    } 
+    }
     else if (error.response?.status === 413) {
         errorTitle = 'Request Too Large';
         errorMessage = 'The request is too large. Please reduce the data range or filters.';
-    } 
+    }
     else if (error.response?.status >= 500) {
         errorTitle = 'Server Error';
         errorMessage = 'Server unavailable.';
-    } 
+    }
     else if (error.message) {
         errorMessage = error.message;
     }
-    
+
     // Show error toast if not a silent request
     if (error.config?.showErrorMessage !== false) {
         Swal.fire({
@@ -155,7 +205,7 @@ const handleApiError = (error) => {
             padding: '0.5rem 1rem'
         });
     }
-    
+
     console.error('API Error:', {
         url: error.config?.url,
         status: error.response?.status,
@@ -209,31 +259,34 @@ api.interceptors.request.use(
             // handleApiError(error);
             return Promise.reject(error);
         }
-        
+
         // Add loading indicator for requests (except for silent requests)
         // if (config.showLoading !== false) {
         //     console.log('Request started:', config.url);
         // }
-        
+
         // Add request timestamp for tracking
         config.metadata = { startTime: new Date() };
-        
+
         // Add authorization token if available
         const token = getToken() || getAccessTokenLocal();
+        // console.log("token " , token);
+
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
         // Add pam_token header if present
         try {
-            const pamToken = localStorage.getItem('pam_token');
+            const pamToken = localStorage.getItem('access_token');
+            // console.log("pamToken " , pamToken);
             if (pamToken) {
-                config.headers['pam_token'] = pamToken;
+                config.headers['access_token'] = pamToken;
             }
-        } catch (_) {}
-        
+        } catch (_) { }
+
         // Add request ID for tracking
         config.requestId = Math.random().toString(36).substr(2, 9);
-        
+
         return config;
     },
     (error) => {
@@ -247,20 +300,25 @@ api.interceptors.response.use(
     (response) => {
         // Calculate request duration
         const duration = new Date() - response.config.metadata.startTime;
-        // console.log(`Request completed in ${duration}ms:`, response.config.url);
-        
         return response;
     },
     async (error) => {
+        console.log("error", error)
         // Calculate request duration for errors too
         if (error.config?.metadata) {
             const duration = new Date() - error.config.metadata.startTime;
             console.log(`Request failed after ${duration}ms:`, error.config.url);
         }
         const originalRequest = error.config || {};
+        if (isKeycloakSessionExpiredResponse(error)) {
+            processQueue(error, null);
+            isRefreshing = false;
+            forceLogoutRedirect();
+            return Promise.reject(error);
+        }
 
         // 401 handling with single refresh + queued retries
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        if ((error.response?.status === 403 || error.response?.status === 401) && !originalRequest._retry) {
             if (isRefreshing) {
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
@@ -281,17 +339,7 @@ api.interceptors.response.use(
                 return api(originalRequest);
             } catch (refreshError) {
                 processQueue(refreshError, null);
-                try {
-                    localStorage.removeItem('access_token');
-                    localStorage.removeItem('refresh_token');
-                    localStorage.removeItem('pam_token');
-                    localStorage.removeItem("BACKEND_URL");
-                    localStorage.removeItem("PAM_LUNA_URL");
-                    localStorage.removeItem('isAdmin');
-                    localStorage.removeItem('user_info');
-                    localStorage.removeItem('board');
-                } catch (_) {}
-                window.location.href = '/login';
+                forceLogoutRedirect();
                 return Promise.reject(refreshError);
             } finally {
                 isRefreshing = false;
@@ -300,7 +348,7 @@ api.interceptors.response.use(
 
         // Handle different types of errors
         // handleApiError(error);
-        
+
         return Promise.reject(error);
     }
 );
@@ -344,7 +392,7 @@ export const apiHelper = {
             params,
             ...config
         };
-        
+
         return api(requestConfig);
     },
 
@@ -356,7 +404,7 @@ export const apiHelper = {
             data,
             ...config
         };
-        
+
         return api(requestConfig);
     },
 
@@ -368,7 +416,7 @@ export const apiHelper = {
             data,
             ...config
         };
-        
+
         return api(requestConfig);
     },
 
@@ -379,7 +427,7 @@ export const apiHelper = {
             url,
             ...config
         };
-        
+
         return api(requestConfig);
     },
 
@@ -391,7 +439,7 @@ export const apiHelper = {
             data,
             ...config
         };
-        
+
         return api(requestConfig);
     },
 
@@ -500,17 +548,17 @@ export const apiHelper = {
 };
 
 // Export individual functions for convenience
-export const { 
-    get, 
-    post, 
-    put, 
-    delete: del, 
+export const {
+    get,
+    post,
+    put,
+    delete: del,
     patch,
-    downloadFile, 
+    downloadFile,
     uploadFile,
     silentRequest,
     requestWithTimeout,
-    cancelAllRequests, 
+    cancelAllRequests,
     getQueueStatus,
     checkBackendHealth,
     getNetworkStatus

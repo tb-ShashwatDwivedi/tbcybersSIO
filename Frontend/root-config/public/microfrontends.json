@@ -17,5 +17,9 @@
   "TB_THIRD_PARTY_UI_URL": "https://192.168.0.23:8071/tb-thirdParty-ui.js",
   "TB_CYBERSIO_UI_URL": "https://192.168.0.23:8090/tb-cybersio-ui.js",
   "TB_CHATBOT_UI_URL": "https://192.168.0.23:8091/tb-chatBot-ui.js",
-  "TB_PATCHMANAGER_UI_URL": "https://192.168.0.23:8092/tb-patchmanager-ui.js"
+  "TB_PATCHMANAGER_UI_URL": "https://192.168.0.23:8092/tb-patchmanager-ui.js",
+  "SSO_BACKEND_URL": "https://192.168.0.182:9007",
+  "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.182:9007/api/auth/sso/tbiam/callback",
+  "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.23:9000/cybersio",
+  "TB_IAMUSER_UI_URL": "https://192.168.0.23:8093/tb-iamuser-ui.js"
 }

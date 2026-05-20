@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, StatusBadge, FormSelect, FormMultiSelect } from '@tb/cybersio-platform-shared';
+import { Modal, StatusBadge, FormMultiSelect, FormSelect , useSharedUser as useUser } from '@tb/cybersio-platform-shared';
 import Swal from 'sweetalert2';
 import { rbacAPI } from '../services/api';
 
@@ -7,7 +7,7 @@ import { rbacAPI } from '../services/api';
 const PRODUCTS = [
   { value: 'tbpatch', label: 'tbpatch' },
   { value: 'tbva', label: 'tbva' },
-  { value: 'cybersio', label: 'cybersio' },
+  // { value: 'cybersio', label: 'cybersio' },
   { value: 'tbpam', label: 'tbpam' },
   { value: 'tbsiem', label: 'tbsiem' },
   { value: 'tbsyslog', label: 'tbsyslog' },
@@ -16,6 +16,15 @@ const PRODUCTS = [
   { value: 'tbueba', label: 'tbueba' },
   { value: 'tbiam', label: 'tbiam' }
 ];
+
+/** Map catalog `permission_name` (e.g. cyb.admin) to short UI label. */
+function catalogPermissionLabel(permissionName) {
+  const key = (permissionName || '').toLowerCase();
+  if (key === 'cyb.admin' || key.endsWith('.admin')) return 'admin';
+  if (key === 'cyb.user' || key.endsWith('.user')) return 'user';
+  const last = (permissionName || '').split('.').pop();
+  return (last || permissionName || 'permission').toLowerCase();
+}
 
 // Dropdown roles will be fetched from API
 
@@ -29,6 +38,7 @@ export default function RoleModal({
   const [form, setForm] = useState({
     name: '',
     product: [],
+    permission_ids: [],
     inheritedRole: '',
     status: 'active',
     description: ''
@@ -37,6 +47,10 @@ export default function RoleModal({
   const [roleOptions, setRoleOptions] = useState([]);
   const [rolesLoading, setRolesLoading] = useState(false);
   const [rolesError, setRolesError] = useState('');
+  const [permissionCatalog, setPermissionCatalog] = useState([]);
+  const [permissionsLoading, setPermissionsLoading] = useState(false);
+  const [permissionsError, setPermissionsError] = useState('');
+  const { userProfile } = useUser()
 
   // Initialize form when editRole changes
   useEffect(() => {
@@ -46,15 +60,35 @@ export default function RoleModal({
         product: Array.isArray(editRole.product)
           ? editRole.product
           : (editRole.product ? [editRole.product] : []),
+        permission_ids: (() => {
+          const ids = Array.isArray(editRole.permission_ids)
+            ? editRole.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+            : [];
+          return ids.length ? [ids[0]] : [];
+        })(),
         inheritedRole: editRole.inheritedRole || '',
         status: editRole.status || 'active',
         description: editRole.description || ''
       });
     } else {
-      setForm({ name: '', product: [], inheritedRole: '', status: 'active', description: '' });
+      setForm({
+        name: '',
+        product: [],
+        permission_ids: [],
+        inheritedRole: '',
+        status: 'active',
+        description: ''
+      });
     }
     setValidationErrors({});
   }, [editRole]);
+  const isAdmin = ["cyb.admin", "admin"].some(
+    role =>
+      userProfile?.catalog_permissions?.some(
+        itm => itm.permission_name === role
+      )
+  );
+  
 
   // Fetch dropdown roles for inheritedRole
   useEffect(() => {
@@ -78,6 +112,41 @@ export default function RoleModal({
       });
     return () => { isMounted = false; };
   }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    setPermissionsLoading(true);
+    setPermissionsError('');
+    rbacAPI
+      .getCatalogPermissions()
+      .then((rows) => {
+        
+        if (!isMounted) return;
+        isAdmin ?
+        setPermissionCatalog(Array.isArray(rows) ? rows.filter(itm=>itm.permission_name !='super_admin') : []) : setPermissionCatalog(rows.filter(itm=>itm.permission_name==='cyb.admin'))
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        console.error('Failed to load catalog permissions:', err);
+        setPermissionsError('Failed to load permissions. Please try again later.');
+        setPermissionCatalog([]);
+      })
+      .finally(() => {
+        if (!isMounted) return;
+        setPermissionsLoading(false);
+      });
+    return () => { isMounted = false; };
+  }, []);
+
+  
+
+  const permissionOptions = permissionCatalog.map((p) => ({
+    value: Number(p.id),
+    label: catalogPermissionLabel(p.permission_name)
+  })).filter((o) => !Number.isNaN(o.value));
+
+  const permissionSelectValue =
+    form.permission_ids.length > 0 ? form.permission_ids[0] : '';
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -110,10 +179,14 @@ export default function RoleModal({
       errors.product = 'Select at least one product';
     }
 
-    // Inherited role validation (single select)
-    if (!form.inheritedRole) {
-      errors.inheritedRole = 'Inherited role is required';
+    if (!Array.isArray(form.permission_ids) || form.permission_ids.length === 0) {
+      errors.permission_ids = 'Select a permission';
     }
+
+    // Inherited role validation (single select)
+    // if (!form.inheritedRole) {
+    //   errors.inheritedRole = 'Inherited role is required';
+    // }
 
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
@@ -133,7 +206,14 @@ export default function RoleModal({
 
     await onSubmit(form);
     // Reset form to initial state after submit
-    setForm({ name: '', product: [], inheritedRole: '', status: 'active', description: '' });
+    setForm({
+      name: '',
+      product: [],
+      permission_ids: [],
+      inheritedRole: '',
+      status: 'active',
+      description: ''
+    });
     setValidationErrors({});
   }
 
@@ -146,6 +226,7 @@ export default function RoleModal({
         setForm({
           name: '',
           product: [],
+          permission_ids: [],
           inheritedRole: '',
           status: 'active',
           description: ''
@@ -195,6 +276,27 @@ export default function RoleModal({
           helpText="Choose one or more products this role applies to"
           placeholder="Select products"
         />
+        <FormSelect
+          label="Permissions"
+          required
+          options={permissionOptions}
+          value={permissionSelectValue}
+          onChange={(e) => {
+            const raw = e.target.value;
+            const next =
+              raw === '' || raw == null
+                ? []
+                : [Number(raw)].filter((n) => !Number.isNaN(n));
+            setForm((prev) => ({ ...prev, permission_ids: next }));
+            if (validationErrors.permission_ids) {
+              setValidationErrors((prev) => ({ ...prev, permission_ids: '' }));
+            }
+          }}
+          error={permissionsError || validationErrors.permission_ids}
+          helpText={permissionsError ? undefined : 'Choose one permission'}
+          placeholder={permissionsLoading ? 'Loading permissions...' : 'Select permission'}
+          disabled={permissionsLoading}
+        />
 
         {/* Description Field */}
         <div>
@@ -215,7 +317,7 @@ export default function RoleModal({
         </div>
 
         {/* Inherited Role Field (single select from API) */}
-        <FormSelect
+        {/* <FormSelect
           label="Inherited Role"
           required
           value={form.inheritedRole}
@@ -226,7 +328,7 @@ export default function RoleModal({
           error={rolesError || validationErrors.inheritedRole}
           helpText={rolesError ? undefined : 'Choose a base role to inherit from'}
           disabled={rolesLoading}
-        />
+        /> */}
 
         {/* Status Field */}
         <div>
@@ -279,6 +381,7 @@ export default function RoleModal({
               setForm({
                 name: '',
                 product: [],
+                permission_ids: [],
                 inheritedRole: '',
                 status: 'active',
                 description: ''

@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 
-const SearchByTime = ({
-    startDate: externalStartDate,
-    endDate: externalEndDate,
-    onStartDateChange,
+const SearchByTime = ({ 
+    startDate: externalStartDate, 
+    endDate: externalEndDate, 
+    timeRangeType,
+    onStartDateChange, 
     onEndDateChange,
     onRelativeTimeChange,
-    onRefreshTimerChange,
-    refresh
+    onRefreshTimerChange ,
+    refresh,
+    onModeChange
 }) => {
     const relativeOptions = [
         { label: 'Last 15 minutes', value: '15m' },
@@ -20,20 +22,43 @@ const SearchByTime = ({
         { label: 'Last 1 year', value: '365d' },
     ];
 
+    const mapTimeRangeTypeToRelative = (rangeType) => {
+        switch (rangeType) {
+            case 'last_15_minutes':
+                return '15m';
+            case 'last_30_minutes':
+                return '30m';
+            case 'last_1_hour':
+                return '1h';
+            case 'last_24_hours':
+                return '24h';
+            case 'last_7_days':
+                return '7d';
+            case 'last_30_days':
+                return '30d';
+            case 'last_90_days':
+                return '90d';
+            case 'last_1_year':
+                return '365d';
+            default:
+                return '24h';
+        }
+    };
+
     const [mode, setMode] = useState(externalStartDate && externalEndDate ? 'absolute' : 'relative');
-    const [relativeTime, setRelativeTime] = useState('24h');
+    const [relativeTime, setRelativeTime] = useState(mapTimeRangeTypeToRelative(timeRangeType));
     const [startDate, setStartDate] = useState(externalStartDate || null);
     const [endDate, setEndDate] = useState(externalEndDate || null);
     const [isInitialized, setIsInitialized] = useState(false);
     const [previousMode, setPreviousMode] = useState(null);
 
     const handleStartDateAccept = (newValue) => {
-        console.log('SearchByTime - handleStartDateAccept called with:', newValue);
+        // console.log('SearchByTime - handleStartDateAccept called with:', newValue);
         // Convert to UTC ISO string if it's a valid date
         const utcDate = newValue ? new Date(newValue).toISOString() : null;
-        console.log('SearchByTime - converted to UTC ISO:', utcDate);
+        // console.log('SearchByTime - converted to UTC ISO:', utcDate);
         setStartDate(utcDate);
-
+        
         // Only trigger API call if both start and end dates are provided
         if (utcDate && endDate) {
             if (onStartDateChange) onStartDateChange(utcDate);
@@ -42,12 +67,12 @@ const SearchByTime = ({
     };
 
     const handleEndDateAccept = (newValue) => {
-        console.log('SearchByTime - handleEndDateAccept called with:', newValue);
+        // console.log('SearchByTime - handleEndDateAccept called with:', newValue);
         // Convert to UTC ISO string if it's a valid date
         const utcDate = newValue ? new Date(newValue).toISOString() : null;
-        console.log('SearchByTime - converted to UTC ISO:', utcDate);
+        // console.log('SearchByTime - converted to UTC ISO:', utcDate);
         setEndDate(utcDate);
-
+        
         // Only trigger API call if both start and end dates are provided
         if (utcDate && startDate) {
             if (onStartDateChange) onStartDateChange(startDate);
@@ -74,7 +99,7 @@ const SearchByTime = ({
     };
 
     const handleRelativeTimeChange = (newValue) => {
-        console.log('SearchByTime - handleRelativeTimeChange called with:', newValue);
+        // console.log('SearchByTime - handleRelative/TimeChange called with:', newValue);
         setRelativeTime(newValue);
         if (onRelativeTimeChange) onRelativeTimeChange(newValue);
     };
@@ -82,6 +107,7 @@ const SearchByTime = ({
     const handleModeChange = (newMode) => {
         setPreviousMode(mode);
         setMode(newMode);
+        if (onModeChange) onModeChange(newMode);
         if (newMode === 'absolute') {
             setStartDate(null);
             setEndDate(null);
@@ -102,22 +128,22 @@ const SearchByTime = ({
             return;
         }
 
-        console.log('SearchByTime - useEffect triggered with mode:', mode, 'relativeTime:', relativeTime);
-
+        // console.log('SearchByTime - useEffect triggered with mode:', mode, 'relativeTime:', relativeTime);
+        
         if (mode === 'relative' && relativeTime) {
             const now = new Date();
             let past = new Date();
             const num = parseInt(relativeTime);
-
+            
             if (relativeTime.endsWith('m')) past.setMinutes(now.getMinutes() - num);
             if (relativeTime.endsWith('h')) past.setHours(now.getHours() - num);
             if (relativeTime.endsWith('d')) past.setDate(now.getDate() - num);
-
+            
             // Ensure both dates are in UTC ISO string format
             const startDateISO = past.toISOString();
             const endDateISO = now.toISOString();
 
-            console.log('SearchByTime - calculated time range (UTC ISO):', { startDateISO, endDateISO });
+            // console.log('SearchByTime - calculated time range (UTC ISO):', { startDateISO, endDateISO });
 
             // Always push the derived range in relative mode
             // Also store relativeTime in parent so refresh can recalculate
@@ -129,10 +155,10 @@ const SearchByTime = ({
                 // Ensure we have Date objects before calling toISOString
                 const startDateObj = startDate instanceof Date ? startDate : new Date(startDate);
                 const endDateObj = endDate instanceof Date ? endDate : new Date(endDate);
-
+                
                 const startDateISO = startDateObj.toISOString();
                 const endDateISO = endDateObj.toISOString();
-
+                
                 // Always push the absolute range when both are present
                 if (onStartDateChange) onStartDateChange(startDateISO);
                 if (onEndDateChange) onEndDateChange(endDateISO);
@@ -155,6 +181,13 @@ const SearchByTime = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    useEffect(() => {
+        if (!timeRangeType) return;
+        if (externalStartDate && externalEndDate) return;
+        setMode('relative');
+        setRelativeTime(mapTimeRangeTypeToRelative(timeRangeType));
+    }, [timeRangeType, externalStartDate, externalEndDate]);
+
 
 
     return (
@@ -169,8 +202,8 @@ const SearchByTime = ({
                             className="w-full bg-transparent border-none outline-none text-sm theme-text-secondary cursor-pointer min-w-0"
                         >
                             {relativeOptions.map((option) => (
-                                <option
-                                    key={option.value}
+                                <option 
+                                    key={option.value} 
                                     value={option.value}
                                     className="theme-bg-primary theme-text-secondary"
                                 >
@@ -195,9 +228,9 @@ const SearchByTime = ({
                                 placeholder="Start"
                             />
                         </div>
-
+                        
                         <span className="text-sm theme-text-secondary font-medium whitespace-nowrap">to</span>
-
+                        
                         <div className="flex-1 min-w-0">
                             <input
                                 type="datetime-local"

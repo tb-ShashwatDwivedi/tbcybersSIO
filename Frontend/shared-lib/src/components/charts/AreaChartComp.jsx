@@ -43,10 +43,11 @@ export function formatDateTimeLabel(dateString, timeType = 'date') {
 
 const AreaChartComp = ({ title, data, colors = COLORS, xAxisDataKey, areaChartDefault = true, height = 250, margin = { top: 5, right: 20, left: -10, bottom: 5 }, timetype= 'date', onAreaClick = () => { } , showPopover = false, popoverContent = '' }) => {
     // Dynamically get the data keys to plot, excluding the 'date' axis key.
-    const keys = data && data.length > 0 ? Object.keys(data[0]).filter(key => key !== xAxisDataKey) : [];
+    const hasData = Array.isArray(data) && data.length > 0;
+    const keys = hasData ? Object.keys(data[0]).filter(key => key !== xAxisDataKey) : [];
 
     return (
-        <Card fullHeight fullWidth className="flex flex-col min-h-[300px]">
+        <Card fullHeight fullWidth className="flex flex-col min-h-0 h-full">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold theme-text-primary">
                     {title}
@@ -67,9 +68,8 @@ const AreaChartComp = ({ title, data, colors = COLORS, xAxisDataKey, areaChartDe
             </div>
            
             <div className="flex-grow w-full" style={{ minHeight: `${height}px`, height: `${height}px` }}>
-                <ResponsiveContainer width="100%" height="100%">
-                    {
-                        data && data.length > 0 ? (
+                {hasData ? (
+                    <ResponsiveContainer width="100%" height="100%">
                             <AreaChart
                                 data={data}
                                 margin={margin}
@@ -126,14 +126,14 @@ const AreaChartComp = ({ title, data, colors = COLORS, xAxisDataKey, areaChartDe
                                     />
                                 ))}
                             </AreaChart>
-                        ) : (
-                            <div className="flex justify-center items-center h-full">
-                                <p className="text-gray-500">No data available for this range</p>
-                            </div>
-                        )
-                    }
-
-                </ResponsiveContainer>
+                    </ResponsiveContainer>
+                ) : (
+                    <div className="flex items-center justify-center h-full w-full">
+                        <p className="text-sm theme-text-secondary text-center">
+                            No data available for this range
+                        </p>
+                    </div>
+                )}
             </div>
         </Card>
     );

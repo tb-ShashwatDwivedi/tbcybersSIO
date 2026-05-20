@@ -43,7 +43,6 @@ module.exports = (webpackConfigEnv = {}, argv) => {
     entry: "./src/tb-shared.js",
     optimization: {
       usedExports: true,
-      sideEffects: true,
       minimize: true,
     },
     devServer: {
@@ -122,6 +121,12 @@ module.exports = (webpackConfigEnv = {}, argv) => {
       "react-dom": "react-dom",
       "react/jsx-runtime": "react/jsx-runtime",
       "@tb/chatBot-ui": "@tb/chatBot-ui",
+    },
+
+    // Shared lib is intentionally one large MFE chunk; default 244 KiB always warns.
+    performance: {
+      maxEntrypointSize: 6 * 1024 * 1024,
+      maxAssetSize: 6 * 1024 * 1024,
     },
   });
 };

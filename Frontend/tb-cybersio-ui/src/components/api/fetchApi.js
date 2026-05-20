@@ -1,5 +1,36 @@
 import { getBackendAPI, api } from '@tb/cybersio-platform-shared';
 
+export const NAC_NODE_HTTPS_PORT = 9005;
+
+export function getAuthToken() {
+  return localStorage.getItem('access_token') || localStorage.getItem('userJWT') || '';
+}
+
+/** SSE URL for a tbNAC node: https://{ip}:9005/v1/tbnac/... */
+export function buildNacNodeSseUrl(ip, apiPath) {
+  const host = String(ip ?? '').trim();
+  if (!host) throw new Error('NAC cluster IP is required');
+  const base = `https://${host}:${NAC_NODE_HTTPS_PORT}${apiPath}`;
+  const token = getAuthToken();
+  if (!token) return base;
+  const separator = base.includes('?') ? '&' : '?';
+  return `${base}${separator}token=${encodeURIComponent(token)}`;
+}
+
+/** Call a tbNAC node directly: https://{ip}:9005/v1/tbnac/... */
+export const getNacNodeData = async (ip, apiPath, params = {}) => {
+  const host = String(ip ?? '').trim();
+  if (!host) throw new Error('NAC cluster IP is required');
+
+  const base = `https://${host}:${NAC_NODE_HTTPS_PORT}`;
+  const query = { ...params };
+  const token = getAuthToken();
+  if (token) query.token = token;
+
+  const response = await api.get(`${base}${apiPath}`, { params: query });
+  return response?.data?.data ?? response?.data ?? null;
+};
+
 export const getData = async (apiUrl, params = {}) => {
     const backend = await getBackendAPI();
     const response = await api.get(`${backend}${apiUrl}`, { params });

@@ -15,6 +15,26 @@ const fetchConfiguration = async () => {
 // const URL = `${process.env.REACT_APP_XMSV2_API}`; 
 const URL = TBXMS_BACKEND_IP
 
+const pamUserLogin = async (user_data, localIP) => {
+  const configuration = await fetchConfiguration();
+  localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
+  if (user_data?.totpCode) {
+    return axios.get(`${configuration?.BACKEND_URL}/v1/tbpam/getAuthToken?username=${user_data.username}&password=${user_data.password}&guac-totp=${user_data.totpCode}`, {
+      headers: {
+        "X-Forwarded-For": localIP
+      },
+    });
+  }
+  else { 
+    return axios.get(`${configuration?.BACKEND_URL}/v1/tbpam/getAuthToken?username=${user_data.username}&password=${user_data.password}`, {
+      headers: {
+        "X-Forwarded-For": localIP
+      },
+    });
+
+  }
+};
+
 const userLogin = async (user_data) => {
   const configuration = await fetchConfiguration();
   localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
@@ -46,6 +66,7 @@ const ssoLogout = async (refreshToken) => {
 
 
 export {
+  pamUserLogin,
   userLogin,
   userSignup,
   userROPC,

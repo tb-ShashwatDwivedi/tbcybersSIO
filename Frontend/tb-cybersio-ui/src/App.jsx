@@ -14,26 +14,31 @@ import { menuItems } from './components/menuItems';
 import { getData } from './components/api/fetchApi';
 import { API } from './components/api/main';
 import ProtectedRoutes from './components/ProtectedRoutes';
+// import DefaultDashboardMain from './pages/defaultDashboard/DefaultDashboardMain';
 
 const Administrations = lazy(() => import('./pages/platformAdministration/Administrations'));
 const Assets = lazy(() => import('./pages/assets/Assets'));
 const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
 const Dashboard = lazy(() => import('./pages/dashboard/Dashboard'));
+const DefaultDashboardMain = lazy(() => import('./pages/defaultDashboard/DefaultDashboardMain'));
 
 function HomeRoute() {
   const { user_info } = useUser();
   const userRoles = user_info?.roles || [];
   const isSuperAdmin = userRoles.includes('super_admin');
-  return isSuperAdmin ? <Navigate to="/cybersio/platformAdministration" replace /> : <Dashboard />;
+  return isSuperAdmin ? <Navigate to="/cybersio/platformAdministration" replace /> : <DefaultDashboardMain />;
 }
 
 function LayoutWithContext({ children, version }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user_info } = useUser();
+  const { user_info , userProfile } = useUser();
   const handleNavigate = (path) => {
     navigate(path);
   };
+  const roles = userProfile?.catalog_permissions?.map(
+    (itm) => itm?.permission_name?.replace("cyb.", "")
+  );
 
   return (
     <CommonLayout
@@ -41,7 +46,7 @@ function LayoutWithContext({ children, version }) {
       onNavigate={handleNavigate}
       currentPath={location.pathname}
       toolName="CyberSIO"
-      userRole={user_info?.roles || []}
+      userRole={roles ?? user_info?.roles ?? []}
       productName=""
       showVersionsFooter
       version={version}
