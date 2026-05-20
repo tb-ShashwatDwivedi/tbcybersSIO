@@ -1,10 +1,230 @@
 const express = require('express');
-const { body, param } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const rbacController = require('../controllers/rbac.controller');
 const validate = require('../middleware/validate');
 const { optionalAuth } = require('../middleware/auth');
 
 const router = express.Router();
+
+// Catalog: SQL-backed permission definitions, role↔perm mappings, external user↔role
+router.post(
+  '/catalog/permissions',
+  optionalAuth,
+  validate([
+    body().custom((_, { req }) => {
+      if (req.body.permission_name === undefined && req.body.permission_names === undefined) {
+        throw new Error('permission_name or permission_names is required');
+      }
+      return true;
+    }),
+    body('permission_name').optional(),
+    body('permission_names').optional().isArray(),
+    body('description').optional().isString()
+  ]),
+  rbacController.createCatalogPermissions
+);
+
+router.get(
+  '/catalog/permissions',
+  optionalAuth,
+  validate([
+    query('search').optional().isString(),
+    query('limit').optional().isInt({ min: 1, max: 500 }),
+    query('offset').optional().isInt({ min: 0 })
+  ]),
+  rbacController.listCatalogPermissions
+);
+
+router.get(
+  '/catalog/permissions/:id',
+  optionalAuth,
+  validate([param('id').isInt().withMessage('id must be an integer')]),
+  rbacController.getCatalogPermission
+);
+
+router.patch(
+  '/catalog/permissions/:id',
+  optionalAuth,
+  validate([
+    param('id').isInt().withMessage('id must be an integer'),
+    body('permission_name').optional().isString().isLength({ min: 1, max: 255 }),
+    body('description').optional()
+  ]),
+  rbacController.updateCatalogPermission
+);
+
+router.delete(
+  '/catalog/permissions/:id',
+  optionalAuth,
+  validate([param('id').isInt().withMessage('id must be an integer')]),
+  rbacController.deleteCatalogPermission
+);
+
+router.get(
+  '/catalog/roles/:roleId/permissions',
+  optionalAuth,
+  validate([param('roleId').isInt().withMessage('roleId must be an integer')]),
+  rbacController.listRoleCatalogPermissions
+);
+
+router.post(
+  '/catalog/roles/:roleId/permissions',
+  optionalAuth,
+  validate([
+    param('roleId').isInt().withMessage('roleId must be an integer'),
+    body().custom((_, { req }) => {
+      const p = req.body.perm_ids ?? req.body.permIds;
+      if (!Array.isArray(p)) throw new Error('perm_ids (array) is required');
+      return true;
+    }),
+    body('perm_ids').optional().isArray(),
+    body('permIds').optional().isArray()
+  ]),
+  rbacController.addRoleCatalogPermissions
+);
+
+router.put(
+  '/catalog/roles/:roleId/permissions',
+  optionalAuth,
+  validate([
+    param('roleId').isInt().withMessage('roleId must be an integer'),
+    body('perm_ids').optional().isArray(),
+    body('permIds').optional().isArray()
+  ]),
+  rbacController.replaceRoleCatalogPermissions
+);
+
+router.delete(
+  '/catalog/roles/:roleId/permissions/:permId',
+  optionalAuth,
+  validate([
+    param('roleId').isInt().withMessage('roleId must be an integer'),
+    param('permId').isInt().withMessage('permId must be an integer')
+  ]),
+  rbacController.removeRoleCatalogPermission
+);
+
+// CRUD: external_user_role_mappings
+router.delete(
+  '/catalog/external-user-role-mappings',
+  optionalAuth,
+  validate([
+    query('role_id').optional().isInt(),
+    query('roleId').optional().isInt(),
+    query().custom((_, { req }) => {
+      const ext = req.query.external_user_id ?? req.query.user_id;
+      const rid = req.query.role_id ?? req.query.roleId;
+      if (ext === undefined || ext === null || String(ext).trim() === '') {
+        throw new Error('external_user_id or user_id query param is required');
+      }
+      if (rid === undefined || rid === null || String(rid).trim() === '') {
+        throw new Error('role_id query param is required');
+      }
+      return true;
+    })
+  ]),
+  rbacController.deleteExternalUserRoleMappingByPair
+);
+
+router.post(
+  '/catalog/external-user-role-mappings',
+  optionalAuth,
+  validate([
+    body().custom((_, { req }) => {
+      const ext =
+        req.body.external_user_id ??
+        req.body.user_id ??
+        req.body.externalUserId ??
+        req.body.userId;
+      if (ext === undefined || ext === null || String(ext).trim() === '') {
+        throw new Error('external_user_id or user_id is required');
+      }
+      if (req.body.role_id === undefined && req.body.roleId === undefined) {
+        throw new Error('role_id is required');
+      }
+      return true;
+    }),
+    body('external_user_id').optional(),
+    body('user_id').optional(),
+    body('role_id').optional().isInt(),
+    body('roleId').optional().isInt()
+  ]),
+  rbacController.createExternalUserRoleMapping
+);
+
+router.get(
+  '/catalog/external-user-role-mappings',
+  optionalAuth,
+  validate([
+    query('external_user_id').optional().isString(),
+    query('user_id').optional().isString(),
+    query('role_id').optional().isInt(),
+    query('limit').optional().isInt({ min: 1, max: 500 }),
+    query('offset').optional().isInt({ min: 0 })
+  ]),
+  rbacController.listExternalUserRoleMappings
+);
+
+router.patch(
+  '/catalog/external-user-role-mappings/role/:role_id',
+  optionalAuth,
+  rbacController.updateExternalUserRoleMapping
+);
+
+router.get(
+  '/catalog/external-user-role-mappings/:id',
+  optionalAuth,
+  validate([param('id').isInt().withMessage('id must be an integer')]),
+  rbacController.getExternalUserRoleMapping
+);
+
+router.delete(
+  '/catalog/external-user-role-mappings/:id',
+  optionalAuth,
+  validate([param('id').isInt().withMessage('id must be an integer')]),
+  rbacController.deleteExternalUserRoleMappingById
+);
+
+router.get(
+  '/catalog/external-users/:externalUserId/profile',
+  optionalAuth,
+  validate([param('externalUserId').notEmpty().isLength({ max: 512 })]),
+  rbacController.getExternalUserProfile
+);
+
+router.get(
+  '/catalog/external-users/:externalUserId/roles',
+  optionalAuth,
+  validate([param('externalUserId').notEmpty().isLength({ max: 512 })]),
+  rbacController.listExternalUserRoles
+);
+
+router.post(
+  '/catalog/external-users/:externalUserId/roles',
+  optionalAuth,
+  validate([
+    param('externalUserId').notEmpty().isLength({ max: 512 }),
+    body().custom((_, { req }) => {
+      if (req.body.role_id === undefined && req.body.roleId === undefined) {
+        throw new Error('role_id is required');
+      }
+      return true;
+    }),
+    body('role_id').optional().isInt(),
+    body('roleId').optional().isInt()
+  ]),
+  rbacController.assignExternalUserRole
+);
+
+router.delete(
+  '/catalog/external-users/:externalUserId/roles/:roleId',
+  optionalAuth,
+  validate([
+    param('externalUserId').notEmpty().isLength({ max: 512 }),
+    param('roleId').isInt().withMessage('roleId must be an integer')
+  ]),
+  rbacController.removeExternalUserRole
+);
 
 // Role management
 router.post('/roles',
@@ -19,7 +239,11 @@ router.post('/roles',
       throw new Error('Product must be a string, array, or null');
     }).withMessage('Product must be a string, array, or null'),
     body('status').optional().isIn(['active', 'inactive']).withMessage('Status must be active or inactive'),
-    body('description').optional().isString().withMessage('Description must be a string')
+    body('description').optional().isString().withMessage('Description must be a string'),
+    body('permission_ids').optional().isArray().withMessage('permission_ids must be an array'),
+    body('perm_ids').optional().isArray(),
+    body('permissionIds').optional().isArray(),
+    body('permIds').optional().isArray()
   ]),
   rbacController.addRole
 );
@@ -61,7 +285,11 @@ router.put('/roles/:role',
     }).withMessage('Product must be a string, array, or null'),
     body('status').optional().isIn(['active', 'inactive']).withMessage('Status must be active or inactive'),
     body('description').optional().isString().withMessage('Description must be a string'),
-    body('inheritedRole').optional().isString().withMessage('Inherited role must be a string')
+    body('inheritedRole').optional().isString().withMessage('Inherited role must be a string'),
+    body('permission_ids').optional().isArray().withMessage('permission_ids must be an array'),
+    body('perm_ids').optional().isArray(),
+    body('permissionIds').optional().isArray(),
+    body('permIds').optional().isArray()
   ]),
   rbacController.updateRole
 );

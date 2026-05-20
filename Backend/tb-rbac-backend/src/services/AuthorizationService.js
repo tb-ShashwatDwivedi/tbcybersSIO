@@ -407,8 +407,355 @@ class AuthorizationService {
     }
   }
 
+  // --- Catalog permissions (SQL `permissions` + `role_perms_mappings`) ---
+
+  async createCatalogPermission(permissionName, description = null) {
+    const row = await database.createPermission(permissionName, description);
+    await database.logAction('CREATE_CATALOG_PERMISSION', permissionName, String(row.id), {
+      type: 'catalog_permission'
+    });
+    return row;
+  }
+
+  async createCatalogPermissions(permissionNames, description = null) {
+    const names = Array.isArray(permissionNames) ? permissionNames : [permissionNames];
+    const created = [];
+    for (const name of names) {
+      if (!name || typeof name !== 'string') continue;
+      try {
+        created.push(await this.createCatalogPermission(name.trim(), description));
+      } catch (e) {
+        if (e.code === '23505') {
+          logger.warn(`Catalog permission already exists: ${name}`);
+        } else {
+          throw e;
+        }
+      }
+    }
+    return created;
+  }
+
+  async getCatalogPermissionById(id) {
+    return database.getPermissionById(id);
+  }
+
+  async listCatalogPermissions(query = {}) {
+    return database.listPermissions(query);
+  }
+
+  async updateCatalogPermission(id, updates) {
+    const row = await database.updatePermission(id, updates);
+    if (row) {
+      await database.logAction('UPDATE_CATALOG_PERMISSION', String(id), row.permission_name, {
+        type: 'catalog_permission'
+      });
+    }
+    return row;
+  }
+
+  async deleteCatalogPermission(id) {
+    const row = await database.deletePermission(id);
+    if (row) {
+      await database.logAction('DELETE_CATALOG_PERMISSION', row.permission_name, String(id), {
+        type: 'catalog_permission'
+      });
+    }
+    return row;
+  }
+
+  async addCatalogPermissionsToRole(roleId, permIds) {
+    const role = await database.getRoleById(roleId);
+    if (!role) return { ok: false, error: 'ROLE_NOT_FOUND' };
+    const ids = Array.isArray(permIds) ? permIds : [permIds];
+    const added = [];
+    for (const permId of ids) {
+      const perm = await database.getPermissionById(permId);
+      if (!perm) continue;
+      await database.addRolePermissionMapping(roleId, permId);
+      added.push(permId);
+    }
+    await database.logAction('MAP_ROLE_CATALOG_PERMS', role.role_name, String(roleId), {
+      permIds: added,
+      type: 'role_perm_mapping'
+    });
+    return { ok: true, roleId, added };
+  }
+
+  async removeCatalogPermissionFromRole(roleId, permId) {
+    const role = await database.getRoleById(roleId);
+    if (!role) return { ok: false, error: 'ROLE_NOT_FOUND' };
+    const row = await database.removeRolePermissionMapping(roleId, permId);
+    await database.logAction('UNMAP_ROLE_CATALOG_PERM', role.role_name, String(permId), {
+      roleId,
+      type: 'role_perm_mapping'
+    });
+    return { ok: true, removed: !!row };
+  }
+
+  async replaceCatalogPermissionsForRole(roleId, permIds) {
+    const role = await database.getRoleById(roleId);
+    if (!role) return { ok: false, error: 'ROLE_NOT_FOUND' };
+    const ids = Array.isArray(permIds) ? permIds : [];
+    for (const permId of ids) {
+      const perm = await database.getPermissionById(permId);
+      if (!perm) {
+        return { ok: false, error: 'PERMISSION_NOT_FOUND', permId };
+      }
+    }
+    await database.setRolePermissionMappings(roleId, ids);
+    await database.logAction('REPLACE_ROLE_CATALOG_PERMS', role.role_name, String(roleId), {
+      permIds: ids,
+      type: 'role_perm_mapping'
+    });
+    return { ok: true, roleId, permIds: ids };
+  }
+
+  async listCatalogPermissionsForRole(roleId) {
+    const role = await database.getRoleById(roleId);
+    if (!role) return null;
+    const permissions = await database.listPermissionsForRole(roleId);
+    return { role, permissions };
+  }
+
+  async assignExternalUserRole(externalUserId, roleId) {
+    const role = await database.getRoleById(roleId);
+    if (!role) return { ok: false, error: 'ROLE_NOT_FOUND' };
+    const row = await database.addExternalUserRole(externalUserId, roleId);
+    await database.logAction('ASSIGN_EXTERNAL_USER_ROLE', externalUserId, role.role_name, {
+      roleId,
+      type: 'external_user_role'
+    });
+    return { ok: true, mapping: row };
+  }
+
+  async removeExternalUserRole(externalUserId, roleId) {
+    const row = await database.removeExternalUserRole(externalUserId, roleId);
+    await database.logAction('REMOVE_EXTERNAL_USER_ROLE', externalUserId, String(roleId), {
+      type: 'external_user_role'
+    });
+    return { ok: true, removed: !!row };
+  }
+
+  async listExternalUserRoles(externalUserId) {
+    return database.listExternalUserRoles(externalUserId);
+  }
+
+  /**
+   * Full catalog + Casbin view for an external user id (IdP subject, etc.).
+   */
+  async getExternalUserProfile(externalUserId) {
+    const rows = await database.getExternalUserProfileDetailRows(externalUserId);
+    const byMapping = new Map();
+    const allPermById = new Map();
+    const productSet = new Set();
+
+    const addProducts = (productJson) => {
+      if (productJson == null) return;
+      if (Array.isArray(productJson)) {
+        productJson.forEach((p) => {
+          if (p != null && String(p).trim() !== '') productSet.add(String(p).trim());
+        });
+      } else if (typeof productJson === 'string' && productJson.trim() !== '') {
+        productSet.add(productJson.trim());
+      }
+    };
+
+    for (const row of rows) {
+      const mid = row.mapping_id;
+      if (!byMapping.has(mid)) {
+        byMapping.set(mid, {
+          mapping_id: row.mapping_id,
+          mapping_created_at: row.mapping_created_at,
+          role: {
+            id: row.role_id,
+            role_name: row.role_name,
+            product: row.product,
+            status: row.role_status,
+            description: row.role_description
+          },
+          catalog_permissions: []
+        });
+        addProducts(row.product);
+      }
+      if (row.permission_id != null) {
+        const perm = {
+          id: row.permission_id,
+          permission_name: row.permission_name,
+          description: row.permission_description
+        };
+        const assignment = byMapping.get(mid);
+        if (!assignment.catalog_permissions.some((p) => p.id === perm.id)) {
+          assignment.catalog_permissions.push(perm);
+        }
+        allPermById.set(perm.id, perm);
+      }
+    }
+
+    const role_assignments = Array.from(byMapping.values());
+    const catalog_permissions = Array.from(allPermById.values()).sort((a, b) =>
+      (a.permission_name || '').localeCompare(b.permission_name || '')
+    );
+    const catalog_permission_ids = catalog_permissions.map((p) => p.id);
+
+    let casbin_roles = [];
+    let casbin_implicit_permissions = [];
+    try {
+      if (this.rbacEnforcer) {
+        casbin_roles = await this.rbacEnforcer.getRolesForUser(externalUserId.toString());
+        if (typeof this.rbacEnforcer.getImplicitPermissionsForUser === 'function') {
+          casbin_implicit_permissions =
+            (await this.rbacEnforcer.getImplicitPermissionsForUser(externalUserId.toString())) || [];
+        }
+      }
+    } catch (e) {
+      logger.warn('Casbin profile enrichment failed:', e.message);
+    }
+
+    return {
+      external_user_id: externalUserId,
+      role_assignments,
+      roles_summary: role_assignments.map((a) => ({
+        mapping_id: a.mapping_id,
+        role_id: a.role.id,
+        role_name: a.role.role_name,
+        status: a.role.status
+      })),
+      products: Array.from(productSet).sort(),
+      catalog_permission_ids,
+      catalog_permissions,
+      casbin_roles,
+      casbin_implicit_permissions
+    };
+  }
+
+  async createExternalUserRoleMappingRecord(externalUserId, roleId) {
+    const role = await database.getRoleById(roleId);
+    if (!role) return { ok: false, error: 'ROLE_NOT_FOUND' };
+    try {
+      const row = await database.createExternalUserRoleMappingStrict(externalUserId, roleId);
+      await database.logAction('CREATE_EXTERNAL_USER_ROLE_MAP', externalUserId, String(row.id), {
+        roleId,
+        type: 'external_user_role_mapping'
+      });
+      return { ok: true, mapping: row };
+    } catch (e) {
+      if (e.code === '23505') {
+        return { ok: false, error: 'Mapping already exists for this external_user_id and role_id', code: 'DUPLICATE' };
+      }
+      if (e.code === '23503') {
+        return { ok: false, error: 'Invalid role_id (role not found)', code: 'FK_VIOLATION' };
+      }
+      throw e;
+    }
+  }
+
+  async getExternalUserRoleMappingRecord(id) {
+    const row = await database.getExternalUserRoleMappingById(id);
+    return row ? { ok: true, mapping: row } : { ok: false, error: 'NOT_FOUND' };
+  }
+
+  async listExternalUserRoleMappingRecords(query) {
+    const rows = await database.listExternalUserRoleMappings(query);
+    return { ok: true, mappings: rows, count: rows.length };
+  }
+
+  /**
+   * Update mapping: URL param is current role_id; body has external user id and new role_id.
+   * Uniquely identifies row by (user_id, current role_id in path).
+   */
+  async updateExternalUserRoleMappingByPathRole(currentRoleId, body) {
+    const externalUserId =
+      body.user_id ?? body.external_user_id ?? body.externalUserId ?? body.userId;
+    const newRoleIdRaw = body.role_id ?? body.roleId ?? body.new_role_id;
+    const oldRoleId = parseInt(currentRoleId, 10);
+
+    if (externalUserId === undefined || externalUserId === null || String(externalUserId).trim() === '') {
+      return { ok: false, error: 'USER_ID_REQUIRED', message: 'user_id or external_user_id is required in body' };
+    }
+    if (newRoleIdRaw === undefined || newRoleIdRaw === null || String(newRoleIdRaw).trim() === '') {
+      return { ok: false, error: 'NEW_ROLE_REQUIRED', message: 'role_id (new role) is required in body' };
+    }
+    const newRoleId = parseInt(newRoleIdRaw, 10);
+    if (Number.isNaN(newRoleId)) {
+      return { ok: false, error: 'NEW_ROLE_REQUIRED', message: 'role_id must be an integer' };
+    }
+    if (Number.isNaN(oldRoleId)) {
+      return { ok: false, error: 'INVALID_PATH_ROLE' };
+    }
+
+    const newRole = await database.getRoleById(newRoleId);
+    if (!newRole) return { ok: false, error: 'ROLE_NOT_FOUND' };
+
+    try {
+      const updated = await database.updateExternalUserRoleMappingNewRole(
+        String(externalUserId).trim(),
+        oldRoleId,
+        newRoleId
+      );
+      if (!updated) return { ok: false, error: 'NOT_FOUND' };
+      const mapping = await database.getExternalUserRoleMappingById(updated.id);
+      await database.logAction('UPDATE_EXTERNAL_USER_ROLE_MAP', mapping.external_user_id, String(mapping.id), {
+        oldRoleId,
+        newRoleId,
+        type: 'external_user_role_mapping',
+        byPathRole: true
+      });
+      return { ok: true, mapping };
+    } catch (e) {
+      if (e.code === '23505') {
+        return { ok: false, error: 'User already has this role_id', code: 'DUPLICATE' };
+      }
+      if (e.code === '23503') {
+        return { ok: false, error: 'Invalid role_id', code: 'FK_VIOLATION' };
+      }
+      throw e;
+    }
+  }
+
+  async deleteExternalUserRoleMappingRecord(id) {
+    const existing = await database.getExternalUserRoleMappingById(id);
+    if (!existing) return { ok: false, error: 'NOT_FOUND' };
+    await database.deleteExternalUserRoleMappingById(id);
+    await database.logAction('DELETE_EXTERNAL_USER_ROLE_MAP', existing.external_user_id, String(id), {
+      roleId: existing.role_id,
+      type: 'external_user_role_mapping'
+    });
+    return { ok: true, deleted: existing };
+  }
+
+  async deleteExternalUserRoleMappingByPair(externalUserId, roleId) {
+    const row = await database.removeExternalUserRole(externalUserId, roleId);
+    if (!row) return { ok: false, error: 'NOT_FOUND' };
+    await database.logAction('DELETE_EXTERNAL_USER_ROLE_MAP', externalUserId, String(roleId), {
+      byPair: true,
+      type: 'external_user_role_mapping'
+    });
+    return { ok: true, deleted: row };
+  }
+
+  /**
+   * Normalize catalog permission ids from API body.
+   * @param {unknown} permissionIds
+   * @returns {number[]|undefined} undefined = field omitted (do not change mappings on update)
+   */
+  normalizeCatalogPermissionIds(permissionIds) {
+    if (permissionIds === undefined || permissionIds === null) return undefined;
+    if (!Array.isArray(permissionIds)) return undefined;
+    const nums = permissionIds
+      .map((x) => parseInt(x, 10))
+      .filter((n) => !Number.isNaN(n) && n > 0);
+    return [...new Set(nums)];
+  }
+
   // Role Management
-  async addRole(role, inheritedRole = null, product = null, status = 'active', description = null) {
+  async addRole(
+    role,
+    inheritedRole = null,
+    product = null,
+    status = 'active',
+    description = null,
+    catalogPermissionIds = undefined
+  ) {
     try {
       logger.info(`Adding role: ${role} (inherits from ${inheritedRole}, product: ${product}, status: ${status})`);
       
@@ -436,9 +783,10 @@ class AuthorizationService {
       }
       
       // First, create the role in the database with extended fields
+      let dbRole;
       try {
-        await database.createRole(role, product, status, description);
-        logger.info(`Role ${role} created in database with product: ${product}, status: ${status}`);
+        dbRole = await database.createRole(role, product, status, description);
+        logger.info(`Role ${role} created in database with id ${dbRole.id}, product: ${product}, status: ${status}`);
       } catch (dbError) {
         if (dbError.code === '23505') { // Unique constraint violation
           logger.warn(`Role ${role} already exists in database`);
@@ -448,7 +796,23 @@ class AuthorizationService {
           return { success: false, error: 'Failed to create role in database' };
         }
       }
-      
+
+      // Map catalog permission ids → role (before Casbin so we can delete the role row on failure)
+      if (catalogPermissionIds !== undefined) {
+        const sync = await this.replaceCatalogPermissionsForRole(dbRole.id, catalogPermissionIds);
+        if (!sync.ok) {
+          await database.deleteRole(role);
+          if (sync.error === 'PERMISSION_NOT_FOUND') {
+            return {
+              success: false,
+              error: `Unknown permission id: ${sync.permId}`,
+              code: 'PERMISSION_NOT_FOUND'
+            };
+          }
+          return { success: false, error: 'Failed to map catalog permissions', code: 'PERMISSION_MAP_FAILED' };
+        }
+      }
+
       // Ensure enforcer is in a clean state before proceeding
       await this.ensureCleanEnforcerState();
       
@@ -759,7 +1123,9 @@ class AuthorizationService {
     try {
       // Get roles from database with extended information
       const dbRoles = await database.getAllRoles(filters);
-      
+      const roleIds = dbRoles.map((r) => r.id).filter((id) => id != null);
+      const permissionIdsByRoleId = await database.listPermissionIdsByRoleIds(roleIds);
+
       // Also get roles from Casbin enforcer for backward compatibility
       const allSubjects = await this.rbacEnforcer.getAllSubjects();
       const casbinRoles = allSubjects.filter(subject => isNaN(subject));
@@ -770,12 +1136,14 @@ class AuthorizationService {
       // Add database roles first (they have extended information)
       dbRoles.forEach(role => {
         roleMap.set(role.role_name, {
+          id: role.id,
           name: role.role_name,
           product: role.product, // This will now be an array
           status: role.status,
           description: role.description,
           created_at: role.created_at,
-          updated_at: role.updated_at
+          updated_at: role.updated_at,
+          permission_ids: permissionIdsByRoleId.get(role.id) || []
         });
       });
       
@@ -783,12 +1151,14 @@ class AuthorizationService {
       casbinRoles.forEach(roleName => {
         if (!roleMap.has(roleName)) {
           roleMap.set(roleName, {
+            id: null,
             name: roleName,
             product: null, // Default to null for legacy roles
             status: 'active', // Default status for legacy roles
             description: null,
             created_at: null,
-            updated_at: null
+            updated_at: null,
+            permission_ids: []
           });
         }
       });
@@ -823,13 +1193,44 @@ class AuthorizationService {
   async updateRole(roleName, updates) {
     try {
       logger.info(`Updating role: ${roleName} with updates:`, updates);
-      
+
+      const catalogPermissionIds =
+        updates.permission_ids !== undefined
+          ? updates.permission_ids
+          : updates.perm_ids !== undefined
+            ? updates.perm_ids
+            : updates.permissionIds !== undefined
+              ? updates.permissionIds
+              : updates.permIds !== undefined
+                ? updates.permIds
+                : undefined;
+
+      delete updates.permission_ids;
+      delete updates.perm_ids;
+      delete updates.permissionIds;
+      delete updates.permIds;
+
+      if (catalogPermissionIds !== undefined) {
+        const dbRowEarly = await database.getRole(roleName);
+        if (!dbRowEarly) {
+          logger.error(`Cannot set catalog permissions: role ${roleName} not in database`);
+          return false;
+        }
+        for (const permId of catalogPermissionIds) {
+          const perm = await database.getPermissionById(permId);
+          if (!perm) {
+            logger.error(`Unknown permission id when updating role ${roleName}: ${permId}`);
+            return false;
+          }
+        }
+      }
+
       // Validate status if provided
       if (updates.status && !['active', 'inactive'].includes(updates.status)) {
         logger.error('Invalid status parameter. Must be "active" or "inactive":', updates.status);
         return false;
       }
-      
+
       // Handle inherited role changes
       if (updates.inheritedRole !== undefined) {
         const success = await this.updateRoleInheritance(roleName, updates.inheritedRole);
@@ -840,23 +1241,41 @@ class AuthorizationService {
         // Remove inheritedRole from updates to avoid database update
         delete updates.inheritedRole;
       }
-      
+
       // Update in database (only if there are other fields to update)
       if (Object.keys(updates).length > 0) {
         const updatedRole = await database.updateRole(roleName, updates);
-        
+
         if (!updatedRole) {
           logger.error(`Role ${roleName} not found in database`);
           return false;
         }
       }
-      
+
+      if (catalogPermissionIds !== undefined) {
+        const dbRow = await database.getRole(roleName);
+        if (!dbRow) {
+          logger.error(`Cannot set catalog permissions: role ${roleName} not in database`);
+          return false;
+        }
+        const sync = await this.replaceCatalogPermissionsForRole(dbRow.id, catalogPermissionIds);
+        if (!sync.ok) {
+          if (sync.error === 'PERMISSION_NOT_FOUND') {
+            logger.error(`Unknown permission id when updating role ${roleName}: ${sync.permId}`);
+          }
+          return false;
+        }
+      }
+
       // Log the action
       await database.logAction('UPDATE_ROLE', roleName, null, {
         updates,
+        catalogPermissionIds:
+          catalogPermissionIds !== undefined ? catalogPermissionIds : undefined,
+        catalogPermissionIdsSynced: catalogPermissionIds !== undefined,
         type: 'role_update'
       });
-      
+
       logger.info(`Role ${roleName} updated successfully`);
       return true;
     } catch (error) {
@@ -971,19 +1390,23 @@ class AuthorizationService {
             status: 'active',
             description: null,
             created_at: null,
-            updated_at: null
+            updated_at: null,
+            permission_ids: []
           };
         }
         return null;
       }
       
+      const permRows = await database.listPermissionsForRole(role.id);
       return {
+        id: role.id,
         name: role.role_name,
         product: role.product,
         status: role.status,
         description: role.description,
         created_at: role.created_at,
-        updated_at: role.updated_at
+        updated_at: role.updated_at,
+        permission_ids: permRows.map((p) => p.id)
       };
     } catch (error) {
       logger.error('Error getting role:', error);

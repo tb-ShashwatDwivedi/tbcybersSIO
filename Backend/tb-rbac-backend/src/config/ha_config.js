@@ -22,6 +22,7 @@ const dbConfig = {
   max: 1000, // Max number of connections in the pool (strict limit)
   // idleTimeoutMillis: 1500, // Close idle connections after 1.5 seconds
   // connectionTimeoutMillis: 5000, // Connection timeout
+
 };
 
 // Function to create a connection pool for a given host

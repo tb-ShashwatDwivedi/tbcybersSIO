@@ -60,7 +60,7 @@ class Database {
       await client.query(`
         CREATE INDEX IF NOT EXISTS idx_casbin_rule_ptype ON casbin_rule(ptype);
       `);
-      await client.query(`
+      await client.query(` 
         CREATE INDEX IF NOT EXISTS idx_casbin_rule_v0 ON casbin_rule(v0);
       `);
       await client.query(`
@@ -105,6 +105,73 @@ class Database {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
+      ` );
+
+      //CREATE PERMISSION SCHEMA
+      await client.query( 
+        `CREATE TABLE IF NOT EXISTS permissions (
+        id SERIAL PRIMARY KEY,
+        permission_name VARCHAR(255) UNIQUE NOT NULL,
+        description TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+       )`
+      )
+
+      // Map catalog permissions to roles (by role id and permission id)
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS role_perms_mappings (
+          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          perm_id INT NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (role_id, perm_id)
+        )
+      `);
+
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS idx_role_perms_mappings_perm_id ON role_perms_mappings(perm_id)
+      `);
+
+      // External identity (e.g. IdP subject) mapped to internal role id
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS external_user_role_mappings (
+          id SERIAL PRIMARY KEY,
+          external_user_id VARCHAR(512) NOT NULL,
+          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE (external_user_id, role_id)
+        )
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS idx_external_user_role_external_id
+        ON external_user_role_mappings(external_user_id)
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS idx_external_user_role_role_id
+        ON external_user_role_mappings(role_id)
+      `);
+
+      // Best-effort upgrades for databases created before constraints/columns existed
+      await client.query(`
+        ALTER TABLE role_perms_mappings
+        ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      `);
+      await client.query(`
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname = 'role_perms_mappings_pkey'
+              AND conrelid = 'role_perms_mappings'::regclass
+          ) THEN
+            BEGIN
+              ALTER TABLE role_perms_mappings ADD CONSTRAINT role_perms_mappings_pkey PRIMARY KEY (role_id, perm_id);
+            EXCEPTION
+              WHEN duplicate_object THEN NULL;
+              WHEN unique_violation THEN NULL;
+            END;
+          END IF;
+        END $$
       `);
 
       // Create indexes for roles table
@@ -140,6 +207,35 @@ class Database {
       await client.query(`
         CREATE INDEX IF NOT EXISTS idx_rbac_audit_log_subject ON rbac_audit_log(subject);
       `);
+
+      // Default catalog seed: permissions, TB PAM default role, map cyb.user → tbpam-default (idempotent)
+      await client.query(`
+        INSERT INTO permissions (permission_name, description)
+        VALUES
+          ('cyb.admin', 'Report access'),
+          ('cyb.user', 'Report access'),
+          ('super_admin', 'cybersio super admin')
+        ON CONFLICT (permission_name) DO UPDATE SET
+          description = EXCLUDED.description,
+          updated_at = CURRENT_TIMESTAMP
+      `);
+      await client.query(`
+        INSERT INTO roles (role_name, product, status, description)
+        VALUES ('tbpam-default', $1::jsonb, 'active', 'Default TB PAM catalog role')
+        ON CONFLICT (role_name) DO UPDATE SET
+          product = COALESCE(EXCLUDED.product, roles.product),
+          updated_at = CURRENT_TIMESTAMP
+      `, [JSON.stringify([{"label": "tbpam", "value": "tbpam"}])]);
+      await client.query(`
+        INSERT INTO role_perms_mappings (role_id, perm_id)
+        SELECT r.id, p.id
+        FROM roles r
+        INNER JOIN permissions p ON p.permission_name = 'cyb.user'
+        WHERE r.role_name = 'tbpam-default'
+        ON CONFLICT (role_id, perm_id) DO NOTHING
+      `);
+
+      logger.info('Default TB PAM role and catalog permissions seeded (idempotent)');
 
       client.release();
       logger.info('Database schema initialized successfully');
@@ -479,6 +575,365 @@ class Database {
       logger.error('Failed to delete role:', error);
       throw error;
     }
+  }
+
+  async getRoleById(roleId) {
+    try {
+      const result = await this.query(`
+        SELECT * FROM roles WHERE id = $1
+      `, [roleId]);
+      return result.rows[0] || null;
+    } catch (error) {
+      logger.error('Failed to get role by id:', error);
+      throw error;
+    }
+  }
+
+  // Catalog permissions table (distinct from Casbin policy tuples)
+  async createPermission(permissionName, description = null) {
+    const result = await this.query(
+      `
+        INSERT INTO permissions (permission_name, description)
+        VALUES ($1, $2)
+        RETURNING *
+      `,
+      [permissionName, description],
+      { isWrite: true }
+    );
+    return result.rows[0];
+  }
+
+  async getPermissionById(id) {
+    const result = await this.query(`SELECT * FROM permissions WHERE id = $1`, [id]);
+    return result.rows[0] || null;
+  }
+
+  async getPermissionByName(permissionName) {
+    const result = await this.query(
+      `SELECT * FROM permissions WHERE permission_name = $1`,
+      [permissionName]
+    );
+    return result.rows[0] || null;
+  }
+
+  async listPermissions({ search, limit = 200, offset = 0 } = {}) {
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 200, 1), 500);
+    const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+    let query = `SELECT * FROM permissions`;
+    const params = [];
+    if (search) {
+      params.push(`%${search}%`);
+      query += ` WHERE permission_name ILIKE $1 OR description ILIKE $1`;
+    }
+    const limPlaceholder = `$${params.length + 1}`;
+    const offPlaceholder = `$${params.length + 2}`;
+    params.push(safeLimit, safeOffset);
+    query += ` ORDER BY permission_name LIMIT ${limPlaceholder} OFFSET ${offPlaceholder}`;
+    const result = await this.query(query, params);
+    return result.rows;
+  }
+
+  async updatePermission(id, updates) {
+    const allowed = ['permission_name', 'description'];
+    const setClause = [];
+    const params = [];
+    let i = 1;
+    for (const [key, value] of Object.entries(updates)) {
+      if (!allowed.includes(key)) continue;
+      setClause.push(`${key} = $${i++}`);
+      params.push(value);
+    }
+    if (setClause.length === 0) {
+      throw new Error('No valid fields to update');
+    }
+    setClause.push('updated_at = CURRENT_TIMESTAMP');
+    params.push(id);
+    const result = await this.query(
+      `
+        UPDATE permissions SET ${setClause.join(', ')}
+        WHERE id = $${i}
+        RETURNING *
+      `,
+      params,
+      { isWrite: true }
+    );
+    return result.rows[0] || null;
+  }
+
+  async deletePermission(id) {
+    const result = await this.query(
+      `DELETE FROM permissions WHERE id = $1 RETURNING *`,
+      [id],
+      { isWrite: true }
+    );
+    return result.rows[0] || null;
+  }
+
+  async addRolePermissionMapping(roleId, permId) {
+    await this.query(
+      `
+        INSERT INTO role_perms_mappings (role_id, perm_id)
+        VALUES ($1, $2)
+        ON CONFLICT (role_id, perm_id) DO NOTHING
+      `,
+      [roleId, permId],
+      { isWrite: true }
+    );
+  }
+
+  async removeRolePermissionMapping(roleId, permId) {
+    const result = await this.query(
+      `DELETE FROM role_perms_mappings WHERE role_id = $1 AND perm_id = $2 RETURNING *`,
+      [roleId, permId],
+      { isWrite: true }
+    );
+    return result.rows[0] || null;
+  }
+
+  async setRolePermissionMappings(roleId, permIds) {
+    const client = await this.getClient(false);
+    try {
+      await client.query('BEGIN');
+      await client.query(`DELETE FROM role_perms_mappings WHERE role_id = $1`, [roleId]);
+      for (const permId of permIds) {
+        await client.query(
+          `INSERT INTO role_perms_mappings (role_id, perm_id) VALUES ($1, $2)`,
+          [roleId, permId]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async listPermissionsForRole(roleId) {
+    const result = await this.query(
+      `
+        SELECT p.*
+        FROM permissions p
+        INNER JOIN role_perms_mappings m ON m.perm_id = p.id
+        WHERE m.role_id = $1
+        ORDER BY p.permission_name
+      `,
+      [roleId]
+    );
+    return result.rows;
+  }
+
+  /**
+   * Catalog permission ids per role (role_perms_mappings + permissions).
+   * @param {number[]} roleIds
+   * @returns {Promise<Map<number, number[]>>}
+   */
+  async listPermissionIdsByRoleIds(roleIds) {
+    const map = new Map();
+    if (!roleIds || roleIds.length === 0) {
+      return map;
+    }
+    const result = await this.query(
+      `
+        SELECT m.role_id, m.perm_id
+        FROM role_perms_mappings m
+        INNER JOIN permissions p ON p.id = m.perm_id
+        WHERE m.role_id = ANY($1::int[])
+        ORDER BY m.role_id, p.permission_name
+      `,
+      [roleIds]
+    );
+    for (const row of result.rows) {
+      if (!map.has(row.role_id)) map.set(row.role_id, []);
+      map.get(row.role_id).push(row.perm_id);
+    }
+    return map;
+  }
+
+  async addExternalUserRole(externalUserId, roleId) {
+    const result = await this.query(
+      `
+        INSERT INTO external_user_role_mappings (external_user_id, role_id)
+        VALUES ($1, $2)
+        ON CONFLICT (external_user_id, role_id) DO NOTHING
+        RETURNING *
+      `,
+      [externalUserId, roleId],
+      { isWrite: true }
+    );
+    return result.rows[0] || null;
+  }
+
+  async removeExternalUserRole(externalUserId, roleId) {
+    const result = await this.query(
+      `
+        DELETE FROM external_user_role_mappings
+        WHERE external_user_id = $1 AND role_id = $2
+        RETURNING *
+      `,
+      [externalUserId, roleId],
+      { isWrite: true }
+    );
+    return result.rows[0] || null;
+  }
+
+  async listExternalUserRoles(externalUserId) {
+    const result = await this.query(
+      `
+        SELECT m.id AS mapping_id, m.external_user_id, m.role_id, m.created_at,
+               r.role_name, r.status, r.description
+        FROM external_user_role_mappings m
+        INNER JOIN roles r ON r.id = m.role_id
+        WHERE m.external_user_id = $1
+        ORDER BY r.role_name
+      `,
+      [externalUserId]
+    );
+    return result.rows;
+  }
+
+  /**
+   * Flat rows for one external user: each mapping × permission row (LEFT JOIN permissions).
+   */
+  async getExternalUserProfileDetailRows(externalUserId) {
+    const result = await this.query(
+      `
+        SELECT
+          m.id AS mapping_id,
+          m.external_user_id,
+          m.role_id,
+          m.created_at AS mapping_created_at,
+          r.role_name,
+          r.product,
+          r.status AS role_status,
+          r.description AS role_description,
+          p.id AS permission_id,
+          p.permission_name,
+          p.description AS permission_description
+        FROM external_user_role_mappings m
+        INNER JOIN roles r ON r.id = m.role_id
+        LEFT JOIN role_perms_mappings rpm ON rpm.role_id = r.id
+        LEFT JOIN permissions p ON p.id = rpm.perm_id
+        WHERE m.external_user_id = $1
+        ORDER BY m.id, p.permission_name NULLS LAST
+      `,
+      [externalUserId]
+    );
+    return result.rows;
+  }
+
+  async createExternalUserRoleMappingStrict(externalUserId, roleId) {
+    const result = await this.query(
+      `
+        INSERT INTO external_user_role_mappings (external_user_id, role_id)
+        VALUES ($1, $2)
+        RETURNING *
+      `,
+      [externalUserId, roleId],
+      { isWrite: true }
+    );
+    return result.rows[0];
+  }
+
+  async getExternalUserRoleMappingById(id) {
+    const result = await this.query(
+      `
+        SELECT m.id, m.external_user_id, m.role_id, m.created_at,
+               r.role_name, r.status AS role_status, r.description AS role_description
+        FROM external_user_role_mappings m
+        INNER JOIN roles r ON r.id = m.role_id
+        WHERE m.id = $1
+      `,
+      [id]
+    );
+    return result.rows[0] || null;
+  }
+
+  async listExternalUserRoleMappings({ external_user_id, role_id, limit = 200, offset = 0 } = {}) {
+    const params = [];
+    const where = [];
+    let i = 1;
+    if (external_user_id !== undefined && external_user_id !== null && String(external_user_id).length > 0) {
+      where.push(`m.external_user_id = $${i++}`);
+      params.push(external_user_id);
+    }
+    if (role_id !== undefined && role_id !== null && String(role_id).length > 0) {
+      const rid = parseInt(role_id, 10);
+      if (!Number.isNaN(rid)) {
+        where.push(`m.role_id = $${i++}`);
+        params.push(rid);
+      }
+    }
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 200, 1), 500);
+    const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+    let sql = `
+      SELECT m.id, m.external_user_id, m.role_id, m.created_at,
+             r.role_name, r.status AS role_status, r.description AS role_description
+      FROM external_user_role_mappings m
+      INNER JOIN roles r ON r.id = m.role_id
+    `;
+    if (where.length) sql += ` WHERE ${where.join(' AND ')}`;
+    sql += ` ORDER BY m.created_at DESC, m.id DESC LIMIT $${i++} OFFSET $${i++}`;
+    params.push(safeLimit, safeOffset);
+    const result = await this.query(sql, params);
+    return result.rows;
+  }
+
+  async updateExternalUserRoleMapping(id, updates) {
+    const allowed = ['external_user_id', 'role_id'];
+    const setClause = [];
+    const params = [];
+    let idx = 1;
+    for (const key of allowed) {
+      if (updates[key] !== undefined) {
+        setClause.push(`${key} = $${idx++}`);
+        params.push(updates[key]);
+      }
+    }
+    if (setClause.length === 0) {
+      throw new Error('No valid fields to update');
+    }
+    params.push(id);
+    const result = await this.query(
+      `
+        UPDATE external_user_role_mappings
+        SET ${setClause.join(', ')}
+        WHERE id = $${idx}
+        RETURNING id
+      `,
+      params,
+      { isWrite: true }
+    );
+    if (!result.rows[0]) return null;
+    return this.getExternalUserRoleMappingById(id);
+  }
+
+  async deleteExternalUserRoleMappingById(id) {
+    const result = await this.query(
+      `DELETE FROM external_user_role_mappings WHERE id = $1 RETURNING *`,
+      [id],
+      { isWrite: true }
+    );
+    return result.rows[0] || null;
+  }
+
+  /**
+   * Change catalog role for a mapping identified by (external_user_id, current role_id).
+   * @returns {Promise<object|null>} updated row (no join) or null if no row matched
+   */
+  async updateExternalUserRoleMappingNewRole(externalUserId, currentRoleId, newRoleId) {
+    const result = await this.query(
+      `
+        UPDATE external_user_role_mappings
+        SET role_id = $1
+        WHERE external_user_id = $2 AND role_id = $3
+        RETURNING *
+      `,
+      [newRoleId, externalUserId, currentRoleId],
+      { isWrite: true }
+    );
+    return result.rows[0] || null;
   }
 
   getConnectionInfo() {
