@@ -10,7 +10,7 @@ RUN cd /app/dist && npm install --only=production --legacy-peer-deps
 # COPY key.pem /opt/key.pem
 COPY dist/config/ ./config/
 # Expose the port
-EXPOSE 8086
+EXPOSE 9006
 
 # Run the application from dist directory
 CMD ["bash", "-c", "pm2 start --name=dist-rbac \"node dist/bundle.js\" && tail -f /dev/null"]
