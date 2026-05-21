@@ -9,7 +9,7 @@ COPY dist/ ./dist/
 # COPY key.pem /opt/key.pem
 
 # Expose the port
-EXPOSE 8085
+EXPOSE 9007
 
 # Run the application from dist directory
 CMD ["bash", "-c", "pm2 start --name=dist-api-gateway \"node dist/bundle.js\" && tail -f /dev/null"]
