@@ -43,11 +43,11 @@ def buildBackendWithExtras(serviceName) {
         sh '''
             set -e
 
-            npm ci --legacy-peer-deps --no-audit --no-fund
+            npm install --legacy-peer-deps --no-audit --no-fund
 
-            npm install copy-webpack-plugin
-            npm install webpack-node-externals
-            npm install babel-loader @babel/core @babel/preset-env --save-dev
+            npm install copy-webpack-plugin webpack-node-externals \
+            babel-loader @babel/core @babel/preset-env \
+            --save-dev --legacy-peer-deps
 
             npm run build
         '''
