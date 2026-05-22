@@ -5,14 +5,25 @@ import { TOAST_ERROR_CONFIG } from "../config/Config";
 
 const DEFAULT_IDLE_MS = 30 * 60 * 1000;
 
-const ACTIVITY_EVENTS = [
+// scroll does not bubble — use capture on window/document for #scroll-container etc.
+const BUBBLE_ACTIVITY_EVENTS = [
   "mousedown",
-  "mousemove",
   "keydown",
-  "scroll",
+  "keyup",
   "touchstart",
+  "touchend",
   "click",
+  "pointerdown",
 ];
+
+const CAPTURE_ACTIVITY_EVENTS = [
+  "scroll",
+  "wheel",
+  "touchmove",
+  "pointermove",
+];
+
+const ACTIVITY_THROTTLE_MS = 250;
 
 /**
  * Resolve idle timeout from config.json (decrypted via fetchConfig).
@@ -119,10 +130,43 @@ export function useIdleSessionTimeout({ enabled, onIdleLogout }) {
       }
     })();
 
-    const onActivity = () => resetIdleTimer();
-    ACTIVITY_EVENTS.forEach((event) => {
-      document.addEventListener(event, onActivity, { passive: true });
+    let lastActivityAt = 0;
+    const onActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityAt < ACTIVITY_THROTTLE_MS) return;
+      lastActivityAt = now;
+      resetIdleTimer();
+    };
+
+    const bubbleOpts = { passive: true };
+    const captureOpts = { passive: true, capture: true };
+
+    BUBBLE_ACTIVITY_EVENTS.forEach((event) => {
+      document.addEventListener(event, onActivity, bubbleOpts);
+      window.addEventListener(event, onActivity, bubbleOpts);
     });
+
+    CAPTURE_ACTIVITY_EVENTS.forEach((event) => {
+      document.addEventListener(event, onActivity, captureOpts);
+      window.addEventListener(event, onActivity, captureOpts);
+    });
+
+    let scrollContainerEl = null;
+    const bindScrollContainer = () => {
+      const el = document.getElementById("scroll-container");
+      if (!el || el === scrollContainerEl) return;
+      if (scrollContainerEl) {
+        scrollContainerEl.removeEventListener("scroll", onActivity, bubbleOpts);
+      }
+      scrollContainerEl = el;
+      scrollContainerEl.addEventListener("scroll", onActivity, bubbleOpts);
+    };
+    bindScrollContainer();
+    const scrollBindInterval = window.setInterval(bindScrollContainer, 500);
+    const scrollBindStop = window.setTimeout(
+      () => window.clearInterval(scrollBindInterval),
+      10000
+    );
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -134,9 +178,19 @@ export function useIdleSessionTimeout({ enabled, onIdleLogout }) {
     return () => {
       cancelled = true;
       clearIdleTimer();
-      ACTIVITY_EVENTS.forEach((event) => {
-        document.removeEventListener(event, onActivity);
+      BUBBLE_ACTIVITY_EVENTS.forEach((event) => {
+        document.removeEventListener(event, onActivity, bubbleOpts);
+        window.removeEventListener(event, onActivity, bubbleOpts);
       });
+      CAPTURE_ACTIVITY_EVENTS.forEach((event) => {
+        document.removeEventListener(event, onActivity, captureOpts);
+        window.removeEventListener(event, onActivity, captureOpts);
+      });
+      window.clearInterval(scrollBindInterval);
+      window.clearTimeout(scrollBindStop);
+      if (scrollContainerEl) {
+        scrollContainerEl.removeEventListener("scroll", onActivity, bubbleOpts);
+      }
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [enabled, resetIdleTimer, clearIdleTimer]);
