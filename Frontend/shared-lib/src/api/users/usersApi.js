@@ -54,6 +54,17 @@ const userROPC = async (user_data) => {
   return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, user_data);
 };
 
+const getCurrentUser = async (accessToken) => {
+  const configuration = await fetchConfiguration();
+  console.log("configuration", configuration);
+  localStorage.setItem("BACKEND_URL", configuration?.BACKEND_URL);
+  return axios.get(`${configuration?.BACKEND_URL}/api/auth/current-user`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+};
+
 // SSO logout using Keycloak refresh token
 const ssoLogout = async (refreshToken) => {
   const configuration = await fetchConfiguration();
@@ -70,5 +81,6 @@ export {
   userLogin,
   userSignup,
   userROPC,
-  ssoLogout
+  ssoLogout,
+  getCurrentUser,
 };

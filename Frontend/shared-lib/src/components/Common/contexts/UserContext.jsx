@@ -5,6 +5,7 @@ import {
   userLogin,
   userSignup,
   userROPC,
+  getCurrentUser,
 } from "../../../api/users/usersApi";
 import {
   getTbiamLogoutUrl,
@@ -14,6 +15,12 @@ import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
 import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
 import { fetchConfig } from "../../../config";
+import {
+  beginSessionHydration,
+  endSessionHydration,
+} from "../../../helper/sessionHydrationGate";
+import SessionHydrationOverlay from "./SessionHydrationOverlay";
+import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
 
 const UserContext = createContext();
 
@@ -32,23 +39,40 @@ export const UserProvider = ({ children }) => {
   const [licenseAlerts, setLicenseAlerts] = useState([])
   const [siemEps, setSiemEps] = useState(null)
   const [isAuthenticated, setIsAuthenticated] = useState(
-    !!localStorage.getItem("access_token") &&
-    !!localStorage.getItem("user_info")
+    !!localStorage.getItem("access_token")
   );
-  const [isAdmin, setIsAdmin] = useState(
-    localStorage.getItem("isAdmin") === "true" || false
-  );
-  const [user_info, setUserInfo] = useState(
-    JSON.parse(localStorage.getItem("user_info"))
-  );
-  const [userProfile, setUserProfile] = useState(
-    JSON.parse(localStorage.getItem("user_profile"))
-  )
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [user_info, setUserInfo] = useState(null);
+  const [userProfile, setUserProfile] = useState(null);
+
+  const applyAuthSession = (data) => {
+    const userData = data?.user;
+    if (!userData) return false;
+
+    const adminFlag = Array.isArray(userData.roles) && userData.roles.includes("admin");
+
+    if (data.token) localStorage.setItem("access_token", data.token);
+    if (data.refreshToken) localStorage.setItem("refresh_token", data.refreshToken);
+    if (data.tbpamresponse?.authToken) {
+      localStorage.setItem("pam_token", data.tbpamresponse.authToken);
+    } else if (data.tbpamToken) {
+      localStorage.setItem("pam_token", data.tbpamToken);
+    }
+    localStorage.setItem("isAdmin", String(!!adminFlag));
+
+    setUser(userData);
+    setUserInfo(userData);
+    setUserProfile(data.rbacCatalogExternalUserProfile ?? null);
+    setIsAuthenticated(true);
+    setIsAdmin(!!adminFlag);
+    return true;
+  };
 
   const clearInMemoryAuthState = () => {
     setIsAuthenticated(false);
     setIsAdmin(false);
     setUserInfo(null);
+    setUserProfile(null);
     setUser(null);
     setSiemEps(null);
   };
@@ -63,6 +87,7 @@ export const UserProvider = ({ children }) => {
       "PAM_LUNA_URL",
       "isAdmin",
       "user_info",
+      "user_profile",
       "board",
       "keycloakAccessToken",
       "keycloakRefreshToken",
@@ -119,38 +144,33 @@ export const UserProvider = ({ children }) => {
 
 
   useEffect(() => {
-    const checkAuth = async () => {
+    const hydrateSessionFromToken = async () => {
+      const token = localStorage.getItem("access_token");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+
+      beginSessionHydration();
       try {
-        const hasToken = localStorage.getItem("access_token");
-        const storedUserInfo = localStorage.getItem("user_info");
-        const storedUserProfile = JSON.parse(localStorage.getItem('user_profile'))
-        const hasUserInfo = !!storedUserInfo;
-
-        if (hasToken && hasUserInfo) {
-          const parsed = JSON.parse(storedUserInfo);
-          setUser(parsed);
-          setUserInfo(parsed);
-          setIsAuthenticated(true);
-          setUserProfile(storedUserProfile)
-        } else if (hasToken) {
-          // Token exists but no user info – inconsistent; clear session (calls API once)
-          logout();
+        const res = await getCurrentUser(token);
+        if (res.status === 200 && res.data?.user) {
+          applyAuthSession(res.data);
+        } else {
+          clearPersistedAuthState();
+          clearInMemoryAuthState();
         }
-        // If no token: already logged out, do not call logout() again (avoids multiple api/auth/logout)
       } catch (error) {
-        console.error("Authentication check failed:", error);
-
-        // Invalid JSON or corrupted storage
-        localStorage.clear();
-        sessionStorage.clear();
-
-        setIsAuthenticated(false);
+        console.error("Failed to hydrate session from current-user:", error);
+        clearPersistedAuthState();
+        clearInMemoryAuthState();
       } finally {
+        endSessionHydration();
         setLoading(false);
       }
     };
 
-    checkAuth();
+    hydrateSessionFromToken();
   }, []);
 
   useEffect(() => {
@@ -400,7 +420,8 @@ export const UserProvider = ({ children }) => {
     inputCaptcha,
     localIP,
     setErrorMessage,
-    totpCode
+    totpCode,
+    useLdap
   ) => {
     setError(false);
     setIsLoading(true);
@@ -427,11 +448,19 @@ export const UserProvider = ({ children }) => {
     }
     let res;
     try {
+      const loginPayload = {
+        username: login,
+        password,
+        ...(useLdap ? { useLdap: true } : {}),
+      };
       if (totpCode) {
-        res = enabled ? await pamUserLogin({ username: login, password, totpCode }, localIP) : await userLogin({ username: login, password });
-      }
-      else {
-        res = enabled ? await pamUserLogin({ username: login, password }, localIP) : await userLogin({ username: login, password });
+        res = enabled
+          ? await pamUserLogin({ username: login, password, totpCode }, localIP)
+          : await userLogin(loginPayload);
+      } else {
+        res = enabled
+          ? await pamUserLogin({ username: login, password }, localIP)
+          : await userLogin(loginPayload);
       }
       setErrorMessage(res);
       if ((!enabled && res.status !== 200) || (enabled && !res.data.authToken)) {
@@ -454,13 +483,12 @@ export const UserProvider = ({ children }) => {
 
 
         localStorage.setItem("access_token", data.authToken);
-        localStorage.setItem("user_info", JSON.stringify(pamUser));
-        localStorage.setItem("isAdmin", true);
-        localStorage.setItem("user_role", "tbpamadmin");
+        localStorage.setItem("isAdmin", "true");
+        // localStorage.setItem("user_role", "tbpamadmin");
 
-        // --- STATE UPDATES ---
         setUser(pamUser);
         setUserInfo(pamUser);
+        setUserProfile(null);
         setIsAuthenticated(true);
         setIsAdmin(true);
 
@@ -473,22 +501,14 @@ export const UserProvider = ({ children }) => {
 
       if (!data?.user) throw new Error("User details unavailable");
 
-      // --- TOKEN STORAGE ---
       localStorage.setItem("access_token", data.token);
       localStorage.setItem("pam_token", data?.tbpamresponse?.authToken);
       localStorage.setItem("refresh_token", data.refreshToken);
-      localStorage.setItem("isAdmin", data.user.roles?.includes("admin"));
-      localStorage.setItem("user_info", JSON.stringify(data.user));
-      localStorage.setItem("user_profile", JSON.stringify(data.rbacCatalogExternalUserProfile))
 
-      // --- STATE UPDATES ---
+      applyAuthSession(data);
+
       setError(null);
       setIsLoading(false);
-      setIsAuthenticated(true);
-      setIsAdmin(data.user.roles?.includes("admin"));
-      setUserInfo(data.user);
-      setUserProfile(data.rbacCatalogExternalUserProfile)
-      setUser(data.user);
 
       // redirectByTbiamRoles(data.user);
 
@@ -554,19 +574,10 @@ export const UserProvider = ({ children }) => {
             "keycloakRefreshToken",
             data?.keycloakRefreshToken || ""
           );
-          localStorage.setItem("isAdmin", data?.user?.roles?.includes("admin"));
-          localStorage.setItem("user_info", JSON.stringify(data?.user));
-          // localStorage.setItem("board", data?.board);
+          applyAuthSession(data);
 
           setError(null);
           setIsLoading(false);
-
-          // Update state
-          setIsAuthenticated(true);
-          setIsAdmin(data?.user?.roles?.includes("admin"));
-          setUserInfo(data?.user);
-          setUserProfile(data.rbacCatalogExternalUserProfile)
-          setUser(data?.user);
 
           // redirectByTbiamRoles(data?.user);
         }
@@ -631,12 +642,7 @@ export const UserProvider = ({ children }) => {
         if (res.status === 201) {
           const { data } = res;
           localStorage.setItem("access_token", data?.token);
-          localStorage.setItem("isAdmin", data?.user?.roles?.includes("admin"));
-          localStorage.setItem("user_info", JSON.stringify(data?.user));
-          setIsAuthenticated(true);
-          setIsAdmin(data?.user?.roles?.includes("admin"));
-          setUserInfo(data?.user);
-          setUser(data?.user);
+          applyAuthSession(data);
           window.location.href = "/siem";
           Swal.fire({
             ...TOAST_ERROR_CONFIG,
@@ -675,13 +681,7 @@ export const UserProvider = ({ children }) => {
   };
 
   const signOut = async (history) => {
-    let userInfo = null;
-    try {
-      userInfo = JSON.parse(localStorage.getItem("user_info") || "null");
-    } catch {
-      userInfo = null;
-    }
-    const userId = userInfo ? userInfo?.user_details?.user_id : null;
+    const userId = user?.user_id ?? user_info?.user_id ?? null;
     const configuration = await fetchConfiguration();
 
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");
@@ -765,6 +765,11 @@ export const UserProvider = ({ children }) => {
     await signOut(history);
   };
 
+  useIdleSessionTimeout({
+    enabled: isAuthenticated && !loading,
+    onIdleLogout: () => signOut(null),
+  });
+
   return (
     <UserContext.Provider
       value={{
@@ -786,7 +791,8 @@ export const UserProvider = ({ children }) => {
         setUserProfile
       }}
     >
-      {children}
+      {loading && <SessionHydrationOverlay />}
+      {!loading && children}
     </UserContext.Provider>
   );
 };

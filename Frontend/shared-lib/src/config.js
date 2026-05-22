@@ -30,7 +30,9 @@ export const fetchConfig = async () => {
     const encryptedConfig = await configResponse.json();
 
     config = Object.keys(encryptedConfig).reduce((acc, key) => {
-        acc[key] = decrypt(encryptedConfig[key], encryptionKey, iv);
+        const decrypted = decrypt(encryptedConfig[key], encryptionKey, iv);
+        // Plaintext numeric config (e.g. idleTimeout) is kept as-is when not encrypted
+        acc[key] = decrypted || encryptedConfig[key];
         return acc;
     }, {});
 

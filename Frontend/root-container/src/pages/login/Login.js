@@ -38,6 +38,7 @@ function Login(props) {
   const [totpData, setTotpData] = useState(null);
   const [totpError, setTotpError] = useState("");
   const [hideQr, setHideQr] = useState(false);
+  const [useLdap, setUseLdap] = useState(false);
 
   const isPrivateIP = (ip) => {
     if (!ip) return false
@@ -272,7 +273,8 @@ function Login(props) {
         inputCaptcha,
         localIP,
         setErrorMessage,
-      hideQr ? totpValue : undefined
+        hideQr ? totpValue : undefined,
+        useLdap
       );
 
     } catch (error) {
@@ -314,7 +316,8 @@ function Login(props) {
         inputCaptcha,
         localIP,
         setErrorMessage,
-        totpCode // 👈 IMPORTANT
+        totpCode,
+        useLdap
       );
 
       setShowTotpModal(false);
@@ -468,6 +471,30 @@ function Login(props) {
                     required
                     size="sm"
                   />
+                  <div className="flex items-center justify-between pt-1">
+                    <label
+                      htmlFor="login-use-ldap"
+                      className="text-sm font-medium text-gray-200"
+                    >
+                      Use LDAP authentication
+                    </label>
+                    <button
+                      id="login-use-ldap"
+                      type="button"
+                      role="switch"
+                      aria-checked={useLdap}
+                      onClick={() => setUseLdap((prev) => !prev)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-900 ${
+                        useLdap ? "bg-blue-600" : "bg-gray-600"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition ${
+                          useLdap ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
                   {
                     hideQr && <>
                       <label className="block text-sm font-medium text-gray-200">

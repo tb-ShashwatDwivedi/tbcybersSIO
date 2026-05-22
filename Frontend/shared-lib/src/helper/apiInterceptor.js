@@ -2,6 +2,7 @@ import axios from 'axios';
 import { getToken } from './getToken';
 import Swal from 'sweetalert2';
 import { getBackendAPI } from '../config/getBackendAPI';
+import { waitUntilSessionHydrated } from './sessionHydrationGate';
 
 // Create axios instance with default configuration
 const isPam = localStorage.getItem("isPam");
@@ -51,6 +52,7 @@ const clearAuthStorage = () => {
         'PAM_LUNA_URL',
         'isAdmin',
         'user_info',
+        'user_profile',
         'board',
         'keycloakAccessToken',
         'keycloakRefreshToken',
@@ -250,7 +252,9 @@ setupNetworkMonitoring();
 
 // Request interceptor
 api.interceptors.request.use(
-    (config) => {
+    async (config) => {
+        await waitUntilSessionHydrated(config);
+
         // Check if user is online before making request
         if (!navigator.onLine) {
             const error = new Error('No internet connection');
@@ -318,7 +322,7 @@ api.interceptors.response.use(
         }
 
         // 401 handling with single refresh + queued retries
-        if ((error.response?.status === 403 || error.response?.status === 401) && !originalRequest._retry) {
+        if ( error.response?.status === 401 && !originalRequest._retry) {
             if (isRefreshing) {
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });

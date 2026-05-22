@@ -127,8 +127,6 @@ export function persistTbiamLoginResponse(payload) {
     localStorage.removeItem("keycloak_id_token");
   }
 
-  localStorage.setItem("user_info", JSON.stringify(d.user));
-
   const roles = collectTbiamRoles(d.user);
   const legacyAdmin = Array.isArray(d.user.roles) && d.user.roles.includes("admin");
   const isAdmin =

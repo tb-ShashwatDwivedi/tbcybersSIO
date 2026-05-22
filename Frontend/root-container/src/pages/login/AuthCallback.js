@@ -43,20 +43,10 @@ const AuthCallback = () => {
           response.data.idToken || response.data.id_token || response.data.keycloakIdToken || ''
         );
 
-        // Store user info with the correct key and format that UserContext expects
-        localStorage.setItem('user_info', JSON.stringify(response.data.user));
-
-        // Set isAdmin based on user roles
-        const isAdmin = response.data.user.roles?.includes('admin') || true;
-        localStorage.setItem('isAdmin', isAdmin.toString());
-
-        // Set configuration URLs similar to usersApi.js
         localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
         localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
 
-        // Force page reload to trigger UserContext re-evaluation
-        // window.location.href = '/dashboard';
-        navigate('/siem/dashboard');
+        window.location.href = '/siem/dashboard';
 
       } catch (err) {
         setError('Login failed. Please try again.');

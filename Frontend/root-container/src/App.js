@@ -16,7 +16,7 @@ import {
 } from "@tb/cybersio-platform-shared";
 
 export default function App() {
-  const { isAuthenticated } = useSharedUser();
+  const { isAuthenticated, loading: authLoading } = useSharedUser();
   const [redirectPath, setRedirectPath] = useState(null);
   const [ssoHandshake, setSsoHandshake] = useState(() =>
     new URLSearchParams(window.location.search).get("sso_pending") ? "pending" : "idle"
@@ -57,11 +57,6 @@ export default function App() {
         }
         const res = await completeTbiamSso(pending);
         persistTbiamLoginResponse(res);
-        const raw = localStorage.getItem("user_info");
-        const user = raw ? JSON.parse(raw) : null;
-        // redirectByTbiamRoles(user);
-        // setRedirectPath("/cybersio");
-
         window.location.href = "/cybersio";
       } catch (e) {
         // eslint-disable-next-line no-console
@@ -84,7 +79,7 @@ export default function App() {
   // Fetch configuration and set redirect path
   // Re-run when authentication state changes so we redirect correctly after login
   useEffect(() => {
-    if (ssoHandshake === "pending") return;
+    if (ssoHandshake === "pending" || authLoading) return;
 
     const fetchDashboardRedirect = async () => {
       const configuration = await fetchConfig();
@@ -132,14 +127,15 @@ export default function App() {
     };
 
     fetchDashboardRedirect();
-  }, [isAuthenticated, ssoHandshake]);
+  }, [isAuthenticated, ssoHandshake, authLoading]);
 
-  if (ssoHandshake === "pending") {
+  if (ssoHandshake === "pending" || authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-900 text-slate-100">
         <div className="text-center space-y-3">
           <div className="inline-block h-10 w-10 border-2 border-slate-500 border-t-blue-400 rounded-full animate-spin" />
           <p className="text-sm">Completing sign-in…</p>
+          <p className="text-xs text-slate-400">Please wait while we verify your session.</p>
         </div>
       </div>
     );
