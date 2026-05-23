@@ -72,6 +72,31 @@ function normalizeExternalRoleId(role) {
   return parts[parts.length - 1];
 }
 
+/** Numeric catalog role_ids from auth user.roles (used for external mapping delete). */
+function getUserCatalogRoleIds(user) {
+  const raw =
+    Array.isArray(user?.roles) && user.roles.length > 0
+      ? user.roles
+      : user?.role != null && user.role !== ""
+        ? [user.role]
+        : [];
+  return [...new Set(raw.map((r) => Number(r)).filter((n) => !Number.isNaN(n) && n > 0))];
+}
+
+async function deleteExternalRoleMappingsForUser(user) {
+  const externalUserId = user?.name;
+  if (!externalUserId) return;
+
+  const roleIds = getUserCatalogRoleIds(user);
+  if (roleIds.length === 0) return;
+
+  await Promise.all(
+    roleIds.map((roleId) =>
+      rbacAPI.deleteExternalRoleMapping(externalUserId, roleId),
+    ),
+  );
+}
+
 // Use shared axios client with centralized refresh handling
 async function fetchWithAuthRetry(url, options = {}) {
   const axiosConfig = {
@@ -362,35 +387,34 @@ export default function UserManagement() {
       cancelButtonColor: "#3085d6",
       confirmButtonText: "Yes, delete!",
       cancelButtonText: "Cancel",
-    }).then((result) => {
-      if (result.isConfirmed) {
-        setDeletingUsers((prev) => new Set(prev).add(user.id));
+    }).then(async (result) => {
+      if (!result.isConfirmed) return;
 
-        deleteUser(user.id, user.roles)
-          .then(() => {
-            Swal.fire({
-              title: "Success!",
-              text: "User deleted successfully",
-              icon: "success",
-              timer: 3000,
-              timerProgressBar: true,
-            });
-            loadUsers(); // Refresh the user list
-          })
-          .catch((error) => {
-            Swal.fire({
-              title: "Error!",
-              text: "Failed to delete user",
-              icon: "error",
-            });
-          })
-          .finally(() => {
-            setDeletingUsers((prev) => {
-              const newSet = new Set(prev);
-              newSet.delete(user.id);
-              return newSet;
-            });
-          });
+      setDeletingUsers((prev) => new Set(prev).add(user.id));
+
+      try {
+        await deleteExternalRoleMappingsForUser(user);
+        await deleteUser(user.id, user.roles);
+        Swal.fire({
+          title: "Success!",
+          text: "User deleted successfully",
+          icon: "success",
+          timer: 3000,
+          timerProgressBar: true,
+        });
+        loadUsers();
+      } catch (error) {
+        Swal.fire({
+          title: "Error!",
+          text: getBackendErrorMessage(error) || "Failed to delete user",
+          icon: "error",
+        });
+      } finally {
+        setDeletingUsers((prev) => {
+          const newSet = new Set(prev);
+          newSet.delete(user.id);
+          return newSet;
+        });
       }
     });
   }

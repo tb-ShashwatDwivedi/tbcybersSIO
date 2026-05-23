@@ -276,7 +276,31 @@ export const rbacAPI = {
       throw new Error("Failed to update role");
     }
 
-  }
+  },
+
+  /** DELETE ?external_user_id=&role_id= */
+  deleteExternalRoleMapping: async (externalUserId, roleId) => {
+    try {
+      const response = await api.delete(
+        `${API_BASE}/api/v1/rbac/catalog/external-user-role-mappings`,
+        {
+          params: {
+            external_user_id: externalUserId,
+            role_id: roleId,
+          },
+        }
+      );
+      return response.data;
+    } catch (error) {
+      if (error?.response?.status === 404) {
+        return null;
+      }
+      const message =
+        error?.response?.data?.message ||
+        "Failed to delete external user role mapping";
+      throw new Error(message);
+    }
+  },
 };
 
 export default api;
