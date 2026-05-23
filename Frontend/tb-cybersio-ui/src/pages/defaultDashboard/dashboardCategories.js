@@ -25,12 +25,12 @@ export const DASHBOARD_MODULE_PRODUCT = {
   iam: 'tbiam',
   pam: 'tbpam',
   va: 'tbva',
-  patch: 'tbpatch',
+  patchmanager: 'tbpatchmanager',
 };
 
 const PRODUCT_KEY_ALIASES = {
   tbsyslog: 'tbsiem',
-  tbpatchmanager: 'tbpatch',
+  tbpatchmanager: 'tbpatchmanager',
 };
 
 function normalizeProductKey(raw) {
@@ -87,10 +87,10 @@ export const DASHBOARD_MODULES_BY_CATEGORY = {
   ],
   Risk: [
     // { id: 'va', Component: TbVaDashboard },
-    { id: 'patch', Component: TbPatchManagerDashboard },
+    { id: 'patchmanager', Component: TbPatchManagerDashboard },
   ],
 };
-
+  
 /**
  * @param {object|null|undefined} userProfile
  * @returns {Record<string, Array<{ id: string, Component: import('react').ComponentType }>>}

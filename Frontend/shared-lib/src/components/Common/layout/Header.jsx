@@ -139,7 +139,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
       tbpam: "Identity",
 
       tbva: "Risk",
-      tbpatch: "Risk",
+      // tbpatch: "Risk",
       tbpatchmanager: "Risk",
 
       thirdparty: "Others",
@@ -155,7 +155,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
       tbpam: "tbPAM",
 
       tbva: "tbVA",
-      tbpatch: "tbPatch",
+      // tbpatch: "tbPatchManager",
       tbpatchmanager: "tbPatchManager",
 
       thirdparty: "Third Party",
@@ -166,6 +166,10 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
         let value = prod?.value?.toLowerCase();
         if (value === "tbsyslog") {
           value = "tbsiem";
+        }
+        else if(value === "tbpatch"){
+          value = "tbpatchmanager";
+
         }
 
         const category = productCategoryMap[value];
@@ -208,7 +212,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
       "/iam": "tbIAM",
       "/pam": "tbPAM",
       "/va": "tbVA",
-      "/patch": "tbPatch",
+      // "/patch": "tbPatch",
       "/tbpatchmanager": "tbPatchManager",
       "/thirdParty": "Third Party",
     };
@@ -232,7 +236,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
       tbIAM: "Identity",
       tbPAM: "Identity",
       tbVA: "Risk",
-      tbPatch: "Risk",
+      // tbPatch: "Risk",
       tbPatchManager: "Risk",
       "Third Party": "Others",
     };
@@ -332,8 +336,8 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
         return "/pam";
       case "tbVA":
         return "/va";
-      case "tbPatch":
-        return "/patch";
+      // case "tbPatch":
+      //   return "/patch";
       case "tbPatchManager":
         return "/tbpatchmanager";
       case "Third Party":
@@ -379,8 +383,8 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
           label: "tbVA",
           icon: <AlertTriangle className="h-3.5 w-3.5" />,
         };
-      case "tbPatch":
-        return { label: "tbPatch", icon: <Settings className="h-3.5 w-3.5" /> };
+      // case "tbPatch":
+      //   return { label: "tbPatch", icon: <Settings className="h-3.5 w-3.5" /> };
       case "tbPatchManager":
         return { label: "tbPatchManager", icon: <Settings className="h-3.5 w-3.5" /> };
       default:
