@@ -32,8 +32,26 @@ export {
   getTbiamLogoutUrl,
   persistTbiamLoginResponse,
   collectTbiamRoles,
+  collectTbiamRolesFromKeycloakToken,
+  decodeJwtPayload,
+  readStoredUserInfo,
+  syncTbiamSessionRoles,
+  listTbiamRealmRoleNames,
+  normalizeTbiamRoleKey,
+  getPrimaryTbiamManagerRole,
+  getPrimaryTbiamUserRole,
+  toLegacyApiRealmRoleName,
+  hasLegacyApiRealmRole,
+  enrichUserWithTbiamRoles,
+  getTbiamRoleTeamIndex,
+  isTbiamManagerRoleName,
+  isTbiamUserRoleName,
+  hasTbiamManagerRole,
+  hasTbiamUserRole,
   hasAnyDefinedTbiamAppRole,
   canAccessTbiamAdmin,
+  canAccessIamUserRequestAccess,
+  canAccessIamUserGrantAccess,
   isTbiamEndUserOnly,
   redirectByTbiamRoles,
 } from "./api/users/tbiamSsoApi";
@@ -219,6 +237,8 @@ export {
 } from "./components/Common/LoadingSpinner";
 export { default as Table } from "./components/table/Table";
 export { default as DataTable } from "./components/Common/DataTable";
+export { default as RemarksCell } from "./components/Common/RemarksCell";
+export { pickAccessRemarks } from "./utils/pickAccessRemarks";
 export { default as BarChartComp } from "./components/charts/BarChartComp";
 export { default as StackedBarChart } from "./components/charts/StackedBarChart";
 export { default as AreaChartComp } from "./components/charts/AreaChartComp";
