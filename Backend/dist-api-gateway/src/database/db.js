@@ -53,6 +53,12 @@ const createTableQueries = [
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
 
+  // LDAP integration columns
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(255);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(255);`,
+  `CREATE INDEX IF NOT EXISTS idx_users_ldap_dn ON users (ldap_dn) WHERE ldap_dn IS NOT NULL;`,
+
   // Roles
   `CREATE TABLE IF NOT EXISTS roles (
    role_id SERIAL PRIMARY KEY,
@@ -70,6 +76,22 @@ const createTableQueries = [
    group_id SERIAL PRIMARY KEY,
    group_name VARCHAR(100) UNIQUE NOT NULL,
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+ );`,
+  `ALTER TABLE role_groups ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+
+  // LDAP sync audit trail
+  `CREATE TABLE IF NOT EXISTS ldap_sync_audit (
+   audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   sync_type VARCHAR(32) NOT NULL,
+   triggered_by VARCHAR(100) DEFAULT 'api',
+   status VARCHAR(32) NOT NULL DEFAULT 'running',
+   records_processed INT DEFAULT 0,
+   records_created INT DEFAULT 0,
+   records_updated INT DEFAULT 0,
+   records_deactivated INT DEFAULT 0,
+   error_message TEXT,
+   started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   completed_at TIMESTAMP
  );`,
 
   // Mapping roles to groups

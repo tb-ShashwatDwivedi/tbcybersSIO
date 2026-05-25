@@ -8,6 +8,7 @@ const axios = require('axios');
 
 const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
+const ldapRoutes = require('./ldap');
 const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
 const auditLogRoutes = require('./auditLog');
@@ -377,6 +378,12 @@ router.use(
   '/api/auth',
   auditMiddleware({ serviceName: 'authentication' }),
   authRoutes
+);
+
+router.use(
+  '/api/v1/ldap',
+  auditMiddleware({ serviceName: 'ldap' }),
+  ldapRoutes
 );
 
 router.use(
