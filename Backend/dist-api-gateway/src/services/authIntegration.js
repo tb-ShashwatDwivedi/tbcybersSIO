@@ -1,10 +1,19 @@
+const crypto = require('crypto');
 const axios = require('axios');
 const config = require('../config/config');
 const logger = require('../utils/logger');
+const { isAccessTokenSessionValid } = require('./userSessionValidation');
+const {
+  getSessionLifetimeSeconds,
+  getAccessTokenExpiresIn,
+  getRefreshTokenExpiresIn
+} = require('../utils/sessionTimeout');
 const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
 const { query } = require('../database/db');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const ldapAuthService = require('./ldap/ldapAuthService');
+const { isLdapAuthConfigured } = require('../ldap/config');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -35,28 +44,140 @@ const formatUser = (user) => ({
   iam_roles: Array.isArray(user.iam_roles) ? user.iam_roles : []
 });
 
-const generateToken = (user) => {
- console.log("user in generateToken>>>>>>>", user);
-  const payload = {
-    user_id: user.user_id,
-    username: user.user_name,
-    email: user.user_email,
-    roles: user.roles || [],
-    groups: user.groups || [],
-    admin_id: user.admin_id || null
+const formatUserBasic = (user) => ({
+  user_id: user.user_id,
+  user_email: user.user_email,
+  created_at: user.created_at
+});
+
+const extractRbacClaims = (rbacProfile) => {
+  if (!rbacProfile || typeof rbacProfile !== 'object') {
+    return {
+      roleNames: [],
+      permissions: []
+    };
+  }
+
+  const roleNames = new Set();
+  const permissions = new Set();
+
+  const pushText = (value, target) => {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed) {
+        target.add(trimmed);
+      }
+    }
   };
+
+  const collectPermissionValue = (entry) => {
+    if (typeof entry === 'string') {
+      pushText(entry, permissions);
+      return;
+    }
+
+    if (Array.isArray(entry)) {
+      entry.forEach((item) => pushText(item, permissions));
+      return;
+    }
+
+    if (entry && typeof entry === 'object') {
+      pushText(entry.permission_name, permissions);
+    }
+  };
+
+  (rbacProfile.roles_summary || []).forEach((summary) => {
+    pushText(summary?.role_name, roleNames);
+  });
+
+  (rbacProfile.role_assignments || []).forEach((assignment) => {
+    pushText(assignment?.role?.role_name, roleNames);
+    (assignment?.catalog_permissions || []).forEach((permission) => {
+      pushText(permission?.permission_name, permissions);
+    });
+  });
+
+  (rbacProfile.casbin_roles || []).forEach((role) => {
+    pushText(role, roleNames);
+  });
+
+  (rbacProfile.catalog_permissions || []).forEach((permission) => {
+    pushText(permission?.permission_name, permissions);
+  });
+
+  (rbacProfile.casbin_implicit_permissions || []).forEach(collectPermissionValue);
+
+  return {
+    roleNames: [...roleNames],
+    permissions: [...permissions]
+  };
+};
+
+// const generateToken = (user) => {
+//  console.log("user in generateToken>>>>>>>", user);
+//   const payload = {
+//     user_id: user.user_id,
+//     username: user.user_name,
+//     email: user.user_email,
+//     roles: user.roles || [],
+//     groups: user.groups || [],
+//     admin_id: user.admin_id || null
+//   };
+//   const secret = process.env.JWT_SECRET || 'supersecretkey';
+//   const expiresIn = process.env.JWT_EXPIRES_IN || '15m';
+//   return jwt.sign(payload, secret, { expiresIn });
+// };
+
+const generateToken = (sessionData) => {
+  const payload = {
+    user_id: sessionData.user_id,
+    username: sessionData.user_name,
+    email: sessionData.user_email,
+    roles: sessionData.roles || [],
+    groups: sessionData.groups || [],
+    admin_id: sessionData.admin_id || null,
+    role_name: Array.isArray(sessionData.rbac_role_names) ? sessionData.rbac_role_names : [],
+    permissions: Array.isArray(sessionData.rbac_permissions) ? sessionData.rbac_permissions : [],
+
+    // IMPORTANT
+    session_id: sessionData.session_id,
+    jwt_id: sessionData.jwt_id
+  };
+
   const secret = process.env.JWT_SECRET || 'supersecretkey';
-  const expiresIn = process.env.JWT_EXPIRES_IN || '15m';
+
+  const expiresIn =
+    (process.env.JWT_EXPIRY && String(process.env.JWT_EXPIRY).trim()) ||
+    getAccessTokenExpiresIn() ||
+    process.env.JWT_EXPIRES_IN ||
+    '15m';
+
   return jwt.sign(payload, secret, { expiresIn });
 };
+// const generateRefreshToken = (user) => {
+//   const payload = { user_id: user.user_id };
+//   const secret = process.env.JWT_REFRESH_SECRET || 'refreshsecretkey';
+//   const expiresIn = process.env.JWT_REFRESH_EXPIRES_IN || '7d';
+//   return jwt.sign(payload, secret, { expiresIn });
+// };
+const generateRefreshToken = (sessionData) => {
+  const payload = {
+    user_id: sessionData.user_id,
+    session_id: sessionData.session_id,
+    jwt_id: sessionData.jwt_id
+  };
 
-const generateRefreshToken = (user) => {
-  const payload = { user_id: user.user_id };
-  const secret = process.env.JWT_REFRESH_SECRET || 'refreshsecretkey';
-  const expiresIn = process.env.JWT_REFRESH_EXPIRES_IN || '7d';
+  const secret =
+    process.env.JWT_REFRESH_SECRET ||
+    'refreshsecretkey';
+
+  const expiresIn =
+    getRefreshTokenExpiresIn() ||
+    process.env.JWT_REFRESH_EXPIRES_IN ||
+    '7d';
+
   return jwt.sign(payload, secret, { expiresIn });
 };
-
 /**
  * Decode Keycloak access token without verification to extract roles
  */
@@ -411,7 +532,7 @@ const createOrUpdateUserFromKeycloak = async (keycloakUser, keycloakAccessToken 
 /**
  * Keycloak SSO login
  */
-const keycloakLogin = async (code) => {
+const keycloakLogin = async (code, reqMeta = {}) => {
   try {
     // Exchange code for tokens
     const tokens = await exchangeCodeForTokens(code);
@@ -422,9 +543,12 @@ const keycloakLogin = async (code) => {
     // Create or update user in local database (includes role sync)
     const user = await createOrUpdateUserFromKeycloak(keycloakUser, tokens.access_token);
 
-    // Generate local JWT tokens
-    const token = generateToken(user);
-    const refreshToken = generateRefreshToken(user);
+    const { session } = await createUserSession(user, reqMeta);
+    const sessionPayload = {
+      ...user,
+      session_id: session.session_id,
+      jwt_id: session.jwt_id
+    };
 
     logger.info('Keycloak SSO login successful', {
       userId: user.user_id,
@@ -512,7 +636,7 @@ const keycloakLogout = async (refreshToken) => {
 /**
  * Keycloak ROPC (Resource Owner Password Credentials) login
  */
-const keycloakRopcLogin = async (username, password) => {
+const keycloakRopcLogin = async (username, password, reqMeta = {}) => {
   try {
     const config = getKeycloakConfig();
     const tokenUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/token`;
@@ -544,26 +668,50 @@ const keycloakRopcLogin = async (username, password) => {
     // Create or update user in local database (includes role sync)
     const user = await createOrUpdateUserFromKeycloak(keycloakUser, tokens.access_token);
 
-    // Generate local JWT tokens
-    const token = generateToken(user);
-    const refreshToken = generateRefreshToken(user);
+    const { session } = await createUserSession(user, reqMeta);
+    const sessionPayload = {
+      ...user,
+      session_id: session.session_id,
+      jwt_id: session.jwt_id
+    };
 
-    // Optional TBPAM token retrieval (non-fatal)
-    let tbpamToken = null;
+    // TBPAM token flow temporarily disabled — RBAC catalog external user profile is fetched instead (non-fatal)
+    const tbpamToken = null;
+    // try {
+    //   console.log("for pam token in ROPC login, username and password are ", username, password);
+    //   const tbpamResponse = await getTbpamToken(username, password);
+    //   if (tbpamResponse.status === 200) tbpamToken = tbpamResponse.data;
+    //   console.log('tbpamToken in ropc>>>>>>>', tbpamToken);
+    // } catch (e) {
+    //   logger.warn('TBPAM token retrieval failed during ROPC login', { error: e.message });
+    // }
+
+    let rbacCatalogExternalUserProfile = null;
     try {
-      console.log("for pam token in ROPC login, username and password are ", username, password);
-      const tbpamResponse = await getTbpamToken(username, password);
-      if (tbpamResponse.status === 200) tbpamToken = tbpamResponse.data;
-      console.log('tbpamToken in ropc>>>>>>>', tbpamToken);
+      const profileBody = await fetchRbacCatalogExternalUserProfile(user.user_name);
+      if (profileBody?.success && profileBody.data) {
+        rbacCatalogExternalUserProfile = profileBody.data;
+      }
     } catch (e) {
-      logger.warn('TBPAM token retrieval failed during ROPC login', { error: e.message });
+      logger.warn('RBAC catalog external user profile fetch failed during ROPC login', {
+        error: e.message,
+        username: user.user_name
+      });
     }
+
+    const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
+    sessionPayload.rbac_role_names = rbacClaims.roleNames;
+    sessionPayload.rbac_permissions = rbacClaims.permissions;
+
+    const token = generateToken(sessionPayload);
+    const refreshToken = generateRefreshToken(sessionPayload);
 
     logger.info('Keycloak ROPC login successful', {
       userId: user.user_id,
       email: user.user_email,
       username: user.user_name,
-      tbpamTokenAvailable: !!tbpamToken
+      tbpamTokenAvailable: !!tbpamToken,
+      rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
     });
 
     return {
@@ -573,6 +721,7 @@ const keycloakRopcLogin = async (username, password) => {
       keycloakAccessToken: tokens.access_token,
       keycloakRefreshToken: tokens.refresh_token,
       tbpamToken,
+      rbacCatalogExternalUserProfile,
       user: formatUser(user)
     };
   } catch (error) {
@@ -704,6 +853,93 @@ const updateLicenseUsage = async (roles = []) => {
        SET current_users = current_users + 1,
            updated_at = CURRENT_TIMESTAMP`,
       [],
+      { isWrite: true }
+    );
+  }
+};
+
+const fetchUserRoleNames = async (userId) => {
+  const { rows } = await query(
+    `SELECT r.role_name
+     FROM user_roles ur
+     INNER JOIN roles r ON r.role_id = ur.role_id
+     WHERE ur.user_id = $1`,
+    [userId]
+  );
+  return rows.map((row) => row.role_name);
+};
+
+/**
+ * When admin ↔ non-admin role changes, enforce platform_license limits (same rules as create user)
+ * and return the locked license row for follow-up counter updates.
+ */
+const assertPlatformLicenseForRoleChange = async (wasAdmin, willBeAdmin) => {
+  if (wasAdmin === willBeAdmin) return null;
+
+  const result = await query(
+    `SELECT id, max_admins, current_admins, max_users, current_users, enforcement_mode
+     FROM platform_license
+     WHERE status IN ('active', 'validated')
+       AND start_date <= NOW()
+       AND grace_end_date >= NOW()
+     ORDER BY updated_at DESC
+     LIMIT 1
+     FOR UPDATE`,
+    [],
+    { isWrite: true }
+  );
+
+  if (result.rowCount === 0) {
+    const err = new Error('No active platform license found');
+    err.status = 403;
+    err.code = 'PLATFORM_LICENSE_NOT_ACTIVE';
+    throw err;
+  }
+
+  const lic = result.rows[0];
+
+  if (!wasAdmin && willBeAdmin) {
+    if (lic.max_admins != null && lic.current_admins >= lic.max_admins) {
+      const err = new Error('Admin limit reached');
+      err.status = lic.enforcement_mode === 'soft' ? 429 : 403;
+      err.code = 'PLATFORM_ADMIN_LIMIT_REACHED';
+      err.details = { current_admins: lic.current_admins, max_admins: lic.max_admins };
+      throw err;
+    }
+  } else if (wasAdmin && !willBeAdmin) {
+    if (lic.max_users != null && lic.current_users >= lic.max_users) {
+      const err = new Error('User limit reached');
+      err.status = lic.enforcement_mode === 'soft' ? 429 : 403;
+      err.code = 'PLATFORM_USER_LIMIT_REACHED';
+      err.details = { current_users: lic.current_users, max_users: lic.max_users };
+      throw err;
+    }
+  }
+
+  return lic;
+};
+
+const adjustPlatformLicenseAfterRoleChange = async (licenseRow, wasAdmin, willBeAdmin) => {
+  if (!licenseRow || wasAdmin === willBeAdmin) return;
+
+  if (!wasAdmin && willBeAdmin) {
+    await query(
+      `UPDATE platform_license
+       SET current_admins = current_admins + 1,
+           current_users = GREATEST(current_users - 1, 0),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1`,
+      [licenseRow.id],
+      { isWrite: true }
+    );
+  } else if (wasAdmin && !willBeAdmin) {
+    await query(
+      `UPDATE platform_license
+       SET current_admins = GREATEST(current_admins - 1, 0),
+           current_users = current_users + 1,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1`,
+      [licenseRow.id],
       { isWrite: true }
     );
   }
@@ -888,8 +1124,18 @@ const registerUser = async (userData) => {
     user.roles = userRoles;
     user.groups = userGroups;
 
-    const token = generateToken(user);
-    const refreshToken = generateRefreshToken(user);
+    const { session } = await createUserSession(user, {
+      deviceInfo: userData.deviceInfo || null,
+      ipAddress: userData.ipAddress || null
+    });
+    const sessionPayload = {
+      ...user,
+      session_id: session.session_id,
+      jwt_id: session.jwt_id
+    };
+
+    const token = generateToken(sessionPayload);
+    const refreshToken = generateRefreshToken(sessionPayload);
 
     return {
       message: 'User created successfully',
@@ -1132,16 +1378,187 @@ const registerUser = async (userData) => {
 /**
  * User login
  */
+
+const createUserSession = async (user, reqMeta = {}) => {
+  const jwtId = crypto.randomUUID();
+  const sessionLifetimeSeconds = getSessionLifetimeSeconds();
+
+  await query('BEGIN', [], { isWrite: true });
+  try {
+    await query(
+      `
+    UPDATE user_sessions
+    SET
+      is_active = false,
+      revoked = true,
+      last_seen = CURRENT_TIMESTAMP
+    WHERE user_id = $1
+      AND is_active = true
+  `,
+      [user.user_id],
+      { isWrite: true }
+    );
+
+    const sessionResult = await query(
+      `
+    INSERT INTO user_sessions (
+      user_id,
+      jwt_id,
+      device_info,
+      ip_address,
+      is_active,
+      revoked,
+      expires_at
+    )
+    VALUES (
+      $1,
+      $2,
+      $3,
+      $4,
+      true,
+      false,
+      CURRENT_TIMESTAMP + make_interval(secs => $5::double precision)
+    )
+    RETURNING *
+  `,
+      [
+        user.user_id,
+        jwtId,
+        reqMeta.deviceInfo || null,
+        reqMeta.ipAddress || null,
+        sessionLifetimeSeconds
+      ],
+      { isWrite: true }
+    );
+
+    await query('COMMIT', [], { isWrite: true });
+
+    return {
+      session: sessionResult.rows[0],
+      jwtId
+    };
+  } catch (err) {
+    await query('ROLLBACK', [], { isWrite: true }).catch(() => {});
+    throw err;
+  }
+};
+
+const revokeUserSession = async (userId, sessionId) => {
+  await query(
+    `UPDATE user_sessions
+     SET is_active = false,
+         revoked = true,
+         last_seen = CURRENT_TIMESTAMP
+     WHERE user_id = $1::uuid
+       AND session_id = $2::uuid`,
+    [userId, sessionId],
+    { isWrite: true }
+  );
+};
+
+/**
+ * Issue JWT session tokens after successful authentication (local or LDAP).
+ */
+const finalizeUserLogin = async (user, credentials, options = {}) => {
+  const { useLdap = false, tbpamToken = null, tbpamresponse = null } = options;
+
+  const sessionMeta = {
+    deviceInfo: credentials.deviceInfo || null,
+    ipAddress: credentials.ipAddress || null
+  };
+  const { session } = await createUserSession(user, sessionMeta);
+  const sessionPayload = {
+    ...user,
+    session_id: session.session_id,
+    jwt_id: session.jwt_id
+  };
+
+  let rbacCatalogExternalUserProfile = null;
+  try {
+    const externalUserId = credentials.username || user.user_name;
+    const profileBody = await fetchRbacCatalogExternalUserProfile(externalUserId);
+    if (profileBody?.success && profileBody.data) {
+      rbacCatalogExternalUserProfile = profileBody.data;
+    }
+  } catch (e) {
+    logger.warn('RBAC catalog external user profile fetch failed during login', {
+      error: e.message,
+      username: user.user_name
+    });
+  }
+
+  const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
+  sessionPayload.rbac_role_names = rbacClaims.roleNames;
+  sessionPayload.rbac_permissions = rbacClaims.permissions;
+
+  const token = generateToken(sessionPayload);
+  const refreshToken = generateRefreshToken(sessionPayload);
+
+  logger.info('User logged in successfully', {
+    userId: user.user_id,
+    adminId: user.admin_id,
+    email: user.user_email,
+    username: user.user_name,
+    useLdap,
+    tbpamTokenAvailable: !!tbpamToken,
+    rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
+  });
+
+  return {
+    message: 'Login successful',
+    token,
+    refreshToken,
+    tbpamToken,
+    rbacCatalogExternalUserProfile,
+    user: formatUser(user),
+    tbpamresponse
+  };
+};
+
+/**
+ * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
+ */
+const loginLdapUser = async (credentials) => {
+  if (!isLdapAuthConfigured()) {
+    const err = new Error('LDAP is not configured');
+    err.status = 503;
+    throw err;
+  }
+
+  const loginUsername = credentials.username || credentials.email;
+  const user = await ldapAuthService.authenticateLdapUser({
+    username: loginUsername,
+    password: credentials.password
+  });
+
+  return finalizeUserLogin(user, credentials, { useLdap: true });
+};
+
 const loginUser = async (credentials) => {
   try {
-    const { username, password, useLdap } = credentials;
-
+    const { username, password, useLdap, guacTotp, tbpamForwardedFor } = credentials;
     let user;
+    let tbpamToken = null;
+    let tbpamresponse = null;
+
     if (useLdap) {
-      const err = new Error('LDAP authentication not implemented in gateway');
-      err.status = 501;
-      throw err;
-    } else {
+      return loginLdapUser(credentials);
+    }
+
+    {
+
+      tbpamresponse = await getTbpamToken(username, password, {
+        guacTotp,
+        forwardedFor: tbpamForwardedFor,
+        nonFatal: true
+      });
+      console.log('tbpamresponse in loginUser>>>>>>>', tbpamresponse);
+      if (tbpamresponse?.status === 200) {
+        tbpamToken = tbpamresponse.data ?? tbpamresponse;
+      } else if (tbpamresponse?.authToken) {
+        tbpamToken = tbpamresponse;
+      }
+
       const userResult = await query(
         `SELECT 
             u.user_id, 
@@ -1205,34 +1622,7 @@ const loginUser = async (credentials) => {
       }
     }
 
-    const token = generateToken(user);
-    const refreshToken = generateRefreshToken(user);
-
-    // Optional TBPAM token retrieval (non-fatal)
-    let tbpamToken = null;
-    try {
-      const tbpamResponse = await getTbpamToken(credentials.username, credentials.password);
-      if (tbpamResponse.status === 200) tbpamToken = tbpamResponse.data;
-    } catch (e) {
-      logger.warn('TBPAM token retrieval failed during login', { error: e.message });
-    }
-
-    logger.info('User logged in successfully', {
-      userId: user.user_id,
-      adminId: user.admin_id,
-      email: user.user_email,
-      username: user.user_name,
-      useLdap: useLdap || false,
-      tbpamTokenAvailable: !!tbpamToken
-    });
-
-    return {
-      message: 'Login successful',
-      token,
-      refreshToken,
-      tbpamToken,
-      user: formatUser(user)
-    };
+    return finalizeUserLogin(user, credentials, { useLdap: false, tbpamToken, tbpamresponse });
   } catch (error) {
     logger.error('Failed to login user', {
       error: error.message,
@@ -1281,6 +1671,25 @@ const refreshToken = async (refreshTokenStr, authToken) => {
 
     const decoded = jwt.verify(refreshTokenStr, process.env.JWT_REFRESH_SECRET || 'refreshsecretkey');
 
+    const sessionId = decoded.session_id;
+    const jwtId = decoded.jwt_id;
+    if (!decoded.user_id || !sessionId || !jwtId) {
+      const err = new Error('Invalid refresh token');
+      err.status = 401;
+      throw err;
+    }
+
+    const sessionStillValid = await isAccessTokenSessionValid(
+      decoded.user_id,
+      sessionId,
+      jwtId
+    );
+    if (!sessionStillValid) {
+      const err = new Error('Session is no longer active');
+      err.status = 401;
+      throw err;
+    }
+
     const userResult = await query(
       `SELECT 
           u.user_id, 
@@ -1313,8 +1722,28 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       throw err;
     }
 
-    const newToken = generateToken(user);
-    const newRefreshToken = generateRefreshToken(user);
+    if (!user.user_active_status) {
+      const err = new Error('User account is inactive');
+      err.status = 403;
+      throw err;
+    }
+
+    await query(
+      `UPDATE user_sessions
+       SET last_seen = CURRENT_TIMESTAMP
+       WHERE session_id = $1::uuid AND user_id = $2::uuid`,
+      [sessionId, decoded.user_id],
+      { isWrite: true }
+    );
+
+    const sessionPayload = {
+      ...user,
+      session_id: sessionId,
+      jwt_id: jwtId
+    };
+
+    const newToken = generateToken(sessionPayload);
+    const newRefreshToken = generateRefreshToken(sessionPayload);
 
     logger.info('Token refreshed successfully', { userId: user.user_id });
 
@@ -1326,6 +1755,9 @@ const refreshToken = async (refreshTokenStr, authToken) => {
     };
   } catch (error) {
     logger.error('Failed to refresh token', { error: error.message });
+    if (error.status) {
+      throw error;
+    }
     const err = new Error('Invalid refresh token');
     err.status = 403;
     throw err;
@@ -1340,6 +1772,22 @@ const changePassword = async (token, oldPassword, newPassword) => {
     const authHeader = (token || '').replace('Bearer ', '');
     const decoded = jwt.verify(authHeader, process.env.JWT_SECRET || 'supersecretkey');
     const userId = decoded.user_id;
+
+    if (!decoded.session_id || !decoded.jwt_id || !userId) {
+      const err = new Error('Invalid token');
+      err.status = 401;
+      throw err;
+    }
+    const sessionOk = await isAccessTokenSessionValid(
+      userId,
+      decoded.session_id,
+      decoded.jwt_id
+    );
+    if (!sessionOk) {
+      const err = new Error('Session is no longer active');
+      err.status = 401;
+      throw err;
+    }
 
     const userResult = await query(`SELECT * FROM users WHERE user_id = $1`, [userId]);
     const user = userResult.rows[0];
@@ -1411,6 +1859,49 @@ const changePassword = async (token, oldPassword, newPassword) => {
 };
 
 /**
+ * Get basic (non-sensitive) user info by username.
+ */
+const getUserBasicInfoByUsername = async (username) => {
+  const normalized = String(username || '').trim();
+  if (!normalized) {
+    const err = new Error('Username is required');
+    err.status = 400;
+    throw err;
+  }
+
+  try {
+    const userResult = await query(
+      `SELECT user_id, user_email, created_at
+       FROM users
+       WHERE user_name = $1 AND is_deleted = false
+       LIMIT 1`,
+      [normalized]
+    );
+
+    const user = userResult.rows[0];
+    if (!user) {
+      const err = new Error('User not found');
+      err.status = 404;
+      throw err;
+    }
+
+    logger.info('User basic info retrieved', { username: normalized, userId: user.user_id });
+
+    return {
+      message: 'User basic info retrieved',
+      user: formatUserBasic(user)
+    };
+  } catch (error) {
+    if (error.status) throw error;
+    logger.error('Failed to get user basic info by username', {
+      error: error.message,
+      username: normalized
+    });
+    throw error;
+  }
+};
+
+/**
  * Get all users
  */
 const getAllUsers = async () => {
@@ -1467,41 +1958,137 @@ const getAllUsers = async () => {
 };
 
 /**
- * Get TBPAM auth token
+ * RBAC catalog: external user profile (replaces TBPAM token enrichment during login for now).
+ * GET /api/v1/rbac/catalog/external-users/:externalUserId/profile
  */
-const getTbpamToken = async (username, password) => {
+const fetchRbacCatalogExternalUserProfile = async (externalUserId) => {
+
+  const base = `https://localhost:${process.env.PORT || 5002}`;
+  const id = encodeURIComponent(String(externalUserId || '').trim());
+  if (!id) {
+    throw new Error('external_user_id is required');
+  }
+  const url = `${base}/api/v1/rbac/catalog/external-users/${id}/profile`;
+  console.log('url in fetchRbacCatalogExternalUserProfile>>>>>>>', url);
+  const response = await axios.get(url, {
+    timeout: 20000,
+    headers: { Accept: 'application/json' },
+    httpsAgent: new (require('https').Agent)({
+      rejectUnauthorized: false
+    })
+  });
+  return response.data;
+};
+
+const resolveTbpamServiceBaseUrl = () => {
+  const raw = (process.env.TBPAM_SERVICE_URL || 'https://192.168.0.19:4002').trim();
+  if (!raw) return 'https://192.168.0.19:4002';
+
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return String(parsed[0]).trim().replace(/\/+$/, '');
+      }
+    } catch (e) {
+      logger.warn('Failed to parse TBPAM_SERVICE_URL JSON array', { error: e.message });
+    }
+  }
+
+  if (raw.includes(',')) {
+    const first = raw.split(',')[0].trim();
+    if (first) return first.replace(/\/+$/, '');
+  }
+
+  return raw.replace(/\/+$/, '');
+};
+
+/** First client IP from X-Forwarded-For; strips ::ffff: IPv4-mapped prefix. */
+const normalizeForwardedFor = (forwardedFor) => {
+  if (forwardedFor == null || String(forwardedFor).trim() === '') return null;
+  const first = String(forwardedFor).split(',')[0].trim();
+  return first.replace(/^::ffff:/i, '') || null;
+};
+
+/**
+ * GET /v1/tbpam/getAuthToken — Guacamole auth (public; X-Forwarded-For required).
+ */
+const getTbpamToken = async (username, password, options = {}) => {
+  const { guacTotp, forwardedFor, nonFatal = false } = options;
+
+  console.log('options in getTbpamToken>>>>>>>', options);
+
+  const clientIp = normalizeForwardedFor(forwardedFor);
+  if (!clientIp) {
+    if (nonFatal) {
+      logger.warn('TBPAM getAuthToken skipped: X-Forwarded-For is required', { username });
+      return null;
+    }
+    const err = new Error('X-Forwarded-For is required');
+    err.status = 403;
+    throw err;
+  }
+
+  const baseUrl = resolveTbpamServiceBaseUrl();
+  const tbpamUrl = `${baseUrl}/v1/tbpam/getAuthToken`;
+
+  const params = {
+    username: username ?? '',
+    password: password ?? ''
+  };
+  const totp = guacTotp != null ? String(guacTotp).trim() : '';
+  if (totp) {
+    params['guac-totp'] = totp;
+  }
+
+  const headers = {
+    Accept: 'application/json',
+    'X-Forwarded-For': clientIp
+  };
+
+  const requestOptions = {
+    params,
+    headers,
+    timeout: 20000,
+    validateStatus: () => true
+  };
+
+  if (tbpamUrl.startsWith('https://')) {
+    requestOptions.httpsAgent = new (require('https').Agent)({
+      rejectUnauthorized: false
+    });
+  }
+
   try {
-    // Replace spaces with asterisks in username
-    const formattedUsername = username.replace(/ /g, '*');
+    const response = await axios.get(tbpamUrl, requestOptions);
+    const body = response.data;
+    const httpStatus = body?.status ?? response.status;
 
-    const tbpamUrl = `${process.env.TBPAM_SERVICE_URL}/v1/tbpam` || 'https://192.168.0.81:9001/v1/tbpam';
-    console.log('tbpamUrl>>>>>>>>', `${tbpamUrl}/get-auth-token?username=${formattedUsername}&password=${password}`);
+    if (httpStatus >= 400) {
+      logger.warn('TBPAM getAuthToken returned error status', {
+        username,
+        httpStatus,
+        success: body?.success,
+        message: body?.message
+      });
+    } else {
+      logger.info('TBPAM auth token retrieved successfully', {
+        username,
+        hasAuthToken: Boolean(body?.authToken),
+        hasCybersioToken: Boolean(body?.cybersioToken)
+      });
+    }
 
-    const response = await axios.get(`${tbpamUrl}/get-auth-token?username=${formattedUsername}&password=${password}`, {
-      timeout: 20000,
-      httpsAgent: new (require('https').Agent)({
-        rejectUnauthorized: false
-      })
-    });
-    // const response = await axios.get(`${tbpamUrl}/get-auth-token?username=${username}&password=${password}`, {
-    //   timeout: 20000,
-    //   httpsAgent: new (require('https').Agent)({
-    //     rejectUnauthorized: false
-    //   })
-    // });
-    console.log('tbpam token>>>>>>>>', response.data);
-
-    logger.info('TBPAM auth token retrieved successfully', {
-      username,
-      status: response.data.status
-    });
-
-    return response.data;
+    return body;
   } catch (error) {
     logger.error('Failed to get TBPAM auth token', {
       error: error.message,
-      username
+      username,
+      url: tbpamUrl
     });
+    if (nonFatal) {
+      return null;
+    }
     throw error;
   }
 };
@@ -1550,9 +2137,19 @@ const updateUserStatus = async (userId, status, token) => {
  * Update user
  */
 const updateUser = async (userId, userData, token) => {
-  const { username, email, password, roles = [], user_active_status } = userData || {};
+  const { username, email, password, user_active_status } = userData || {};
   try {
     await query('BEGIN', [], { isWrite: true });
+
+    const existingRoleNames = await fetchUserRoleNames(userId);
+    const targetRoles = userData?.roles !== undefined
+      ? userData.roles
+      : existingRoleNames;
+
+    const wasAdmin = hasAdminRole(existingRoleNames);
+    const willBeAdmin = hasAdminRole(Array.isArray(targetRoles) ? targetRoles : []);
+
+    const licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
 
     let hashedPassword = null;
     if (password) {
@@ -1592,7 +2189,8 @@ const updateUser = async (userId, userData, token) => {
 
     // Reassign new roles
     const assignedRoles = [];
-    for (const roleName of roles) {
+    const rolesToAssign = Array.isArray(targetRoles) ? targetRoles : [];
+    for (const roleName of rolesToAssign) {
       const roleInsert = await query(
         `INSERT INTO roles (role_name)
          VALUES ($1)
@@ -1613,6 +2211,8 @@ const updateUser = async (userId, userData, token) => {
         { isWrite: true }
       );
     }
+
+    await adjustPlatformLicenseAfterRoleChange(licenseRow, wasAdmin, willBeAdmin);
 
     await query('COMMIT', [], { isWrite: true });
 
@@ -1695,19 +2295,107 @@ const deleteUser = async (userId, roles, token) => {
   }
 };
 
+const getCurrentUser = async (authHeader) => {
+  try {
+    
+
+    const token = authHeader.split(' ')[1];
+
+    // verify JWT
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // assuming token contains user_id
+    const userResult = await query(
+      `SELECT 
+          u.user_id, 
+          u.user_name, 
+          u.user_email,
+          u.user_active_status,
+          u.admin_id,
+          COALESCE(
+            array_agg(DISTINCT rg.group_name)
+            FILTER (WHERE rg.group_name IS NOT NULL),
+            '{}'::text[]
+          ) AS groups,
+          COALESCE(
+            array_agg(DISTINCT r.role_name)
+            FILTER (WHERE r.role_name IS NOT NULL),
+            '{}'::text[]
+          ) AS roles
+       FROM users u
+       LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
+       LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
+       LEFT JOIN user_roles ur ON u.user_id = ur.user_id
+       LEFT JOIN roles r ON ur.role_id = r.role_id
+       WHERE u.user_id = $1
+       AND u.is_deleted = false
+       GROUP BY 
+         u.user_id,
+         u.user_name,
+         u.user_email,
+         u.user_active_status,
+         u.admin_id`,
+      [decoded.user_id]
+    );
+
+    const user = userResult.rows[0];
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    if (!user.user_active_status) {
+      return res.status(403).json({
+        success: false,
+        message: 'User inactive'
+      });
+    }
+
+    // SAME RESPONSE AS LOGIN API
+    const response = await finalizeUserLogin(
+      user,
+      {},
+      {
+        useLdap: false,
+        tbpamToken: null,
+        tbpamresponse: null
+      }
+    );
+
+    return response;
+
+  } catch (error) {
+    logger.error('Failed to get current user', {
+      error: error.message
+    });
+
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid or expired token'
+    });
+  }
+};
+
 module.exports = {
   getAuthServiceUrl,
   getAllRoles,
   registerUser,
   loginUser,
+  loginLdapUser,
   logoutUser,
   refreshToken,
   changePassword,
+  revokeUserSession,
   getAllUsers,
+  getUserBasicInfoByUsername,
   getTbpamToken,
   updateUserStatus,
   updateUser,
   deleteUser,
+  getCurrentUser,
   // Keycloak SSO functions
   getKeycloakAuthUrl,
   keycloakLogin,

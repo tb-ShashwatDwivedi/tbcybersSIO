@@ -1,12 +1,49 @@
 const express = require('express');
-const { body, param, query } = require('express-validator');
+const { body, param, query, validationResult } = require('express-validator');
 const { asyncHandler } = require('../middleware/errorHandler');
 const authIntegration = require('../services/authIntegration');
 const logger = require('../utils/logger');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
+const { requireLdapConfigured } = require('../middleware/ldapMiddleware');
+const { isLdapAuthConfigured, getLdapConfig } = require('../ldap/config');
 
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
+
+const clientIpFromReq = (req) => {
+  const forwardedForHeader = req.headers['x-forwarded-for'];
+  if (typeof forwardedForHeader === 'string' && forwardedForHeader.trim()) {
+    return forwardedForHeader.split(',')[0].trim();
+  }
+  return req.ip || undefined;
+};
+
+const sessionMetaFromReq = (req) => ({
+  ipAddress: clientIpFromReq(req) || null,
+  deviceInfo: req.get('user-agent') || null
+});
+
+const validateRequest = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({
+      success: false,
+      error: 'Validation failed',
+      details: errors.array()
+    });
+  }
+  return next();
+};
+
+const requireLdapIfRequested = (req, res, next) => {
+  if (req.body.useLdap) {
+    return requireLdapConfigured(req, res, next);
+  }
+  return next();
+};
+
+const parseUseLdap = (value) =>
+  value === true || value === 'true' || value === 1 || value === '1';
 
 // Add JSON parsing middleware specifically for auth routes
 router.use(express.json({ limit: '10mb' }));
@@ -41,6 +78,25 @@ router.get('/users',
   })
 );
 
+// Get basic user info by username
+router.get('/users/by-username/:username',
+  [
+    param('username').notEmpty().withMessage('Username is required')
+  ],
+  asyncHandler(async (req, res) => {
+    const { username } = req.params;
+
+    const result = await authIntegration.getUserBasicInfoByUsername(username);
+
+    logger.info('User basic info retrieved via gateway', {
+      username: result.user?.user_name,
+      userId: result.user?.user_id
+    });
+
+    res.json(result);
+  })
+);
+
 // Get Keycloak SSO authorization URL
 router.get('/sso/tbiam/url',
   asyncHandler(async (req, res) => {
@@ -63,7 +119,7 @@ router.post('/sso/tbiam/callback',
   asyncHandler(async (req, res) => {
     const { code } = req.body;
 
-    const result = await authIntegration.keycloakLogin(code);
+    const result = await authIntegration.keycloakLogin(code, sessionMetaFromReq(req));
 
     logger.info('Keycloak SSO login successful via gateway', {
       userId: result.user?.user_id,
@@ -115,7 +171,7 @@ router.post('/sso/tbiam/ropc',
   asyncHandler(async (req, res) => {
     const { username, password } = req.body;
 
-    const result = await authIntegration.keycloakRopcLogin(username, password);
+    const result = await authIntegration.keycloakRopcLogin(username, password, sessionMetaFromReq(req));
 
     console.log("result in ropc>>>>>>>", result);
 
@@ -168,7 +224,8 @@ router.post('/register',
       user_active_status,
       groups,
       roles,
-      admin_id: admin_id || null
+      admin_id: admin_id || null,
+      ...sessionMetaFromReq(req)
     });
 
     logger.info('User registered via gateway', {
@@ -181,20 +238,100 @@ router.post('/register',
   })
 );
 
-// User login
+// LDAP availability (no credentials) — use with POST /login and useLdap
+router.get(
+  '/ldap-status',
+  asyncHandler((req, res) => {
+    const enabled = isLdapAuthConfigured();
+    const cfg = enabled ? getLdapConfig() : null;
+
+    res.json({
+      success: true,
+      ldap: {
+        enabled,
+        authMode: cfg?.authMode || null,
+        defaultRole: cfg?.defaultRole || null,
+        useGroupRoleMapping: cfg?.useGroupRoleMapping ?? false,
+        hasRoleMapping: Boolean(cfg && Object.keys(cfg.roleMapping || {}).length)
+      }
+    });
+  })
+);
+
+// User login — local by default; set useLdap: true for Active Directory / LDAP
 router.post('/login',
   [
-    body('email').isEmail().withMessage('Valid email is required'),
-    body('password').notEmpty().withMessage('Password is required'),
-    body('useLdap').optional().isBoolean().withMessage('Use LDAP must be a boolean')
+    body('useLdap')
+      .optional()
+      .customSanitizer(parseUseLdap)
+      .isBoolean()
+      .withMessage('useLdap must be a boolean'),
+    body().custom((_, { req }) => {
+      if (req.body.useLdap) {
+        if (!String(req.body.username || '').trim()) {
+          throw new Error('Username is required for LDAP login');
+        }
+        return true;
+      }
+      const hasUsername = String(req.body.username || '').trim();
+      const hasEmail = String(req.body.email || '').trim();
+      if (!hasUsername && !hasEmail) {
+        throw new Error('Username or email is required for local login');
+      }
+      return true;
+    }),
+    body('email')
+      .optional()
+      .if((value, { req }) => !req.body.useLdap && value && String(value).includes('@'))
+      .isEmail()
+      .withMessage('Invalid email format'),
+    body('username')
+      .optional()
+      .trim()
+      .if((value, { req }) => req.body.useLdap && value)
+      .isLength({ max: 64 })
+      .matches(/^[a-zA-Z0-9._@+-]+$/)
+      .withMessage('Username contains invalid characters')
+      .if((value, { req }) => !req.body.useLdap && value)
+      .isLength({ max: 64 })
+      .matches(/^[a-zA-Z0-9._@+-]+$/)
+      .withMessage('Username contains invalid characters'),
+    body('password')
+      .notEmpty()
+      .withMessage('Password is required')
+      .isLength({ max: 256 })
+      .withMessage('Password exceeds maximum length'),
+    body('guacTotp').optional(),
+    body('guac-totp').optional()
   ],
+  validateRequest,
+  requireLdapIfRequested,
   asyncHandler(async (req, res) => {
-    const { email, password, useLdap, username } = req.body;
+    const { email, password, useLdap, username, guacTotp: guacTotpCamel } = req.body;
+    // Local login resolves by user_name; email is optional (username-only is supported).
+    const loginUsername = useLdap
+      ? username
+      : (username || email);
+    const guacTotpRaw = req.body['guac-totp'] ?? guacTotpCamel;
+    const guacTotp =
+      guacTotpRaw == null || String(guacTotpRaw).trim() === ''
+        ? undefined
+        : String(guacTotpRaw).trim();
+
+    const forwardedForHeader = req.headers['x-forwarded-for'];
+    const tbpamForwardedFor =
+      (typeof forwardedForHeader === 'string' && forwardedForHeader.split(',')[0].trim()) ||
+      req.ip ||
+      undefined;
 
     const result = await authIntegration.loginUser({
-      username,
+      username: loginUsername,
+      email,
       password,
-      useLdap
+      useLdap,
+      guacTotp,
+      tbpamForwardedFor,
+      ...sessionMetaFromReq(req)
     });
 
     logger.info('User logged in via gateway', {
@@ -234,10 +371,9 @@ router.post('/login',
 router.post('/logout',
   verifyToken,
   asyncHandler(async (req, res) => {
-    const { token } = req.body;
+    await authIntegration.revokeUserSession(req.user.userId, req.user.sessionId);
     res.json({
-      message: 'Logout successful',
-
+      message: 'Logout successful'
     });
   })
 );
@@ -394,6 +530,27 @@ router.put('/:userId',
     });
 
     res.json(result);
+  })
+);
+
+router.get('/current-user',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader?.startsWith('Bearer ')) {
+      return res.status(401).json({
+        error: 'Authentication token required',
+        code: 'TOKEN_REQUIRED',
+        message: 'Access token required'
+      });
+    }
+    const result = await authIntegration.getCurrentUser(authHeader);
+    res.json(result);
+    logger.info('Current user retrieved via gateway', {
+      userId: result.user?.user_id,
+      email: result.user?.user_email
+    });
   })
 );
 
