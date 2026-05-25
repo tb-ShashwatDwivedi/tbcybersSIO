@@ -12,8 +12,6 @@ const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
 const { query } = require('../database/db');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const ldapAuthService = require('./ldap/ldapAuthService');
-const { isLdapAuthConfigured } = require('../ldap/config');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -1457,10 +1455,10 @@ const revokeUserSession = async (userId, sessionId) => {
 };
 
 /**
- * Issue JWT session tokens after successful authentication (local or LDAP).
+ * Issue JWT session tokens after successful authentication.
  */
 const finalizeUserLogin = async (user, credentials, options = {}) => {
-  const { useLdap = false, tbpamToken = null, tbpamresponse = null } = options;
+  const { tbpamToken = null, tbpamresponse = null } = options;
 
   const sessionMeta = {
     deviceInfo: credentials.deviceInfo || null,
@@ -1499,7 +1497,6 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     adminId: user.admin_id,
     email: user.user_email,
     username: user.user_name,
-    useLdap,
     tbpamTokenAvailable: !!tbpamToken,
     rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
   });
@@ -1515,35 +1512,12 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
   };
 };
 
-/**
- * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
- */
-const loginLdapUser = async (credentials) => {
-  if (!isLdapAuthConfigured()) {
-    const err = new Error('LDAP is not configured');
-    err.status = 503;
-    throw err;
-  }
-
-  const loginUsername = credentials.username || credentials.email;
-  const user = await ldapAuthService.authenticateLdapUser({
-    username: loginUsername,
-    password: credentials.password
-  });
-
-  return finalizeUserLogin(user, credentials, { useLdap: true });
-};
-
 const loginUser = async (credentials) => {
   try {
-    const { username, password, useLdap, guacTotp, tbpamForwardedFor } = credentials;
+    const { username, password, guacTotp, tbpamForwardedFor } = credentials;
     let user;
     let tbpamToken = null;
     let tbpamresponse = null;
-
-    if (useLdap) {
-      return loginLdapUser(credentials);
-    }
 
     {
 
@@ -1622,12 +1596,11 @@ const loginUser = async (credentials) => {
       }
     }
 
-    return finalizeUserLogin(user, credentials, { useLdap: false, tbpamToken, tbpamresponse });
+    return finalizeUserLogin(user, credentials, { tbpamToken, tbpamresponse });
   } catch (error) {
     logger.error('Failed to login user', {
       error: error.message,
-      email: credentials.email,
-      useLdap: credentials.useLdap || false
+      email: credentials.email
     });
     throw error;
   }
@@ -2355,15 +2328,7 @@ const getCurrentUser = async (authHeader) => {
     }
 
     // SAME RESPONSE AS LOGIN API
-    const response = await finalizeUserLogin(
-      user,
-      {},
-      {
-        useLdap: false,
-        tbpamToken: null,
-        tbpamresponse: null
-      }
-    );
+    const response = await finalizeUserLogin(user, {}, {});
 
     return response;
 
@@ -2384,7 +2349,6 @@ module.exports = {
   getAllRoles,
   registerUser,
   loginUser,
-  loginLdapUser,
   logoutUser,
   refreshToken,
   changePassword,
