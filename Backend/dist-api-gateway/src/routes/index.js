@@ -8,6 +8,7 @@ const axios = require('axios');
 
 const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
+const authIntegration = require('../services/authIntegration');
 const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
 const auditLogRoutes = require('./auditLog');
@@ -24,7 +25,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const { getActiveLicenseByProduct } = require('../services/licenseService');
 const { getProxyStats } = require('../middleware/proxy');
 
-require('dotenv').config();
+require('../config/loadEnv');
 
 const proxyAgent = new https.Agent({
   rejectUnauthorized: false
@@ -377,6 +378,31 @@ router.use(
   '/api/auth',
   auditMiddleware({ serviceName: 'authentication' }),
   authRoutes
+);
+
+/**
+ * TB IAM SSO realm list — must be registered BEFORE the `/api/v1` TBVA proxy,
+ * otherwise `/api/v1/sso/tbiam/realms` is forwarded to TBVA and returns 404.
+ */
+router.get(
+  '/api/v1/sso/tbiam/realms',
+  asyncHandler(async (req, res) => {
+    const result = authIntegration.listKeycloakRealmsForSelection();
+    res.json(result);
+  })
+);
+
+router.get(
+  '/api/v1/sso/tbiam/logout-url',
+  asyncHandler(async (req, res) => {
+    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+      postLogoutRedirectUri:
+        req.query.post_logout_redirect_uri || req.query.postLogoutRedirectUri,
+      idTokenHint: req.query.id_token_hint || req.query.idTokenHint,
+      realm: req.query.realm
+    });
+    res.json(payload);
+  })
 );
 
 router.use(

@@ -85,35 +85,100 @@ router.get('/users/by-username/:username',
   })
 );
 
-// Get Keycloak SSO authorization URL
-router.get('/sso/tbiam/url',
+// Realm picker for login UI (public)
+router.get('/sso/tbiam/realms',
   asyncHandler(async (req, res) => {
-    const authUrl = authIntegration.getKeycloakAuthUrl();
-
-    logger.info('Keycloak SSO URL generated');
-
-    res.json({
-      authUrl,
-      message: 'Keycloak SSO URL generated successfully'
-    });
+    const result = authIntegration.listKeycloakRealmsForSelection();
+    res.json(result);
   })
 );
 
-// Keycloak SSO callback
+// Get Keycloak SSO authorization URL (legacy)
+router.get('/sso/tbiam/url',
+  asyncHandler(async (req, res) => {
+    const authUrl = authIntegration.getKeycloakAuthUrl();
+    logger.info('Keycloak SSO URL generated');
+    res.json({ authUrl, message: 'Keycloak SSO URL generated successfully' });
+  })
+);
+
+// TB IAM login URL (frontend: GET/POST /sso/tbiam/login-url?realm=...)
+router.get('/sso/tbiam/login-url',
+  asyncHandler(async (req, res) => {
+    const realm = req.query.realm;
+    const redirectUri = req.query.redirect_uri || req.query.redirectUri;
+    const payload = authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
+    res.json(payload);
+  })
+);
+
+router.post('/sso/tbiam/login-url',
+  asyncHandler(async (req, res) => {
+    const realm = req.body.realm;
+    const redirectUri = req.body.redirect_uri || req.body.redirectUri;
+    const payload = authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
+    res.json(payload);
+  })
+);
+
+// Browser OAuth redirect target (Keycloak → gateway → frontend with sso_pending)
+router.get('/sso/tbiam/callback',
+  asyncHandler(async (req, res) => {
+    const code = req.query.code;
+    if (!code) {
+      return res.status(400).json({ success: false, message: 'Authorization code is required' });
+    }
+    const postLoginBase =
+      process.env.IAM_POST_LOGIN_REDIRECT ||
+      process.env.FRONTEND_URL ||
+      'https://192.168.0.182:9007/cybersio';
+    try {
+      const kcOpts = { state: req.query.state };
+      const result = await authIntegration.keycloakLogin(code, sessionMetaFromReq(req), kcOpts);
+      const pendingId = authIntegration.storePendingSsoResult(result);
+      const separator = postLoginBase.includes('?') ? '&' : '?';
+      return res.redirect(
+        `${postLoginBase}${separator}sso_pending=${encodeURIComponent(pendingId)}`
+      );
+    } catch (error) {
+      logger.error('TB IAM SSO callback failed', {
+        error: error.message,
+        status: error.status || error.response?.status
+      });
+      const separator = postLoginBase.includes('?') ? '&' : '?';
+      return res.redirect(`${postLoginBase}${separator}sso_error=1`);
+    }
+  })
+);
+
+// Keycloak SSO callback (SPA / AuthCallback POST)
 router.post('/sso/tbiam/callback',
   [
     body('code').notEmpty().withMessage('Authorization code is required')
   ],
   asyncHandler(async (req, res) => {
     const { code } = req.body;
-
     const result = await authIntegration.keycloakLogin(code, sessionMetaFromReq(req));
-
     logger.info('Keycloak SSO login successful via gateway', {
       userId: result.user?.user_id,
       email: result.user?.user_email
     });
+    res.json(result);
+  })
+);
 
+// Finish browser SSO (frontend: GET/POST /sso/tbiam/complete?pending=...)
+router.get('/sso/tbiam/complete',
+  asyncHandler(async (req, res) => {
+    const result = authIntegration.consumePendingSsoResult(req.query.pending);
+    res.json(result);
+  })
+);
+
+router.post('/sso/tbiam/complete',
+  asyncHandler(async (req, res) => {
+    const pending = req.body.pending ?? req.query.pending;
+    const result = authIntegration.consumePendingSsoResult(pending);
     res.json(result);
   })
 );
@@ -134,17 +199,55 @@ router.post('/sso/tbiam/refresh',
   })
 );
 
-// Keycloak SSO logout
-router.post('/sso/tbiam/logout',
-  [
-    body('refreshToken').notEmpty().withMessage('Refresh token is required')
-  ],
+// OIDC end-session URL for browser logout (frontend: GET logout-url)
+router.get('/sso/tbiam/logout-url',
   asyncHandler(async (req, res) => {
-    const { refreshToken } = req.body;
+    const postLogoutRedirectUri =
+      req.query.post_logout_redirect_uri || req.query.postLogoutRedirectUri;
+    const idTokenHint = req.query.id_token_hint || req.query.idTokenHint;
+    const realm = req.query.realm;
+    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+      postLogoutRedirectUri,
+      idTokenHint,
+      realm
+    });
+    res.json(payload);
+  })
+);
 
-    const result = await authIntegration.keycloakLogout(refreshToken);
+router.post('/sso/tbiam/logout-url',
+  asyncHandler(async (req, res) => {
+    const postLogoutRedirectUri =
+      req.body.post_logout_redirect_uri || req.body.postLogoutRedirectUri;
+    const idTokenHint = req.body.id_token_hint || req.body.idTokenHint;
+    const realm = req.body.realm;
+    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+      postLogoutRedirectUri,
+      idTokenHint,
+      realm
+    });
+    res.json(payload);
+  })
+);
 
-    logger.info('Keycloak SSO logout via gateway');
+// Keycloak SSO logout — revoke gateway session + Keycloak refresh token
+router.post('/sso/tbiam/logout',
+  asyncHandler(async (req, res) => {
+    const refreshToken =
+      req.body.refreshToken ||
+      req.body.keycloakRefreshToken ||
+      req.body.keycloak_refresh_token;
+    const idTokenHint = req.body.idTokenHint || req.body.id_token_hint;
+    const realm = req.body.realm;
+
+    await authIntegration.revokeGatewaySessionFromAuthHeader(req.headers.authorization);
+
+    const result = await authIntegration.keycloakLogout(refreshToken, {
+      realm,
+      idTokenHint
+    });
+
+    logger.info('Keycloak SSO logout via gateway', { realm: result.realm });
 
     res.json(result);
   })
@@ -491,12 +594,20 @@ router.get('/current-user',
         message: 'Access token required'
       });
     }
-    const result = await authIntegration.getCurrentUser(authHeader);
-    res.json(result);
-    logger.info('Current user retrieved via gateway', {
-      userId: result.user?.user_id,
-      email: result.user?.user_email
-    });
+    try {
+      const result = await authIntegration.getCurrentUser(authHeader);
+      res.json(result);
+      logger.info('Current user retrieved via gateway', {
+        userId: result.user?.user_id,
+        email: result.user?.user_email
+      });
+    } catch (error) {
+      const status = error.status || 401;
+      res.status(status).json({
+        success: false,
+        message: error.message || 'Invalid or expired token'
+      });
+    }
   })
 );
 

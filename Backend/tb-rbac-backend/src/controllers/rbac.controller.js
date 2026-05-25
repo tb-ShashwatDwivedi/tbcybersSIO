@@ -151,6 +151,21 @@ const getExternalUserProfile = catchAsync(async (req, res) => {
   );
 });
 
+const syncExternalUserCatalogRoles = catchAsync(async (req, res) => {
+  const { externalUserId } = req.params;
+  const roleNames =
+    req.body.role_names ?? req.body.roleNames ?? req.body.roles ?? req.body.iam_roles ?? [];
+  const result = await authorizationService.syncExternalUserCatalogRoles(externalUserId, roleNames);
+  if (!result.ok && result.error === 'EXTERNAL_USER_ID_REQUIRED') {
+    return res.status(httpStatus.BAD_REQUEST).json(
+      new ApiResponse(httpStatus.BAD_REQUEST, null, 'external_user_id is required', false)
+    );
+  }
+  res.status(httpStatus.OK).json(
+    new ApiResponse(httpStatus.OK, result, 'External user catalog roles synced')
+  );
+});
+
 const assignExternalUserRole = catchAsync(async (req, res) => {
   const { externalUserId } = req.params;
   const roleId = parseInt(req.body.role_id ?? req.body.roleId, 10);
@@ -662,6 +677,7 @@ module.exports = {
   replaceRoleCatalogPermissions,
   listExternalUserRoles,
   getExternalUserProfile,
+  syncExternalUserCatalogRoles,
   assignExternalUserRole,
   removeExternalUserRole,
   createExternalUserRoleMapping,

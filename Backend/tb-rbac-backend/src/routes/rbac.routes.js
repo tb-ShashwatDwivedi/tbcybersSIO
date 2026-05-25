@@ -192,6 +192,19 @@ router.get(
   rbacController.getExternalUserProfile
 );
 
+router.post(
+  '/catalog/external-users/:externalUserId/sync-roles',
+  optionalAuth,
+  validate([
+    param('externalUserId').notEmpty().isLength({ max: 512 }),
+    body('role_names').optional().isArray(),
+    body('roleNames').optional().isArray(),
+    body('roles').optional().isArray(),
+    body('iam_roles').optional().isArray()
+  ]),
+  rbacController.syncExternalUserCatalogRoles
+);
+
 router.get(
   '/catalog/external-users/:externalUserId/roles',
   optionalAuth,

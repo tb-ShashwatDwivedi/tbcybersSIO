@@ -1,4 +1,5 @@
-require('dotenv').config();
+require('./loadEnv');
+const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
 
 const config = {
   // Server Configuration
@@ -43,7 +44,7 @@ const config = {
    
     rbac: {
       name: 'rbac-service',
-      url: process.env.RBAC_SERVICE_URL || 'https://localhost:8081',
+      url: parseServiceBaseUrl(process.env.RBAC_SERVICE_URL, 'https://localhost:5003'),
       healthEndpoint: '/health',
       timeout: 5000,
       retries: 3,
