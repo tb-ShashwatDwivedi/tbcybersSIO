@@ -1,5 +1,6 @@
 const httpStatus = require('http-status');
 const authorizationService = require('../services/AuthorizationService');
+const database = require('../config/database');
 const ApiResponse = require('../utils/ApiResponse');
 const catchAsync = require('../utils/catchAsync');
 const logger = require('../utils/logger');
@@ -163,6 +164,46 @@ const syncExternalUserCatalogRoles = catchAsync(async (req, res) => {
   }
   res.status(httpStatus.OK).json(
     new ApiResponse(httpStatus.OK, result, 'External user catalog roles synced')
+  );
+});
+
+const getSsoUserProfile = catchAsync(async (req, res) => {
+  const { ssoUserId } = req.params;
+  const realm = req.query.realm;
+  const profile = await authorizationService.getSsoUserProfile(ssoUserId, realm);
+  if (profile?.error === 'SSO_USER_ID_AND_REALM_REQUIRED') {
+    return res.status(httpStatus.BAD_REQUEST).json(
+      new ApiResponse(httpStatus.BAD_REQUEST, null, 'sso_user_id and realm are required', false)
+    );
+  }
+  res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, profile, 'SSO user profile retrieved'));
+});
+
+const syncSsoUserCatalogRoles = catchAsync(async (req, res) => {
+  const result = await authorizationService.syncSsoUserCatalogRoles({
+    sso_user_id: req.body.sso_user_id ?? req.body.ssoUserId,
+    realm: req.body.realm,
+    keycloak_id: req.body.keycloak_id ?? req.body.keycloakId,
+    username: req.body.username ?? req.body.user_name,
+    role_names: req.body.role_names ?? req.body.roleNames ?? req.body.roles ?? []
+  });
+  if (!result.ok && result.error === 'SSO_USER_ID_AND_REALM_REQUIRED') {
+    return res.status(httpStatus.BAD_REQUEST).json(
+      new ApiResponse(httpStatus.BAD_REQUEST, null, 'sso_user_id and realm are required', false)
+    );
+  }
+  res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, result, 'SSO user catalog roles synced'));
+});
+
+const listSsoUserRoleMappings = catchAsync(async (req, res) => {
+  const rows = await database.listSsoUserRoleMappings({
+    sso_user_id: req.query.sso_user_id ?? req.query.ssoUserId,
+    realm: req.query.realm,
+    limit: req.query.limit,
+    offset: req.query.offset
+  });
+  res.status(httpStatus.OK).json(
+    new ApiResponse(httpStatus.OK, { mappings: rows, count: rows.length }, 'SSO user role mappings retrieved')
   );
 });
 
@@ -688,6 +729,9 @@ module.exports = {
   listExternalUserRoles,
   getExternalUserProfile,
   syncExternalUserCatalogRoles,
+  getSsoUserProfile,
+  syncSsoUserCatalogRoles,
+  listSsoUserRoleMappings,
   assignExternalUserRole,
   removeExternalUserRole,
   createExternalUserRoleMapping,

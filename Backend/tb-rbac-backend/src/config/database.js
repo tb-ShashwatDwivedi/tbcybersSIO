@@ -151,6 +151,28 @@ class Database {
         ON external_user_role_mappings(role_id)
       `);
 
+      // SSO users (Keycloak) — realm-scoped role assignments (separate from local external_user_role_mappings)
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS sso_user_role_mappings (
+          id SERIAL PRIMARY KEY,
+          sso_user_id VARCHAR(512) NOT NULL,
+          realm VARCHAR(255) NOT NULL,
+          keycloak_id VARCHAR(255),
+          username VARCHAR(255),
+          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE (realm, sso_user_id, role_id)
+        )
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS idx_sso_user_role_mappings_realm
+        ON sso_user_role_mappings(realm)
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS idx_sso_user_role_mappings_sso_user
+        ON sso_user_role_mappings(sso_user_id)
+      `);
+
       // Best-effort upgrades for databases created before constraints/columns existed
       await client.query(`
         ALTER TABLE role_perms_mappings
@@ -995,6 +1017,103 @@ class Database {
       { isWrite: true }
     );
     return result.rows[0] || null;
+  }
+
+  async listSsoUserRoleMappings({ sso_user_id, realm, limit = 200, offset = 0 } = {}) {
+    const params = [];
+    const where = [];
+    let i = 1;
+    if (sso_user_id) {
+      where.push(`m.sso_user_id = $${i++}`);
+      params.push(String(sso_user_id));
+    }
+    if (realm) {
+      where.push(`m.realm = $${i++}`);
+      params.push(String(realm));
+    }
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 200, 1), 500);
+    const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const result = await this.query(
+      `
+        SELECT m.id, m.sso_user_id, m.realm, m.keycloak_id, m.username, m.role_id, m.created_at,
+               r.role_name, r.status AS role_status, r.description AS role_description
+        FROM sso_user_role_mappings m
+        INNER JOIN roles r ON r.id = m.role_id
+        ${whereSql}
+        ORDER BY m.created_at DESC
+        LIMIT $${i++} OFFSET $${i++}
+      `,
+      [...params, safeLimit, safeOffset]
+    );
+    return result.rows;
+  }
+
+  async getSsoUserProfileDetailRows(ssoUserId, realm) {
+    const result = await this.query(
+      `
+        SELECT
+          m.id AS mapping_id,
+          m.sso_user_id,
+          m.realm,
+          m.keycloak_id,
+          m.username,
+          m.role_id,
+          m.created_at AS mapping_created_at,
+          r.role_name,
+          r.product,
+          r.status AS role_status,
+          r.description AS role_description,
+          p.id AS permission_id,
+          p.permission_name,
+          p.description AS permission_description
+        FROM sso_user_role_mappings m
+        INNER JOIN roles r ON r.id = m.role_id
+        LEFT JOIN role_perms_mappings rpm ON rpm.role_id = r.id
+        LEFT JOIN permissions p ON p.id = rpm.perm_id
+        WHERE m.sso_user_id = $1 AND m.realm = $2
+        ORDER BY m.id, p.permission_name NULLS LAST
+      `,
+      [ssoUserId, realm]
+    );
+    return result.rows;
+  }
+
+  async deleteSsoUserRoleMappingsExcept(ssoUserId, realm, keepRoleIds = []) {
+    const ids = (Array.isArray(keepRoleIds) ? keepRoleIds : [])
+      .map((id) => parseInt(id, 10))
+      .filter((id) => !Number.isNaN(id));
+    if (ids.length === 0) {
+      await this.query(
+        `DELETE FROM sso_user_role_mappings WHERE sso_user_id = $1 AND realm = $2`,
+        [ssoUserId, realm],
+        { isWrite: true }
+      );
+      return;
+    }
+    await this.query(
+      `DELETE FROM sso_user_role_mappings
+       WHERE sso_user_id = $1 AND realm = $2 AND role_id <> ALL($3::int[])`,
+      [ssoUserId, realm, ids],
+      { isWrite: true }
+    );
+  }
+
+  async upsertSsoUserRoleMapping({ sso_user_id, realm, keycloak_id, username, role_id }) {
+    const result = await this.query(
+      `
+        INSERT INTO sso_user_role_mappings (sso_user_id, realm, keycloak_id, username, role_id)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (realm, sso_user_id, role_id)
+        DO UPDATE SET
+          keycloak_id = COALESCE(EXCLUDED.keycloak_id, sso_user_role_mappings.keycloak_id),
+          username = COALESCE(EXCLUDED.username, sso_user_role_mappings.username)
+        RETURNING *
+      `,
+      [sso_user_id, realm, keycloak_id || null, username || null, role_id],
+      { isWrite: true }
+    );
+    return result.rows[0];
   }
 
   getConnectionInfo() {

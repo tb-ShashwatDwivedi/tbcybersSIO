@@ -3,7 +3,11 @@ const crypto = require('crypto');
 const axios = require('axios');
 const config = require('../config/config');
 const logger = require('../utils/logger');
-const { isAccessTokenSessionValid } = require('./userSessionValidation');
+const {
+  isAccessTokenSessionValid,
+  isRefreshTokenSessionValid,
+  touchUserSession
+} = require('./userSessionValidation');
 const {
   getSessionLifetimeSeconds,
   getAccessTokenExpiresIn,
@@ -33,16 +37,117 @@ const verifyStoredPassword = async (plain, stored) => {
   return plain === s;
 };
 
+const mapSsoUserRow = (row) => ({
+  ...row,
+  user_id: row.sso_user_id,
+  account_type: 'sso'
+});
+
+const isSsoAccount = (user) => user?.account_type === 'sso' || Boolean(user?.sso_user_id);
+
+const resolveAccountTypeFromToken = (decoded) => {
+  if (decoded?.account_type === 'sso' || decoded?.auth_provider === 'keycloak') return 'sso';
+  if (decoded?.account_type === 'local') return 'local';
+  return 'local';
+};
+
+const resolveUserIdFromToken = (decoded, accountType = 'local') => {
+  if (accountType === 'sso') return decoded?.sso_user_id || decoded?.user_id;
+  return decoded?.user_id || decoded?.admin_id;
+};
+
+/** Load local or SSO user row with role/group aggregates. */
+const loadUserAccountById = async (userId, accountType = 'local') => {
+  if (accountType === 'sso') {
+    const result = await query(
+      `SELECT su.sso_user_id, su.user_name, su.user_email, su.user_active_status, su.realm,
+              su.keycloak_id, su.first_name, su.last_name, su.user_contact,
+              COALESCE(array_agg(DISTINCT r.role_name) FILTER (WHERE r.role_name IS NOT NULL), '{}'::text[]) AS roles
+       FROM sso_users su
+       LEFT JOIN sso_user_roles sur ON su.sso_user_id = sur.sso_user_id
+       LEFT JOIN roles r ON sur.role_id = r.role_id
+       WHERE su.sso_user_id = $1 AND su.is_deleted = false
+       GROUP BY su.sso_user_id, su.user_name, su.user_email, su.user_active_status, su.realm,
+                su.keycloak_id, su.first_name, su.last_name, su.user_contact`,
+      [userId]
+    );
+    if (!result.rows[0]) return null;
+    return mapSsoUserRow({ ...result.rows[0], groups: [] });
+  }
+
+  const result = await query(
+    `SELECT u.user_id, u.user_name, u.user_email, u.user_active_status, u.admin_id, u.realm,
+            COALESCE(array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL), '{}'::text[]) AS groups,
+            COALESCE(array_agg(DISTINCT r.role_name) FILTER (WHERE r.role_name IS NOT NULL), '{}'::text[]) AS roles
+     FROM users u
+     LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
+     LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
+     LEFT JOIN user_roles ur ON u.user_id = ur.user_id
+     LEFT JOIN roles r ON ur.role_id = r.role_id
+     WHERE u.user_id = $1 AND u.is_deleted = false
+     GROUP BY u.user_id, u.user_name, u.user_email, u.user_active_status, u.admin_id, u.realm`,
+    [userId]
+  );
+  if (!result.rows[0]) return null;
+  return { ...result.rows[0], account_type: 'local' };
+};
+
+const buildCurrentUserResponse = async (user, decoded, accountType) => {
+  let rbacCatalogProfile = null;
+  try {
+    if (accountType === 'sso') {
+      const profileBody = await fetchRbacCatalogSsoUserProfile(
+        user.sso_user_id || user.user_id,
+        user.realm || decoded.realm || decoded.keycloak_realm
+      );
+      if (profileBody?.success && profileBody.data) rbacCatalogProfile = profileBody.data;
+    } else {
+      const profileBody = await fetchRbacCatalogExternalUserProfile(user.user_name);
+      if (profileBody?.success && profileBody.data) rbacCatalogProfile = profileBody.data;
+    }
+  } catch (e) {
+    logger.warn('RBAC profile fetch failed for current user', {
+      accountType,
+      error: e.message,
+      userId: user.user_id
+    });
+  }
+
+  const rbacClaims = extractRbacClaims(rbacCatalogProfile);
+  const formatted = formatUser({
+    ...user,
+    iam_roles: decoded.iam_roles || user.iam_roles || [],
+    keycloak_realm_roles: decoded.keycloak_realm_roles || user.keycloak_realm_roles || [],
+    keycloak_client_roles: decoded.keycloak_client_roles || user.keycloak_client_roles || {}
+  });
+
+  return {
+    success: true,
+    message: 'Current user retrieved',
+    account_type: accountType,
+    realm: formatted.realm || decoded.realm || decoded.keycloak_realm || null,
+    user: formatted,
+    permissions: decoded.permissions?.length
+      ? decoded.permissions
+      : rbacClaims.permissions,
+    role_name: decoded.role_name?.length ? decoded.role_name : rbacClaims.roleNames,
+    rbacCatalogExternalUserProfile: rbacCatalogProfile
+  };
+};
+
 const formatUser = (user) => ({
   user_id: user.user_id,
+  sso_user_id: user.sso_user_id || null,
+  account_type: user.account_type || (user.sso_user_id ? 'sso' : 'local'),
   admin_id: user.admin_id,
   user_name: user.user_name,
   user_email: user.user_email,
   user_active_status: user.user_active_status,
+  realm: user.realm || user.keycloak_realm || null,
   groups: Array.isArray(user.groups) ? user.groups : [],
   roles: Array.isArray(user.roles) ? user.roles : [],
   iam_roles: Array.isArray(user.iam_roles) ? user.iam_roles : [],
-  keycloak_realm: user.keycloak_realm || null,
+  keycloak_realm: user.keycloak_realm || user.realm || null,
   keycloak_realm_roles: Array.isArray(user.keycloak_realm_roles) ? user.keycloak_realm_roles : [],
   keycloak_client_roles:
     user.keycloak_client_roles && typeof user.keycloak_client_roles === 'object'
@@ -187,6 +292,30 @@ const syncTbiamRolesToRbacCatalog = async (externalUserId, roleNames) => {
   return response.data;
 };
 
+/** Sync SSO user roles into RBAC sso_user_role_mappings (realm-scoped). */
+const syncSsoRolesToRbacCatalog = async ({ ssoUserId, realm, keycloakId, username, roleNames }) => {
+  const names = (Array.isArray(roleNames) ? roleNames : []).filter(Boolean);
+  if (!ssoUserId || !realm || names.length === 0) return null;
+  const rbacUrl = await getRbacServiceBaseUrl();
+  const url = `${rbacUrl}/api/v1/rbac/catalog/sso-user-role-mappings/sync`;
+  const response = await axios.post(
+    url,
+    {
+      sso_user_id: String(ssoUserId),
+      realm: String(realm),
+      keycloak_id: keycloakId ? String(keycloakId) : null,
+      username: username ? String(username) : null,
+      role_names: names
+    },
+    {
+      timeout: 20000,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      httpsAgent
+    }
+  );
+  return response.data;
+};
+
 // const generateToken = (user) => {
 //  console.log("user in generateToken>>>>>>>", user);
 //   const payload = {
@@ -205,6 +334,9 @@ const syncTbiamRolesToRbacCatalog = async (externalUserId, roleNames) => {
 const generateToken = (sessionData) => {
   const payload = {
     user_id: sessionData.user_id,
+    sso_user_id: sessionData.sso_user_id || null,
+    account_type: sessionData.account_type || 'local',
+    realm: sessionData.realm || sessionData.keycloak_realm || null,
     username: sessionData.user_name,
     email: sessionData.user_email,
     roles: sessionData.roles || [],
@@ -213,6 +345,7 @@ const generateToken = (sessionData) => {
     role_name: Array.isArray(sessionData.rbac_role_names) ? sessionData.rbac_role_names : [],
     permissions: Array.isArray(sessionData.rbac_permissions) ? sessionData.rbac_permissions : [],
     iam_roles: Array.isArray(sessionData.iam_roles) ? sessionData.iam_roles : [],
+    auth_provider: sessionData.auth_provider || null,
 
     // IMPORTANT
     session_id: sessionData.session_id,
@@ -238,6 +371,9 @@ const generateToken = (sessionData) => {
 const generateRefreshToken = (sessionData) => {
   const payload = {
     user_id: sessionData.user_id,
+    sso_user_id: sessionData.sso_user_id || null,
+    account_type: sessionData.account_type || 'local',
+    auth_provider: sessionData.auth_provider || null,
     session_id: sessionData.session_id,
     jwt_id: sessionData.jwt_id
   };
@@ -338,15 +474,12 @@ const fetchKeycloakRealmRolesForUser = async (adminToken, keycloakUserId) => {
   return roles.map(r => r.name).filter(Boolean);
 };
 
-const syncKeycloakRolesToLocal = async (localUserId, roleNames) => {
-  // If Keycloak returned no roles, do not wipe existing roles. Caller can decide defaults.
+const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames) => {
   if (!Array.isArray(roleNames) || roleNames.length === 0) return null;
 
-  // Start a transaction-like sequence for safety
   await query('BEGIN', [], { isWrite: true });
   try {
-    // Clear current user role mappings
-    await query(`DELETE FROM user_roles WHERE user_id = $1`, [localUserId], { isWrite: true });
+    await query(`DELETE FROM sso_user_roles WHERE sso_user_id = $1`, [ssoUserId], { isWrite: true });
 
     const assigned = [];
     for (const roleName of roleNames) {
@@ -361,10 +494,10 @@ const syncKeycloakRolesToLocal = async (localUserId, roleNames) => {
       const roleId = roleInsert.rows[0].role_id;
       assigned.push(roleInsert.rows[0].role_name);
       await query(
-        `INSERT INTO user_roles (user_id, role_id)
+        `INSERT INTO sso_user_roles (sso_user_id, role_id)
          VALUES ($1, $2)
          ON CONFLICT DO NOTHING`,
-        [localUserId, roleId],
+        [ssoUserId, roleId],
         { isWrite: true }
       );
     }
@@ -699,11 +832,18 @@ const getKeycloakUserInfo = async (accessToken, options = {}) => {
 const createOrUpdateUserFromKeycloak = async (
   keycloakUser,
   keycloakAccessToken = null,
-  iamClientId = null
+  iamClientId = null,
+  realm = null
 ) => {
   try {
     const { sub: keycloakId, preferred_username: username, email, given_name: firstName, family_name: lastName } =
       keycloakUser;
+    const realmName = String(realm || getKeycloakConfig().realm || '').trim();
+    if (!realmName) {
+      const err = new Error('Keycloak realm is required for SSO user provisioning');
+      err.status = 500;
+      throw err;
+    }
 
     let iamRoles = Array.isArray(keycloakUser.iam_roles) ? keycloakUser.iam_roles : [];
     let keycloakRealmRoles = Array.isArray(keycloakUser.keycloak_realm_roles)
@@ -722,65 +862,49 @@ const createOrUpdateUserFromKeycloak = async (
         keycloakClientRoles = kr.clientRoles;
         logger.info('Extracted IAM roles from Keycloak token', {
           userId: keycloakId,
+          realm: realmName,
           iamRoles,
           keycloakRealmRoles
         });
       }
     }
 
-    // Check if user exists by Keycloak subject (unique identity; email may be shared)
     const existingUser = await query(
-      `SELECT u.user_id, u.user_name, u.user_email, u.user_active_status,
-              COALESCE(array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL), '{}'::text[]) AS groups,
+      `SELECT su.sso_user_id, su.user_name, su.user_email, su.user_active_status, su.realm,
               COALESCE(array_agg(DISTINCT r.role_name) FILTER (WHERE r.role_name IS NOT NULL), '{}'::text[]) AS roles
-       FROM users u
-       LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
-       LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
-       LEFT JOIN user_roles ur ON u.user_id = ur.user_id
-       LEFT JOIN roles r ON ur.role_id = r.role_id
-       WHERE u.keycloak_id = $1 AND u.is_deleted = false
-       GROUP BY u.user_id, u.user_name, u.user_email, u.user_active_status`,
-      [keycloakId]
+       FROM sso_users su
+       LEFT JOIN sso_user_roles sur ON su.sso_user_id = sur.sso_user_id
+       LEFT JOIN roles r ON sur.role_id = r.role_id
+       WHERE su.realm = $1 AND su.keycloak_id = $2 AND su.is_deleted = false
+       GROUP BY su.sso_user_id, su.user_name, su.user_email, su.user_active_status, su.realm`,
+      [realmName, keycloakId]
     );
 
     let user;
     if (existingUser.rows.length > 0) {
-      // Update existing user
-      user = existingUser.rows[0];
+      const row = existingUser.rows[0];
       await query(
-        `UPDATE users 
-         SET user_name = $1, first_name = $2, last_name = $3, user_email = $4, keycloak_id = $5, updated_at = CURRENT_TIMESTAMP
-         WHERE user_id = $6`,
-        [username, firstName, lastName, email, keycloakId, user.user_id],
+        `UPDATE sso_users
+         SET user_name = $1, first_name = $2, last_name = $3, user_email = $4, updated_at = CURRENT_TIMESTAMP
+         WHERE sso_user_id = $5`,
+        [username, firstName, lastName, email, row.sso_user_id],
+        { isWrite: true }
+      );
+      user = mapSsoUserRow({ ...row, user_name: username, user_email: email, first_name: firstName, last_name: lastName });
+      user.groups = [];
+    } else {
+      await query('BEGIN', [], { isWrite: true });
+
+      const userResult = await query(
+        `INSERT INTO sso_users (user_name, user_email, first_name, last_name, user_active_status, keycloak_id, realm)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING sso_user_id, user_name, user_email, user_contact, first_name, last_name, user_active_status, realm, is_deleted, created_at, updated_at`,
+        [username, email, firstName, lastName, true, keycloakId, realmName],
         { isWrite: true }
       );
 
-      // Add IAM roles to existing user
-      user.iam_roles = iamRoles;
-      user.keycloak_realm_roles = keycloakRealmRoles;
-      user.keycloak_client_roles = keycloakClientRoles;
-    } else {
-      // Create new user
-      await query('BEGIN', [], { isWrite: true });
+      user = mapSsoUserRow(userResult.rows[0]);
 
-      const insertUserQuery = `
-        INSERT INTO users (user_name, user_email, first_name, last_name, user_active_status, keycloak_id)
-        VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING user_id, user_name, user_email, user_contact, first_name, last_name, user_active_status, is_deleted, created_at, updated_at;
-      `;
-
-      const userResult = await query(insertUserQuery, [
-        username,
-        email,
-        firstName,
-        lastName,
-        true, // Active by default
-        keycloakId
-      ], { isWrite: true });
-
-      user = userResult.rows[0];
-
-      // Assign default role
       const roleResult = await query(
         `INSERT INTO roles (role_name)
          VALUES ($1)
@@ -791,8 +915,8 @@ const createOrUpdateUserFromKeycloak = async (
       );
 
       await query(
-        `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [user.user_id, roleResult.rows[0].role_id],
+        `INSERT INTO sso_user_roles (sso_user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [user.sso_user_id, roleResult.rows[0].role_id],
         { isWrite: true }
       );
 
@@ -805,11 +929,13 @@ const createOrUpdateUserFromKeycloak = async (
     user.iam_roles = iamRoles;
     user.keycloak_realm_roles = keycloakRealmRoles;
     user.keycloak_client_roles = keycloakClientRoles;
+    user.keycloak_realm = realmName;
+    user.keycloak_id = keycloakId;
 
     return user;
   } catch (error) {
     await query('ROLLBACK', [], { isWrite: true }).catch(() => { });
-    logger.error('Failed to create/update user from Keycloak', { error: error.message });
+    logger.error('Failed to create/update SSO user from Keycloak', { error: error.message });
     throw error;
   }
 };
@@ -819,20 +945,28 @@ const createOrUpdateUserFromKeycloak = async (
  */
 const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   const kcConfig = getKeycloakConfig(kcOpts);
+  const realm = user.realm || kcConfig.realm;
   const tbiamRoles = collectTbiamRolesFromUser(user);
   if (tbiamRoles.length > 0) {
     try {
-      const assigned = await syncKeycloakRolesToLocal(user.user_id, tbiamRoles);
+      const assigned = await syncKeycloakRolesToSsoUser(user.sso_user_id, tbiamRoles);
       if (assigned?.length) user.roles = assigned;
     } catch (e) {
-      logger.warn('TB IAM role sync to local DB failed', { error: e.message, userId: user.user_id });
+      logger.warn('TB IAM role sync to SSO DB failed', { error: e.message, ssoUserId: user.sso_user_id });
     }
     try {
-      await syncTbiamRolesToRbacCatalog(user.user_name, tbiamRoles);
+      await syncSsoRolesToRbacCatalog({
+        ssoUserId: user.sso_user_id,
+        realm,
+        keycloakId: user.keycloak_id,
+        username: user.user_name,
+        roleNames: tbiamRoles
+      });
     } catch (e) {
-      logger.warn('TB IAM role sync to RBAC catalog failed', {
+      logger.warn('TB IAM role sync to RBAC SSO catalog failed', {
         error: e.message,
-        username: user.user_name
+        ssoUserId: user.sso_user_id,
+        realm
       });
     }
   }
@@ -842,15 +976,17 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     ...user,
     session_id: session.session_id,
     jwt_id: session.jwt_id,
+    account_type: 'sso',
     auth_provider: 'keycloak',
-    keycloak_realm: kcConfig.realm,
+    realm,
+    keycloak_realm: realm,
     iam_access_token: tokens.access_token,
     iam_refresh_token: tokens.refresh_token || null
   };
 
   let rbacCatalogExternalUserProfile = null;
   try {
-    const profileBody = await fetchRbacCatalogExternalUserProfile(user.user_name);
+    const profileBody = await fetchRbacCatalogSsoUserProfile(user.sso_user_id, realm);
     if (profileBody?.success && profileBody.data) {
       rbacCatalogExternalUserProfile = profileBody.data;
     }
@@ -870,8 +1006,17 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
 
   user.keycloak_realm = kcConfig.realm;
 
+  const formattedUser = formatUser({
+    ...user,
+    rbac_role_names: sessionPayload.rbac_role_names,
+    rbac_permissions: sessionPayload.rbac_permissions
+  });
+
   return {
+    success: true,
     message: 'SSO login successful',
+    account_type: 'sso',
+    realm,
     token,
     refreshToken,
     idToken: tokens.id_token || null,
@@ -879,8 +1024,11 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     keycloakRefreshToken: tokens.refresh_token,
     iamAccessToken: tokens.access_token,
     iamRefreshToken: tokens.refresh_token,
+    permissions: sessionPayload.rbac_permissions,
+    role_name: sessionPayload.rbac_role_names,
     rbacCatalogExternalUserProfile,
-    user: formatUser(user)
+    user: formattedUser,
+    data: formattedUser
   };
 };
 
@@ -924,7 +1072,8 @@ const keycloakLogin = async (code, reqMeta = {}, options = {}) => {
     const user = await createOrUpdateUserFromKeycloak(
       keycloakUser,
       tokens.access_token,
-      kcConfig.clientId
+      kcConfig.clientId,
+      kcConfig.realm
     );
     const result = await finalizeSsoLogin(user, tokens, reqMeta, kcOpts);
 
@@ -1091,7 +1240,11 @@ const revokeGatewaySessionFromAuthHeader = async (authHeader) => {
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretkey');
     if (decoded.user_id && decoded.session_id) {
-      await revokeUserSession(decoded.user_id, decoded.session_id);
+      const accountType =
+        decoded.account_type === 'sso' || decoded.auth_provider === 'keycloak' ? 'sso' : 'local';
+      const userId =
+        accountType === 'sso' ? decoded.sso_user_id || decoded.user_id : decoded.user_id;
+      await revokeUserSession(userId, decoded.session_id, accountType);
       return true;
     }
   } catch (e) {
@@ -1133,7 +1286,8 @@ const keycloakRopcLogin = async (username, password, reqMeta = {}) => {
     const user = await createOrUpdateUserFromKeycloak(
       keycloakUser,
       tokens.access_token,
-      config.clientId
+      config.clientId,
+      config.realm
     );
     const result = await finalizeSsoLogin(user, tokens, reqMeta, { realm: config.realm });
 
@@ -1408,12 +1562,8 @@ const registerUser = async (userData) => {
       throw err;
     }
 
-    // Local users only (no Keycloak id): keep email uniqueness for legacy registration
     const dupEmail = await query(
-      `SELECT 1 FROM users
-       WHERE user_email = $1 AND is_deleted = false
-         AND (keycloak_id IS NULL OR keycloak_id = '')
-       LIMIT 1`,
+      `SELECT 1 FROM users WHERE user_email = $1 AND is_deleted = false LIMIT 1`,
       [email]
     );
     if (dupEmail.rowCount > 0) {
@@ -1448,10 +1598,7 @@ const registerUser = async (userData) => {
     // CHECK SOFT-DELETED USER
     // ==============================
     const existingDeleted = await query(
-      `SELECT user_id FROM users
-       WHERE user_email = $1 AND is_deleted = true
-         AND (keycloak_id IS NULL OR keycloak_id = '')
-       LIMIT 1`,
+      `SELECT user_id FROM users WHERE user_email = $1 AND is_deleted = true LIMIT 1`,
       [email]
     );
 
@@ -1471,7 +1618,6 @@ const registerUser = async (userData) => {
             updated_at = CURRENT_TIMESTAMP,
             admin_id = $8
         WHERE user_email = $7 AND is_deleted = true
-          AND (keycloak_id IS NULL OR keycloak_id = '')
         RETURNING *;
       `;
 
@@ -1495,8 +1641,8 @@ const registerUser = async (userData) => {
     } else {
       const insertUserQuery = `
         INSERT INTO users 
-        (user_name, user_email, password, user_contact, first_name, last_name, user_active_status, admin_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        (user_name, user_email, password, user_contact, first_name, last_name, user_active_status, admin_id, realm)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'local')
         RETURNING *;
       `;
 
@@ -1815,45 +1961,53 @@ const registerUser = async (userData) => {
 const createUserSession = async (user, reqMeta = {}) => {
   const jwtId = crypto.randomUUID();
   const sessionLifetimeSeconds = getSessionLifetimeSeconds();
+  const sso = isSsoAccount(user);
 
   await query('BEGIN', [], { isWrite: true });
   try {
+    if (sso) {
+      await query(
+        `UPDATE sso_user_sessions
+         SET is_active = false, revoked = true, last_seen = CURRENT_TIMESTAMP
+         WHERE sso_user_id = $1 AND is_active = true`,
+        [user.sso_user_id],
+        { isWrite: true }
+      );
+
+      const sessionResult = await query(
+        `INSERT INTO sso_user_sessions (
+           sso_user_id, jwt_id, device_info, ip_address, is_active, revoked, expires_at
+         )
+         VALUES ($1, $2, $3, $4, true, false, CURRENT_TIMESTAMP + make_interval(secs => $5::double precision))
+         RETURNING *`,
+        [
+          user.sso_user_id,
+          jwtId,
+          reqMeta.deviceInfo || null,
+          reqMeta.ipAddress || null,
+          sessionLifetimeSeconds
+        ],
+        { isWrite: true }
+      );
+
+      await query('COMMIT', [], { isWrite: true });
+      return { session: sessionResult.rows[0], jwtId };
+    }
+
     await query(
-      `
-    UPDATE user_sessions
-    SET
-      is_active = false,
-      revoked = true,
-      last_seen = CURRENT_TIMESTAMP
-    WHERE user_id = $1
-      AND is_active = true
-  `,
+      `UPDATE user_sessions
+       SET is_active = false, revoked = true, last_seen = CURRENT_TIMESTAMP
+       WHERE user_id = $1 AND is_active = true`,
       [user.user_id],
       { isWrite: true }
     );
 
     const sessionResult = await query(
-      `
-    INSERT INTO user_sessions (
-      user_id,
-      jwt_id,
-      device_info,
-      ip_address,
-      is_active,
-      revoked,
-      expires_at
-    )
-    VALUES (
-      $1,
-      $2,
-      $3,
-      $4,
-      true,
-      false,
-      CURRENT_TIMESTAMP + make_interval(secs => $5::double precision)
-    )
-    RETURNING *
-  `,
+      `INSERT INTO user_sessions (
+         user_id, jwt_id, device_info, ip_address, is_active, revoked, expires_at
+       )
+       VALUES ($1, $2, $3, $4, true, false, CURRENT_TIMESTAMP + make_interval(secs => $5::double precision))
+       RETURNING *`,
       [
         user.user_id,
         jwtId,
@@ -1865,24 +2019,22 @@ const createUserSession = async (user, reqMeta = {}) => {
     );
 
     await query('COMMIT', [], { isWrite: true });
-
-    return {
-      session: sessionResult.rows[0],
-      jwtId
-    };
+    return { session: sessionResult.rows[0], jwtId };
   } catch (err) {
     await query('ROLLBACK', [], { isWrite: true }).catch(() => {});
     throw err;
   }
 };
 
-const revokeUserSession = async (userId, sessionId) => {
+const revokeUserSession = async (userId, sessionId, accountType = 'local') => {
+  const table = accountType === 'sso' ? 'sso_user_sessions' : 'user_sessions';
+  const userCol = accountType === 'sso' ? 'sso_user_id' : 'user_id';
   await query(
-    `UPDATE user_sessions
+    `UPDATE ${table}
      SET is_active = false,
          revoked = true,
          last_seen = CURRENT_TIMESTAMP
-     WHERE user_id = $1::uuid
+     WHERE ${userCol} = $1::uuid
        AND session_id = $2::uuid`,
     [userId, sessionId],
     { isWrite: true }
@@ -2081,16 +2233,19 @@ const refreshToken = async (refreshTokenStr, authToken) => {
 
     const sessionId = decoded.session_id;
     const jwtId = decoded.jwt_id;
-    if (!decoded.user_id || !sessionId || !jwtId) {
+    const accountType = resolveAccountTypeFromToken(decoded);
+    const userId = resolveUserIdFromToken(decoded, accountType);
+    if (!userId || !sessionId || !jwtId) {
       const err = new Error('Invalid refresh token');
       err.status = 401;
       throw err;
     }
 
-    const sessionStillValid = await isAccessTokenSessionValid(
-      decoded.user_id,
+    const sessionStillValid = await isRefreshTokenSessionValid(
+      userId,
       sessionId,
-      jwtId
+      jwtId,
+      accountType
     );
     if (!sessionStillValid) {
       const err = new Error('Session is no longer active');
@@ -2098,32 +2253,7 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       throw err;
     }
 
-    const userResult = await query(
-      `SELECT 
-          u.user_id, 
-          u.user_name, 
-          u.user_email, 
-          u.user_active_status,
-          u.admin_id,
-          COALESCE(
-            array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
-            '{}'::text[]
-          ) AS groups,
-          COALESCE(
-            array_agg(DISTINCT r.role_name) FILTER (WHERE r.role_name IS NOT NULL),
-            '{}'::text[]
-          ) AS roles
-      FROM users u
-      LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
-      LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
-      LEFT JOIN user_roles ur ON u.user_id = ur.user_id
-      LEFT JOIN roles r ON ur.role_id = r.role_id
-      WHERE u.user_id = $1 AND u.is_deleted = false
-      GROUP BY u.user_id, u.user_name, u.user_email, u.user_active_status, u.admin_id`,
-      [decoded.user_id]
-    );
-
-    const user = userResult.rows[0];
+    const user = await loadUserAccountById(userId, accountType);
     if (!user) {
       const err = new Error('User not found');
       err.status = 401;
@@ -2136,18 +2266,27 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       throw err;
     }
 
-    await query(
-      `UPDATE user_sessions
-       SET last_seen = CURRENT_TIMESTAMP
-       WHERE session_id = $1::uuid AND user_id = $2::uuid`,
-      [sessionId, decoded.user_id],
-      { isWrite: true }
-    );
+    await touchUserSession(userId, sessionId, accountType);
+
+    let accessDecoded = {};
+    if (authToken) {
+      try {
+        accessDecoded = jwt.verify(authToken, process.env.JWT_SECRET || 'supersecretkey');
+      } catch (_) {
+        accessDecoded = {};
+      }
+    }
 
     const sessionPayload = {
       ...user,
       session_id: sessionId,
-      jwt_id: jwtId
+      jwt_id: jwtId,
+      account_type: accountType,
+      auth_provider: accountType === 'sso' ? 'keycloak' : null,
+      realm: user.realm || accessDecoded.realm || accessDecoded.keycloak_realm || null,
+      iam_roles: accessDecoded.iam_roles || user.iam_roles || [],
+      rbac_role_names: accessDecoded.role_name || accessDecoded.rbac_role_names || [],
+      rbac_permissions: accessDecoded.permissions || accessDecoded.rbac_permissions || []
     };
 
     const newToken = generateToken(sessionPayload);
@@ -2376,6 +2515,22 @@ const fetchRbacCatalogExternalUserProfile = async (externalUserId) => {
     throw new Error('external_user_id is required');
   }
   const url = `${base}/api/v1/rbac/catalog/external-users/${id}/profile`;
+  const response = await axios.get(url, {
+    timeout: 20000,
+    headers: { Accept: 'application/json' },
+    httpsAgent
+  });
+  return response.data;
+};
+
+const fetchRbacCatalogSsoUserProfile = async (ssoUserId, realm) => {
+  const base = await getRbacServiceBaseUrl();
+  const id = encodeURIComponent(String(ssoUserId || '').trim());
+  const realmEnc = encodeURIComponent(String(realm || '').trim());
+  if (!id || !realmEnc) {
+    throw new Error('sso_user_id and realm are required');
+  }
+  const url = `${base}/api/v1/rbac/catalog/sso-users/${id}/profile?realm=${realmEnc}`;
   const response = await axios.get(url, {
     timeout: 20000,
     headers: { Accept: 'application/json' },
@@ -2701,49 +2856,12 @@ const deleteUser = async (userId, roles, token) => {
 
 const getCurrentUser = async (authHeader) => {
   try {
-    
-
     const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretkey');
+    const accountType = resolveAccountTypeFromToken(decoded);
+    const userId = resolveUserIdFromToken(decoded, accountType);
 
-    // verify JWT
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    // assuming token contains user_id
-    const userResult = await query(
-      `SELECT 
-          u.user_id, 
-          u.user_name, 
-          u.user_email,
-          u.user_active_status,
-          u.admin_id,
-          COALESCE(
-            array_agg(DISTINCT rg.group_name)
-            FILTER (WHERE rg.group_name IS NOT NULL),
-            '{}'::text[]
-          ) AS groups,
-          COALESCE(
-            array_agg(DISTINCT r.role_name)
-            FILTER (WHERE r.role_name IS NOT NULL),
-            '{}'::text[]
-          ) AS roles
-       FROM users u
-       LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
-       LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
-       LEFT JOIN user_roles ur ON u.user_id = ur.user_id
-       LEFT JOIN roles r ON ur.role_id = r.role_id
-       WHERE u.user_id = $1
-       AND u.is_deleted = false
-       GROUP BY 
-         u.user_id,
-         u.user_name,
-         u.user_email,
-         u.user_active_status,
-         u.admin_id`,
-      [decoded.user_id]
-    );
-
-    const user = userResult.rows[0];
-
+    const user = await loadUserAccountById(userId, accountType);
     if (!user) {
       const err = new Error('User not found');
       err.status = 404;
@@ -2756,7 +2874,7 @@ const getCurrentUser = async (authHeader) => {
       throw err;
     }
 
-    return finalizeUserLogin(user, {}, {});
+    return buildCurrentUserResponse(user, decoded, accountType);
   } catch (error) {
     logger.error('Failed to get current user', { error: error.message });
     if (!error.status) error.status = 401;

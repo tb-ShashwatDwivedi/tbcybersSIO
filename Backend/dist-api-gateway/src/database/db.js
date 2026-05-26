@@ -25,15 +25,15 @@ const createTableQueries = [
   `CREATE TABLE IF NOT EXISTS users (
    user_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
    user_name VARCHAR(50) NOT NULL,
-   user_email VARCHAR(100) NOT NULL,
+   user_email VARCHAR(100) UNIQUE NOT NULL,
    user_contact VARCHAR(20),
    user_active_status BOOLEAN DEFAULT false,
    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
    first_name VARCHAR(100),
    last_name VARCHAR(100),
    is_deleted BOOLEAN DEFAULT false,
-   password VARCHAR(255),  -- ✅ Remove NOT NULL constraint
-   keycloak_id VARCHAR(255) UNIQUE,
+   password VARCHAR(255),
+   realm VARCHAR(255) DEFAULT 'local',
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
  );`,
 
@@ -46,14 +46,109 @@ const createTableQueries = [
 //           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 //           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 //         );`,
-  // Add keycloak_id and admin_id columns to existing users table if they don't exist
-  `ALTER TABLE users ADD COLUMN IF NOT EXISTS keycloak_id VARCHAR(255);`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_id UUID;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS realm VARCHAR(255) DEFAULT 'local';`,
 
-  // Email is not unique; Keycloak subject (keycloak_id) is the stable identity for SSO users
+  // Local users: restore unique email (SSO lives in sso_users)
+  `DROP INDEX IF EXISTS idx_users_keycloak_id_unique;`,
   `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_user_email_key;`,
-  `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_keycloak_id_key;`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_keycloak_id_unique ON users (keycloak_id) WHERE keycloak_id IS NOT NULL;`,
+  `DELETE FROM users u
+   WHERE u.user_id IN (
+     SELECT user_id FROM (
+       SELECT user_id,
+              ROW_NUMBER() OVER (PARTITION BY LOWER(user_email) ORDER BY created_at ASC, user_id ASC) AS rn
+       FROM users
+       WHERE is_deleted = false
+     ) d WHERE d.rn > 1
+   );`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'users'::regclass AND conname = 'users_user_email_key'
+     ) THEN
+       ALTER TABLE users ADD CONSTRAINT users_user_email_key UNIQUE (user_email);
+     END IF;
+   EXCEPTION
+     WHEN duplicate_object THEN NULL;
+     WHEN unique_violation THEN NULL;
+   END $$;`,
+
+  // SSO users (Keycloak) — separate from local users
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'sso_users'
+     ) AND NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'sso_users' AND column_name = 'sso_user_id'
+     ) THEN
+       ALTER TABLE sso_users RENAME TO sso_users_legacy;
+     END IF;
+   END $$;`,
+  `CREATE TABLE IF NOT EXISTS sso_users (
+   sso_user_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   keycloak_id VARCHAR(255) NOT NULL,
+   realm VARCHAR(255) NOT NULL,
+   user_name VARCHAR(50) NOT NULL,
+   user_email VARCHAR(100) NOT NULL,
+   user_contact VARCHAR(20),
+   user_active_status BOOLEAN DEFAULT true,
+   first_name VARCHAR(100),
+   last_name VARCHAR(100),
+   is_deleted BOOLEAN DEFAULT false,
+   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   UNIQUE (realm, keycloak_id)
+ );`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'sso_users_legacy'
+     ) THEN
+       INSERT INTO sso_users (sso_user_id, keycloak_id, realm, user_name, user_email, user_active_status, created_at, updated_at)
+       SELECT l.id, COALESCE(NULLIF(TRIM(l.keycloak_sub), ''), NULLIF(TRIM(l.keycloak_id), ''), l.id::text),
+              COALESCE(NULLIF(TRIM(l.realm), ''), 'migrated-realm'),
+              COALESCE(NULLIF(TRIM(l.preferred_username), ''), 'sso-user'),
+              COALESCE(NULLIF(TRIM(l.email), ''), NULLIF(TRIM(l.user_email), ''), ''),
+              true, COALESCE(l.created_at, CURRENT_TIMESTAMP), COALESCE(l.updated_at, CURRENT_TIMESTAMP)
+       FROM sso_users_legacy l
+       ON CONFLICT (realm, keycloak_id) DO NOTHING;
+     END IF;
+   END $$;`,
+  `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS user_email VARCHAR(100);`,
+  `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS realm VARCHAR(255);`,
+  `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS keycloak_id VARCHAR(255);`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'sso_users' AND column_name = 'user_email'
+     ) AND EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'sso_users' AND column_name = 'realm'
+     ) THEN
+       CREATE INDEX IF NOT EXISTS idx_sso_users_realm_email ON sso_users (realm, user_email);
+     END IF;
+   END $$;`,
+
+  `CREATE TABLE IF NOT EXISTS sso_user_sessions (
+   session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   sso_user_id UUID NOT NULL REFERENCES sso_users(sso_user_id) ON DELETE CASCADE,
+   jwt_id UUID UNIQUE NOT NULL,
+   device_info TEXT,
+   ip_address TEXT,
+   refresh_token TEXT,
+   is_active BOOLEAN DEFAULT TRUE,
+   revoked BOOLEAN DEFAULT FALSE,
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   expires_at TIMESTAMP
+ );`,
+  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_sso_user_id ON sso_user_sessions(sso_user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);`,
 
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
@@ -70,6 +165,49 @@ const createTableQueries = [
  PRIMARY KEY (user_id, role_id)
 );
 `,
+
+  // SSO role mappings (must run after roles table exists)
+  `CREATE TABLE IF NOT EXISTS sso_user_roles (
+   sso_user_id UUID NOT NULL REFERENCES sso_users(sso_user_id) ON DELETE CASCADE,
+   role_id INT NOT NULL REFERENCES roles(role_id) ON DELETE CASCADE,
+   PRIMARY KEY (sso_user_id, role_id)
+ );`,
+
+  // Move legacy SSO rows out of users into sso_users (one-time, if keycloak_id column exists)
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'keycloak_id'
+     ) THEN
+       INSERT INTO sso_users (sso_user_id, keycloak_id, realm, user_name, user_email, user_contact, user_active_status, first_name, last_name, is_deleted, created_at, updated_at)
+       SELECT u.user_id, u.keycloak_id, COALESCE(NULLIF(TRIM(u.realm), ''), 'migrated-realm'), u.user_name, u.user_email, u.user_contact, u.user_active_status, u.first_name, u.last_name, u.is_deleted, u.created_at, u.updated_at
+       FROM users u
+       WHERE u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> ''
+       ON CONFLICT (realm, keycloak_id) DO NOTHING;
+
+       INSERT INTO sso_user_roles (sso_user_id, role_id)
+       SELECT su.sso_user_id, ur.role_id
+       FROM user_roles ur
+       INNER JOIN users u ON u.user_id = ur.user_id
+       INNER JOIN sso_users su ON su.keycloak_id = u.keycloak_id
+         AND su.realm = COALESCE(NULLIF(TRIM(u.realm), ''), 'migrated-realm')
+       WHERE u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> ''
+       ON CONFLICT DO NOTHING;
+
+       DELETE FROM user_roles ur
+       USING users u
+       WHERE ur.user_id = u.user_id AND u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> '';
+
+       DELETE FROM user_role_groups urg
+       USING users u
+       WHERE urg.user_id = u.user_id AND u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> '';
+
+       DELETE FROM users u WHERE u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> '';
+     END IF;
+   END $$;`,
+  `ALTER TABLE users DROP COLUMN IF EXISTS keycloak_id;`,
+
   // Role groups
   `CREATE TABLE IF NOT EXISTS role_groups (
    group_id SERIAL PRIMARY KEY,
@@ -541,21 +679,105 @@ const initializeFunctionsAndTriggers = async () => {
   }
 };
 
+/** Idempotent SSO schema repair (runs even if an earlier migration step failed). */
+const ensureSsoSchemaQueries = [
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'sso_users'
+     ) AND NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'sso_users' AND column_name = 'sso_user_id'
+     ) THEN
+       ALTER TABLE sso_users RENAME TO sso_users_legacy;
+     END IF;
+   END $$;`,
+  `CREATE TABLE IF NOT EXISTS sso_users (
+   sso_user_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   keycloak_id VARCHAR(255) NOT NULL,
+   realm VARCHAR(255) NOT NULL,
+   user_name VARCHAR(50) NOT NULL,
+   user_email VARCHAR(100) NOT NULL,
+   user_contact VARCHAR(20),
+   user_active_status BOOLEAN DEFAULT true,
+   first_name VARCHAR(100),
+   last_name VARCHAR(100),
+   is_deleted BOOLEAN DEFAULT false,
+   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   UNIQUE (realm, keycloak_id)
+ );`,
+  `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS user_email VARCHAR(100);`,
+  `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS realm VARCHAR(255);`,
+  `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS keycloak_id VARCHAR(255);`,
+  `INSERT INTO sso_users (sso_user_id, keycloak_id, realm, user_name, user_email, user_active_status, created_at, updated_at)
+   SELECT l.id, COALESCE(NULLIF(TRIM(l.keycloak_sub), ''), NULLIF(TRIM(l.keycloak_id), ''), l.id::text),
+          COALESCE(NULLIF(TRIM(l.realm), ''), 'migrated-realm'),
+          COALESCE(NULLIF(TRIM(l.preferred_username), ''), 'sso-user'),
+          COALESCE(NULLIF(TRIM(l.email), ''), NULLIF(TRIM(l.user_email), ''), ''),
+          true, COALESCE(l.created_at, CURRENT_TIMESTAMP), COALESCE(l.updated_at, CURRENT_TIMESTAMP)
+   FROM sso_users_legacy l
+   WHERE EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'sso_users_legacy')
+     AND NOT EXISTS (
+       SELECT 1 FROM sso_users su
+       WHERE su.realm = COALESCE(NULLIF(TRIM(l.realm), ''), 'migrated-realm')
+         AND su.keycloak_id = COALESCE(NULLIF(TRIM(l.keycloak_sub), ''), NULLIF(TRIM(l.keycloak_id), ''), l.id::text)
+     )
+   ON CONFLICT (realm, keycloak_id) DO NOTHING;`,
+  `CREATE TABLE IF NOT EXISTS sso_user_roles (
+   sso_user_id UUID NOT NULL REFERENCES sso_users(sso_user_id) ON DELETE CASCADE,
+   role_id INT NOT NULL REFERENCES roles(role_id) ON DELETE CASCADE,
+   PRIMARY KEY (sso_user_id, role_id)
+ );`,
+  `CREATE TABLE IF NOT EXISTS sso_user_sessions (
+   session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   sso_user_id UUID NOT NULL REFERENCES sso_users(sso_user_id) ON DELETE CASCADE,
+   jwt_id UUID UNIQUE NOT NULL,
+   device_info TEXT,
+   ip_address TEXT,
+   refresh_token TEXT,
+   is_active BOOLEAN DEFAULT TRUE,
+   revoked BOOLEAN DEFAULT FALSE,
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   expires_at TIMESTAMP
+ );`,
+  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_sso_user_id ON sso_user_sessions(sso_user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);`
+];
+
+const ensureSsoSchema = async (pool) => {
+  for (const query of ensureSsoSchemaQueries) {
+    await pool.query(query);
+  }
+};
+
 // Add this after the pool creation
 const initializeTables = async () => {
-  try {
-    const pool = await getPrimaryDatabase(); // Always create tables on primary
-    for (const [index, query] of createTableQueries.entries()) {
-      const res = await pool.query(query);
-      console.log(`table created successfully :  ${index}`)
-      // console.info(`Table created successfully` , query );
+  const pool = await getPrimaryDatabase();
+  let failedIndex = null;
+  for (const [index, query] of createTableQueries.entries()) {
+    try {
+      await pool.query(query);
+      console.log(`table created successfully :  ${index}`);
+    } catch (error) {
+      failedIndex = index;
+      console.error(`Error creating table at index ${index}:`, error.message);
     }
-    // Initialize functions and triggers after tables are created
-    //  await initializeFunctionsAndTriggers();
+  }
+  try {
+    await ensureSsoSchema(pool);
+    console.info('SSO schema ensured (sso_users, sso_user_roles, sso_user_sessions)');
   } catch (error) {
-    updatePrimaryAndSecondary();
-    console.error(`Error creating table at`, error);
-
+    console.error('Failed to ensure SSO schema:', error.message);
+    if (failedIndex !== null) {
+      await updatePrimaryAndSecondary();
+    }
+    throw error;
+  }
+  if (failedIndex !== null) {
+    await updatePrimaryAndSecondary();
   }
 };
 initializeTables();
@@ -770,6 +992,7 @@ const checkDatabaseHealth = async () => {
 module.exports = {
   initializeDatabase,
   initializeTables,
+  ensureSsoSchema,
   query,
   upsertData,
   checkDatabaseHealth,

@@ -213,6 +213,41 @@ router.post(
 );
 
 router.get(
+  '/catalog/sso-users/:ssoUserId/profile',
+  optionalAuth,
+  validate([
+    param('ssoUserId').notEmpty().isLength({ max: 512 }),
+    query('realm').notEmpty().withMessage('realm query param is required')
+  ]),
+  rbacController.getSsoUserProfile
+);
+
+router.post(
+  '/catalog/sso-user-role-mappings/sync',
+  optionalAuth,
+  validate([
+    body('sso_user_id').notEmpty().withMessage('sso_user_id is required'),
+    body('realm').notEmpty().withMessage('realm is required'),
+    body('role_names').optional().isArray(),
+    body('roleNames').optional().isArray(),
+    body('roles').optional().isArray()
+  ]),
+  rbacController.syncSsoUserCatalogRoles
+);
+
+router.get(
+  '/catalog/sso-user-role-mappings',
+  optionalAuth,
+  validate([
+    query('sso_user_id').optional().isString(),
+    query('realm').optional().isString(),
+    query('limit').optional().isInt({ min: 1, max: 500 }),
+    query('offset').optional().isInt({ min: 0 })
+  ]),
+  rbacController.listSsoUserRoleMappings
+);
+
+router.get(
   '/catalog/external-users/:externalUserId/roles',
   optionalAuth,
   validate([param('externalUserId').notEmpty().isLength({ max: 512 })]),

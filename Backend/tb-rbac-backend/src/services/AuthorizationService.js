@@ -746,6 +746,146 @@ class AuthorizationService {
   }
 
   /**
+   * SSO user profile (realm + sso_user_id from dist-api-gateway sso_users table).
+   */
+  async getSsoUserProfile(ssoUserId, realm) {
+    const extId = String(ssoUserId || '').trim();
+    const realmName = String(realm || '').trim();
+    if (!extId || !realmName) {
+      return { ok: false, error: 'SSO_USER_ID_AND_REALM_REQUIRED' };
+    }
+
+    const rows = await database.getSsoUserProfileDetailRows(extId, realmName);
+    const byMapping = new Map();
+    const allPermById = new Map();
+    const productSet = new Set();
+
+    const addProducts = (productJson) => {
+      if (productJson == null) return;
+      if (Array.isArray(productJson)) {
+        productJson.forEach((p) => {
+          if (p != null && String(p).trim() !== '') productSet.add(String(p).trim());
+        });
+      } else if (typeof productJson === 'string' && productJson.trim() !== '') {
+        productSet.add(productJson.trim());
+      }
+    };
+
+    for (const row of rows) {
+      const mid = row.mapping_id;
+      if (!byMapping.has(mid)) {
+        byMapping.set(mid, {
+          mapping_id: row.mapping_id,
+          mapping_created_at: row.mapping_created_at,
+          role: {
+            id: row.role_id,
+            role_name: row.role_name,
+            product: row.product,
+            status: row.role_status,
+            description: row.role_description
+          },
+          catalog_permissions: []
+        });
+        addProducts(row.product);
+      }
+      if (row.permission_id != null) {
+        const perm = {
+          id: row.permission_id,
+          permission_name: row.permission_name,
+          description: row.permission_description
+        };
+        const assignment = byMapping.get(mid);
+        if (!assignment.catalog_permissions.some((p) => p.id === perm.id)) {
+          assignment.catalog_permissions.push(perm);
+        }
+        allPermById.set(perm.id, perm);
+      }
+    }
+
+    const role_assignments = Array.from(byMapping.values());
+    const catalog_permissions = Array.from(allPermById.values()).sort((a, b) =>
+      (a.permission_name || '').localeCompare(b.permission_name || '')
+    );
+
+    const casbinSubject = `${realmName}:${extId}`;
+    let casbin_roles = [];
+    let casbin_implicit_permissions = [];
+    try {
+      if (this.rbacEnforcer) {
+        casbin_roles = await this.rbacEnforcer.getRolesForUser(casbinSubject);
+        if (typeof this.rbacEnforcer.getImplicitPermissionsForUser === 'function') {
+          casbin_implicit_permissions =
+            (await this.rbacEnforcer.getImplicitPermissionsForUser(casbinSubject)) || [];
+        }
+      }
+    } catch (e) {
+      logger.warn('Casbin SSO profile enrichment failed:', e.message);
+    }
+
+    return {
+      sso_user_id: extId,
+      realm: realmName,
+      keycloak_id: rows[0]?.keycloak_id || null,
+      username: rows[0]?.username || null,
+      role_assignments,
+      roles_summary: role_assignments.map((a) => ({
+        mapping_id: a.mapping_id,
+        role_id: a.role.id,
+        role_name: a.role.role_name,
+        status: a.role.status
+      })),
+      products: Array.from(productSet).sort(),
+      catalog_permission_ids: catalog_permissions.map((p) => p.id),
+      catalog_permissions,
+      casbin_roles,
+      casbin_implicit_permissions
+    };
+  }
+
+  /**
+   * Replace SSO user catalog role mappings (Keycloak / TB IAM sync from gateway).
+   */
+  async syncSsoUserCatalogRoles({ sso_user_id, realm, keycloak_id, username, role_names = [] }) {
+    const ssoUserId = String(sso_user_id || '').trim();
+    const realmName = String(realm || '').trim();
+    if (!ssoUserId || !realmName) {
+      return { ok: false, error: 'SSO_USER_ID_AND_REALM_REQUIRED' };
+    }
+
+    const desiredRoleIds = [];
+    const assigned = [];
+
+    for (const roleName of [...new Set((Array.isArray(role_names) ? role_names : []).map((r) => String(r || '').trim()).filter(Boolean))]) {
+      let roleId = await this.resolveCatalogRoleId(roleName);
+      if (roleId == null && this.isTbiamCatalogRoleName(roleName)) {
+        const ensured = await this.ensureTbiamCatalogRole(roleName);
+        if (ensured.ok) roleId = ensured.role.id;
+      }
+      if (roleId == null) continue;
+
+      await database.upsertSsoUserRoleMapping({
+        sso_user_id: ssoUserId,
+        realm: realmName,
+        keycloak_id: keycloak_id || null,
+        username: username || null,
+        role_id: roleId
+      });
+      desiredRoleIds.push(roleId);
+      assigned.push(roleName);
+    }
+
+    await database.deleteSsoUserRoleMappingsExcept(ssoUserId, realmName, desiredRoleIds);
+
+    await database.logAction('SYNC_SSO_USER_CATALOG_ROLES', ssoUserId, assigned.join(','), {
+      realm: realmName,
+      roleNames: assigned,
+      type: 'sso_user_role_sync'
+    });
+
+    return { ok: true, sso_user_id: ssoUserId, realm: realmName, role_names: assigned };
+  }
+
+  /**
    * Accept numeric catalog role id or role name (e.g. "Admin" -> admin).
    * Auto-provisions legacy CyberSIO platform roles used by the user-management UI.
    */
