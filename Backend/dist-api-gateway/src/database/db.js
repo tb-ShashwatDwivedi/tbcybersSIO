@@ -707,20 +707,27 @@ const ensureSsoSchemaQueries = [
   `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS user_email VARCHAR(100);`,
   `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS realm VARCHAR(255);`,
   `ALTER TABLE sso_users ADD COLUMN IF NOT EXISTS keycloak_id VARCHAR(255);`,
-  `INSERT INTO sso_users (sso_user_id, keycloak_id, realm, user_name, user_email, user_active_status, created_at, updated_at)
-   SELECT l.id, COALESCE(NULLIF(TRIM(l.keycloak_sub), ''), NULLIF(TRIM(l.keycloak_id), ''), l.id::text),
-          COALESCE(NULLIF(TRIM(l.realm), ''), 'migrated-realm'),
-          COALESCE(NULLIF(TRIM(l.preferred_username), ''), 'sso-user'),
-          COALESCE(NULLIF(TRIM(l.email), ''), NULLIF(TRIM(l.user_email), ''), ''),
-          true, COALESCE(l.created_at, CURRENT_TIMESTAMP), COALESCE(l.updated_at, CURRENT_TIMESTAMP)
-   FROM sso_users_legacy l
-   WHERE EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'sso_users_legacy')
-     AND NOT EXISTS (
-       SELECT 1 FROM sso_users su
-       WHERE su.realm = COALESCE(NULLIF(TRIM(l.realm), ''), 'migrated-realm')
-         AND su.keycloak_id = COALESCE(NULLIF(TRIM(l.keycloak_sub), ''), NULLIF(TRIM(l.keycloak_id), ''), l.id::text)
-     )
-   ON CONFLICT (realm, keycloak_id) DO NOTHING;`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'sso_users_legacy'
+     ) THEN
+       INSERT INTO sso_users (sso_user_id, keycloak_id, realm, user_name, user_email, user_active_status, created_at, updated_at)
+       SELECT l.id, COALESCE(NULLIF(TRIM(l.keycloak_sub), ''), NULLIF(TRIM(l.keycloak_id), ''), l.id::text),
+              COALESCE(NULLIF(TRIM(l.realm), ''), 'migrated-realm'),
+              COALESCE(NULLIF(TRIM(l.preferred_username), ''), 'sso-user'),
+              COALESCE(NULLIF(TRIM(l.email), ''), NULLIF(TRIM(l.user_email), ''), ''),
+              true, COALESCE(l.created_at, CURRENT_TIMESTAMP), COALESCE(l.updated_at, CURRENT_TIMESTAMP)
+       FROM sso_users_legacy l
+       WHERE NOT EXISTS (
+         SELECT 1 FROM sso_users su
+         WHERE su.realm = COALESCE(NULLIF(TRIM(l.realm), ''), 'migrated-realm')
+           AND su.keycloak_id = COALESCE(NULLIF(TRIM(l.keycloak_sub), ''), NULLIF(TRIM(l.keycloak_id), ''), l.id::text)
+       )
+       ON CONFLICT (realm, keycloak_id) DO NOTHING;
+     END IF;
+   END $$;`,
   `CREATE TABLE IF NOT EXISTS sso_user_roles (
    sso_user_id UUID NOT NULL REFERENCES sso_users(sso_user_id) ON DELETE CASCADE,
    role_id INT NOT NULL REFERENCES roles(role_id) ON DELETE CASCADE,
