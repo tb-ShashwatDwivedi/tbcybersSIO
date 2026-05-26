@@ -855,7 +855,15 @@ class AuthorizationService {
     const desiredRoleIds = [];
     const assigned = [];
 
-    for (const roleName of [...new Set((Array.isArray(role_names) ? role_names : []).map((r) => String(r || '').trim()).filter(Boolean))]) {
+    const normalizedNames = [
+      ...new Set(
+        (Array.isArray(role_names) ? role_names : [])
+          .map((r) => String(r || '').trim().toLowerCase().replace(/_/g, '-'))
+          .filter((r) => r && this.isTbiamCatalogRoleName(r))
+      )
+    ];
+
+    for (const roleName of normalizedNames) {
       let roleId = await this.resolveCatalogRoleId(roleName);
       if (roleId == null && this.isTbiamCatalogRoleName(roleName)) {
         const ensured = await this.ensureTbiamCatalogRole(roleName);

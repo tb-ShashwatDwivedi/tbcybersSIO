@@ -1,19 +1,9 @@
+require('../config/loadEnv');
 const { Pool } = require('pg');
 // const console = require('./console');
 const { getPrimaryDatabase, getSecondaryDatabase, updatePrimaryAndSecondary } = require('../config/ha_config');
 
-
-// Initialize database connections
-const initializeDatabase = async () => {
-  try {
-    primaryPool = await getPrimaryDatabase();
-    secondaryPool = await getSecondaryDatabase();
-    console.info('Database connections initialized successfully');
-  } catch (error) {
-    console.error('Error initializing database connections:', error);
-
-  }
-};
+let schemaInitPromise = null;
 
 
 let cnt = 0;
@@ -172,6 +162,7 @@ const createTableQueries = [
    role_id INT NOT NULL REFERENCES roles(role_id) ON DELETE CASCADE,
    PRIMARY KEY (sso_user_id, role_id)
  );`,
+  `ALTER TABLE sso_user_roles ADD COLUMN IF NOT EXISTS username VARCHAR(255);`,
 
   // Move legacy SSO rows out of users into sso_users (one-time, if keycloak_id column exists)
   `DO $$
@@ -681,6 +672,11 @@ const initializeFunctionsAndTriggers = async () => {
 
 /** Idempotent SSO schema repair (runs even if an earlier migration step failed). */
 const ensureSsoSchemaQueries = [
+  `CREATE EXTENSION IF NOT EXISTS pgcrypto;`,
+  `CREATE TABLE IF NOT EXISTS roles (
+   role_id SERIAL PRIMARY KEY,
+   role_name VARCHAR(50) UNIQUE NOT NULL
+ );`,
   `DO $$
    BEGIN
      IF EXISTS (
@@ -730,6 +726,7 @@ const ensureSsoSchemaQueries = [
    role_id INT NOT NULL REFERENCES roles(role_id) ON DELETE CASCADE,
    PRIMARY KEY (sso_user_id, role_id)
  );`,
+  `ALTER TABLE sso_user_roles ADD COLUMN IF NOT EXISTS username VARCHAR(255);`,
   `CREATE TABLE IF NOT EXISTS sso_user_sessions (
    session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
    sso_user_id UUID NOT NULL REFERENCES sso_users(sso_user_id) ON DELETE CASCADE,
@@ -748,39 +745,60 @@ const ensureSsoSchemaQueries = [
 ];
 
 const ensureSsoSchema = async (pool) => {
-  for (const query of ensureSsoSchemaQueries) {
-    await pool.query(query);
+  for (const [index, sql] of ensureSsoSchemaQueries.entries()) {
+    try {
+      await pool.query(sql);
+    } catch (error) {
+      console.error(`SSO schema step failed at index ${index}:`, error.message);
+      throw error;
+    }
   }
 };
 
-// Add this after the pool creation
-const initializeTables = async () => {
+const runSchemaMigrations = async () => {
   const pool = await getPrimaryDatabase();
+  if (!pool) {
+    throw new Error('Primary database pool is not available — check PGHOST/PGUSER/PGPASSWORD/PGDATABASE');
+  }
+
   let failedIndex = null;
-  for (const [index, query] of createTableQueries.entries()) {
+  for (const [index, sql] of createTableQueries.entries()) {
     try {
-      await pool.query(query);
+      await pool.query(sql);
       console.log(`table created successfully :  ${index}`);
     } catch (error) {
       failedIndex = index;
       console.error(`Error creating table at index ${index}:`, error.message);
     }
   }
-  try {
-    await ensureSsoSchema(pool);
-    console.info('SSO schema ensured (sso_users, sso_user_roles, sso_user_sessions)');
-  } catch (error) {
-    console.error('Failed to ensure SSO schema:', error.message);
-    if (failedIndex !== null) {
-      await updatePrimaryAndSecondary();
-    }
-    throw error;
-  }
+
+  await ensureSsoSchema(pool);
+  console.info('SSO schema ensured (sso_users, sso_user_roles, sso_user_sessions)');
+
   if (failedIndex !== null) {
     await updatePrimaryAndSecondary();
   }
 };
-initializeTables();
+
+const ensureSchemaInitialized = async () => {
+  if (!schemaInitPromise) {
+    schemaInitPromise = runSchemaMigrations().catch((err) => {
+      schemaInitPromise = null;
+      throw err;
+    });
+  }
+  await schemaInitPromise;
+};
+
+/** Initialize DB pools and run all table migrations (including SSO). */
+const initializeDatabase = async () => {
+  await getPrimaryDatabase();
+  await getSecondaryDatabase();
+  await ensureSchemaInitialized();
+  console.info('Database connections and schema initialized successfully');
+};
+
+const initializeTables = initializeDatabase;
 //previous query function -> 
 // const query = async (text, params, options = {}) => {
 //   const start = Date.now();
@@ -823,6 +841,8 @@ const query = async (text, params = [], options = {}) => {
   let client;
 
   try {
+    await ensureSchemaInitialized();
+
     // Get connection pool
     pool = isWrite ? await getPrimaryDatabase() : await getSecondaryDatabase();
 
@@ -906,6 +926,8 @@ const upsertData = async (tableName, data, uniqueColumns, options = {}) => {
   const placeholders = values.map((_, i) => `$${i + 1}`);
 
   try {
+    await ensureSchemaInitialized();
+
     // Always use primary for writes
     const pool = await getPrimaryDatabase();
 
@@ -959,6 +981,7 @@ const upsertData = async (tableName, data, uniqueColumns, options = {}) => {
 
 
 const getStreamingClient = async () => {
+  await ensureSchemaInitialized();
   const pool = await getSecondaryDatabase();
   if (!pool) throw new Error('Database pool is not available');
   return pool.connect();
