@@ -472,13 +472,13 @@ function Login(props) {
                     size="sm"
                   />
                   <div className="flex items-center justify-between pt-1">
-                    <label
+                    {/* <label
                       htmlFor="login-use-ldap"
                       className="text-sm font-medium text-gray-200"
                     >
                       Use LDAP authentication
-                    </label>
-                    <button
+                    </label> */}
+                    {/* <button
                       id="login-use-ldap"
                       type="button"
                       role="switch"
@@ -493,7 +493,7 @@ function Login(props) {
                           useLdap ? "translate-x-5" : "translate-x-0"
                         }`}
                       />
-                    </button>
+                    </button> */}
                   </div>
                   {
                     hideQr && <>
