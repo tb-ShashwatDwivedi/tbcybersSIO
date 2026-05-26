@@ -1150,3 +1150,584 @@
 {"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:04:51:31 +0000] \"GET /api/v1/rbac/catalog/external-users/admin/profile HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 04:51:31"}
 {"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:07:30 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:07:30"}
 {"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:08:30 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:08:30"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:48"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:09:49 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Found 68 policies and 15 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Loaded 68 policies and 15 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:09:49"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:10:17 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:10:17"}
+{"level":"info","message":"SIGINT received. Shutting down gracefully...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:02"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:11:03 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Found 68 policies and 15 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Loaded 68 policies and 15 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:11:33 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:11:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:12:33 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:12:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:13:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:13:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:14:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:14:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:15:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:15:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:16:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:16:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:17:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:17:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:18:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:18:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:19:27 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:19:27"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:19:27 +0000] \"POST /api/v1/rbac/catalog/external-users/testeruser5/sync-roles HTTP/1.1\" 200 201 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:19:27"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:19:27 +0000] \"GET /api/v1/rbac/catalog/external-users/testeruser5/profile HTTP/1.1\" 200 836 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:19:27"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:19:29 +0000] \"GET /api/v1/rbac/catalog/external-users/testeruser5/profile HTTP/1.1\" 200 836 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:19:29"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:20:03 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:20:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:21:03 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:21:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:22:03 +0000] \"GET /health HTTP/1.1\" 200 268 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:22:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:22:25 +0000] \"GET /api/v1/rbac/catalog/external-users/somenewuser/profile HTTP/1.1\" 200 830 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:22:25"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:23:03 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:23:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:23:52 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:23:52"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:23:52 +0000] \"GET /api/v1/rbac/catalog/external-users/testeruser5/profile HTTP/1.1\" 200 836 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:23:52"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:23:52 +0000] \"GET /api/v1/rbac/catalog/external-users/testeruser5/profile HTTP/1.1\" 200 836 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:23:52"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:24:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:24:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:25:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:25:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:26:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:26:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:27:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:27:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:28:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:28:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:29:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:29:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:30:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:30:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:31:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:31:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:32:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:32:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:33:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:33:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:34:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:34:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:35:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:35:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:36:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:36:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:37:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:37:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:38:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:38:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:39:22 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:39:22"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:39:22 +0000] \"GET /api/v1/rbac/catalog/external-users/testeruser5/profile HTTP/1.1\" 200 836 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:39:22"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:40:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:40:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:41:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:41:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:42:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:42:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:43:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:43:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:43:10 +0000] \"GET /api/v1/rbac/catalog/external-users/somenewuser/profile HTTP/1.1\" 200 830 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:43:10"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:44:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:44:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:45:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:45:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:46:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:46:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:46:47 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:46:47"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:46:47 +0000] \"GET /api/v1/rbac/catalog/external-users/admin/profile HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:46:47"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:47:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:47:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:48:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:48:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:49:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:49:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:50:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:50:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:51:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:51:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:52:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:52:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:53:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:53:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:54:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:54:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:55:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:55:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:56:52 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:56:52"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:56:52 +0000] \"GET /api/v1/rbac/catalog/external-users/testeruser5/profile HTTP/1.1\" 200 836 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:56:52"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:58:08 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:08"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:25"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:58:26 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:26"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:58:32 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:32"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:58:39 +0000] \"GET /health HTTP/1.1\" 200 269 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:58:39"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:59:01 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:01"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:59:02 +0000] \"GET /api/v1/rbac/catalog/external-users/somenewuser/profile HTTP/1.1\" 200 830 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:02"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:59:11 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:11"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:12"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:59:22 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:22"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:59:26 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:26"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:27"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:27"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:59:28 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:28"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 05:59:30 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:30"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:31"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:05:59:39 +0000] \"GET /health HTTP/1.1\" 200 269 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 05:59:39"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [26/May/2026:06:00:16 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 230 \"-\" \"curl/8.5.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:00:16"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:00:42 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:00:42"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:01:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:01:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:02:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:02:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:03:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:03:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:04:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:04:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:05:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:05:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:06:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:06:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:07:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:07:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:08:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:08:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:09:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:09:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:10:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:10:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:11:35 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:11:35"}
+{"level":"info","message":"SIGINT received. Shutting down gracefully...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:28"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 06:12:29 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:29"}
+{"level":"info","message":"SIGINT received. Shutting down gracefully...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:48"}
+{"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"🔐 Initializing authorization service...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"Initializing Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"HA PostgreSQL pools established successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:49"}
+{"level":"info","message":"Default TB PAM and TB IAM catalog roles seeded (idempotent)","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Database schema initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Database connection established","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Testing database connectivity...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Database connectivity test successful: Tue May 26 2026 06:12:49 GMT+0000 (Coordinated Universal Time)","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Loading RBAC model from: /root/tb-CyberSIO/Backend/tb-rbac-backend/config/rbac_model.conf","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"PostgreSQL adapter created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Casbin enforcer created successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Casbin model loaded and validated successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Auto-save enabled for RBAC enforcer","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"RBAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"ABAC Enforcer initialized with native PostgreSQL adapter","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Loading initial RBAC policies...","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Found 68 policies and 16 groupings, loading existing policies","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Loaded 68 policies and 16 groupings from database","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"Authorization Service initialized successfully","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"HTTPS server initialized","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"🚀 Authorization Service running on HTTPS at port 5003","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"📊 Environment: development","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"🔒 Security: Helmet enabled","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"⚡ Rate limiting: 100 requests per 900000ms","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-05-26 06:12:50"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:13:19 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:13:19"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:15:34 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:15:34"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:15:34 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 236 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:15:34"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:15:34 +0000] \"GET /api/v1/rbac/catalog/sso-users/7d64a804-4f12-412f-b753-3cd10983b729/profile?realm=master HTTP/1.1\" 200 963 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:15:34"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:16:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:16:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:17:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:17:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:18:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:18:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:19:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:19:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:20:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:20:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:21:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:21:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:22:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:22:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:23:07 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:23:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:24:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:24:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:25:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:25:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:25:18 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 232 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:25:18"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:25:18 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:25:18"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:26:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:26:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:27:07 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:27:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:29:03 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:29:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:29:46 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:29:46"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:29:47 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 232 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:29:47"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:29:47 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:29:47"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:29:52 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:29:52"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:29:57 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:29:57"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:30:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:30:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:31:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:31:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:32:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:32:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:33:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:33:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:34:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:34:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:34:37 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 233 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:34:37"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:34:37 +0000] \"GET /api/v1/rbac/catalog/sso-users/2dbc00aa-fb8d-4874-9fda-ba4574efd922/profile?realm=master HTTP/1.1\" 200 930 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:34:37"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:34:39 +0000] \"GET /api/v1/rbac/catalog/sso-users/2dbc00aa-fb8d-4874-9fda-ba4574efd922/profile?realm=master HTTP/1.1\" 200 930 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:34:39"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:34:44 +0000] \"GET /api/v1/rbac/catalog/sso-users/2dbc00aa-fb8d-4874-9fda-ba4574efd922/profile?realm=master HTTP/1.1\" 200 930 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:34:44"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:34:44 +0000] \"GET /api/v1/rbac/catalog/sso-users/2dbc00aa-fb8d-4874-9fda-ba4574efd922/profile?realm=master HTTP/1.1\" 200 930 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:34:44"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:35:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:35:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:36:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:36:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:37:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:37:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:38:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:38:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:39:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:39:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:40:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:40:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:41:33 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:41:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:42:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:42:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:43:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:43:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:05 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:05"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:05 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 236 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:05"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:05 +0000] \"GET /api/v1/rbac/catalog/sso-users/7d64a804-4f12-412f-b753-3cd10983b729/profile?realm=master HTTP/1.1\" 200 963 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:05"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:11 +0000] \"GET /api/v1/rbac/catalog/sso-users/7d64a804-4f12-412f-b753-3cd10983b729/profile?realm=master HTTP/1.1\" 200 963 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:11"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:15 +0000] \"GET /api/v1/rbac/catalog/sso-users/7d64a804-4f12-412f-b753-3cd10983b729/profile?realm=master HTTP/1.1\" 200 963 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:15"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:16 +0000] \"GET /api/v1/rbac/catalog/sso-users/7d64a804-4f12-412f-b753-3cd10983b729/profile?realm=master HTTP/1.1\" 200 963 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:16"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:35 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 235 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:35 +0000] \"GET /api/v1/rbac/catalog/sso-users/d6940bc5-4bf1-46e4-a403-9783b9810fca/profile?realm=master HTTP/1.1\" 200 936 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:35"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:38 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:38"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:38 +0000] \"GET /api/v1/rbac/catalog/sso-users/d6940bc5-4bf1-46e4-a403-9783b9810fca/profile?realm=master HTTP/1.1\" 200 936 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:38"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:41 +0000] \"GET /api/v1/rbac/catalog/sso-users/d6940bc5-4bf1-46e4-a403-9783b9810fca/profile?realm=master HTTP/1.1\" 200 936 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:41"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:44:41 +0000] \"GET /api/v1/rbac/catalog/sso-users/d6940bc5-4bf1-46e4-a403-9783b9810fca/profile?realm=master HTTP/1.1\" 200 936 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:44:41"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:45:18 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:45:18"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:45:18 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 238 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:45:18"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:45:18 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 973 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:45:18"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:45:21 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 973 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:45:21"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:45:25 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 973 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:45:25"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:45:25 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 973 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:45:25"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:45:41 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 973 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:45:41"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:46:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:46:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:46:09 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 232 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:46:09"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:46:09 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:46:09"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:46:12 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:46:12"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:46:15 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:46:15"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:46:39 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:46:39"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:46:39 +0000] \"GET /api/v1/rbac/catalog/sso-users/6a1638d9-4152-47b4-97b3-c9ceafa089e5/profile?realm=master HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:46:39"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:47:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:47:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:48:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:48:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:49:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:49:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:50:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:50:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:51:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:51:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:52:33 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:52:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:53:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:53:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:54:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:54:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:55:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:55:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:56:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:56:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:56:49 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 233 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:56:49"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:56:49 +0000] \"GET /api/v1/rbac/catalog/sso-users/5e4a46ce-fe5e-4b02-81c1-4d45f435d761/profile?realm=master HTTP/1.1\" 200 935 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:56:49"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:56:51 +0000] \"GET /api/v1/rbac/catalog/sso-users/5e4a46ce-fe5e-4b02-81c1-4d45f435d761/profile?realm=master HTTP/1.1\" 200 935 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:56:51"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:57:02 +0000] \"GET /api/v1/rbac/catalog/sso-users/5e4a46ce-fe5e-4b02-81c1-4d45f435d761/profile?realm=master HTTP/1.1\" 200 935 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:57:02"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:57:03 +0000] \"GET /api/v1/rbac/catalog/sso-users/5e4a46ce-fe5e-4b02-81c1-4d45f435d761/profile?realm=master HTTP/1.1\" 200 935 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:57:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:57:33 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:57:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:58:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:58:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:06:59:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 06:59:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:00:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:00:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:00:40 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 233 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:00:40"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:00:40 +0000] \"GET /api/v1/rbac/catalog/sso-users/25726be3-76b6-4067-861a-c2dae5b7df8e/profile?realm=master HTTP/1.1\" 200 928 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:00:40"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:00:45 +0000] \"GET /api/v1/rbac/catalog/sso-users/25726be3-76b6-4067-861a-c2dae5b7df8e/profile?realm=master HTTP/1.1\" 200 928 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:00:45"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:00:51 +0000] \"GET /api/v1/rbac/catalog/sso-users/25726be3-76b6-4067-861a-c2dae5b7df8e/profile?realm=master HTTP/1.1\" 200 928 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:00:51"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:00:52 +0000] \"GET /api/v1/rbac/catalog/sso-users/25726be3-76b6-4067-861a-c2dae5b7df8e/profile?realm=master HTTP/1.1\" 200 928 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:00:52"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:01:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:01:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:02:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:02:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:03:33 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:03:33"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:04:04 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:04:04"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:04:04 +0000] \"POST /api/v1/rbac/catalog/sso-user-role-mappings/sync HTTP/1.1\" 200 238 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:04:04"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:04:04 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 974 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:04:04"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:04:07 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 974 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:04:07"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:05:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:05:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:06:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:06:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:07:03 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:07:03"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:08:00 +0000] \"GET /health HTTP/1.1\" 200 272 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:08:00"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:08:00 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 974 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:08:00"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:07:08:00 +0000] \"GET /api/v1/rbac/catalog/sso-users/2a6f2c4b-eb4e-4a9c-8d25-a44fb955b2a3/profile?realm=master HTTP/1.1\" 200 974 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 07:08:00"}

@@ -29,7 +29,14 @@ const verifyToken = async (req, res, next) => {
       process.env.JWT_SECRET || "supersecretkey"
     );
     
-    const userId = decoded.user_id || decoded.admin_id;
+    const accountType =
+      decoded.account_type === 'sso' || decoded.auth_provider === 'keycloak'
+        ? 'sso'
+        : 'local';
+    const userId =
+      accountType === 'sso'
+        ? decoded.sso_user_id || decoded.user_id
+        : decoded.user_id || decoded.admin_id;
     const sessionId = decoded.session_id;
     const jwtId = decoded.jwt_id;
 
@@ -45,7 +52,8 @@ const verifyToken = async (req, res, next) => {
     const sessionOk = await isAccessTokenSessionValid(
       userId,
       sessionId,
-      jwtId
+      jwtId,
+      accountType
     );
     if (!sessionOk) {
       return res.status(401).json({
@@ -56,10 +64,13 @@ const verifyToken = async (req, res, next) => {
       });
     }
 
-    await touchUserSession(userId, sessionId);
+    await touchUserSession(userId, sessionId, accountType);
 
     req.user = {
       userId,
+      ssoUserId: decoded.sso_user_id || (accountType === 'sso' ? userId : null),
+      accountType,
+      realm: decoded.realm || decoded.keycloak_realm || null,
       username: decoded.username,
       email: decoded.email,
       roles: Array.isArray(decoded.roles)

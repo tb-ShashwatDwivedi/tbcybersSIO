@@ -420,7 +420,11 @@ router.post('/login',
 router.post('/logout',
   verifyToken,
   asyncHandler(async (req, res) => {
-    await authIntegration.revokeUserSession(req.user.userId, req.user.sessionId);
+    await authIntegration.revokeUserSession(
+      req.user.userId,
+      req.user.sessionId,
+      req.user.accountType || 'local'
+    );
     res.json({
       message: 'Logout successful'
     });
@@ -596,7 +600,10 @@ router.get('/current-user',
     }
     try {
       const result = await authIntegration.getCurrentUser(authHeader);
-      res.json(result);
+      res.json({
+        ...result,
+        data: result.user
+      });
       logger.info('Current user retrieved via gateway', {
         userId: result.user?.user_id,
         email: result.user?.user_email
