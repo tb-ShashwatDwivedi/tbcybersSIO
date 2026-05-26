@@ -1189,3 +1189,5 @@
 {"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:10:38:27 +0000] \"GET /health HTTP/1.1\" 200 270 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 10:38:27"}
 {"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:10:39:32 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 10:39:32"}
 {"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:10:40:32 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 10:40:32"}
+{"level":"info","message":"::ffff:192.168.0.182 - - [26/May/2026:10:41:32 +0000] \"GET /health HTTP/1.1\" 200 271 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-05-26 10:41:32"}
+{"level":"info","message":"SIGINT received. Shutting down gracefully...","service":"rbac-authorization-service","timestamp":"2026-05-26 10:41:44"}
