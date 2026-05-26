@@ -139,15 +139,22 @@ router.post(
       if (ext === undefined || ext === null || String(ext).trim() === '') {
         throw new Error('external_user_id or user_id is required');
       }
-      if (req.body.role_id === undefined && req.body.roleId === undefined) {
-        throw new Error('role_id is required');
+      const roleRef =
+        req.body.role_id ??
+        req.body.roleId ??
+        req.body.role_name ??
+        req.body.roleName;
+      if (roleRef === undefined || roleRef === null || String(roleRef).trim() === '') {
+        throw new Error('role_id or role_name is required');
       }
       return true;
     }),
     body('external_user_id').optional(),
     body('user_id').optional(),
-    body('role_id').optional().isInt(),
-    body('roleId').optional().isInt()
+    body('role_id').optional(),
+    body('roleId').optional(),
+    body('role_name').optional().isString(),
+    body('roleName').optional().isString()
   ]),
   rbacController.createExternalUserRoleMapping
 );
@@ -192,6 +199,19 @@ router.get(
   rbacController.getExternalUserProfile
 );
 
+router.post(
+  '/catalog/external-users/:externalUserId/sync-roles',
+  optionalAuth,
+  validate([
+    param('externalUserId').notEmpty().isLength({ max: 512 }),
+    body('role_names').optional().isArray(),
+    body('roleNames').optional().isArray(),
+    body('roles').optional().isArray(),
+    body('iam_roles').optional().isArray()
+  ]),
+  rbacController.syncExternalUserCatalogRoles
+);
+
 router.get(
   '/catalog/external-users/:externalUserId/roles',
   optionalAuth,
@@ -205,13 +225,20 @@ router.post(
   validate([
     param('externalUserId').notEmpty().isLength({ max: 512 }),
     body().custom((_, { req }) => {
-      if (req.body.role_id === undefined && req.body.roleId === undefined) {
-        throw new Error('role_id is required');
+      const roleRef =
+        req.body.role_id ??
+        req.body.roleId ??
+        req.body.role_name ??
+        req.body.roleName;
+      if (roleRef === undefined || roleRef === null || String(roleRef).trim() === '') {
+        throw new Error('role_id or role_name is required');
       }
       return true;
     }),
-    body('role_id').optional().isInt(),
-    body('roleId').optional().isInt()
+    body('role_id').optional(),
+    body('roleId').optional(),
+    body('role_name').optional().isString(),
+    body('roleName').optional().isString()
   ]),
   rbacController.assignExternalUserRole
 );

@@ -1,3 +1,4 @@
+require('../config/loadEnv');
 const crypto = require('crypto');
 const axios = require('axios');
 const config = require('../config/config');
@@ -9,6 +10,7 @@ const {
   getRefreshTokenExpiresIn
 } = require('../utils/sessionTimeout');
 const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
+const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
 const { query } = require('../database/db');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -39,7 +41,13 @@ const formatUser = (user) => ({
   user_active_status: user.user_active_status,
   groups: Array.isArray(user.groups) ? user.groups : [],
   roles: Array.isArray(user.roles) ? user.roles : [],
-  iam_roles: Array.isArray(user.iam_roles) ? user.iam_roles : []
+  iam_roles: Array.isArray(user.iam_roles) ? user.iam_roles : [],
+  keycloak_realm: user.keycloak_realm || null,
+  keycloak_realm_roles: Array.isArray(user.keycloak_realm_roles) ? user.keycloak_realm_roles : [],
+  keycloak_client_roles:
+    user.keycloak_client_roles && typeof user.keycloak_client_roles === 'object'
+      ? user.keycloak_client_roles
+      : {}
 });
 
 const formatUserBasic = (user) => ({
@@ -111,6 +119,74 @@ const extractRbacClaims = (rbacProfile) => {
   };
 };
 
+/** Short-lived storage for browser redirect SSO (avoid tokens in query strings). */
+const pendingSsoSessions = new Map();
+const PENDING_SSO_TTL_MS = parseInt(process.env.IAM_SSO_PENDING_TTL_MS || '120000', 10);
+
+const cleanupPendingSso = () => {
+  const now = Date.now();
+  for (const [k, v] of pendingSsoSessions.entries()) {
+    if (v.expiresAt <= now) pendingSsoSessions.delete(k);
+  }
+};
+setInterval(cleanupPendingSso, 60 * 1000).unref();
+
+const normalizeTbiamRoleKey = (role) =>
+  String(role || '')
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, '-');
+
+const isTbiamCatalogRoleName = (role) => {
+  const key = normalizeTbiamRoleKey(role);
+  if (!key) return false;
+  if (key === 'tbiam-admin' || key === 'tbiam-read-only-user') return true;
+  if (key === 'tbiam-user' || key === 'tbiam-manager') return true;
+  return /^tbiam-(user|manager)-\d+$/.test(key);
+};
+
+const collectTbiamRolesFromUser = (user = {}) => {
+  const out = new Set();
+  const push = (r) => {
+    if (isTbiamCatalogRoleName(r)) out.add(normalizeTbiamRoleKey(r));
+  };
+  (user.iam_roles || []).forEach(push);
+  (user.keycloak_realm_roles || []).forEach(push);
+  const clientRoles = user.keycloak_client_roles;
+  if (clientRoles && typeof clientRoles === 'object') {
+    for (const roles of Object.values(clientRoles)) {
+      if (Array.isArray(roles)) roles.forEach(push);
+    }
+  }
+  (user.roles || []).forEach(push);
+  return [...out];
+};
+
+const httpsAgent = new (require('https').Agent)({ rejectUnauthorized: false });
+
+const getRbacServiceBaseUrl = async () => {
+  try {
+    if (await isServiceHealthy('rbac')) return getServiceUrl('rbac');
+  } catch (e) {
+    logger.warn('RBAC service discovery failed, using env URL', { error: e.message });
+  }
+  return parseServiceBaseUrl(process.env.RBAC_SERVICE_URL, 'https://localhost:5003');
+};
+
+const syncTbiamRolesToRbacCatalog = async (externalUserId, roleNames) => {
+  const id = String(externalUserId || '').trim();
+  const names = (Array.isArray(roleNames) ? roleNames : []).filter(isTbiamCatalogRoleName);
+  if (!id || names.length === 0) return null;
+  const rbacUrl = await getRbacServiceBaseUrl();
+  const url = `${rbacUrl}/api/v1/rbac/catalog/external-users/${encodeURIComponent(id)}/sync-roles`;
+  const response = await axios.post(url, { role_names: names }, {
+    timeout: 20000,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    httpsAgent
+  });
+  return response.data;
+};
+
 // const generateToken = (user) => {
 //  console.log("user in generateToken>>>>>>>", user);
 //   const payload = {
@@ -136,6 +212,7 @@ const generateToken = (sessionData) => {
     admin_id: sessionData.admin_id || null,
     role_name: Array.isArray(sessionData.rbac_role_names) ? sessionData.rbac_role_names : [],
     permissions: Array.isArray(sessionData.rbac_permissions) ? sessionData.rbac_permissions : [],
+    iam_roles: Array.isArray(sessionData.iam_roles) ? sessionData.iam_roles : [],
 
     // IMPORTANT
     session_id: sessionData.session_id,
@@ -204,18 +281,26 @@ const decodeKeycloakToken = (accessToken) => {
 /**
  * Extract IAM roles from Keycloak token resource_access for client "1234"
  */
-const extractIamRolesFromKeycloakToken = (keycloakToken) => {
-  if (!keycloakToken || !keycloakToken.resource_access) {
-    return [];
-  }
-
-  // Only extract roles from client "1234"
-  const client1234 = keycloakToken.resource_access[`${process.env.IAM_CLIENT_ID}`];
-  if (client1234 && client1234.roles && Array.isArray(client1234.roles)) {
-    return client1234.roles;
-  }
-
+const extractIamRolesFromKeycloakToken = (keycloakToken, iamClientId) => {
+  const cid = iamClientId || process.env.IAM_CLIENT_ID;
+  if (!keycloakToken || !keycloakToken.resource_access || !cid) return [];
+  const clientAccess = keycloakToken.resource_access[cid];
+  if (clientAccess && Array.isArray(clientAccess.roles)) return clientAccess.roles;
   return [];
+};
+
+const extractKeycloakRolesFromToken = (keycloakToken) => {
+  const realmRoles =
+    keycloakToken?.realm_access && Array.isArray(keycloakToken.realm_access.roles)
+      ? [...keycloakToken.realm_access.roles]
+      : [];
+  const clientRoles = {};
+  if (keycloakToken?.resource_access && typeof keycloakToken.resource_access === 'object') {
+    for (const [clientId, access] of Object.entries(keycloakToken.resource_access)) {
+      if (access && Array.isArray(access.roles)) clientRoles[clientId] = [...access.roles];
+    }
+  }
+  return { realmRoles, clientRoles };
 };
 
 /**
@@ -326,38 +411,177 @@ const getAuthServiceUrl = async () => {
 /**
  * Get Keycloak configuration
  */
-const getKeycloakConfig = () => {
+const parseJsonEnvObject = (raw, fallback = {}) => {
+  if (raw == null || String(raw).trim() === '') return fallback;
+  try {
+    return JSON.parse(String(raw).trim());
+  } catch (e) {
+    logger.warn('Failed to parse JSON env value', { error: e.message });
+    return fallback;
+  }
+};
+
+let cachedIamRealmClients = null;
+
+const getIamRealmClientsMap = () => {
+  if (cachedIamRealmClients) return cachedIamRealmClients;
+  cachedIamRealmClients = parseJsonEnvObject(process.env.IAM_REALM_CLIENTS, {});
+  return cachedIamRealmClients;
+};
+
+const getDefaultIamRealm = () => {
+  const fromList = String(process.env.IAM_REALMS || '')
+    .split(',')
+    .map((r) => r.trim())
+    .filter(Boolean)[0];
+  return fromList || process.env.IAM_REALM || 'master';
+};
+
+const parseRedirectUriAllowlist = () => {
+  const raw =
+    process.env.IAM_REDIRECT_URI_ALLOWLIST || process.env.IAM_REDIRECT_URI || '';
+  return String(raw)
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+};
+
+const resolveIamRedirectUri = (requestedUri, realmKey) => {
+  const allowlist = parseRedirectUriAllowlist();
+  const realmClients = getIamRealmClientsMap();
+  const perRealm = realmClients[realmKey] || {};
+  const fromRealm =
+    perRealm.redirectUri || perRealm.redirect_uri || null;
+  const fallback = process.env.IAM_REDIRECT_URI || allowlist[0] || null;
+
+  let chosen = requestedUri || fromRealm || fallback;
+  if (!chosen) return null;
+
+  if (allowlist.length > 0 && !allowlist.includes(chosen)) {
+    logger.warn('redirect_uri not in IAM_REDIRECT_URI_ALLOWLIST; using realm/default', {
+      requested: requestedUri,
+      realm: realmKey
+    });
+    chosen = fromRealm && allowlist.includes(fromRealm)
+      ? fromRealm
+      : allowlist.includes(fallback)
+        ? fallback
+        : allowlist[0];
+  }
+  return chosen;
+};
+
+/**
+ * Realm list for login dropdown (from IAM_REALMS env; never throws).
+ */
+const listKeycloakRealmsForSelection = () => {
+  const labels = parseJsonEnvObject(process.env.IAM_REALM_LABELS, {});
+  const realmsRaw = process.env.IAM_REALMS || process.env.IAM_REALM || 'master';
+  const realmNames = String(realmsRaw)
+    .split(',')
+    .map((r) => r.trim())
+    .filter(Boolean);
+
+  const realms = realmNames.map((realm) => ({
+    realm,
+    name: realm,
+    id: realm,
+    label: labels[realm] || realm
+  }));
+
+  return {
+    success: true,
+    realms,
+    data: { realms }
+  };
+};
+
+const getKeycloakConfig = (options = {}) => {
+  const realmKey = String(options.realm || getDefaultIamRealm()).trim();
+  const realmClients = getIamRealmClientsMap();
+  const perRealm = realmClients[realmKey] || {};
+
+  const clientId =
+    perRealm.clientId ||
+    perRealm.client_id ||
+    process.env.IAM_CLIENT_ID ||
+    'cybersio';
+  const clientSecret =
+    perRealm.clientSecret ||
+    perRealm.client_secret ||
+    process.env.IAM_CLIENT_SECRET ||
+    null;
+  const redirectUri = resolveIamRedirectUri(options.redirectUri, realmKey);
+
   return {
     baseUrl: process.env.IAM_BASE_URL,
-    realm: process.env.IAM_REALM,
-    clientId: process.env.IAM_CLIENT_ID || 'jumpserver',
-    clientSecret: process.env.IAM_CLIENT_SECRET,
-    redirectUri: process.env.IAM_REDIRECT_URI || 'https://192.168.0.26:9000/auth/callback'
+    realm: realmKey,
+    clientId,
+    clientSecret,
+    redirectUri
   };
+};
+
+const encodeSsoState = (payload) =>
+  Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+
+const decodeSsoState = (state) => {
+  if (!state || String(state).trim() === '') return null;
+  const s = String(state).trim();
+  try {
+    return JSON.parse(Buffer.from(s, 'base64url').toString('utf8'));
+  } catch (e1) {
+    try {
+      return JSON.parse(Buffer.from(s, 'base64').toString('utf8'));
+    } catch (e2) {
+      return null;
+    }
+  }
 };
 
 /**
  * Generate Keycloak authorization URL
  */
-const getKeycloakAuthUrl = () => {
-  const config = getKeycloakConfig();
+const getKeycloakAuthUrl = (options = {}) => {
+  const kc = getKeycloakConfig(options);
+  if (!kc.baseUrl || !kc.realm || !kc.clientId || !kc.redirectUri) {
+    throw new Error(
+      'IAM SSO is not configured: set IAM_BASE_URL, IAM_REALMS, IAM_REALM_CLIENTS (or IAM_CLIENT_ID/SECRET), IAM_REDIRECT_URI'
+    );
+  }
+  const state = encodeSsoState({
+    realm: kc.realm,
+    redirectUri: kc.redirectUri,
+    ts: Date.now()
+  });
   const params = new URLSearchParams({
-    client_id: config.clientId,
-    redirect_uri: config.redirectUri,
+    client_id: kc.clientId,
+    redirect_uri: kc.redirectUri,
     response_type: 'code',
     scope: 'openid profile email',
-    state: Math.random().toString(36).substring(7) // Random state for security
+    state
   });
+  return `${kc.baseUrl}/realms/${kc.realm}/protocol/openid-connect/auth?${params.toString()}`;
+};
 
-  return `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/auth?${params.toString()}`;
+const getKeycloakSsoLoginRedirect = (options = {}) => {
+  const authUrl = getKeycloakAuthUrl(options);
+  const kc = getKeycloakConfig(options);
+  return {
+    authUrl,
+    redirectUrl: authUrl,
+    clientId: kc.clientId,
+    realm: kc.realm,
+    redirectUri: kc.redirectUri
+  };
 };
 
 /**
  * Exchange authorization code for tokens
  */
-const exchangeCodeForTokens = async (code) => {
+const exchangeCodeForTokens = async (code, options = {}) => {
   try {
-    const config = getKeycloakConfig();
+    const config = getKeycloakConfig(options);
     const tokenUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/token`;
 
     const response = await axios.post(tokenUrl, new URLSearchParams({
@@ -385,52 +609,126 @@ const exchangeCodeForTokens = async (code) => {
 };
 
 /**
- * Get user info from Keycloak
+ * Build user profile from access token JWT when userinfo endpoint is unavailable.
  */
-const getKeycloakUserInfo = async (accessToken) => {
-  try {
-    const config = getKeycloakConfig();
-    const userInfoUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/userinfo`;
+const keycloakUserFromAccessToken = (accessToken, iamClientId) => {
+  const decoded = decodeKeycloakToken(accessToken);
+  if (!decoded?.sub) return null;
 
+  let iamRoles = extractIamRolesFromKeycloakToken(decoded, iamClientId);
+  const kr = extractKeycloakRolesFromToken(decoded);
+
+  return {
+    sub: decoded.sub,
+    preferred_username: decoded.preferred_username || decoded.username || decoded.sub,
+    email: decoded.email || null,
+    given_name: decoded.given_name || null,
+    family_name: decoded.family_name || null,
+    iam_roles: iamRoles,
+    keycloak_realm_roles: kr.realmRoles,
+    keycloak_client_roles: kr.clientRoles
+  };
+};
+
+/**
+ * Align Keycloak host/realm with token `iss` (handles IAM_BASE_URL port drift vs issuer).
+ */
+const mergeKeycloakConfigFromTokenIss = (config, accessToken) => {
+  const decoded = decodeKeycloakToken(accessToken);
+  if (!decoded?.iss) return config;
+
+  try {
+    const issUrl = new URL(decoded.iss);
+    const issRealm = decoded.iss.match(/\/realms\/([^/]+)\/?$/i)?.[1];
+    const baseUrl = `${issUrl.protocol}//${issUrl.host}`;
+    return {
+      ...config,
+      baseUrl,
+      realm: issRealm || config.realm
+    };
+  } catch {
+    return config;
+  }
+};
+
+/**
+ * Get user info from Keycloak (must use same realm as code exchange — from options/state).
+ */
+const getKeycloakUserInfo = async (accessToken, options = {}) => {
+  let config = getKeycloakConfig(options);
+  config = mergeKeycloakConfigFromTokenIss(config, accessToken);
+  const userInfoUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/userinfo`;
+
+  try {
     const response = await axios.get(userInfoUrl, {
       headers: {
-        'Authorization': `Bearer ${accessToken}`
+        Authorization: `Bearer ${accessToken}`
       },
       timeout: 10000,
-      httpsAgent: new (require('https').Agent)({
-        rejectUnauthorized: false
-      })
+      httpsAgent
     });
 
-    logger.info('Keycloak user info retrieved successfully');
+    logger.info('Keycloak user info retrieved successfully', { realm: config.realm });
     return response.data;
   } catch (error) {
-    logger.error('Failed to get Keycloak user info', { error: error.message });
-    throw error;
+    const status = error.response?.status;
+    logger.warn('Keycloak userinfo request failed; falling back to JWT claims', {
+      realm: config.realm,
+      baseUrl: config.baseUrl,
+      status,
+      error: error.message
+    });
+
+    const fromToken = keycloakUserFromAccessToken(accessToken, config.clientId);
+    if (fromToken) return fromToken;
+
+    logger.error('Failed to get Keycloak user info', { error: error.message, status });
+    const err = new Error(
+      status === 401
+        ? 'Keycloak userinfo unauthorized — check IAM_REALM_CLIENTS secret and IAM_BASE_URL (issuer port)'
+        : error.message
+    );
+    err.status = status || 502;
+    throw err;
   }
 };
 
 /**
  * Create or update user from Keycloak data
  */
-const createOrUpdateUserFromKeycloak = async (keycloakUser, keycloakAccessToken = null) => {
+const createOrUpdateUserFromKeycloak = async (
+  keycloakUser,
+  keycloakAccessToken = null,
+  iamClientId = null
+) => {
   try {
-    const { sub: keycloakId, preferred_username: username, email, given_name: firstName, family_name: lastName } = keycloakUser;
+    const { sub: keycloakId, preferred_username: username, email, given_name: firstName, family_name: lastName } =
+      keycloakUser;
 
-    // Extract IAM roles from Keycloak access token if provided
-    let iamRoles = [];
-    if (keycloakAccessToken) {
+    let iamRoles = Array.isArray(keycloakUser.iam_roles) ? keycloakUser.iam_roles : [];
+    let keycloakRealmRoles = Array.isArray(keycloakUser.keycloak_realm_roles)
+      ? keycloakUser.keycloak_realm_roles
+      : [];
+    let keycloakClientRoles =
+      keycloakUser.keycloak_client_roles && typeof keycloakUser.keycloak_client_roles === 'object'
+        ? keycloakUser.keycloak_client_roles
+        : {};
+    if (keycloakAccessToken && (!iamRoles.length || !keycloakRealmRoles.length)) {
       const decodedToken = decodeKeycloakToken(keycloakAccessToken);
       if (decodedToken) {
-        iamRoles = extractIamRolesFromKeycloakToken(decodedToken);
+        iamRoles = extractIamRolesFromKeycloakToken(decodedToken, iamClientId);
+        const kr = extractKeycloakRolesFromToken(decodedToken);
+        keycloakRealmRoles = kr.realmRoles;
+        keycloakClientRoles = kr.clientRoles;
         logger.info('Extracted IAM roles from Keycloak token', {
           userId: keycloakId,
-          iamRoles
+          iamRoles,
+          keycloakRealmRoles
         });
       }
     }
 
-    // Check if user exists by email
+    // Check if user exists by Keycloak subject (unique identity; email may be shared)
     const existingUser = await query(
       `SELECT u.user_id, u.user_name, u.user_email, u.user_active_status,
               COALESCE(array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL), '{}'::text[]) AS groups,
@@ -440,9 +738,9 @@ const createOrUpdateUserFromKeycloak = async (keycloakUser, keycloakAccessToken 
        LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
        LEFT JOIN user_roles ur ON u.user_id = ur.user_id
        LEFT JOIN roles r ON ur.role_id = r.role_id
-       WHERE u.user_email = $1 AND u.is_deleted = false
+       WHERE u.keycloak_id = $1 AND u.is_deleted = false
        GROUP BY u.user_id, u.user_name, u.user_email, u.user_active_status`,
-      [email]
+      [keycloakId]
     );
 
     let user;
@@ -451,14 +749,16 @@ const createOrUpdateUserFromKeycloak = async (keycloakUser, keycloakAccessToken 
       user = existingUser.rows[0];
       await query(
         `UPDATE users 
-         SET user_name = $1, first_name = $2, last_name = $3, keycloak_id = $4, updated_at = CURRENT_TIMESTAMP
-         WHERE user_id = $5`,
-        [username, firstName, lastName, keycloakId, user.user_id],
+         SET user_name = $1, first_name = $2, last_name = $3, user_email = $4, keycloak_id = $5, updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = $6`,
+        [username, firstName, lastName, email, keycloakId, user.user_id],
         { isWrite: true }
       );
 
       // Add IAM roles to existing user
       user.iam_roles = iamRoles;
+      user.keycloak_realm_roles = keycloakRealmRoles;
+      user.keycloak_client_roles = keycloakClientRoles;
     } else {
       // Create new user
       await query('BEGIN', [], { isWrite: true });
@@ -502,22 +802,9 @@ const createOrUpdateUserFromKeycloak = async (keycloakUser, keycloakAccessToken 
       await query('COMMIT', [], { isWrite: true });
     }
 
-    // Add IAM roles to user object
     user.iam_roles = iamRoles;
-
-    // Fetch Keycloak roles for this user and sync to local if available
-    // try {
-    //   const adminToken = await getKeycloakAdminToken();
-    //   const kcRoleNames = await fetchKeycloakRealmRolesForUser(adminToken, keycloakId);
-    //   if (kcRoleNames && kcRoleNames.length > 0) {
-    //     const assigned = await syncKeycloakRolesToLocal(user.user_id, kcRoleNames);
-    //     if (assigned && assigned.length > 0) {
-    //       user.roles = assigned;
-    //     }
-    //   }
-    // } catch (e) {
-    //   logger.warn('Keycloak role sync skipped/failed', { error: e.message, userId: user.user_id });
-    // }
+    user.keycloak_realm_roles = keycloakRealmRoles;
+    user.keycloak_client_roles = keycloakClientRoles;
 
     return user;
   } catch (error) {
@@ -528,25 +815,118 @@ const createOrUpdateUserFromKeycloak = async (keycloakUser, keycloakAccessToken 
 };
 
 /**
- * Keycloak SSO login
+ * Issue gateway JWT after Keycloak SSO (same shape as local login / finalizeUserLogin).
  */
-const keycloakLogin = async (code, reqMeta = {}) => {
+const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
+  const kcConfig = getKeycloakConfig(kcOpts);
+  const tbiamRoles = collectTbiamRolesFromUser(user);
+  if (tbiamRoles.length > 0) {
+    try {
+      const assigned = await syncKeycloakRolesToLocal(user.user_id, tbiamRoles);
+      if (assigned?.length) user.roles = assigned;
+    } catch (e) {
+      logger.warn('TB IAM role sync to local DB failed', { error: e.message, userId: user.user_id });
+    }
+    try {
+      await syncTbiamRolesToRbacCatalog(user.user_name, tbiamRoles);
+    } catch (e) {
+      logger.warn('TB IAM role sync to RBAC catalog failed', {
+        error: e.message,
+        username: user.user_name
+      });
+    }
+  }
+
+  const { session } = await createUserSession(user, reqMeta);
+  const sessionPayload = {
+    ...user,
+    session_id: session.session_id,
+    jwt_id: session.jwt_id,
+    auth_provider: 'keycloak',
+    keycloak_realm: kcConfig.realm,
+    iam_access_token: tokens.access_token,
+    iam_refresh_token: tokens.refresh_token || null
+  };
+
+  let rbacCatalogExternalUserProfile = null;
   try {
-    // Exchange code for tokens
-    const tokens = await exchangeCodeForTokens(code);
+    const profileBody = await fetchRbacCatalogExternalUserProfile(user.user_name);
+    if (profileBody?.success && profileBody.data) {
+      rbacCatalogExternalUserProfile = profileBody.data;
+    }
+  } catch (e) {
+    logger.warn('RBAC catalog profile fetch failed during SSO login', {
+      error: e.message,
+      username: user.user_name
+    });
+  }
 
-    // Get user info from Keycloak
-    const keycloakUser = await getKeycloakUserInfo(tokens.access_token);
+  const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
+  sessionPayload.rbac_role_names = rbacClaims.roleNames;
+  sessionPayload.rbac_permissions = rbacClaims.permissions;
 
-    // Create or update user in local database (includes role sync)
-    const user = await createOrUpdateUserFromKeycloak(keycloakUser, tokens.access_token);
+  const token = generateToken(sessionPayload);
+  const refreshToken = generateRefreshToken(sessionPayload);
 
-    const { session } = await createUserSession(user, reqMeta);
-    const sessionPayload = {
-      ...user,
-      session_id: session.session_id,
-      jwt_id: session.jwt_id
-    };
+  user.keycloak_realm = kcConfig.realm;
+
+  return {
+    message: 'SSO login successful',
+    token,
+    refreshToken,
+    idToken: tokens.id_token || null,
+    keycloakAccessToken: tokens.access_token,
+    keycloakRefreshToken: tokens.refresh_token,
+    iamAccessToken: tokens.access_token,
+    iamRefreshToken: tokens.refresh_token,
+    rbacCatalogExternalUserProfile,
+    user: formatUser(user)
+  };
+};
+
+const storePendingSsoResult = (result) => {
+  const id = crypto.randomBytes(16).toString('hex');
+  pendingSsoSessions.set(id, { result, expiresAt: Date.now() + PENDING_SSO_TTL_MS });
+  return id;
+};
+
+const consumePendingSsoResult = (pendingId) => {
+  const id = String(pendingId || '').trim();
+  if (!id) {
+    const err = new Error('pending id is required');
+    err.status = 400;
+    throw err;
+  }
+  const entry = pendingSsoSessions.get(id);
+  if (!entry || entry.expiresAt <= Date.now()) {
+    const err = new Error('Invalid or expired SSO pending id');
+    err.status = 400;
+    throw err;
+  }
+  pendingSsoSessions.delete(id);
+  return entry.result;
+};
+
+/**
+ * Keycloak SSO login (authorization code)
+ */
+const keycloakLogin = async (code, reqMeta = {}, options = {}) => {
+  try {
+    const kcOpts = { ...options };
+    if (options.state) {
+      const decoded = decodeSsoState(options.state);
+      if (decoded?.realm) kcOpts.realm = decoded.realm;
+      if (decoded?.redirectUri) kcOpts.redirectUri = decoded.redirectUri;
+    }
+    const kcConfig = getKeycloakConfig(kcOpts);
+    const tokens = await exchangeCodeForTokens(code, kcOpts);
+    const keycloakUser = await getKeycloakUserInfo(tokens.access_token, kcOpts);
+    const user = await createOrUpdateUserFromKeycloak(
+      keycloakUser,
+      tokens.access_token,
+      kcConfig.clientId
+    );
+    const result = await finalizeSsoLogin(user, tokens, reqMeta, kcOpts);
 
     logger.info('Keycloak SSO login successful', {
       userId: user.user_id,
@@ -554,16 +934,7 @@ const keycloakLogin = async (code, reqMeta = {}) => {
       username: user.user_name
     });
 
-    console.log('user in keycloakLogin> ', user);
-
-    return {
-      message: 'SSO login successful',
-      token,
-      refreshToken,
-      keycloakAccessToken: tokens.access_token,
-      keycloakRefreshToken: tokens.refresh_token,
-      user: formatUser(user)
-    };
+    return result;
   } catch (error) {
     logger.error('Failed to process Keycloak SSO login', { error: error.message });
     throw error;
@@ -601,34 +972,132 @@ const refreshKeycloakToken = async (refreshToken) => {
   }
 };
 
-/**
- * Logout from Keycloak
- */
-const keycloakLogout = async (refreshToken) => {
+const getRealmFromIdTokenHint = (idTokenHint) => {
+  if (!idTokenHint || String(idTokenHint).trim() === '') return null;
   try {
-    const config = getKeycloakConfig();
+    const decoded = jwt.decode(String(idTokenHint).trim());
+    if (!decoded?.iss) return null;
+    return decoded.iss.match(/\/realms\/([^/]+)\/?$/i)?.[1] || null;
+  } catch {
+    return null;
+  }
+};
+
+const mergeKeycloakConfigFromIdTokenHint = (config, idTokenHint) => {
+  if (!idTokenHint) return config;
+  try {
+    const decoded = jwt.decode(String(idTokenHint).trim());
+    if (!decoded?.iss) return config;
+    const issUrl = new URL(decoded.iss);
+    const issRealm = decoded.iss.match(/\/realms\/([^/]+)\/?$/i)?.[1];
+    return {
+      ...config,
+      baseUrl: `${issUrl.protocol}//${issUrl.host}`,
+      realm: issRealm || config.realm
+    };
+  } catch {
+    return config;
+  }
+};
+
+const resolveKeycloakLogoutOptions = (options = {}) => {
+  const realm =
+    options.realm ||
+    getRealmFromIdTokenHint(options.idTokenHint) ||
+    getDefaultIamRealm();
+  let config = getKeycloakConfig({ realm });
+  if (options.idTokenHint) {
+    config = mergeKeycloakConfigFromIdTokenHint(config, options.idTokenHint);
+  }
+  return config;
+};
+
+/**
+ * Browser OIDC logout URL (RP-initiated logout).
+ */
+const getKeycloakLogoutRedirectUrl = (options = {}) => {
+  const postLogoutRedirectUri =
+    options.postLogoutRedirectUri ||
+    options.post_logout_redirect_uri ||
+    process.env.IAM_POST_LOGIN_REDIRECT ||
+    process.env.FRONTEND_URL ||
+    null;
+  const idTokenHint = options.idTokenHint || options.id_token_hint || null;
+  const config = resolveKeycloakLogoutOptions({ ...options, idTokenHint });
+
+  const params = new URLSearchParams({
+    client_id: config.clientId
+  });
+  if (postLogoutRedirectUri) {
+    params.set('post_logout_redirect_uri', postLogoutRedirectUri);
+  }
+  if (idTokenHint) {
+    params.set('id_token_hint', idTokenHint);
+  }
+
+  const logoutUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/logout?${params.toString()}`;
+  return {
+    logoutUrl,
+    url: logoutUrl,
+    realm: config.realm,
+    clientId: config.clientId
+  };
+};
+
+/**
+ * Revoke Keycloak refresh token (back-channel) for the correct realm/client.
+ */
+const keycloakLogout = async (refreshToken, options = {}) => {
+  if (!refreshToken || String(refreshToken).trim() === '') {
+    return { message: 'No Keycloak refresh token provided', skipped: true };
+  }
+
+  try {
+    const config = resolveKeycloakLogoutOptions(options);
     const logoutUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/logout`;
 
-    await axios.post(logoutUrl, new URLSearchParams({
-      client_id: config.clientId,
-      client_secret: config.clientSecret,
-      refresh_token: refreshToken
-    }), {
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      timeout: 10000,
-      httpsAgent: new (require('https').Agent)({
-        rejectUnauthorized: false
-      })
-    });
+    await axios.post(
+      logoutUrl,
+      new URLSearchParams({
+        client_id: config.clientId,
+        client_secret: config.clientSecret || '',
+        refresh_token: refreshToken
+      }),
+      {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        timeout: 10000,
+        httpsAgent,
+        validateStatus: (status) => status < 500
+      }
+    );
 
-    logger.info('Keycloak logout successful');
-    return { message: 'Logout successful' };
+    logger.info('Keycloak logout successful', { realm: config.realm });
+    return { message: 'Logout successful', realm: config.realm };
   } catch (error) {
-    logger.error('Failed to logout from Keycloak', { error: error.message });
-    throw error;
+    logger.warn('Keycloak back-channel logout failed (non-fatal)', {
+      error: error.message,
+      status: error.response?.status
+    });
+    return { message: 'Keycloak logout attempted', ok: false, error: error.message };
   }
+};
+
+/**
+ * Revoke gateway JWT session from Authorization header (best-effort).
+ */
+const revokeGatewaySessionFromAuthHeader = async (authHeader) => {
+  if (!authHeader || !String(authHeader).startsWith('Bearer ')) return false;
+  try {
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretkey');
+    if (decoded.user_id && decoded.session_id) {
+      await revokeUserSession(decoded.user_id, decoded.session_id);
+      return true;
+    }
+  } catch (e) {
+    logger.warn('Gateway session revoke on SSO logout skipped', { error: e.message });
+  }
+  return false;
 };
 
 /**
@@ -660,67 +1129,25 @@ const keycloakRopcLogin = async (username, password, reqMeta = {}) => {
     const tokens = tokenResponse.data;
     logger.info('Keycloak ROPC tokens obtained successfully');
 
-    // Get user info from Keycloak using the access token
-    const keycloakUser = await getKeycloakUserInfo(tokens.access_token);
-
-    // Create or update user in local database (includes role sync)
-    const user = await createOrUpdateUserFromKeycloak(keycloakUser, tokens.access_token);
-
-    const { session } = await createUserSession(user, reqMeta);
-    const sessionPayload = {
-      ...user,
-      session_id: session.session_id,
-      jwt_id: session.jwt_id
-    };
-
-    // TBPAM token flow temporarily disabled — RBAC catalog external user profile is fetched instead (non-fatal)
-    const tbpamToken = null;
-    // try {
-    //   console.log("for pam token in ROPC login, username and password are ", username, password);
-    //   const tbpamResponse = await getTbpamToken(username, password);
-    //   if (tbpamResponse.status === 200) tbpamToken = tbpamResponse.data;
-    //   console.log('tbpamToken in ropc>>>>>>>', tbpamToken);
-    // } catch (e) {
-    //   logger.warn('TBPAM token retrieval failed during ROPC login', { error: e.message });
-    // }
-
-    let rbacCatalogExternalUserProfile = null;
-    try {
-      const profileBody = await fetchRbacCatalogExternalUserProfile(user.user_name);
-      if (profileBody?.success && profileBody.data) {
-        rbacCatalogExternalUserProfile = profileBody.data;
-      }
-    } catch (e) {
-      logger.warn('RBAC catalog external user profile fetch failed during ROPC login', {
-        error: e.message,
-        username: user.user_name
-      });
-    }
-
-    const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
-    sessionPayload.rbac_role_names = rbacClaims.roleNames;
-    sessionPayload.rbac_permissions = rbacClaims.permissions;
-
-    const token = generateToken(sessionPayload);
-    const refreshToken = generateRefreshToken(sessionPayload);
+    const keycloakUser = await getKeycloakUserInfo(tokens.access_token, { realm: config.realm });
+    const user = await createOrUpdateUserFromKeycloak(
+      keycloakUser,
+      tokens.access_token,
+      config.clientId
+    );
+    const result = await finalizeSsoLogin(user, tokens, reqMeta, { realm: config.realm });
 
     logger.info('Keycloak ROPC login successful', {
       userId: user.user_id,
       email: user.user_email,
       username: user.user_name,
-      tbpamTokenAvailable: !!tbpamToken,
-      rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
+      rbacCatalogProfileAvailable: !!result.rbacCatalogExternalUserProfile
     });
 
     return {
+      ...result,
       message: 'ROPC login successful',
-      token,
-      refreshToken,
-      keycloakAccessToken: tokens.access_token,
-      keycloakRefreshToken: tokens.refresh_token,
-      tbpamToken,
-      rbacCatalogExternalUserProfile,
-      user: formatUser(user)
+      tbpamToken: null
     };
   } catch (error) {
     logger.error('Failed to process Keycloak ROPC login', {
@@ -981,8 +1408,12 @@ const registerUser = async (userData) => {
       throw err;
     }
 
+    // Local users only (no Keycloak id): keep email uniqueness for legacy registration
     const dupEmail = await query(
-      `SELECT 1 FROM users WHERE user_email = $1 AND is_deleted = false LIMIT 1`,
+      `SELECT 1 FROM users
+       WHERE user_email = $1 AND is_deleted = false
+         AND (keycloak_id IS NULL OR keycloak_id = '')
+       LIMIT 1`,
       [email]
     );
     if (dupEmail.rowCount > 0) {
@@ -1017,7 +1448,10 @@ const registerUser = async (userData) => {
     // CHECK SOFT-DELETED USER
     // ==============================
     const existingDeleted = await query(
-      `SELECT user_id FROM users WHERE user_email = $1 AND is_deleted = true LIMIT 1`,
+      `SELECT user_id FROM users
+       WHERE user_email = $1 AND is_deleted = true
+         AND (keycloak_id IS NULL OR keycloak_id = '')
+       LIMIT 1`,
       [email]
     );
 
@@ -1037,6 +1471,7 @@ const registerUser = async (userData) => {
             updated_at = CURRENT_TIMESTAMP,
             admin_id = $8
         WHERE user_email = $7 AND is_deleted = true
+          AND (keycloak_id IS NULL OR keycloak_id = '')
         RETURNING *;
       `;
 
@@ -1935,20 +2370,16 @@ const getAllUsers = async () => {
  * GET /api/v1/rbac/catalog/external-users/:externalUserId/profile
  */
 const fetchRbacCatalogExternalUserProfile = async (externalUserId) => {
-
-  const base = `https://localhost:${process.env.PORT || 5002}`;
+  const base = await getRbacServiceBaseUrl();
   const id = encodeURIComponent(String(externalUserId || '').trim());
   if (!id) {
     throw new Error('external_user_id is required');
   }
   const url = `${base}/api/v1/rbac/catalog/external-users/${id}/profile`;
-  console.log('url in fetchRbacCatalogExternalUserProfile>>>>>>>', url);
   const response = await axios.get(url, {
     timeout: 20000,
     headers: { Accept: 'application/json' },
-    httpsAgent: new (require('https').Agent)({
-      rejectUnauthorized: false
-    })
+    httpsAgent
   });
   return response.data;
 };
@@ -2314,33 +2745,22 @@ const getCurrentUser = async (authHeader) => {
     const user = userResult.rows[0];
 
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
+      const err = new Error('User not found');
+      err.status = 404;
+      throw err;
     }
 
     if (!user.user_active_status) {
-      return res.status(403).json({
-        success: false,
-        message: 'User inactive'
-      });
+      const err = new Error('User inactive');
+      err.status = 403;
+      throw err;
     }
 
-    // SAME RESPONSE AS LOGIN API
-    const response = await finalizeUserLogin(user, {}, {});
-
-    return response;
-
+    return finalizeUserLogin(user, {}, {});
   } catch (error) {
-    logger.error('Failed to get current user', {
-      error: error.message
-    });
-
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid or expired token'
-    });
+    logger.error('Failed to get current user', { error: error.message });
+    if (!error.status) error.status = 401;
+    throw error;
   }
 };
 
@@ -2362,8 +2782,17 @@ module.exports = {
   getCurrentUser,
   // Keycloak SSO functions
   getKeycloakAuthUrl,
+  getKeycloakSsoLoginRedirect,
+  listKeycloakRealmsForSelection,
+  decodeSsoState,
+  encodeSsoState,
+  getKeycloakConfig,
   keycloakLogin,
+  storePendingSsoResult,
+  consumePendingSsoResult,
   refreshKeycloakToken,
+  getKeycloakLogoutRedirectUrl,
+  revokeGatewaySessionFromAuthHeader,
   keycloakLogout,
   keycloakRopcLogin
 };

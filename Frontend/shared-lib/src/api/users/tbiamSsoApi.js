@@ -340,6 +340,9 @@ export function persistTbiamLoginResponse(payload) {
 
   const enrichedUser = enrichUserWithTbiamRoles(d.user);
   localStorage.setItem("user_info", JSON.stringify(enrichedUser));
+  if (d.user?.keycloak_realm) {
+    localStorage.setItem("tbiam_realm", String(d.user.keycloak_realm));
+  }
 
   const roles = collectTbiamRoles(d.user);
   const legacyAdmin = Array.isArray(d.user.roles) && d.user.roles.includes("admin");
@@ -419,13 +422,15 @@ export async function completeTbiamSso(pending) {
   }
 }
 
-export async function getTbiamLogoutUrl(postLogoutRedirectUri, idTokenHint) {
+export async function getTbiamLogoutUrl(postLogoutRedirectUri, idTokenHint, realm) {
   const base = await requireSsoBase();
+  const params = {
+    post_logout_redirect_uri: postLogoutRedirectUri,
+    id_token_hint: idTokenHint,
+  };
+  if (realm) params.realm = realm;
   const res = await axios.get(`${base}/api/auth/sso/tbiam/logout-url`, {
-    params: {
-      post_logout_redirect_uri: postLogoutRedirectUri,
-      id_token_hint: idTokenHint,
-    },
+    params,
   });
   const data = res.data;
   return data?.logoutUrl || data?.url || data?.logout_url || null;

@@ -528,6 +528,123 @@ class AuthorizationService {
     return { ok: true, mapping: row };
   }
 
+  /**
+   * Resolve catalog permission for a TB IAM role name (tbiam-admin, tbiam-manager-2, …).
+   */
+  resolveTbiamRoleCatalogMeta(roleName) {
+    const key = String(roleName || '')
+      .trim()
+      .toLowerCase()
+      .replace(/_/g, '-');
+    const product = [{ label: 'tbiam', value: 'tbiam' }];
+    if (key === 'tbiam-admin') {
+      return {
+        permissionName: 'tbiam.admin',
+        product,
+        description: 'TB IAM admin — /iam console'
+      };
+    }
+    if (key === 'tbiam-manager' || /^tbiam-manager-\d+$/.test(key)) {
+      return {
+        permissionName: 'tbiam.manager',
+        product,
+        description: 'TB IAM manager — /iamuser'
+      };
+    }
+    if (
+      key === 'tbiam-user' ||
+      key === 'tbiam-read-only-user' ||
+      /^tbiam-user-\d+$/.test(key)
+    ) {
+      return {
+        permissionName: 'tbiam.user',
+        product,
+        description: 'TB IAM end user — /iamuser'
+      };
+    }
+    return null;
+  }
+
+  isTbiamCatalogRoleName(roleName) {
+    return this.resolveTbiamRoleCatalogMeta(roleName) != null;
+  }
+
+  async ensureTbiamCatalogRole(roleName) {
+    const meta = this.resolveTbiamRoleCatalogMeta(roleName);
+    if (!meta) return { ok: false, error: 'NOT_TBIAM_ROLE', roleName };
+
+    let role = await database.getRole(roleName);
+    if (!role) {
+      role = await database.createRole(roleName, meta.product, 'active', meta.description);
+      const perm = await database.getPermissionByName(meta.permissionName);
+      if (perm) {
+        await database.setRolePermissionMappings(role.id, [perm.id]);
+      }
+    }
+    return { ok: true, role };
+  }
+
+  /**
+   * Replace external-user catalog mappings from IAM/Keycloak role names (SSO sync).
+   */
+  async syncExternalUserCatalogRoles(externalUserId, roleNames = []) {
+    const extId = String(externalUserId || '').trim();
+    if (!extId) return { ok: false, error: 'EXTERNAL_USER_ID_REQUIRED' };
+
+    const desired = [
+      ...new Set(
+        (Array.isArray(roleNames) ? roleNames : [])
+          .map((r) => String(r || '').trim())
+          .filter((r) => r && this.isTbiamCatalogRoleName(r))
+      )
+    ];
+
+    const existing = await database.listExternalUserRoles(extId);
+    const desiredSet = new Set(desired);
+    const assigned = [];
+
+    for (const roleName of desired) {
+      const ensured = await this.ensureTbiamCatalogRole(roleName);
+      if (!ensured.ok) continue;
+      const already = existing.some((row) => row.role_name === roleName);
+      if (!already) {
+        await database.addExternalUserRole(extId, ensured.role.id);
+      }
+      assigned.push(roleName);
+      if (this.rbacEnforcer) {
+        try {
+          await this.rbacEnforcer.addGroupingPolicy(extId, roleName);
+        } catch (e) {
+          logger.warn('Casbin grouping policy add skipped', { externalUserId: extId, roleName, error: e.message });
+        }
+      }
+    }
+
+    for (const row of existing) {
+      if (!desiredSet.has(row.role_name)) {
+        await database.removeExternalUserRole(extId, row.role_id);
+        if (this.rbacEnforcer) {
+          try {
+            await this.rbacEnforcer.removeGroupingPolicy(extId, row.role_name);
+          } catch (e) {
+            logger.warn('Casbin grouping policy remove skipped', {
+              externalUserId: extId,
+              roleName: row.role_name,
+              error: e.message
+            });
+          }
+        }
+      }
+    }
+
+    await database.logAction('SYNC_EXTERNAL_USER_CATALOG_ROLES', extId, assigned.join(','), {
+      roleNames: assigned,
+      type: 'external_user_role_sync'
+    });
+
+    return { ok: true, external_user_id: extId, role_names: assigned };
+  }
+
   async removeExternalUserRole(externalUserId, roleId) {
     const row = await database.removeExternalUserRole(externalUserId, roleId);
     await database.logAction('REMOVE_EXTERNAL_USER_ROLE', externalUserId, String(roleId), {
@@ -626,6 +743,45 @@ class AuthorizationService {
       casbin_roles,
       casbin_implicit_permissions
     };
+  }
+
+  /**
+   * Accept numeric catalog role id or role name (e.g. "Admin" -> admin).
+   * Auto-provisions legacy CyberSIO platform roles used by the user-management UI.
+   */
+  async resolveCatalogRoleId(roleIdOrName) {
+    if (roleIdOrName === undefined || roleIdOrName === null) return null;
+    const raw = String(roleIdOrName).trim();
+    if (!raw) return null;
+
+    if (/^\d+$/.test(raw)) {
+      const roleId = parseInt(raw, 10);
+      const role = await database.getRoleById(roleId);
+      return role ? roleId : null;
+    }
+
+    let role = await database.getRole(raw);
+    if (!role) {
+      role = await database.getRoleByNameInsensitive(raw);
+    }
+
+    const normalized = raw.toLowerCase().replace(/[\s-]+/g, '_');
+    const legacyPlatformRoles = ['admin', 'user', 'super_admin', 'super_user'];
+    if (!role && legacyPlatformRoles.includes(normalized)) {
+      role = await database.getRoleByNameInsensitive(normalized);
+      if (!role) {
+        const created = await database.createRole(
+          normalized,
+          [{ label: 'cybersio', value: 'cybersio' }],
+          'active',
+          `CyberSIO platform ${normalized} role`
+        );
+        role = created;
+        logger.info('Provisioned legacy CyberSIO catalog role', { role_name: normalized, role_id: created.id });
+      }
+    }
+
+    return role ? role.id : null;
   }
 
   async createExternalUserRoleMappingRecord(externalUserId, roleId) {

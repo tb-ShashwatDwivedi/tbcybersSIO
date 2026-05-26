@@ -21,8 +21,8 @@ const startLicenseCron=require('./utils/licenseEngine');
 //get agent rules 12 or above every 1 minute
 
 
-// Load environment variables directly from .env
-require('dotenv').config();
+// Load .env from dist-api-gateway root (must run before other modules)
+const { envPath: loadedEnvPath } = require('./config/loadEnv');
 const logger = require('./utils/logger');
 const routes = require('./routes');
 const { createRouteProxies } = require('./middleware/proxy');
@@ -251,6 +251,22 @@ async function startServer() {
     logger.info(`  - tbiam: ${process.env.TBIAM_SERVICE_URL || 'https://192.168.0.49:9001'}`);
     logger.info(`  - tbueba: ${process.env.TBUEBA_SERVICE_URL || 'https://192.168.0.34:443'}`);
     logger.info(`  - tbva: ${process.env.TBVA_SERVICE_URL || 'https://localhost:8085'}`);
+    logger.info('🔐 IAM SSO env', {
+      envFile: loadedEnvPath,
+      iamBaseUrl: process.env.IAM_BASE_URL || '(unset)',
+      iamRealms: process.env.IAM_REALMS || process.env.IAM_REALM || '(unset)',
+      iamPostLoginRedirect: process.env.IAM_POST_LOGIN_REDIRECT || '(unset)',
+      iamRedirectUri: process.env.IAM_REDIRECT_URI || '(unset)',
+      realmClientsConfigured: Object.keys(
+        (() => {
+          try {
+            return JSON.parse(process.env.IAM_REALM_CLIENTS || '{}');
+          } catch {
+            return {};
+          }
+        })()
+      )
+    });
 
     // Create HTTPS or HTTP server
     let server;

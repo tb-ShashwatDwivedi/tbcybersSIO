@@ -25,7 +25,7 @@ const createTableQueries = [
   `CREATE TABLE IF NOT EXISTS users (
    user_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
    user_name VARCHAR(50) NOT NULL,
-   user_email VARCHAR(100) UNIQUE NOT NULL,
+   user_email VARCHAR(100) NOT NULL,
    user_contact VARCHAR(20),
    user_active_status BOOLEAN DEFAULT false,
    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -47,8 +47,13 @@ const createTableQueries = [
 //           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 //         );`,
   // Add keycloak_id and admin_id columns to existing users table if they don't exist
-  `ALTER TABLE users ADD COLUMN IF NOT EXISTS keycloak_id VARCHAR(255) UNIQUE;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS keycloak_id VARCHAR(255);`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_id UUID;`,
+
+  // Email is not unique; Keycloak subject (keycloak_id) is the stable identity for SSO users
+  `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_user_email_key;`,
+  `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_keycloak_id_key;`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_keycloak_id_unique ON users (keycloak_id) WHERE keycloak_id IS NOT NULL;`,
 
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
@@ -237,14 +242,16 @@ ON CONFLICT (product_id) DO NOTHING;`,
    value TEXT NOT NULL
  );`,
 
-  // WebAuthn credentials
+  // WebAuthn credentials (references user_id; email is not unique on users)
   `CREATE TABLE IF NOT EXISTS user_credentials (
    cred_id TEXT PRIMARY KEY,
-   user_email TEXT NOT NULL REFERENCES users(user_email),
+   user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
    public_key TEXT NOT NULL,
    counter BIGINT DEFAULT 0,
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
  );`,
+  `ALTER TABLE user_credentials DROP CONSTRAINT IF EXISTS user_credentials_user_email_fkey;`,
+  `ALTER TABLE user_credentials ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(user_id) ON DELETE CASCADE;`,
 
   // Audit logs
   `CREATE TABLE IF NOT EXISTS audit_logs (

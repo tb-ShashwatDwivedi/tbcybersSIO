@@ -235,7 +235,55 @@ class Database {
         ON CONFLICT (role_id, perm_id) DO NOTHING
       `);
 
-      logger.info('Default TB PAM role and catalog permissions seeded (idempotent)');
+      // TB IAM catalog: permissions + base roles (numbered variants created on sync)
+      await client.query(`
+        INSERT INTO permissions (permission_name, description)
+        VALUES
+          ('tbiam.admin', 'TB IAM admin console (/iam)'),
+          ('tbiam.manager', 'TB IAM manager (/iamuser grant access)'),
+          ('tbiam.user', 'TB IAM end user (/iamuser)')
+        ON CONFLICT (permission_name) DO UPDATE SET
+          description = EXCLUDED.description,
+          updated_at = CURRENT_TIMESTAMP
+      `);
+      const tbiamProduct = JSON.stringify([{ label: 'tbiam', value: 'tbiam' }]);
+      await client.query(`
+        INSERT INTO roles (role_name, product, status, description)
+        VALUES
+          ('tbiam-admin', $1::jsonb, 'active', 'TB IAM admin — /iam console'),
+          ('tbiam-manager', $1::jsonb, 'active', 'TB IAM manager — /iamuser'),
+          ('tbiam-user', $1::jsonb, 'active', 'TB IAM end user — /iamuser')
+        ON CONFLICT (role_name) DO UPDATE SET
+          product = COALESCE(EXCLUDED.product, roles.product),
+          updated_at = CURRENT_TIMESTAMP
+      `, [tbiamProduct]);
+      await client.query(`
+        INSERT INTO role_perms_mappings (role_id, perm_id)
+        SELECT r.id, p.id
+        FROM roles r
+        INNER JOIN permissions p ON (
+          (r.role_name = 'tbiam-admin' AND p.permission_name = 'tbiam.admin')
+          OR (r.role_name = 'tbiam-manager' AND p.permission_name = 'tbiam.manager')
+          OR (r.role_name = 'tbiam-user' AND p.permission_name = 'tbiam.user')
+        )
+        ON CONFLICT (role_id, perm_id) DO NOTHING
+      `);
+
+      logger.info('Default TB PAM and TB IAM catalog roles seeded (idempotent)');
+
+      // CyberSIO platform roles (Add User UI / dropdown-roles)
+      const cybersioProduct = JSON.stringify([{ label: 'cybersio', value: 'cybersio' }]);
+      await client.query(`
+        INSERT INTO roles (role_name, product, status, description)
+        VALUES
+          ('admin', $1::jsonb, 'active', 'CyberSIO platform admin'),
+          ('user', $1::jsonb, 'active', 'CyberSIO platform user'),
+          ('super_admin', $1::jsonb, 'active', 'CyberSIO super admin'),
+          ('super_user', $1::jsonb, 'active', 'CyberSIO super user')
+        ON CONFLICT (role_name) DO UPDATE SET
+          status = EXCLUDED.status,
+          updated_at = CURRENT_TIMESTAMP
+      `, [cybersioProduct]);
 
       client.release();
       logger.info('Database schema initialized successfully');
@@ -585,6 +633,19 @@ class Database {
       return result.rows[0] || null;
     } catch (error) {
       logger.error('Failed to get role by id:', error);
+      throw error;
+    }
+  }
+
+  async getRoleByNameInsensitive(roleName) {
+    try {
+      const result = await this.query(
+        `SELECT * FROM roles WHERE LOWER(role_name) = LOWER($1) LIMIT 1`,
+        [roleName]
+      );
+      return result.rows[0] || null;
+    } catch (error) {
+      logger.error('Failed to get role by name:', error);
       throw error;
     }
   }

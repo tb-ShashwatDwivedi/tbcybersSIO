@@ -122,6 +122,7 @@ app.get('/api/docs', (req, res) => {
         'PUT /api/v1/rbac/catalog/roles/:roleId/permissions': 'Replace all catalog perm mappings for role',
         'DELETE /api/v1/rbac/catalog/roles/:roleId/permissions/:permId': 'Remove one catalog perm from role',
         'GET /api/v1/rbac/catalog/external-users/:externalUserId/profile': 'Full profile: roles, products, catalog permissions, Casbin roles/policies',
+        'POST /api/v1/rbac/catalog/external-users/:externalUserId/sync-roles': 'Sync IAM role names (tbiam-*) into catalog mappings (body: role_names)',
         'GET /api/v1/rbac/catalog/external-users/:externalUserId/roles': 'List roles mapped to external user id',
         'POST /api/v1/rbac/catalog/external-users/:externalUserId/roles': 'Map external user id to role_id',
         'DELETE /api/v1/rbac/catalog/external-users/:externalUserId/roles/:roleId': 'Remove external user to role mapping',

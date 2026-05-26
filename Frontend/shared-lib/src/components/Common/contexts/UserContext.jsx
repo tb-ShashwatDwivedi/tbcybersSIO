@@ -691,13 +691,22 @@ export const UserProvider = ({ children }) => {
     const ssoBase =
       resolveSsoBackendUrl(configuration) || configuration?.BACKEND_URL;
 
-    if (keycloakRefreshToken && ssoBase) {
+    const accessToken = localStorage.getItem("access_token");
+    const tbiamRealm = localStorage.getItem("tbiam_realm");
+
+    if (ssoBase && (keycloakRefreshToken || idTokenHint)) {
       try {
         await axios.post(
           `${ssoBase}/api/auth/sso/tbiam/logout`,
-          { refreshToken: keycloakRefreshToken },
           {
-            headers: { access_token: token },
+            refreshToken: keycloakRefreshToken || undefined,
+            idTokenHint: idTokenHint || undefined,
+            realm: tbiamRealm || undefined,
+          },
+          {
+            headers: accessToken
+              ? { Authorization: `Bearer ${accessToken}` }
+              : {},
             timeout: 8000,
           }
         );
@@ -724,7 +733,6 @@ export const UserProvider = ({ children }) => {
     }
 
     try {
-      const accessToken = localStorage.getItem("access_token");
       await axios.post(
         `${configuration?.BACKEND_URL}/api/auth/logout`,
         {},
@@ -740,7 +748,11 @@ export const UserProvider = ({ children }) => {
     let oidcLogoutUrl = null;
     if (idTokenHint && ssoBase) {
       try {
-        oidcLogoutUrl = await getTbiamLogoutUrl(postLogoutRedirect, idTokenHint);
+        oidcLogoutUrl = await getTbiamLogoutUrl(
+          postLogoutRedirect,
+          idTokenHint,
+          tbiamRealm || undefined
+        );
       } catch (error) {
         console.error("TB IAM logout-url failed:", error);
       }
