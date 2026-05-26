@@ -728,7 +728,7 @@ const createOrUpdateUserFromKeycloak = async (
       }
     }
 
-    // Check if user exists by email
+    // Check if user exists by Keycloak subject (unique identity; email may be shared)
     const existingUser = await query(
       `SELECT u.user_id, u.user_name, u.user_email, u.user_active_status,
               COALESCE(array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL), '{}'::text[]) AS groups,
@@ -738,9 +738,9 @@ const createOrUpdateUserFromKeycloak = async (
        LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
        LEFT JOIN user_roles ur ON u.user_id = ur.user_id
        LEFT JOIN roles r ON ur.role_id = r.role_id
-       WHERE u.user_email = $1 AND u.is_deleted = false
+       WHERE u.keycloak_id = $1 AND u.is_deleted = false
        GROUP BY u.user_id, u.user_name, u.user_email, u.user_active_status`,
-      [email]
+      [keycloakId]
     );
 
     let user;
@@ -749,9 +749,9 @@ const createOrUpdateUserFromKeycloak = async (
       user = existingUser.rows[0];
       await query(
         `UPDATE users 
-         SET user_name = $1, first_name = $2, last_name = $3, keycloak_id = $4, updated_at = CURRENT_TIMESTAMP
-         WHERE user_id = $5`,
-        [username, firstName, lastName, keycloakId, user.user_id],
+         SET user_name = $1, first_name = $2, last_name = $3, user_email = $4, keycloak_id = $5, updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = $6`,
+        [username, firstName, lastName, email, keycloakId, user.user_id],
         { isWrite: true }
       );
 
@@ -1408,8 +1408,12 @@ const registerUser = async (userData) => {
       throw err;
     }
 
+    // Local users only (no Keycloak id): keep email uniqueness for legacy registration
     const dupEmail = await query(
-      `SELECT 1 FROM users WHERE user_email = $1 AND is_deleted = false LIMIT 1`,
+      `SELECT 1 FROM users
+       WHERE user_email = $1 AND is_deleted = false
+         AND (keycloak_id IS NULL OR keycloak_id = '')
+       LIMIT 1`,
       [email]
     );
     if (dupEmail.rowCount > 0) {
@@ -1444,7 +1448,10 @@ const registerUser = async (userData) => {
     // CHECK SOFT-DELETED USER
     // ==============================
     const existingDeleted = await query(
-      `SELECT user_id FROM users WHERE user_email = $1 AND is_deleted = true LIMIT 1`,
+      `SELECT user_id FROM users
+       WHERE user_email = $1 AND is_deleted = true
+         AND (keycloak_id IS NULL OR keycloak_id = '')
+       LIMIT 1`,
       [email]
     );
 
@@ -1464,6 +1471,7 @@ const registerUser = async (userData) => {
             updated_at = CURRENT_TIMESTAMP,
             admin_id = $8
         WHERE user_email = $7 AND is_deleted = true
+          AND (keycloak_id IS NULL OR keycloak_id = '')
         RETURNING *;
       `;
 

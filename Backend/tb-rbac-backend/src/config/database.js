@@ -271,6 +271,20 @@ class Database {
 
       logger.info('Default TB PAM and TB IAM catalog roles seeded (idempotent)');
 
+      // CyberSIO platform roles (Add User UI / dropdown-roles)
+      const cybersioProduct = JSON.stringify([{ label: 'cybersio', value: 'cybersio' }]);
+      await client.query(`
+        INSERT INTO roles (role_name, product, status, description)
+        VALUES
+          ('admin', $1::jsonb, 'active', 'CyberSIO platform admin'),
+          ('user', $1::jsonb, 'active', 'CyberSIO platform user'),
+          ('super_admin', $1::jsonb, 'active', 'CyberSIO super admin'),
+          ('super_user', $1::jsonb, 'active', 'CyberSIO super user')
+        ON CONFLICT (role_name) DO UPDATE SET
+          status = EXCLUDED.status,
+          updated_at = CURRENT_TIMESTAMP
+      `, [cybersioProduct]);
+
       client.release();
       logger.info('Database schema initialized successfully');
     } catch (error) {
@@ -619,6 +633,19 @@ class Database {
       return result.rows[0] || null;
     } catch (error) {
       logger.error('Failed to get role by id:', error);
+      throw error;
+    }
+  }
+
+  async getRoleByNameInsensitive(roleName) {
+    try {
+      const result = await this.query(
+        `SELECT * FROM roles WHERE LOWER(role_name) = LOWER($1) LIMIT 1`,
+        [roleName]
+      );
+      return result.rows[0] || null;
+    } catch (error) {
+      logger.error('Failed to get role by name:', error);
       throw error;
     }
   }

@@ -745,6 +745,45 @@ class AuthorizationService {
     };
   }
 
+  /**
+   * Accept numeric catalog role id or role name (e.g. "Admin" -> admin).
+   * Auto-provisions legacy CyberSIO platform roles used by the user-management UI.
+   */
+  async resolveCatalogRoleId(roleIdOrName) {
+    if (roleIdOrName === undefined || roleIdOrName === null) return null;
+    const raw = String(roleIdOrName).trim();
+    if (!raw) return null;
+
+    if (/^\d+$/.test(raw)) {
+      const roleId = parseInt(raw, 10);
+      const role = await database.getRoleById(roleId);
+      return role ? roleId : null;
+    }
+
+    let role = await database.getRole(raw);
+    if (!role) {
+      role = await database.getRoleByNameInsensitive(raw);
+    }
+
+    const normalized = raw.toLowerCase().replace(/[\s-]+/g, '_');
+    const legacyPlatformRoles = ['admin', 'user', 'super_admin', 'super_user'];
+    if (!role && legacyPlatformRoles.includes(normalized)) {
+      role = await database.getRoleByNameInsensitive(normalized);
+      if (!role) {
+        const created = await database.createRole(
+          normalized,
+          [{ label: 'cybersio', value: 'cybersio' }],
+          'active',
+          `CyberSIO platform ${normalized} role`
+        );
+        role = created;
+        logger.info('Provisioned legacy CyberSIO catalog role', { role_name: normalized, role_id: created.id });
+      }
+    }
+
+    return role ? role.id : null;
+  }
+
   async createExternalUserRoleMappingRecord(externalUserId, roleId) {
     const role = await database.getRoleById(roleId);
     if (!role) return { ok: false, error: 'ROLE_NOT_FOUND' };

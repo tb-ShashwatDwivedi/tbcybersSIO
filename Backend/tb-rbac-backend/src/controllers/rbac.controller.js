@@ -168,10 +168,15 @@ const syncExternalUserCatalogRoles = catchAsync(async (req, res) => {
 
 const assignExternalUserRole = catchAsync(async (req, res) => {
   const { externalUserId } = req.params;
-  const roleId = parseInt(req.body.role_id ?? req.body.roleId, 10);
-  if (Number.isNaN(roleId)) {
+  const roleIdRaw =
+    req.body.role_id ??
+    req.body.roleId ??
+    req.body.role_name ??
+    req.body.roleName;
+  const roleId = await authorizationService.resolveCatalogRoleId(roleIdRaw);
+  if (roleId === null) {
     return res.status(httpStatus.BAD_REQUEST).json(
-      new ApiResponse(httpStatus.BAD_REQUEST, null, 'role_id is required', false)
+      new ApiResponse(httpStatus.BAD_REQUEST, null, 'role_id or role_name is invalid', false)
     );
   }
   const result = await authorizationService.assignExternalUserRole(externalUserId, roleId);
@@ -197,15 +202,20 @@ const createExternalUserRoleMapping = catchAsync(async (req, res) => {
     req.body.user_id ??
     req.body.externalUserId ??
     req.body.userId;
-  const roleId = parseInt(req.body.role_id ?? req.body.roleId, 10);
+  const roleIdRaw =
+    req.body.role_id ??
+    req.body.roleId ??
+    req.body.role_name ??
+    req.body.roleName;
   if (externalUserId === undefined || externalUserId === null || String(externalUserId).trim() === '') {
     return res.status(httpStatus.BAD_REQUEST).json(
       new ApiResponse(httpStatus.BAD_REQUEST, null, 'external_user_id or user_id is required', false)
     );
   }
-  if (Number.isNaN(roleId)) {
+  const roleId = await authorizationService.resolveCatalogRoleId(roleIdRaw);
+  if (roleId === null) {
     return res.status(httpStatus.BAD_REQUEST).json(
-      new ApiResponse(httpStatus.BAD_REQUEST, null, 'role_id is required', false)
+      new ApiResponse(httpStatus.BAD_REQUEST, null, 'role_id or role_name is invalid', false)
     );
   }
   const result = await authorizationService.createExternalUserRoleMappingRecord(
