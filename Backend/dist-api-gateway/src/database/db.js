@@ -55,9 +55,11 @@ const createTableQueries = [
 
   // LDAP integration columns
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_provider_id VARCHAR(64);`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(255);`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(255);`,
   `CREATE INDEX IF NOT EXISTS idx_users_ldap_dn ON users (ldap_dn) WHERE ldap_dn IS NOT NULL;`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ldap_provider_dn ON users (ldap_provider_id, ldap_dn) WHERE ldap_provider_id IS NOT NULL AND ldap_dn IS NOT NULL;`,
 
   // Roles
   `CREATE TABLE IF NOT EXISTS roles (
@@ -78,11 +80,14 @@ const createTableQueries = [
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
  );`,
   `ALTER TABLE role_groups ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+  `ALTER TABLE role_groups ADD COLUMN IF NOT EXISTS ldap_provider_id VARCHAR(64);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_role_groups_ldap_provider_name ON role_groups (ldap_provider_id, group_name) WHERE ldap_provider_id IS NOT NULL;`,
 
   // LDAP sync audit trail
   `CREATE TABLE IF NOT EXISTS ldap_sync_audit (
    audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
    sync_type VARCHAR(32) NOT NULL,
+   ldap_provider_id VARCHAR(64),
    triggered_by VARCHAR(100) DEFAULT 'api',
    status VARCHAR(32) NOT NULL DEFAULT 'running',
    records_processed INT DEFAULT 0,

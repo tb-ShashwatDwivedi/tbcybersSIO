@@ -4,7 +4,12 @@ const {
   bindServiceAccount,
   searchEntries
 } = require('../../ldap/connectionManager');
-const { assertLdapConfigured, getLdapConfig } = require('../../ldap/config');
+const {
+  assertLdapConfigured,
+  getLdapConfig,
+  getLdapProviderIds,
+  resolveLdapProviderId
+} = require('../../ldap/config');
 const { mapLdapEntryToUser } = require('../../ldap/attributeMapper');
 const { resolveRolesFromMemberOf, groupCnFromDn } = require('../../ldap/roleMapper');
 const {
@@ -34,14 +39,39 @@ const USER_SYNC_ATTRS = [
 
 const GROUP_SYNC_ATTRS = ['dn', 'cn', 'description'];
 
-/**
- * Sync LDAP users into local users table.
- */
-const syncUsers = async (triggeredBy = 'api') => {
-  const config = assertLdapConfigured();
-  const { auditId } = await startSyncAudit('users', triggeredBy);
+const resolveSyncProviderId = (ldapProviderId) => {
+  const providerId = resolveLdapProviderId({ providerId: ldapProviderId });
+  if (!providerId) {
+    const err = new Error('ldapProviderId is required when multiple LDAP providers are configured');
+    err.status = 400;
+    err.code = 'LDAP_PROVIDER_REQUIRED';
+    throw err;
+  }
+  return providerId;
+};
+
+const deprovisionMissingLdapUsers = async (seenDns, summary, ldapProviderId) => {
+  const result = await query(
+    `SELECT user_id, ldap_dn FROM users
+     WHERE ldap_provider_id = $1 AND ldap_dn IS NOT NULL
+       AND is_deleted = false AND user_active_status = true`,
+    [ldapProviderId]
+  );
+
+  for (const row of result.rows) {
+    if (!seenDns.has(row.ldap_dn)) {
+      await deactivateUser(row.user_id, 'ldap_user_removed');
+      summary.recordsDeactivated += 1;
+    }
+  }
+};
+
+const syncUsersForProvider = async (ldapProviderId, triggeredBy = 'api') => {
+  const config = assertLdapConfigured(ldapProviderId);
+  const { auditId } = await startSyncAudit('users', triggeredBy, ldapProviderId);
 
   const summary = {
+    ldapProviderId,
     status: 'success',
     recordsProcessed: 0,
     recordsCreated: 0,
@@ -60,11 +90,12 @@ const syncUsers = async (triggeredBy = 'api') => {
         config.userSyncFilter,
         USER_SYNC_ATTRS
       );
-    });
+    }, ldapProviderId);
+
+    const { emailDomain } = getLdapConfig(ldapProviderId);
 
     for (const entry of entries) {
       summary.recordsProcessed += 1;
-      const { emailDomain } = getLdapConfig();
       const ldapUser = mapLdapEntryToUser(entry, { emailDomain });
       if (!ldapUser.username || !ldapUser.email) continue;
 
@@ -72,7 +103,7 @@ const syncUsers = async (triggeredBy = 'api') => {
 
       if (ldapUser.disabled) {
         const existing = ldapUser.ldap_dn
-          ? await findUserByLdapDn(ldapUser.ldap_dn)
+          ? await findUserByLdapDn(ldapUser.ldap_dn, ldapProviderId)
           : null;
         if (existing) {
           await deactivateUser(existing.user_id, 'ldap_account_disabled');
@@ -82,17 +113,20 @@ const syncUsers = async (triggeredBy = 'api') => {
       }
 
       const { platformRole } = resolveRolesFromMemberOf(
-        entry.memberOf || ldapUser.groups
+        entry.memberOf || ldapUser.groups,
+        ldapProviderId
       );
 
-      const before = ldapUser.ldap_dn ? await findUserByLdapDn(ldapUser.ldap_dn) : null;
-      await provisionUserFromLdap(ldapUser, platformRole);
+      const before = ldapUser.ldap_dn
+        ? await findUserByLdapDn(ldapUser.ldap_dn, ldapProviderId)
+        : null;
+      await provisionUserFromLdap(ldapUser, platformRole, ldapProviderId);
 
       if (!before) summary.recordsCreated += 1;
       else summary.recordsUpdated += 1;
     }
 
-    await deprovisionMissingLdapUsers(seenDns, summary);
+    await deprovisionMissingLdapUsers(seenDns, summary, ldapProviderId);
 
     await completeSyncAudit(auditId, summary);
     logLdapEvent('info', 'LDAP user sync finished', summary);
@@ -106,32 +140,41 @@ const syncUsers = async (triggeredBy = 'api') => {
   }
 };
 
-/**
- * Deactivate local LDAP-linked users no longer returned by directory sync.
- */
-const deprovisionMissingLdapUsers = async (seenDns, summary) => {
-  const result = await query(
-    `SELECT user_id, ldap_dn FROM users
-     WHERE ldap_dn IS NOT NULL AND is_deleted = false AND user_active_status = true`
-  );
-
-  for (const row of result.rows) {
-    if (!seenDns.has(row.ldap_dn)) {
-      await deactivateUser(row.user_id, 'ldap_user_removed');
-      summary.recordsDeactivated += 1;
-    }
+const syncUsers = async (triggeredBy = 'api', ldapProviderId) => {
+  if (ldapProviderId) {
+    return syncUsersForProvider(resolveSyncProviderId(ldapProviderId), triggeredBy);
   }
+
+  const providerIds = getLdapProviderIds();
+  if (!providerIds.length) {
+    const err = new Error('LDAP is not configured');
+    err.status = 503;
+    throw err;
+  }
+
+  if (providerIds.length === 1) {
+    return syncUsersForProvider(providerIds[0], triggeredBy);
+  }
+
+  const results = [];
+  for (const id of providerIds) {
+    results.push(await syncUsersForProvider(id, triggeredBy));
+  }
+
+  return {
+    success: true,
+    message: 'LDAP users synchronized for all providers',
+    providers: results
+  };
 };
 
-/**
- * Sync LDAP groups into role_groups and role_group_mappings.
- */
-const syncGroups = async (triggeredBy = 'api') => {
-  const config = assertLdapConfigured();
-  const { roleMapping } = getLdapConfig();
-  const { auditId } = await startSyncAudit('groups', triggeredBy);
+const syncGroupsForProvider = async (ldapProviderId, triggeredBy = 'api') => {
+  const config = assertLdapConfigured(ldapProviderId);
+  const { roleMapping } = getLdapConfig(ldapProviderId);
+  const { auditId } = await startSyncAudit('groups', triggeredBy, ldapProviderId);
 
   const summary = {
+    ldapProviderId,
     status: 'success',
     recordsProcessed: 0,
     recordsCreated: 0,
@@ -148,7 +191,7 @@ const syncGroups = async (triggeredBy = 'api') => {
         config.groupSyncFilter,
         GROUP_SYNC_ATTRS
       );
-    });
+    }, ldapProviderId);
 
     for (const entry of entries) {
       summary.recordsProcessed += 1;
@@ -156,12 +199,12 @@ const syncGroups = async (triggeredBy = 'api') => {
       if (!groupName) continue;
 
       const groupResult = await query(
-        `INSERT INTO role_groups (group_name, ldap_dn)
-         VALUES ($1, $2)
-         ON CONFLICT (group_name)
+        `INSERT INTO role_groups (group_name, ldap_dn, ldap_provider_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (ldap_provider_id, group_name) WHERE ldap_provider_id IS NOT NULL
          DO UPDATE SET ldap_dn = EXCLUDED.ldap_dn
          RETURNING group_id, group_name`,
-        [groupName, entry.dn || null],
+        [groupName, entry.dn || null, ldapProviderId],
         { isWrite: true }
       );
 
@@ -200,7 +243,37 @@ const syncGroups = async (triggeredBy = 'api') => {
   }
 };
 
+const syncGroups = async (triggeredBy = 'api', ldapProviderId) => {
+  if (ldapProviderId) {
+    return syncGroupsForProvider(resolveSyncProviderId(ldapProviderId), triggeredBy);
+  }
+
+  const providerIds = getLdapProviderIds();
+  if (!providerIds.length) {
+    const err = new Error('LDAP is not configured');
+    err.status = 503;
+    throw err;
+  }
+
+  if (providerIds.length === 1) {
+    return syncGroupsForProvider(providerIds[0], triggeredBy);
+  }
+
+  const results = [];
+  for (const id of providerIds) {
+    results.push(await syncGroupsForProvider(id, triggeredBy));
+  }
+
+  return {
+    success: true,
+    message: 'LDAP groups synchronized for all providers',
+    providers: results
+  };
+};
+
 module.exports = {
   syncUsers,
-  syncGroups
+  syncGroups,
+  syncUsersForProvider,
+  syncGroupsForProvider
 };

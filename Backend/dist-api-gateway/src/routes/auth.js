@@ -5,7 +5,11 @@ const authIntegration = require('../services/authIntegration');
 const logger = require('../utils/logger');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
 const { requireLdapConfigured } = require('../middleware/ldapMiddleware');
-const { isLdapAuthConfigured, getLdapConfig } = require('../ldap/config');
+const {
+  isLdapAuthConfigured,
+  listLdapProvidersPublic,
+  listLdapProvidersForDropdown
+} = require('../ldap/config');
 
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
@@ -238,21 +242,41 @@ router.post('/register',
   })
 );
 
-// LDAP availability (no credentials) — use with POST /login and useLdap
+/**
+ * Login dropdown: list AD/LDAP providers (public, no auth).
+ * Use returned id as ldapProviderId on POST /api/auth/login when useLdap=true.
+ */
+router.get(
+  '/ldap-providers',
+  asyncHandler((req, res) => {
+    const providers = listLdapProvidersForDropdown();
+    res.json({
+      success: true,
+      enabled: providers.length > 0,
+      multiProvider: providers.length > 1,
+      providers
+    });
+  })
+);
+
+// LDAP availability (no credentials) — extended detail for admin/diagnostics
 router.get(
   '/ldap-status',
   asyncHandler((req, res) => {
-    const enabled = isLdapAuthConfigured();
-    const cfg = enabled ? getLdapConfig() : null;
+    const providers = listLdapProvidersPublic();
+    const enabled = providers.length > 0;
 
     res.json({
       success: true,
       ldap: {
         enabled,
-        authMode: cfg?.authMode || null,
-        defaultRole: cfg?.defaultRole || null,
-        useGroupRoleMapping: cfg?.useGroupRoleMapping ?? false,
-        hasRoleMapping: Boolean(cfg && Object.keys(cfg.roleMapping || {}).length)
+        multiProvider: providers.length > 1,
+        providers,
+        /** @deprecated Use ldap.providers; kept for single-provider clients */
+        authMode: providers[0]?.authMode || null,
+        defaultRole: providers[0]?.defaultRole || null,
+        useGroupRoleMapping: providers[0]?.useGroupRoleMapping ?? false,
+        hasRoleMapping: providers[0]?.hasRoleMapping ?? false
       }
     });
   })
@@ -285,6 +309,12 @@ router.post('/login',
       .if((value, { req }) => !req.body.useLdap && value && String(value).includes('@'))
       .isEmail()
       .withMessage('Invalid email format'),
+    body('ldapProviderId')
+      .optional()
+      .trim()
+      .isLength({ min: 1, max: 64 })
+      .matches(/^[a-z0-9][a-z0-9_-]*$/)
+      .withMessage('ldapProviderId must be a lowercase slug (a-z, 0-9, _, -)'),
     body('username')
       .optional()
       .trim()
@@ -307,7 +337,7 @@ router.post('/login',
   validateRequest,
   requireLdapIfRequested,
   asyncHandler(async (req, res) => {
-    const { email, password, useLdap, username, guacTotp: guacTotpCamel } = req.body;
+    const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel } = req.body;
     // Local login resolves by user_name; email is optional (username-only is supported).
     const loginUsername = useLdap
       ? username
@@ -329,6 +359,7 @@ router.post('/login',
       email,
       password,
       useLdap,
+      ldapProviderId,
       guacTotp,
       tbpamForwardedFor,
       ...sessionMetaFromReq(req)

@@ -1,7 +1,8 @@
 const {
   assertLdapAuthConfigured,
   buildUserBindIdentity,
-  getLdapConfig
+  getLdapConfig,
+  resolveLdapProviderId
 } = require('../../ldap/config');
 const {
   withLdapClient,
@@ -33,8 +34,8 @@ const AUTH_ATTRS = [
   'userAccountControl'
 ];
 
-const mapEntryForLogin = (entry, loginUsername) => {
-  const { emailDomain } = getLdapConfig();
+const mapEntryForLogin = (entry, loginUsername, providerId) => {
+  const { emailDomain } = getLdapConfig(providerId);
   return mapLdapEntryToUser(entry, { loginUsername, emailDomain });
 };
 
@@ -69,16 +70,27 @@ const validatePassword = (password) => {
   return password;
 };
 
-/**
- * Search directory for user entry using service account.
- */
-const findLdapUserEntry = async (username) => {
-  const config = assertLdapAuthConfigured();
+const resolveProviderForLogin = ({ ldapProviderId, username, email }) => {
+  const providerId = resolveLdapProviderId({ providerId: ldapProviderId, username, email });
+  if (!providerId) {
+    const err = new Error(
+      'ldapProviderId is required (or use username@domain matching loginDomains)'
+    );
+    err.status = 400;
+    err.code = 'LDAP_PROVIDER_REQUIRED';
+    throw err;
+  }
+  return providerId;
+};
+
+const findLdapUserEntry = async (username, providerId) => {
+  const config = assertLdapAuthConfigured(providerId);
   const filter = buildUserSearchFilter(config.userFilter, username);
 
-  const entries = await withLdapClient(async (client) => {
-    return searchEntries(client, config.userSearchBase, filter, AUTH_ATTRS);
-  });
+  const entries = await withLdapClient(
+    async (client) => searchEntries(client, config.userSearchBase, filter, AUTH_ATTRS),
+    providerId
+  );
 
   if (!entries.length) {
     const err = new Error('Invalid username or password');
@@ -95,24 +107,24 @@ const findLdapUserEntry = async (username) => {
   return entries[0];
 };
 
-/**
- * Direct bind: authenticate as user@domain, then read their LDAP attributes.
- */
-const findLdapUserEntryDirect = async (username, password) => {
-  const config = assertLdapAuthConfigured();
+const findLdapUserEntryDirect = async (username, password, providerId) => {
+  const config = assertLdapAuthConfigured(providerId);
   const bindIdentity = buildUserBindIdentity(username, config);
 
   if (!bindIdentity) {
-    const err = new Error('LDAP direct auth requires LDAP_USER_DOMAIN or LDAP_NETBIOS_DOMAIN');
+    const err = new Error('LDAP direct auth requires userDomain or netbiosDomain on the provider');
     err.status = 503;
     throw err;
   }
 
   const filter = buildUserSearchFilter(config.userFilter, username);
 
-  const entries = await withLdapUserClient(bindIdentity, password, async (client) => {
-    return searchEntries(client, config.userSearchBase, filter, AUTH_ATTRS);
-  });
+  const entries = await withLdapUserClient(
+    bindIdentity,
+    password,
+    async (client) => searchEntries(client, config.userSearchBase, filter, AUTH_ATTRS),
+    providerId
+  );
 
   if (!entries.length) {
     const err = new Error('Invalid username or password');
@@ -129,44 +141,46 @@ const findLdapUserEntryDirect = async (username, password) => {
   return entries[0];
 };
 
-const finalizeLdapLogin = async (entry, safeUsername) => {
-  const ldapUser = mapEntryForLogin(entry, safeUsername);
+const finalizeLdapLogin = async (entry, safeUsername, providerId) => {
+  const ldapUser = mapEntryForLogin(entry, safeUsername, providerId);
 
   if (ldapUser.disabled) {
     const existing = ldapUser.ldap_dn
-      ? await findUserByLdapDn(ldapUser.ldap_dn)
-      : await findUserByUsername(safeUsername);
+      ? await findUserByLdapDn(ldapUser.ldap_dn, providerId)
+      : await findUserByUsername(safeUsername, providerId);
     if (existing) {
       await deactivateUser(existing.user_id, 'ldap_account_disabled');
     }
     const err = new Error('User account is disabled in directory');
     err.status = 403;
-    logLdapEvent('warn', 'LDAP login rejected: account disabled', { username: safeUsername });
+    logLdapEvent('warn', 'LDAP login rejected: account disabled', {
+      username: safeUsername,
+      ldapProviderId: providerId
+    });
     throw err;
   }
 
   const { platformRole } = resolveRolesFromMemberOf(
-    entry.memberof || entry.memberOf || ldapUser.groups
+    entry.memberof || entry.memberOf || ldapUser.groups,
+    providerId
   );
 
-  const user = await provisionUserFromLdap(ldapUser, platformRole);
+  const user = await provisionUserFromLdap(ldapUser, platformRole, providerId);
 
   logLdapEvent('info', 'LDAP login successful', {
     userId: user.user_id,
     username: user.user_name,
     roles: user.roles,
-    authMode: getLdapConfig().authMode
+    ldapProviderId: providerId,
+    authMode: getLdapConfig(providerId).authMode
   });
 
   return user;
 };
 
-/**
- * Service-account mode: search with service bind, then verify user password.
- */
-const authenticateLdapUserService = async (safeUsername, password) => {
-  const entry = await findLdapUserEntry(safeUsername);
-  const ldapUser = mapEntryForLogin(entry, safeUsername);
+const authenticateLdapUserService = async (safeUsername, password, providerId) => {
+  const entry = await findLdapUserEntry(safeUsername, providerId);
+  const ldapUser = mapEntryForLogin(entry, safeUsername, providerId);
 
   if (!ldapUser.ldap_dn) {
     const err = new Error('LDAP user entry is missing distinguished name');
@@ -175,11 +189,12 @@ const authenticateLdapUserService = async (safeUsername, password) => {
   }
 
   try {
-    await bindUser(ldapUser.ldap_dn, password);
+    await bindUser(ldapUser.ldap_dn, password, providerId);
   } catch (error) {
     logLdapEvent('warn', 'LDAP login failed: bind rejected', {
       username: safeUsername,
-      ldapDn: ldapUser.ldap_dn
+      ldapDn: ldapUser.ldap_dn,
+      ldapProviderId: providerId
     });
     if (error.status === 401) throw error;
     const err = new Error('Invalid username or password');
@@ -187,36 +202,36 @@ const authenticateLdapUserService = async (safeUsername, password) => {
     throw err;
   }
 
-  return finalizeLdapLogin(entry, safeUsername);
+  return finalizeLdapLogin(entry, safeUsername, providerId);
 };
 
-/**
- * Direct mode: bind as user UPN (no service account).
- */
-const authenticateLdapUserDirect = async (safeUsername, password) => {
-  const entry = await findLdapUserEntryDirect(safeUsername, password);
-  return finalizeLdapLogin(entry, safeUsername);
+const authenticateLdapUserDirect = async (safeUsername, password, providerId) => {
+  const entry = await findLdapUserEntryDirect(safeUsername, password, providerId);
+  return finalizeLdapLogin(entry, safeUsername, providerId);
 };
 
-/**
- * Authenticate against LDAP, provision/update local user, return user with roles.
- */
-const authenticateLdapUser = async ({ username, password }) => {
+const authenticateLdapUser = async ({ username, password, ldapProviderId, email }) => {
   const safeUsername = validateUsername(username);
   validatePassword(password);
 
-  assertLdapAuthConfigured();
-  const { authMode } = getLdapConfig();
+  const providerId = resolveProviderForLogin({
+    ldapProviderId,
+    username: safeUsername,
+    email
+  });
+
+  assertLdapAuthConfigured(providerId);
+  const { authMode } = getLdapConfig(providerId);
 
   try {
     if (authMode === 'direct') {
-      return authenticateLdapUserDirect(safeUsername, password);
+      return authenticateLdapUserDirect(safeUsername, password, providerId);
     }
 
     try {
-      return await authenticateLdapUserService(safeUsername, password);
+      return await authenticateLdapUserService(safeUsername, password, providerId);
     } catch (serviceError) {
-      const cfg = getLdapConfig();
+      const cfg = getLdapConfig(providerId);
       const canFallback =
         cfg.userDomain &&
         serviceError.code === 'LDAP_SERVICE_BIND_FAILED' &&
@@ -228,13 +243,15 @@ const authenticateLdapUser = async ({ username, password }) => {
 
       logLdapEvent('warn', 'LDAP service bind failed; falling back to direct user bind', {
         username: safeUsername,
+        ldapProviderId: providerId,
         adSubcode: serviceError.adSubcode
       });
-      return authenticateLdapUserDirect(safeUsername, password);
+      return authenticateLdapUserDirect(safeUsername, password, providerId);
     }
   } catch (error) {
     logLdapEvent('warn', 'LDAP login failed', {
       username: safeUsername,
+      ldapProviderId: providerId,
       authMode,
       status: error.status,
       code: error.code,

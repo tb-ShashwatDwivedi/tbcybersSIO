@@ -26,6 +26,8 @@ router.post(
   '/test-connection',
   verifyToken,
   requireLdapConfigured,
+  ldapSyncValidation,
+  validateRequest,
   asyncHandler(ldapController.testConnection)
 );
 

@@ -17,6 +17,12 @@ const ldapLoginValidation = [
 ];
 
 const ldapSyncValidation = [
+  body('ldapProviderId')
+    .optional()
+    .trim()
+    .isLength({ min: 1, max: 64 })
+    .matches(/^[a-z0-9][a-z0-9_-]*$/)
+    .withMessage('ldapProviderId must be a lowercase slug (a-z, 0-9, _, -)'),
   body('triggeredBy')
     .optional()
     .isString()

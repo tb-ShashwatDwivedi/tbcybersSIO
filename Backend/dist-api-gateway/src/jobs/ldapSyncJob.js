@@ -1,5 +1,5 @@
 const cron = require('node-cron');
-const { isLdapServiceConfigured } = require('../ldap/config');
+const { getLdapProviderIds, isLdapServiceConfigured } = require('../ldap/config');
 const { syncUsers, syncGroups } = require('../services/ldap/ldapSyncService');
 const logger = require('../utils/logger');
 
@@ -7,7 +7,6 @@ let scheduledTask = null;
 
 /**
  * Optional scheduled LDAP sync when LDAP_SYNC_CRON is set (standard cron expression).
- * Example: LDAP_SYNC_CRON every 30 minutes: 0 0/30 star-star-star-star
  */
 const startLdapSyncJob = () => {
   const cronExpr = process.env.LDAP_SYNC_CRON;
@@ -15,9 +14,10 @@ const startLdapSyncJob = () => {
     return null;
   }
 
-  if (!isLdapServiceConfigured()) {
+  const providerIds = getLdapProviderIds().filter((id) => isLdapServiceConfigured(id));
+  if (!providerIds.length) {
     logger.warn(
-      'LDAP_SYNC_CRON is set but LDAP service account is not configured; sync job not started'
+      'LDAP_SYNC_CRON is set but no LDAP provider has a service account configured; sync job not started'
     );
     return null;
   }
@@ -28,16 +28,18 @@ const startLdapSyncJob = () => {
 
   scheduledTask = cron.schedule(cronExpr, async () => {
     try {
-      logger.info('Scheduled LDAP sync started');
-      await syncGroups('cron');
-      await syncUsers('cron');
-      logger.info('Scheduled LDAP sync completed');
+      logger.info('Scheduled LDAP sync started', { providers: providerIds });
+      for (const providerId of providerIds) {
+        await syncGroups('cron', providerId);
+        await syncUsers('cron', providerId);
+      }
+      logger.info('Scheduled LDAP sync completed', { providers: providerIds });
     } catch (error) {
       logger.error('Scheduled LDAP sync failed', { error: error.message });
     }
   });
 
-  logger.info('LDAP sync cron job registered', { cron: cronExpr });
+  logger.info('LDAP sync cron job registered', { cron: cronExpr, providers: providerIds });
   return scheduledTask;
 };
 

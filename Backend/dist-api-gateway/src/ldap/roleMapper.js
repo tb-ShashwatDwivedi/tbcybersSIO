@@ -26,8 +26,9 @@ const normalizeGroupInput = (memberOf) => {
  * Default: fixed LDAP_DEFAULT_ROLE from env (useGroupRoleMapping=false).
  * Optional: map LDAP group CN -> role via LDAP_ROLE_MAPPING when enabled.
  */
-const resolveRolesFromMemberOf = (memberOf) => {
-  const { roleMapping, rolePriority, defaultRole, useGroupRoleMapping } = getLdapConfig();
+const resolveRolesFromMemberOf = (memberOf, providerId) => {
+  const { roleMapping, rolePriority, defaultRole, useGroupRoleMapping } =
+    getLdapConfig(providerId);
   const groupNames = normalizeGroupInput(memberOf);
 
   if (!useGroupRoleMapping) {

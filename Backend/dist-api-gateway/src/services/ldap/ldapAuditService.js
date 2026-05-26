@@ -15,16 +15,21 @@ const logLdapEvent = (level, message, meta = {}) => {
   }
 };
 
-const startSyncAudit = async (syncType, triggeredBy = 'api') => {
+const startSyncAudit = async (syncType, triggeredBy = 'api', ldapProviderId = null) => {
   const result = await query(
-    `INSERT INTO ldap_sync_audit (sync_type, triggered_by, status)
-     VALUES ($1, $2, 'running')
+    `INSERT INTO ldap_sync_audit (sync_type, triggered_by, ldap_provider_id, status)
+     VALUES ($1, $2, $3, 'running')
      RETURNING audit_id`,
-    [syncType, triggeredBy],
+    [syncType, triggeredBy, ldapProviderId],
     { isWrite: true }
   );
 
-  logLdapEvent('info', 'LDAP sync started', { syncType, triggeredBy, auditId: result.rows[0].audit_id });
+  logLdapEvent('info', 'LDAP sync started', {
+    syncType,
+    triggeredBy,
+    ldapProviderId,
+    auditId: result.rows[0].audit_id
+  });
   return { auditId: result.rows[0].audit_id };
 };
 

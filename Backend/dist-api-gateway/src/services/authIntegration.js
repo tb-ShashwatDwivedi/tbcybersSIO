@@ -1528,7 +1528,9 @@ const loginLdapUser = async (credentials) => {
   const loginUsername = credentials.username || credentials.email;
   const user = await ldapAuthService.authenticateLdapUser({
     username: loginUsername,
-    password: credentials.password
+    password: credentials.password,
+    ldapProviderId: credentials.ldapProviderId,
+    email: credentials.email
   });
 
   return finalizeUserLogin(user, credentials, { useLdap: true });

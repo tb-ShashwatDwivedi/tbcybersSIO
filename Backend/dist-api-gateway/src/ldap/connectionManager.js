@@ -35,7 +35,7 @@ const describeAdBindFailure = (message, { serviceAccount = false } = {}) => {
   }
 
   return serviceAccount
-    ? 'LDAP service account authentication failed. Verify LDAP_BIND_UPN and LDAP_BIND_PASSWORD with your AD administrator.'
+    ? 'LDAP service account authentication failed. Verify bind UPN/DN and password for this provider.'
     : 'Invalid username or password';
 };
 
@@ -49,13 +49,14 @@ const isBindFailureError = (error) => {
   );
 };
 
-const wrapServiceBindError = (error) => {
+const wrapServiceBindError = (error, config) => {
   if (!isBindFailureError(error)) {
     return error;
   }
   const subcode = extractAdSubcode(error.message);
   logger.error('LDAP service account bind failed', {
-    bindIdentity: getLdapConfig().bindIdentity,
+    ldapProviderId: config?.id,
+    bindIdentity: config?.bindIdentity,
     adSubcode: subcode,
     code: 'LDAP_SERVICE_BIND_FAILED'
   });
@@ -96,7 +97,7 @@ const normalizeEntry = (entry) => {
   return result;
 };
 
-const createLdapClient = (config = getLdapConfig()) => {
+const createLdapClient = (config) => {
   const clientOptions = {
     url: config.url,
     timeout: config.timeoutMs,
@@ -114,17 +115,17 @@ const createLdapClient = (config = getLdapConfig()) => {
 };
 
 /**
- * Run LDAP operations with automatic connect/unbind.
+ * Run LDAP operations with service-account bind and automatic connect/unbind.
  */
-const withLdapClient = async (operation) => {
-  const config = assertLdapConfigured();
+const withLdapClient = async (operation, providerId) => {
+  const config = assertLdapConfigured(providerId);
   const client = createLdapClient(config);
 
   try {
     try {
       await client.bind(config.bindIdentity, config.bindPassword);
     } catch (bindError) {
-      throw wrapServiceBindError(bindError);
+      throw wrapServiceBindError(bindError, config);
     }
     return await operation(client, config);
   } finally {
@@ -136,22 +137,16 @@ const withLdapClient = async (operation) => {
   }
 };
 
-const bindServiceAccount = async (client, config = getLdapConfig()) => {
+const bindServiceAccount = async (client, config) => {
   try {
     await client.bind(config.bindIdentity, config.bindPassword);
   } catch (bindError) {
-    throw wrapServiceBindError(bindError);
+    throw wrapServiceBindError(bindError, config);
   }
 };
 
-/**
- * Authenticate a user by binding with their DN and password.
- */
-/**
- * Bind as the end user (UPN or DOMAIN\\user), then run directory operations.
- */
-const withLdapUserClient = async (bindIdentity, password, operation) => {
-  const config = assertLdapAuthConfigured();
+const withLdapUserClient = async (bindIdentity, password, operation, providerId) => {
+  const config = assertLdapAuthConfigured(providerId);
   const client = createLdapClient(config);
 
   try {
@@ -170,8 +165,8 @@ const withLdapUserClient = async (bindIdentity, password, operation) => {
   }
 };
 
-const bindUser = async (userDn, password) => {
-  const config = assertLdapConfigured();
+const bindUser = async (userDn, password, providerId) => {
+  const config = assertLdapConfigured(providerId);
   const client = createLdapClient(config);
 
   try {
@@ -202,11 +197,8 @@ const searchEntries = async (client, base, filter, attributes = []) => {
   return entries.map(normalizeEntry);
 };
 
-/**
- * Validate LDAP connectivity, bind credentials, and base DN reachability.
- */
-const testLdapConnection = async () => {
-  const config = assertLdapConfigured();
+const testLdapConnection = async (providerId) => {
+  const config = assertLdapConfigured(providerId);
   const startedAt = Date.now();
 
   return withLdapClient(async (client) => {
@@ -228,6 +220,7 @@ const testLdapConnection = async () => {
       success: true,
       message: 'LDAP connection successful',
       details: {
+        ldapProviderId: config.id,
         url: config.url,
         baseDn: config.baseDn,
         userSearchBase: config.userSearchBase,
@@ -237,7 +230,7 @@ const testLdapConnection = async () => {
         latencyMs: Date.now() - startedAt
       }
     };
-  });
+  }, providerId);
 };
 
 module.exports = {
