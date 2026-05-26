@@ -55,7 +55,7 @@ const Table = forwardRef(({
       enableRowSelection,
     selectedRows=[],
       setSelectedRows,
-      extraParams = EMPTY_EXTRA_PARAMS,
+      extraParams = {},
       dataLoading = false,
       rowIdKey="id",
       returnIdsOnly = true,
@@ -360,6 +360,7 @@ const Table = forwardRef(({
   
 
     useEffect(() => {
+      console.log("extraParams",extraParams)
       if (dateBasedSearch && !startDate && !endDate) {
         return;
       }
@@ -374,7 +375,7 @@ const Table = forwardRef(({
     selectedAgent,
     refreshTrigger,
     searchQuery,
-    extraParams,
+    // extraParams, // not needed since api is already being called when the value of params change
   ]);
 
 
