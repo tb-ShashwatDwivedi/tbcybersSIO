@@ -1,3 +1,6 @@
+// Load .env before any module that opens DB connections or runs migrations
+const { envPath: loadedEnvPath } = require('./config/loadEnv');
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -7,7 +10,6 @@ const morgan = require('morgan');
 const https = require('https');
 const http = require('http');
 const fs = require('fs');
-const dotenv = require('dotenv');
 const { initializeDatabase } = require('./database/db');
 const { startUserCountUpdate } = require('./services/tbiamIntegration');
 const { getAgentRulesSpecificOrAbove } = require('./utils/backgroundJobs');
@@ -19,10 +21,6 @@ const startLicenseCron=require('./utils/licenseEngine');
   }, parseInt(process.env.SIEM_NOTIFICATION_INTERVAL) || 60000);
 
 //get agent rules 12 or above every 1 minute
-
-
-// Load .env from dist-api-gateway root (must run before other modules)
-const { envPath: loadedEnvPath } = require('./config/loadEnv');
 const logger = require('./utils/logger');
 const routes = require('./routes');
 const { createRouteProxies } = require('./middleware/proxy');
@@ -267,6 +265,9 @@ async function startServer() {
         })()
       )
     });
+
+    await initializeDatabase();
+    logger.info('Database schema ready (users, SSO tables, roles)');
 
     // Create HTTPS or HTTP server
     let server;

@@ -6,7 +6,8 @@ const logger = require('../utils/logger');
 const {
   isAccessTokenSessionValid,
   isRefreshTokenSessionValid,
-  touchUserSession
+  touchUserSession,
+  trimActiveSessionsForNewLogin
 } = require('./userSessionValidation');
 const {
   getSessionLifetimeSeconds,
@@ -267,6 +268,17 @@ const collectTbiamRolesFromUser = (user = {}) => {
   return [...out];
 };
 
+const normalizeTbiamRoleNameList = (roles) =>
+  [...new Set((Array.isArray(roles) ? roles : []).map(normalizeTbiamRoleKey).filter(Boolean))].sort();
+
+const tbiamRoleListsEqual = (storedRoles, tokenRoles) => {
+  const a = normalizeTbiamRoleNameList(
+    (Array.isArray(storedRoles) ? storedRoles : []).filter(isTbiamCatalogRoleName)
+  );
+  const b = normalizeTbiamRoleNameList(tokenRoles);
+  return a.length === b.length && a.every((r, i) => r === b[i]);
+};
+
 const httpsAgent = new (require('https').Agent)({ rejectUnauthorized: false });
 
 const getRbacServiceBaseUrl = async () => {
@@ -294,8 +306,10 @@ const syncTbiamRolesToRbacCatalog = async (externalUserId, roleNames) => {
 
 /** Sync SSO user roles into RBAC sso_user_role_mappings (realm-scoped). */
 const syncSsoRolesToRbacCatalog = async ({ ssoUserId, realm, keycloakId, username, roleNames }) => {
-  const names = (Array.isArray(roleNames) ? roleNames : []).filter(Boolean);
-  if (!ssoUserId || !realm || names.length === 0) return null;
+  const names = (Array.isArray(roleNames) ? roleNames : [])
+    .map((r) => normalizeTbiamRoleKey(r))
+    .filter(isTbiamCatalogRoleName);
+  if (!ssoUserId || !realm) return null;
   const rbacUrl = await getRbacServiceBaseUrl();
   const url = `${rbacUrl}/api/v1/rbac/catalog/sso-user-role-mappings/sync`;
   const response = await axios.post(
@@ -459,8 +473,8 @@ const getKeycloakAdminToken = async () => {
   return response.data?.access_token;
 };
 
-const fetchKeycloakRealmRolesForUser = async (adminToken, keycloakUserId) => {
-  const kc = getKeycloakConfig();
+const fetchKeycloakRealmRolesForUser = async (adminToken, keycloakUserId, realm = null) => {
+  const kc = getKeycloakConfig(realm ? { realm } : {});
   console.log('kc in fetchKeycloakRealmRolesForUser>>>>>>>', keycloakUserId);
   const url = `${kc.baseUrl}/admin/realms/${kc.realm}/users/${keycloakUserId}/role-mappings/realm`;
   const response = await axios.get(url, {
@@ -474,15 +488,16 @@ const fetchKeycloakRealmRolesForUser = async (adminToken, keycloakUserId) => {
   return roles.map(r => r.name).filter(Boolean);
 };
 
-const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames) => {
-  if (!Array.isArray(roleNames) || roleNames.length === 0) return null;
+const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames, username = null) => {
+  const names = normalizeTbiamRoleNameList(roleNames).filter(isTbiamCatalogRoleName);
+  const safeUsername = username ? String(username).trim() : null;
 
   await query('BEGIN', [], { isWrite: true });
   try {
     await query(`DELETE FROM sso_user_roles WHERE sso_user_id = $1`, [ssoUserId], { isWrite: true });
 
     const assigned = [];
-    for (const roleName of roleNames) {
+    for (const roleName of names) {
       const roleInsert = await query(
         `INSERT INTO roles (role_name)
          VALUES ($1)
@@ -494,10 +509,11 @@ const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames) => {
       const roleId = roleInsert.rows[0].role_id;
       assigned.push(roleInsert.rows[0].role_name);
       await query(
-        `INSERT INTO sso_user_roles (sso_user_id, role_id)
-         VALUES ($1, $2)
-         ON CONFLICT DO NOTHING`,
-        [ssoUserId, roleId],
+        `INSERT INTO sso_user_roles (sso_user_id, role_id, username)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (sso_user_id, role_id)
+         DO UPDATE SET username = COALESCE(EXCLUDED.username, sso_user_roles.username)`,
+        [ssoUserId, roleId, safeUsername],
         { isWrite: true }
       );
     }
@@ -754,13 +770,43 @@ const keycloakUserFromAccessToken = (accessToken, iamClientId) => {
   return {
     sub: decoded.sub,
     preferred_username: decoded.preferred_username || decoded.username || decoded.sub,
-    email: decoded.email || null,
+    email: decoded.email || decoded.mail || decoded.upn || null,
     given_name: decoded.given_name || null,
     family_name: decoded.family_name || null,
     iam_roles: iamRoles,
     keycloak_realm_roles: kr.realmRoles,
     keycloak_client_roles: kr.clientRoles
   };
+};
+
+const SSO_PLACEHOLDER_EMAIL_DOMAIN = 'sso.local';
+
+const normalizeSsoEmailLocalPart = (value, maxLen = 50) => {
+  const normalized = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return (normalized || 'user').slice(0, maxLen);
+};
+
+/**
+ * sso_users.user_email is NOT NULL; Keycloak may omit email on userinfo/JWT.
+ */
+const resolveSsoUserEmail = ({ email, username, realm, keycloakId, fallbackEmail }) => {
+  const direct = String(email || '').trim();
+  if (direct.includes('@')) {
+    return direct.slice(0, 100);
+  }
+
+  const existing = String(fallbackEmail || '').trim();
+  if (existing.includes('@')) {
+    return existing.slice(0, 100);
+  }
+
+  const local = normalizeSsoEmailLocalPart(username || keycloakId, 50);
+  const realmPart = normalizeSsoEmailLocalPart(realm, 30);
+  return `${local}@${realmPart}.${SSO_PLACEHOLDER_EMAIL_DOMAIN}`.slice(0, 100);
 };
 
 /**
@@ -845,6 +891,8 @@ const createOrUpdateUserFromKeycloak = async (
       throw err;
     }
 
+    const safeUsername = String(username || keycloakId || 'sso-user').trim();
+
     let iamRoles = Array.isArray(keycloakUser.iam_roles) ? keycloakUser.iam_roles : [];
     let keycloakRealmRoles = Array.isArray(keycloakUser.keycloak_realm_roles)
       ? keycloakUser.keycloak_realm_roles
@@ -853,19 +901,36 @@ const createOrUpdateUserFromKeycloak = async (
       keycloakUser.keycloak_client_roles && typeof keycloakUser.keycloak_client_roles === 'object'
         ? keycloakUser.keycloak_client_roles
         : {};
-    if (keycloakAccessToken && (!iamRoles.length || !keycloakRealmRoles.length)) {
+    if (keycloakAccessToken) {
       const decodedToken = decodeKeycloakToken(keycloakAccessToken);
       if (decodedToken) {
         iamRoles = extractIamRolesFromKeycloakToken(decodedToken, iamClientId);
         const kr = extractKeycloakRolesFromToken(decodedToken);
         keycloakRealmRoles = kr.realmRoles;
         keycloakClientRoles = kr.clientRoles;
-        logger.info('Extracted IAM roles from Keycloak token', {
+        logger.info('Extracted IAM roles from Keycloak access token', {
           userId: keycloakId,
           realm: realmName,
           iamRoles,
           keycloakRealmRoles
         });
+      }
+    }
+
+    if ((!iamRoles.length || !collectTbiamRolesFromUser({ iam_roles: iamRoles, keycloak_realm_roles: keycloakRealmRoles, keycloak_client_roles: keycloakClientRoles }).length) && keycloakId) {
+      try {
+        const adminToken = await getKeycloakAdminToken();
+        const realmRoleNames = await fetchKeycloakRealmRolesForUser(adminToken, keycloakId, realmName);
+        if (realmRoleNames.length) {
+          keycloakRealmRoles = realmRoleNames;
+          logger.info('Enriched SSO roles from Keycloak admin API', {
+            userId: keycloakId,
+            realm: realmName,
+            keycloakRealmRoles
+          });
+        }
+      } catch (e) {
+        logger.warn('Keycloak admin role fetch skipped', { error: e.message, keycloakId });
       }
     }
 
@@ -883,23 +948,50 @@ const createOrUpdateUserFromKeycloak = async (
     let user;
     if (existingUser.rows.length > 0) {
       const row = existingUser.rows[0];
+      const resolvedEmail = resolveSsoUserEmail({
+        email,
+        username: safeUsername,
+        realm: realmName,
+        keycloakId,
+        fallbackEmail: row.user_email
+      });
       await query(
         `UPDATE sso_users
          SET user_name = $1, first_name = $2, last_name = $3, user_email = $4, updated_at = CURRENT_TIMESTAMP
          WHERE sso_user_id = $5`,
-        [username, firstName, lastName, email, row.sso_user_id],
+        [safeUsername, firstName, lastName, resolvedEmail, row.sso_user_id],
         { isWrite: true }
       );
-      user = mapSsoUserRow({ ...row, user_name: username, user_email: email, first_name: firstName, last_name: lastName });
+      user = mapSsoUserRow({
+        ...row,
+        user_name: safeUsername,
+        user_email: resolvedEmail,
+        first_name: firstName,
+        last_name: lastName
+      });
       user.groups = [];
     } else {
+      const resolvedEmail = resolveSsoUserEmail({
+        email,
+        username: safeUsername,
+        realm: realmName,
+        keycloakId
+      });
+      if (!String(email || '').trim()) {
+        logger.info('SSO user has no Keycloak email; using placeholder', {
+          keycloakId,
+          realm: realmName,
+          userEmail: resolvedEmail
+        });
+      }
+
       await query('BEGIN', [], { isWrite: true });
 
       const userResult = await query(
         `INSERT INTO sso_users (user_name, user_email, first_name, last_name, user_active_status, keycloak_id, realm)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING sso_user_id, user_name, user_email, user_contact, first_name, last_name, user_active_status, realm, is_deleted, created_at, updated_at`,
-        [username, email, firstName, lastName, true, keycloakId, realmName],
+        [safeUsername, resolvedEmail, firstName, lastName, true, keycloakId, realmName],
         { isWrite: true }
       );
 
@@ -947,10 +1039,27 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   const kcConfig = getKeycloakConfig(kcOpts);
   const realm = user.realm || kcConfig.realm;
   const tbiamRoles = collectTbiamRolesFromUser(user);
-  if (tbiamRoles.length > 0) {
+  const storedTbiamRoles = (user.roles || []).filter(isTbiamCatalogRoleName);
+  const rolesChanged = !tbiamRoleListsEqual(storedTbiamRoles, tbiamRoles);
+  const shouldSyncRoles =
+    rolesChanged || tbiamRoles.length > 0 || storedTbiamRoles.length > 0;
+
+  if (shouldSyncRoles) {
+    if (rolesChanged) {
+      logger.info('SSO TB IAM roles changed since last login — updating gateway and RBAC', {
+        ssoUserId: user.sso_user_id,
+        username: user.user_name,
+        previousRoles: normalizeTbiamRoleNameList(storedTbiamRoles),
+        currentRoles: tbiamRoles
+      });
+    }
     try {
-      const assigned = await syncKeycloakRolesToSsoUser(user.sso_user_id, tbiamRoles);
-      if (assigned?.length) user.roles = assigned;
+      const assigned = await syncKeycloakRolesToSsoUser(
+        user.sso_user_id,
+        tbiamRoles,
+        user.user_name
+      );
+      user.roles = assigned?.length ? assigned : tbiamRoles.length ? tbiamRoles : user.roles;
     } catch (e) {
       logger.warn('TB IAM role sync to SSO DB failed', { error: e.message, ssoUserId: user.sso_user_id });
     }
@@ -1966,13 +2075,7 @@ const createUserSession = async (user, reqMeta = {}) => {
   await query('BEGIN', [], { isWrite: true });
   try {
     if (sso) {
-      await query(
-        `UPDATE sso_user_sessions
-         SET is_active = false, revoked = true, last_seen = CURRENT_TIMESTAMP
-         WHERE sso_user_id = $1 AND is_active = true`,
-        [user.sso_user_id],
-        { isWrite: true }
-      );
+      await trimActiveSessionsForNewLogin(user.sso_user_id, 'sso');
 
       const sessionResult = await query(
         `INSERT INTO sso_user_sessions (
@@ -1994,13 +2097,7 @@ const createUserSession = async (user, reqMeta = {}) => {
       return { session: sessionResult.rows[0], jwtId };
     }
 
-    await query(
-      `UPDATE user_sessions
-       SET is_active = false, revoked = true, last_seen = CURRENT_TIMESTAMP
-       WHERE user_id = $1 AND is_active = true`,
-      [user.user_id],
-      { isWrite: true }
-    );
+    await trimActiveSessionsForNewLogin(user.user_id, 'local');
 
     const sessionResult = await query(
       `INSERT INTO user_sessions (
