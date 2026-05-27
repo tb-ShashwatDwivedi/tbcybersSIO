@@ -6,6 +6,47 @@ const {
 } = require("../services/userSessionValidation");
 
 const verifyToken = async (req, res, next) => {
+  const buildAuthContext = (decoded) => {
+    const accountType =
+      decoded.account_type === 'sso' || decoded.auth_provider === 'keycloak'
+        ? 'sso'
+        : 'local';
+    const userId =
+      accountType === 'sso'
+        ? decoded.sso_user_id || decoded.user_id
+        : decoded.user_id || decoded.admin_id;
+    return {
+      accountType,
+      userId,
+      sessionId: decoded.session_id,
+      jwtId: decoded.jwt_id,
+    };
+  };
+
+  const attachUserToRequest = (decoded, authContext) => {
+    req.user = {
+      userId: authContext.userId,
+      ssoUserId:
+        decoded.sso_user_id || (authContext.accountType === 'sso' ? authContext.userId : null),
+      accountType: authContext.accountType,
+      realm: decoded.realm || decoded.keycloak_realm || null,
+      username: decoded.username,
+      email: decoded.email,
+      roles: Array.isArray(decoded.roles)
+        ? decoded.roles
+        : decoded.roles
+        ? [decoded.roles]
+        : [],
+      groups: Array.isArray(decoded.groups)
+        ? decoded.groups
+        : decoded.groups
+        ? [decoded.groups]
+        : [],
+      sessionId: authContext.sessionId,
+      jwtId: authContext.jwtId,
+    };
+  };
+
   try {
     let token = null;
     const authHeader = req.headers.authorization;
@@ -24,21 +65,21 @@ const verifyToken = async (req, res, next) => {
       });
     }
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || "supersecretkey"
-    );
-    
-    const accountType =
-      decoded.account_type === 'sso' || decoded.auth_provider === 'keycloak'
-        ? 'sso'
-        : 'local';
-    const userId =
-      accountType === 'sso'
-        ? decoded.sso_user_id || decoded.user_id
-        : decoded.user_id || decoded.admin_id;
-    const sessionId = decoded.session_id;
-    const jwtId = decoded.jwt_id;
+    let decoded;
+    let allowExpiredToken = false;
+    const jwtSecret = process.env.JWT_SECRET || "supersecretkey";
+    try {
+      decoded = jwt.verify(token, jwtSecret);
+    } catch (verifyError) {
+      if (verifyError.name !== "TokenExpiredError") {
+        throw verifyError;
+      }
+      // Keep users logged in while server-side session remains active.
+      decoded = jwt.verify(token, jwtSecret, { ignoreExpiration: true });
+      allowExpiredToken = true;
+    }
+
+    const { accountType, userId, sessionId, jwtId } = buildAuthContext(decoded);
 
     if (!userId || !sessionId || !jwtId) {
       return res.status(401).json({
@@ -58,40 +99,24 @@ const verifyToken = async (req, res, next) => {
     if (!sessionOk) {
       return res.status(401).json({
         error: "Unauthorized",
-        code: "SESSION_EXPIRED",
+        code: allowExpiredToken ? "TOKEN_EXPIRED" : "SESSION_EXPIRED",
         message:
-          "Your session has expired or is no longer active. Please sign in again.",
+          allowExpiredToken
+            ? "Your token has expired and no active session was found. Please sign in again."
+            : "Your session has expired or is no longer active. Please sign in again.",
       });
     }
 
     await touchUserSession(userId, sessionId, accountType);
 
-    req.user = {
-      userId,
-      ssoUserId: decoded.sso_user_id || (accountType === 'sso' ? userId : null),
-      accountType,
-      realm: decoded.realm || decoded.keycloak_realm || null,
-      username: decoded.username,
-      email: decoded.email,
-      roles: Array.isArray(decoded.roles)
-        ? decoded.roles
-        : decoded.roles
-        ? [decoded.roles]
-        : [],
-      groups: Array.isArray(decoded.groups)
-        ? decoded.groups
-        : decoded.groups
-        ? [decoded.groups]
-        : [],
-      sessionId,
-      jwtId,
-    };
+    attachUserToRequest(decoded, { accountType, userId, sessionId, jwtId });
     console.log("req.user", req.user);
     
 
     logger.debug("Token verified successfully", {
       userId: req.user.userId,
       roles: req.user.roles,
+      usedExpiredToken: allowExpiredToken,
     });
 
     next();
