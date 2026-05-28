@@ -1,2 +1,6 @@
 node_modules/
+.env
+.env.*
+!.env.example
 Backend/tb-rbac-backend/logs/auth-service.log
+Backend/tb-rbac-backend/logs/error.log
