@@ -96,7 +96,7 @@ export function syncTbiamSessionRoles(extraRoles = []) {
   };
   const enriched = enrichUserWithTbiamRoles(merged);
   try {
-    localStorage.setItem("user_info", JSON.stringify(enriched));
+    // localStorage.setItem("user_info", JSON.stringify(enriched));
   } catch {
     /* ignore */
   }
@@ -339,7 +339,7 @@ export function persistTbiamLoginResponse(payload) {
   }
 
   const enrichedUser = enrichUserWithTbiamRoles(d.user);
-  localStorage.setItem("user_info", JSON.stringify(enrichedUser));
+  // localStorage.setItem("user_info", JSON.stringify(enrichedUser));
   if (d.user?.keycloak_realm) {
     localStorage.setItem("tbiam_realm", String(d.user.keycloak_realm));
   }
