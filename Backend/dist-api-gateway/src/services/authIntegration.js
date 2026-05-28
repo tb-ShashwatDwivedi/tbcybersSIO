@@ -121,6 +121,24 @@ const buildCurrentUserResponse = async (user, decoded, accountType) => {
     keycloak_realm_roles: decoded.keycloak_realm_roles || user.keycloak_realm_roles || [],
     keycloak_client_roles: decoded.keycloak_client_roles || user.keycloak_client_roles || {}
   });
+  if (accountType === 'sso') {
+    const decodedClientRoles =
+      decoded.keycloak_client_roles && typeof decoded.keycloak_client_roles === 'object'
+        ? Object.values(decoded.keycloak_client_roles)
+            .flatMap((roles) => (Array.isArray(roles) ? roles : []))
+        : [];
+    formatted.roles = mergeRoleNames(
+      formatted.roles,
+      decoded.roles,
+      decoded.iam_roles,
+      decoded.keycloak_realm_roles,
+      decodedClientRoles,
+      formatted.iam_roles,
+      formatted.keycloak_realm_roles,
+      Object.values(formatted.keycloak_client_roles || {})
+        .flatMap((roles) => (Array.isArray(roles) ? roles : []))
+    );
+  }
 
   return {
     success: true,
@@ -270,6 +288,32 @@ const collectTbiamRolesFromUser = (user = {}) => {
 
 const normalizeTbiamRoleNameList = (roles) =>
   [...new Set((Array.isArray(roles) ? roles : []).map(normalizeTbiamRoleKey).filter(Boolean))].sort();
+
+const mergeRoleNames = (...roleLists) =>
+  [...new Set(roleLists.flatMap((list) => (Array.isArray(list) ? list : []))
+    .map((role) => String(role || '').trim())
+    .filter(Boolean))];
+
+const expandEquivalentRoles = (roles = []) => {
+  const expanded = new Set(
+    (Array.isArray(roles) ? roles : [])
+      .map((role) => String(role || '').trim())
+      .filter(Boolean)
+  );
+  const lower = new Set([...expanded].map((role) => role.toLowerCase()));
+
+  const hasTbiamAdmin = lower.has('tbiam-admin');
+  const hasCybersioAdmin = lower.has('cybersio-admin') || lower.has('admin');
+
+  if (hasTbiamAdmin || hasCybersioAdmin) {
+    expanded.add('tbiam-admin');
+    expanded.add('cybersio-admin');
+    expanded.add('admin');
+    expanded.add('tbsiemadmin');
+  }
+
+  return [...expanded];
+};
 
 const tbiamRoleListsEqual = (storedRoles, tokenRoles) => {
   const a = normalizeTbiamRoleNameList(
@@ -1038,6 +1082,7 @@ const createOrUpdateUserFromKeycloak = async (
 const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   const kcConfig = getKeycloakConfig(kcOpts);
   const realm = user.realm || kcConfig.realm;
+  const existingUserRoles = Array.isArray(user.roles) ? [...user.roles] : [];
   const tbiamRoles = collectTbiamRolesFromUser(user);
   const storedTbiamRoles = (user.roles || []).filter(isTbiamCatalogRoleName);
   const rolesChanged = !tbiamRoleListsEqual(storedTbiamRoles, tbiamRoles);
@@ -1059,7 +1104,10 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
         tbiamRoles,
         user.user_name
       );
-      user.roles = assigned?.length ? assigned : tbiamRoles.length ? tbiamRoles : user.roles;
+      user.roles = expandEquivalentRoles(mergeRoleNames(
+        existingUserRoles,
+        assigned?.length ? assigned : tbiamRoles
+      ));
     } catch (e) {
       logger.warn('TB IAM role sync to SSO DB failed', { error: e.message, ssoUserId: user.sso_user_id });
     }
@@ -1107,8 +1155,15 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   }
 
   const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
+  const mergedRoles = expandEquivalentRoles(
+    mergeRoleNames(user.roles, rbacClaims.roleNames, tbiamRoles)
+  );
   sessionPayload.rbac_role_names = rbacClaims.roleNames;
   sessionPayload.rbac_permissions = rbacClaims.permissions;
+  sessionPayload.roles = mergedRoles;
+  sessionPayload.iam_roles = expandEquivalentRoles(
+    mergeRoleNames(user.iam_roles, tbiamRoles, rbacClaims.roleNames)
+  );
 
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);
@@ -2170,8 +2225,11 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
   }
 
   const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
+  const mergedRoles = expandEquivalentRoles(mergeRoleNames(user.roles, rbacClaims.roleNames));
   sessionPayload.rbac_role_names = rbacClaims.roleNames;
   sessionPayload.rbac_permissions = rbacClaims.permissions;
+  sessionPayload.roles = mergedRoles;
+  sessionPayload.iam_roles = expandEquivalentRoles(mergeRoleNames(user.iam_roles, mergedRoles));
 
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);

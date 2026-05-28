@@ -78,6 +78,7 @@ const ENDPOINT_LABELS = {
   // "PUT /api/v1/rbac/users": "Update User",
   // "POST /api/v1/rbac/permissions": "Create Permission",
   // "DELETE /api/v1/rbac/permissions": "Delete Permission",
+  "POST /api/auth/sso/tbiam/logout": "User Logout",
   'POST /api/auth/signup': 'User Signup',
   'GET /api/auditlogs': 'List Audit Logs',
 

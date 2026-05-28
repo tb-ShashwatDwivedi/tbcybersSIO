@@ -6,6 +6,26 @@ const {
 } = require("../services/userSessionValidation");
 
 const verifyToken = async (req, res, next) => {
+  const expandEquivalentRoles = (roles = []) => {
+    const expanded = new Set(
+      (Array.isArray(roles) ? roles : [])
+        .map((role) => String(role || '').trim())
+        .filter(Boolean)
+    );
+    const lower = new Set([...expanded].map((role) => role.toLowerCase()));
+    const hasTbiamAdmin = lower.has('tbiam-admin');
+    const hasCybersioAdmin = lower.has('cybersio-admin') || lower.has('admin');
+
+    if (hasTbiamAdmin || hasCybersioAdmin) {
+      expanded.add('tbiam-admin');
+      expanded.add('cybersio-admin');
+      expanded.add('admin');
+      expanded.add('tbsiemadmin');
+    }
+
+    return [...expanded];
+  };
+
   const buildAuthContext = (decoded) => {
     const accountType =
       decoded.account_type === 'sso' || decoded.auth_provider === 'keycloak'
@@ -24,6 +44,11 @@ const verifyToken = async (req, res, next) => {
   };
 
   const attachUserToRequest = (decoded, authContext) => {
+    const tokenRoles = Array.isArray(decoded.roles)
+      ? decoded.roles
+      : decoded.roles
+      ? [decoded.roles]
+      : [];
     req.user = {
       userId: authContext.userId,
       ssoUserId:
@@ -32,11 +57,7 @@ const verifyToken = async (req, res, next) => {
       realm: decoded.realm || decoded.keycloak_realm || null,
       username: decoded.username,
       email: decoded.email,
-      roles: Array.isArray(decoded.roles)
-        ? decoded.roles
-        : decoded.roles
-        ? [decoded.roles]
-        : [],
+      roles: expandEquivalentRoles(tokenRoles),
       groups: Array.isArray(decoded.groups)
         ? decoded.groups
         : decoded.groups

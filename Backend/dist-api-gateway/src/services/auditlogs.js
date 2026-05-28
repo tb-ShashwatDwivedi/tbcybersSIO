@@ -19,6 +19,7 @@ function normalizePath(endpoint = '') {
 }
 
 function getEndpointLabel(method = '', endpoint = '') {
+    const requestPath = (endpoint || '').trim().split('?')[0];
     const normalizedPath = normalizePath(endpoint);
     const methodKey = method.toUpperCase().trim();
     let lookupPath = normalizedPath;
@@ -43,6 +44,19 @@ function getEndpointLabel(method = '', endpoint = '') {
     if (normalizedPath.startsWith('/api/')) {
       const fallbackKey = `${methodKey} /api/`;
       return ENDPOINT_LABELS[fallbackKey] || null;
+    }
+
+    // Match route labels that use Express-style params, e.g. /path/:id/action
+    for (const [labelKey, label] of Object.entries(ENDPOINT_LABELS)) {
+      if (!labelKey.startsWith(`${methodKey} `)) continue;
+      const routePath = labelKey.slice(methodKey.length + 1);
+      if (!routePath.includes(":")) continue;
+      const matcher = new RegExp(
+        `^${routePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:[^/]+/g, "[^/]+")}$`,
+      );
+      if (matcher.test(requestPath)) {
+        return label;
+      }
     }
 
     return null;

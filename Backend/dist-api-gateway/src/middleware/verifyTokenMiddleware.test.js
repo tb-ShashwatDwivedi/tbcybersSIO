@@ -56,6 +56,9 @@ describe("verifyToken middleware", () => {
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(req.user.userId).toBe(decoded.user_id);
+    expect(req.user.roles).toEqual(
+      expect.arrayContaining(["admin", "tbiam-admin", "cybersio-admin", "tbsiemadmin"]),
+    );
     expect(isAccessTokenSessionValid).toHaveBeenCalledWith(
       decoded.user_id,
       decoded.session_id,
@@ -95,6 +98,9 @@ describe("verifyToken middleware", () => {
       ignoreExpiration: true,
     });
     expect(req.user.accountType).toBe("sso");
+    expect(req.user.roles).toEqual(
+      expect.arrayContaining(["tbiam-admin", "admin", "cybersio-admin", "tbsiemadmin"]),
+    );
   });
 
   it("rejects expired token when active session no longer exists", async () => {
