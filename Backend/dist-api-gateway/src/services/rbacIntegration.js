@@ -9,6 +9,7 @@ const router = express.Router();
 // Add JSON parsing middleware specifically for RBAC routes
 router.use(express.json({ limit: '10mb' }));
 
+
 // Apply validation middleware
 const validateRequest = (req, res, next) => {
   const errors = validationResult(req);

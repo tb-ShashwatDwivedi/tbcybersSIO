@@ -1,132 +1,201 @@
-require("dotenv").config(); // Load environment variables from .env file
-const { Pool } = require("pg");
+require('dotenv').config();
+const { Pool } = require('pg');
 
+const pgHosts = process.env.PGHOST
+  ? (process.env.PGHOST.startsWith('[')
+    ? JSON.parse(process.env.PGHOST)
+    : [process.env.PGHOST])
+  : ['localhost'];
 
-// Postgres DB Configurations
+const parsedPoolMax = Number.parseInt(
+  process.env.PGPOOL_MAX || process.env.PG_POOL_MAX || '15',
+  10
+);
 
-// console.log("process.env.PGHOST", process.env.PGHOST);
-
-const pgHosts = process.env.PGHOST 
-  ? (process.env.PGHOST.startsWith('[') 
-      ? JSON.parse(process.env.PGHOST) 
-      : [process.env.PGHOST])
-  : ['localhost']; // Ensure it's always an array with default
-  // console.log("pgHosts", pgHosts);
-
-// Database connection configuration
 const dbConfig = {
   user: process.env.PGUSER,
   password: process.env.PGPASSWORD,
   database: process.env.PGDATABASE,
-  port: process.env.PGPORT || 5432, // Default to 5432 if not specified
-  max: 300, // Max number of connections in the pool (strict limit)
-
+  port: process.env.PGPORT || 5432,
+  max: Number.isFinite(parsedPoolMax) && parsedPoolMax > 0 ? parsedPoolMax : 15,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
 };
 
-// Function to create a connection pool for a given host
 const createPool = (host) => new Pool({ ...dbConfig, host });
 
-// Function to check if a database is primary
 const isPrimary = async (pool) => {
-  let client;
   try {
-    client = await pool.connect();
-    const res = await client.query("SELECT pg_is_in_recovery() AS is_recovery;");
+    const res = await pool.query('SELECT pg_is_in_recovery() AS is_recovery;');
     return !res.rows[0].is_recovery;
   } catch (err) {
     console.error(`Error checking primary status: ${err.message}`);
     return false;
-  } finally {
-    if (client) client.release();
   }
 };
 
-// Function to check if a database pool is healthy (can connect)
 const isHealthy = async (pool) => {
-  let client;
   try {
-    client = await pool.connect();
-    await client.query("SELECT 1"); // Simple query to check connectivity
+    await pool.query('SELECT 1');
     return true;
   } catch (err) {
     console.error(`Error checking health for host ${pool.options.host}: ${err.message}`);
     return false;
-  } finally {
-    if (client) client.release();
   }
 };
 
-// Initialize primary and secondary DB pools
 let primaryDBPool = null;
 let secondaryDBPool = null;
+let poolUpdatePromise = null;
+let lastPoolRefreshAt = 0;
 
-// Function to determine and update primary and secondary databases
-const updatePrimaryAndSecondary = async () => {
-  let newPrimary = null;
-  let newSecondary = null;
+const POOL_REFRESH_COOLDOWN_MS = 30000;
 
-  for (const host of pgHosts) {
-    const pool = createPool(host);
-    const healthy = await isHealthy(pool);
-
-    if (healthy) {
-      const isPrimaryDB = await isPrimary(pool);
-      if (!newPrimary && isPrimaryDB) {
-        newPrimary = pool;
-      } else if (!newSecondary && !isPrimaryDB) {
-        newSecondary = pool;
-      } else {
-        await pool.end(); // Close unused pools
-      }
-    } else {
-      console.error(`Host ${host} is unhealthy and will not be used.`);
-      await pool.end();
-    }
+const closePoolSafely = async (pool) => {
+  if (!pool) {
+    return;
   }
 
-  // Handle single database scenario
-  if (pgHosts.length === 1) {
-    newPrimary = createPool(pgHosts[0]); // Only one DB, make it primary
-    newSecondary = null; // No secondary
+  try {
+    await pool.end();
+  } catch (err) {
+    console.error(`Error closing pool for host ${pool.options?.host}: ${err.message}`);
   }
-   
-
-  primaryDBPool = newPrimary;
-  secondaryDBPool = newSecondary;
-
-  // console.log(
-  //   `Database roles updated. Primary: ${primaryDBPool?.options.host}, Secondary: ${secondaryDBPool?.options.host || "None"}`
-  // );
 };
 
-// Function to get the current primary database pool
+const updatePrimaryAndSecondary = async () => {
+  if (poolUpdatePromise) {
+    return poolUpdatePromise;
+  }
+
+  poolUpdatePromise = (async () => {
+    const previousPrimary = primaryDBPool;
+    const previousSecondary = secondaryDBPool;
+
+    let newPrimary = null;
+    let newSecondary = null;
+    const orphanPools = [];
+
+    try {
+      for (const host of pgHosts) {
+        const pool = createPool(host);
+        const healthy = await isHealthy(pool);
+
+        if (!healthy) {
+          await closePoolSafely(pool);
+          continue;
+        }
+
+        const isPrimaryDB = await isPrimary(pool);
+        if (!newPrimary && isPrimaryDB) {
+          newPrimary = pool;
+        } else if (!newSecondary && !isPrimaryDB && pgHosts.length > 1) {
+          newSecondary = pool;
+        } else {
+          orphanPools.push(pool);
+        }
+      }
+
+      if (!newPrimary && pgHosts.length === 1) {
+        const pool = createPool(pgHosts[0]);
+        if (await isHealthy(pool)) {
+          newPrimary = pool;
+        } else {
+          await closePoolSafely(pool);
+        }
+      }
+
+      if (!newPrimary) {
+        throw new Error(`No healthy PostgreSQL host available (${pgHosts.join(', ')})`);
+      }
+
+      primaryDBPool = newPrimary;
+      secondaryDBPool = newSecondary;
+
+      if (previousPrimary && previousPrimary !== newPrimary) {
+        await closePoolSafely(previousPrimary);
+      }
+
+      if (
+        previousSecondary &&
+        previousSecondary !== newSecondary &&
+        previousSecondary !== newPrimary
+      ) {
+        await closePoolSafely(previousSecondary);
+      }
+
+      for (const pool of orphanPools) {
+        await closePoolSafely(pool);
+      }
+
+      lastPoolRefreshAt = Date.now();
+    } catch (err) {
+      for (const pool of orphanPools) {
+        await closePoolSafely(pool);
+      }
+      throw err;
+    }
+  })();
+
+  try {
+    return await poolUpdatePromise;
+  } finally {
+    poolUpdatePromise = null;
+  }
+};
+
+const shouldRefreshPoolsOnError = (error) => {
+  const message = String(error?.message || '');
+  const code = error?.code;
+
+  if (code === '53300') {
+    return false;
+  }
+
+  if (
+    message.includes('too many clients') ||
+    message.includes('remaining connection slots are reserved')
+  ) {
+    return false;
+  }
+
+  return (
+    message.includes('connection') ||
+    code === 'ECONNRESET' ||
+    code === '57P01' ||
+    code === '08006'
+  );
+};
+
+const refreshPoolsIfAllowed = async () => {
+  const now = Date.now();
+  if (now - lastPoolRefreshAt < POOL_REFRESH_COOLDOWN_MS) {
+    return;
+  }
+
+  await updatePrimaryAndSecondary();
+};
+
 const getPrimaryDatabase = async () => {
   if (!primaryDBPool) {
-    console.log("Initializing primary database...");
     await updatePrimaryAndSecondary();
   }
+
   return primaryDBPool;
 };
 
-// Function to get the current secondary database pool
 const getSecondaryDatabase = async () => {
-  if (!secondaryDBPool) {
-    // console.log("Secondary database not available, using primary database instead");
+  if (!primaryDBPool) {
     await updatePrimaryAndSecondary();
-    return await getPrimaryDatabase();
   }
-  return secondaryDBPool;
+
+  return secondaryDBPool || primaryDBPool;
 };
-
-
-
-// Log every 5 seconds for debugging
 
 module.exports = {
   getPrimaryDatabase,
   getSecondaryDatabase,
   updatePrimaryAndSecondary,
- 
+  shouldRefreshPoolsOnError,
+  refreshPoolsIfAllowed,
 };
-
-

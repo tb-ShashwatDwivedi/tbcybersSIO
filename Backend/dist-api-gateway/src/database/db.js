@@ -1,7 +1,12 @@
 require('../config/loadEnv');
 const { Pool } = require('pg');
 // const console = require('./console');
-const { getPrimaryDatabase, getSecondaryDatabase, updatePrimaryAndSecondary } = require('../config/ha_config');
+const {
+  getPrimaryDatabase,
+  getSecondaryDatabase,
+  shouldRefreshPoolsOnError,
+  refreshPoolsIfAllowed,
+} = require('../config/ha_config');
 
 let schemaInitPromise = null;
 
@@ -190,9 +195,14 @@ const createTableQueries = [
        USING users u
        WHERE ur.user_id = u.user_id AND u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> '';
 
-       DELETE FROM user_role_groups urg
-       USING users u
-       WHERE urg.user_id = u.user_id AND u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> '';
+      IF EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'user_role_groups'
+      ) THEN
+        DELETE FROM user_role_groups urg
+        USING users u
+        WHERE urg.user_id = u.user_id AND u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> '';
+      END IF;
 
        DELETE FROM users u WHERE u.keycloak_id IS NOT NULL AND TRIM(u.keycloak_id) <> '';
      END IF;
@@ -768,13 +778,16 @@ const runSchemaMigrations = async () => {
     throw new Error('Primary database pool is not available — check PGHOST/PGUSER/PGPASSWORD/PGDATABASE');
   }
 
-  let failedIndex = null;
+  const failedStatements = [];
   for (const [index, sql] of createTableQueries.entries()) {
     try {
       await pool.query(sql);
       console.log(`table created successfully :  ${index}`);
     } catch (error) {
-      failedIndex = index;
+      failedStatements.push({
+        index,
+        error: error.message,
+      });
       console.error(`Error creating table at index ${index}:`, error.message);
     }
   }
@@ -782,8 +795,45 @@ const runSchemaMigrations = async () => {
   await ensureSsoSchema(pool);
   console.info('SSO schema ensured (sso_users, sso_user_roles, sso_user_sessions)');
 
-  if (failedIndex !== null) {
-    await updatePrimaryAndSecondary();
+  if (failedStatements.length > 0) {
+    const retryFailures = [];
+
+    // Retry failed statements once after the first pass so statements that depend
+    // on later-created objects can still succeed on fresh databases.
+    for (const failed of failedStatements) {
+      try {
+        await pool.query(createTableQueries[failed.index]);
+        console.log(`retry succeeded for schema statement index: ${failed.index}`);
+      } catch (retryError) {
+        retryFailures.push({
+          index: failed.index,
+          error: retryError.message,
+        });
+        console.error(`Retry failed for schema statement index ${failed.index}:`, retryError.message);
+      }
+    }
+
+    if (retryFailures.length > 0) {
+      throw new Error(
+        `Schema migration failed for ${retryFailures.length} statements after retry. ` +
+        `First failure index ${retryFailures[0].index}: ${retryFailures[0].error}`
+      );
+    }
+  }
+
+  const requiredTablesCheck = await pool.query(`
+    SELECT table_name
+    FROM information_schema.tables
+    WHERE table_schema = 'public'
+      AND table_name IN ('users', 'user_sessions', 'sso_user_sessions')
+  `);
+
+  const availableTables = new Set(requiredTablesCheck.rows.map((row) => row.table_name));
+  const missingTables = ['users', 'user_sessions', 'sso_user_sessions']
+    .filter((name) => !availableTables.has(name));
+
+  if (missingTables.length > 0) {
+    throw new Error(`Critical auth/session tables missing: ${missingTables.join(', ')}`);
   }
 };
 
@@ -892,15 +942,10 @@ const query = async (text, params = [], options = {}) => {
       paramCount: Array.isArray(params) ? params.length : 0
     });
 
-    // For connection-related errors, try to refresh connections
-    if (error.message.includes('too many clients') ||
-      error.message.includes('connection') ||
-      error.code === 'ECONNRESET') {
-
+    if (shouldRefreshPoolsOnError(error)) {
       console.info('Attempting to refresh database connections due to connection error');
-      await updatePrimaryAndSecondary();
+      await refreshPoolsIfAllowed();
 
-      // Retry the query once after updating connections
       try {
         pool = isWrite ? await getPrimaryDatabase() : await getSecondaryDatabase();
         if (!pool) {
@@ -913,14 +958,13 @@ const query = async (text, params = [], options = {}) => {
       } catch (retryError) {
         console.error('Query failed after connection refresh', {
           error: retryError.message,
-          query: text.substring(0, 100) + '...'
+          query: text.substring(0, 100) + '...',
         });
         throw retryError;
       }
-    } else {
-      // Re-throw non-connection errors immediately
-      throw error;
     }
+
+    throw error;
   }
 };
 
@@ -971,18 +1015,12 @@ const upsertData = async (tableName, data, uniqueColumns, options = {}) => {
   } catch (error) {
     console.error('Upsert error', { tableName, error });
 
-    // If there's an error, try to update the database connections
-    await updatePrimaryAndSecondary();
-
-    // Retry the upsert once after updating connections
-    try {
-      const pool = await getPrimaryDatabase();
-      // Retry the same operation
-      return await upsertData(tableName, data, uniqueColumns, options);
-    } catch (retryError) {
-      console.error('Upsert failed after connection update', retryError);
-
+    if (shouldRefreshPoolsOnError(error)) {
+      await refreshPoolsIfAllowed();
+      return upsertData(tableName, data, uniqueColumns, options);
     }
+
+    throw error;
   }
 };
 
@@ -1009,11 +1047,12 @@ const checkDatabaseHealth = async () => {
     };
   } catch (error) {
     console.error('Database health check failed:', error);
-    // Try to update connections on health check failure
-    await updatePrimaryAndSecondary();
+    if (shouldRefreshPoolsOnError(error)) {
+      await refreshPoolsIfAllowed();
+    }
     return {
       primary: false,
-      secondary: false
+      secondary: false,
     };
   }
 };

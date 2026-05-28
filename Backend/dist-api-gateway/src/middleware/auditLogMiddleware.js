@@ -1,5 +1,25 @@
 const { query } = require('../database/db');
 const { buildSummary } = require('../services/auditlogs');
+const jwt = require('jsonwebtoken');
+
+const getTokenUsername = (req) => {
+    try {
+        const authHeader = req.headers?.authorization || '';
+        if (!authHeader.startsWith('Bearer ')) return null;
+        const token = authHeader.slice(7).trim();
+        if (!token) return null;
+
+        const decoded = jwt.decode(token) || {};
+        return (
+            decoded.username ||
+            decoded.preferred_username ||
+            decoded.email ||
+            null
+        );
+    } catch (error) {
+        return null;
+    }
+};
 
 const auditMiddleware = ({
     productId = null,
@@ -18,11 +38,20 @@ const auditMiddleware = ({
                 // Skip refresh-token endpoint from audit logs
 
                 // console.log("req.path:::::::",req.path);
-                
+                // fix this soon  this if-else block is not good
                 if (req.path === "/api/auth/refresh-token") {
                     return;
                 }
                 if (req.path === "/tbsiem/download/csv/history") {
+                  
+                    return;
+                }
+                if (req.path === "/api/v1/rbac/catalog/external-user-role-mappings") {
+                  
+                    return;
+                }
+                const requestPath = (req.originalUrl || req.path || "").split("?")[0];
+                if (/^\/api\/v1\/rbac\/catalog\/external-user-role-mappings\/role\/[^/]+$/.test(requestPath)) {
                     return;
                 }
 
@@ -36,16 +65,90 @@ const auditMiddleware = ({
                 }
 
                 const responseTime = Date.now() - start;
-                const username =
+                const tokenUsername = getTokenUsername(req);
+                const isDeleteUserApi = req.method === 'DELETE' && requestPath.startsWith('/api/auth/');
+                const isCreateUserApi =
+                    req.method === 'POST' &&
+                    (requestPath === '/api/auth/register' || requestPath === '/api/auth/signup');
+                const isUpdateUserApi =
+                    req.method === 'PUT' && /^\/api\/auth\/[^/?#]+$/.test(requestPath);
+                const deletedUserFromPath = isDeleteUserApi
+                    ? (requestPath.match(/^\/api\/auth\/([^/?#]+)$/)?.[1] || null)
+                    : null;
+                const deletedUserIdentifier = isDeleteUserApi
+                    ? (
+                        req.body?.deletedUsername ||
+                        req.body?.username ||
+                        req.body?.email ||
+                        req.query?.username ||
+                        req.query?.email ||
+                        req.params?.username ||
+                        req.params?.userId ||
+                        deletedUserFromPath ||
+                        null
+                    )
+                    : null;
+
+                const actorUsername =
                     req.user?.username ||
+                    tokenUsername ||
+                    req.body?.currentUsername ||
+                    req.body?.currentUserName ||
+                    req.body?.requestedBy ||
+                    req.body?.updatedBy ||
                     req.body?.username ||
                     req.body?.email ||
+                   
                     null;
+
+                let deletedUsername = null;
+                let targetUserId = null;
+                if (isDeleteUserApi || isUpdateUserApi) {
+                    targetUserId =
+                        req.params?.userId ||
+                        requestPath.match(/^\/api\/auth\/([^/?#]+)$/)?.[1] ||
+                        null;
+                }
+                if (targetUserId) {
+                    const targetUserResult = await query(
+                        `SELECT user_name FROM users WHERE user_id = $1 LIMIT 1`,
+                        [targetUserId]
+                    );
+                    deletedUsername = targetUserResult.rows?.[0]?.user_name || null;
+                }
+
+                const username = actorUsername;
 
                 const userId =
                     req.user?.userId || null;
 
-                const summary = buildSummary(req.method, req.originalUrl, res.statusCode);
+                let summary = buildSummary(req.method, req.originalUrl, res.statusCode);
+                const outcome = res.statusCode >= 200 && res.statusCode < 300 ? 'Success' : 'Failed';
+                if (isDeleteUserApi) {
+                    const deletedUserSummaryName = deletedUsername || deletedUserIdentifier;
+                    summary = deletedUserSummaryName
+                        ? `Delete User (${deletedUserSummaryName}) - ${outcome}`
+                        : `Delete User - ${outcome}`;
+                }
+                if (isCreateUserApi) {
+                    const createdUsername =
+                        req.body?.username ||
+                        req.body?.email ||
+                        null;
+                    summary = createdUsername
+                        ? `User Create (${createdUsername}) - ${outcome}`
+                        : `User Create - ${outcome}`;
+                }
+                if (isUpdateUserApi) {
+                    const updatedUsername =
+                        req.body?.username ||
+                        deletedUsername ||
+                        targetUserId ||
+                        null;
+                    summary = updatedUsername
+                        ? `Update User (${updatedUsername}) - ${outcome}`
+                        : `Update User - ${outcome}`;
+                }
                 await query(
                     `
                     INSERT INTO cybersio_audit_logs
@@ -67,7 +170,9 @@ const auditMiddleware = ({
                         responseTime,
                         {
                             query: req.query,
-                            params: req.params
+                            params: req.params,
+                            deletedUser: deletedUsername || deletedUserIdentifier,
+                            targetUserId
                         },
                         summary
                     ],

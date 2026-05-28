@@ -469,10 +469,26 @@ registerProxyRoute({
 /**
  * RBAC
  */
+// registerProxyRoute({
+//   route: '/api/v1/rbac',
+//   serviceName: 'RBAC',
+//   envVarName: 'RBAC_SERVICE_URL',
+//   authMiddleware,
+//   auditMiddleware({
+//     serviceName: 'cybersio-audit-logs'
+//   })
+//   fallbackTarget: 'https://192.168.0.178:9006',
+//   healthPath: '/health',
+//   targetSuffixToStrip: '/api/v1/rbac'
+// });
+
 registerProxyRoute({
   route: '/api/v1/rbac',
   serviceName: 'RBAC',
   envVarName: 'RBAC_SERVICE_URL',
+  enableAudit: true,
+  verifyAuth: true,
+  auditServiceName: 'cybersio-rbac',
   fallbackTarget: 'https://192.168.0.178:9006',
   healthPath: '/health',
   targetSuffixToStrip: '/api/v1/rbac'
