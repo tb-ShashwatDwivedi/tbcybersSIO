@@ -218,27 +218,41 @@ router.post('/register',
     } = req.body;
     console.log('req.body in register> ', req.body);
 
-    const result = await authIntegration.registerUser({
-      username,
-      email,
-      password,
-      user_contact,
-      first_name,
-      last_name,
-      user_active_status,
-      groups,
-      roles,
-      admin_id: admin_id || null,
-      ...sessionMetaFromReq(req)
-    });
+    try {
+      const result = await authIntegration.registerUser({
+        username,
+        email,
+        password,
+        user_contact,
+        first_name,
+        last_name,
+        user_active_status,
+        groups,
+        roles,
+        admin_id: admin_id || null,
+        ...sessionMetaFromReq(req)
+      });
 
-    logger.info('User registered via gateway', {
-      email,
-      username,
-      userId: result.user?.user_id
-    });
+      logger.info('User registered via gateway', {
+        email,
+        username,
+        userId: result.user?.user_id
+      });
 
-    res.status(201).json(result);
+      res.status(201).json(result);
+    } catch (error) {
+      if (
+        error.code === 'ADMIN_LICENSE_LIMIT_EXCEEDED'
+        || error.code === 'USER_LICENSE_LIMIT_EXCEEDED'
+      ) {
+        return res.status(error.status || 403).json({
+          success: false,
+          message: error.message
+        });
+      }
+
+      throw error;
+    }
   })
 );
 
