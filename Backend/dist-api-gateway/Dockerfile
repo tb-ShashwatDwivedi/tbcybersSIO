@@ -1,15 +1,10 @@
 FROM tb-cybersio-base:latest
 
-# Set working directory
 WORKDIR /app
 
-# Copy the dist directory containing bundle files
 COPY dist/ ./dist/
-# COPY certificate.pem /opt/certificate.pem
-# COPY key.pem /opt/key.pem
+RUN cd /app/dist && npm install --only=production --legacy-peer-deps
 
-# Expose the port
 EXPOSE 9007
 
-# Run the application from dist directory
 CMD ["bash", "-c", "pm2 start --name=dist-api-gateway \"node dist/bundle.js\" && tail -f /dev/null"]

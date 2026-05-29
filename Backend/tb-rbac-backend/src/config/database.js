@@ -241,13 +241,13 @@ class Database {
           description = EXCLUDED.description,
           updated_at = CURRENT_TIMESTAMP
       `);
-      await client.query(`
-        INSERT INTO roles (role_name, product, status, description)
-        VALUES ('tbpam-default', $1::jsonb, 'active', 'Default TB PAM catalog role')
-        ON CONFLICT (role_name) DO UPDATE SET
-          product = COALESCE(EXCLUDED.product, roles.product),
-          updated_at = CURRENT_TIMESTAMP
-      `, [JSON.stringify([{"label": "tbpam", "value": "tbpam"}])]);
+      // Catalog roles: insert row without product; default product only when column is empty.
+      await this.seedCatalogRoleRow(client, {
+        roleName: 'tbpam-default',
+        status: 'active',
+        description: 'Default TB PAM catalog role',
+        defaultProduct: [{ label: 'tbpam', value: 'tbpam' }]
+      });
       await client.query(`
         INSERT INTO role_perms_mappings (role_id, perm_id)
         SELECT r.id, p.id
@@ -268,28 +268,33 @@ class Database {
           description = EXCLUDED.description,
           updated_at = CURRENT_TIMESTAMP
       `);
-      const tbiamProduct = JSON.stringify([{ label: 'tbiam', value: 'tbiam' }]);
-      await client.query(`
-        INSERT INTO roles (role_name, product, status, description)
-        VALUES
-          ('tbiam-admin', $1::jsonb, 'active', 'TB IAM admin — /iam console'),
-          ('tbiam-manager', $1::jsonb, 'active', 'TB IAM manager — /iamuser'),
-          ('tbiam-user', $1::jsonb, 'active', 'TB IAM end user — /iamuser')
-        ON CONFLICT (role_name) DO UPDATE SET
-          product = COALESCE(EXCLUDED.product, roles.product),
-          updated_at = CURRENT_TIMESTAMP
-      `, [tbiamProduct]);
+      const tbiamProduct = [{ label: 'tbiam', value: 'tbiam' }];
+      for (const row of [
+        { roleName: 'tbiam-admin', description: 'TB IAM admin — /iam console' },
+        { roleName: 'tbiam-manager', description: 'TB IAM manager — /iamuser' },
+        { roleName: 'tbiam-user', description: 'TB IAM end user — /iamuser' }
+      ]) {
+        await this.seedCatalogRoleRow(client, {
+          roleName: row.roleName,
+          status: 'active',
+          description: row.description,
+          defaultProduct: tbiamProduct
+        });
+      }
       await client.query(`
         INSERT INTO role_perms_mappings (role_id, perm_id)
         SELECT r.id, p.id
         FROM roles r
         INNER JOIN permissions p ON (
-          (r.role_name = 'tbiam-admin' AND p.permission_name = 'tbiam.admin')
+          (r.role_name = 'tbiam-admin' AND p.permission_name IN ('tbiam.admin', 'cyb.admin'))
           OR (r.role_name = 'tbiam-manager' AND p.permission_name = 'tbiam.manager')
           OR (r.role_name = 'tbiam-user' AND p.permission_name = 'tbiam.user')
         )
         ON CONFLICT (role_id, perm_id) DO NOTHING
       `);
+
+      // Ensure tbiam-admin always has platform + IAM admin catalog perms (additive; never touches product).
+      await this.ensureTbiamAdminCatalogDefaults(client);
 
       logger.info('Default TB PAM and TB IAM catalog roles seeded (idempotent)');
 
@@ -315,6 +320,58 @@ class Database {
     }
   }
 
+  /**
+   * Insert catalog role if missing. Default product is applied only when product is NULL/empty.
+   */
+  async seedCatalogRoleRow(client, { roleName, status, description, defaultProduct }) {
+    await client.query(
+      `
+        INSERT INTO roles (role_name, status, description)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (role_name) DO NOTHING
+      `,
+      [roleName, status, description]
+    );
+
+    if (!defaultProduct) return;
+
+    await client.query(
+      `
+        UPDATE roles
+        SET product = $1::jsonb
+        WHERE role_name = $2
+          AND (
+            product IS NULL
+            OR product = '[]'::jsonb
+            OR jsonb_array_length(product) = 0
+          )
+      `,
+      [JSON.stringify(defaultProduct), roleName]
+    );
+  }
+
+  /**
+   * Idempotent: ensure tbiam-admin has cyb.admin + tbiam.admin. Never modifies product column.
+   */
+  async ensureTbiamAdminCatalogDefaults(client = null) {
+    const ownedClient = !client;
+    const dbClient = client || (await this.primaryPool.connect());
+    try {
+      await dbClient.query(`
+        INSERT INTO role_perms_mappings (role_id, perm_id)
+        SELECT r.id, p.id
+        FROM roles r
+        INNER JOIN permissions p ON p.permission_name IN ('tbiam.admin', 'cyb.admin')
+        WHERE r.role_name = 'tbiam-admin'
+        ON CONFLICT (role_id, perm_id) DO NOTHING
+      `);
+    } finally {
+      if (ownedClient) {
+        dbClient.release();
+      }
+    }
+  }
+
   async testConnection() {
     try {
       if (!this.primaryPool) {
@@ -334,13 +391,15 @@ class Database {
 
   async query(text, params = [], options = {}) {
     const start = Date.now();
-    const { isWrite = false } = options;
+    const { isWrite = false, readFromPrimary = false } = options;
 
     let pool;
     let client;
 
     try {
-      pool = isWrite ? await getPrimaryDatabase() : await getSecondaryDatabase();
+      pool = isWrite || readFromPrimary
+        ? await getPrimaryDatabase()
+        : await getSecondaryDatabase();
 
       if (!pool) {
         throw new Error('Database pool is not available');
@@ -354,7 +413,7 @@ class Database {
         if (duration > 1000) {
           logger.warn(`Slow query detected: ${duration}ms`, {
             query: text.substring(0, 100) + '...',
-            operation: isWrite ? 'write' : 'read'
+            operation: isWrite ? 'write' : (readFromPrimary ? 'read-primary' : 'read')
           });
         }
         return res;
@@ -365,7 +424,7 @@ class Database {
       if (duration > 1000) {
         logger.warn(`Slow query detected: ${duration}ms`, {
           query: text.substring(0, 100) + '...',
-          operation: isWrite ? 'write' : 'read'
+          operation: isWrite ? 'write' : (readFromPrimary ? 'read-primary' : 'read')
         });
       }
       return res;
@@ -378,7 +437,7 @@ class Database {
       logger.error('Query error', {
         text: text.substring(0, 200) + '...',
         error: error.message,
-        operation: isWrite ? 'write' : 'read',
+        operation: isWrite ? 'write' : (readFromPrimary ? 'read-primary' : 'read'),
         paramCount: Array.isArray(params) ? params.length : 0
       });
 
@@ -391,7 +450,9 @@ class Database {
         await updatePrimaryAndSecondary();
 
         try {
-          pool = isWrite ? await getPrimaryDatabase() : await getSecondaryDatabase();
+          pool = isWrite || readFromPrimary
+            ? await getPrimaryDatabase()
+            : await getSecondaryDatabase();
           if (!pool) {
             throw new Error('Database pool is still not available after refresh');
           }
@@ -523,7 +584,7 @@ class Database {
     try {
       const result = await this.query(`
         SELECT * FROM roles WHERE role_name = $1
-      `, [roleName]);
+      `, [roleName], { readFromPrimary: true });
       
       // Product field is already parsed by PostgreSQL JSONB type
       // No need to parse it again
@@ -571,7 +632,7 @@ class Database {
       
       query += ' ORDER BY role_name';
 
-      const result = await this.query(query, params);
+      const result = await this.query(query, params, { readFromPrimary: true });
       
       // Product fields are already parsed by PostgreSQL JSONB type
       // No need to parse them again
@@ -593,17 +654,28 @@ class Database {
       for (const [key, value] of Object.entries(updates)) {
         if (allowedFields.includes(key)) {
           if (key === 'product') {
-            // Convert product to array if it's a string
             let productArray = value;
             if (typeof value === 'string') {
-              productArray = [value];
+              productArray = [{ label: value, value }];
             } else if (Array.isArray(value)) {
-              productArray = value;
+              productArray = value
+                .map((p) => {
+                  if (typeof p === 'string') {
+                    return { label: p, value: p };
+                  }
+                  if (p && typeof p === 'object') {
+                    const v = p.value != null ? String(p.value) : String(p.label || '');
+                    const l = p.label != null ? String(p.label) : v;
+                    return v ? { label: l, value: v } : null;
+                  }
+                  return null;
+                })
+                .filter(Boolean);
             } else if (value === null || value === undefined) {
               productArray = null;
             }
             setClause.push(`${key} = $${paramIndex++}`);
-            params.push(productArray ? JSON.stringify(productArray) : null);
+            params.push(productArray && productArray.length > 0 ? JSON.stringify(productArray) : null);
           } else {
             setClause.push(`${key} = $${paramIndex++}`);
             params.push(value);
@@ -651,7 +723,7 @@ class Database {
     try {
       const result = await this.query(`
         SELECT * FROM roles WHERE id = $1
-      `, [roleId]);
+      `, [roleId], { readFromPrimary: true });
       return result.rows[0] || null;
     } catch (error) {
       logger.error('Failed to get role by id:', error);
@@ -663,7 +735,8 @@ class Database {
     try {
       const result = await this.query(
         `SELECT * FROM roles WHERE LOWER(role_name) = LOWER($1) LIMIT 1`,
-        [roleName]
+        [roleName],
+        { readFromPrimary: true }
       );
       return result.rows[0] || null;
     } catch (error) {

@@ -532,6 +532,36 @@ const fetchKeycloakRealmRolesForUser = async (adminToken, keycloakUserId, realm 
   return roles.map(r => r.name).filter(Boolean);
 };
 
+const fetchKeycloakAllRoleMappingsForUser = async (adminToken, keycloakUserId, realm = null) => {
+  const kc = getKeycloakConfig(realm ? { realm } : {});
+  const url = `${kc.baseUrl}/admin/realms/${kc.realm}/users/${keycloakUserId}/role-mappings`;
+  const response = await axios.get(url, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+    timeout: 15000,
+    httpsAgent: new (require('https').Agent)({ rejectUnauthorized: false })
+  });
+
+  const body = response.data && typeof response.data === 'object' ? response.data : {};
+  const realmRoles = Array.isArray(body.realmMappings)
+    ? body.realmMappings.map((r) => r?.name).filter(Boolean)
+    : [];
+  const clientRoles = {};
+  const clientMappings = body.clientMappings && typeof body.clientMappings === 'object'
+    ? body.clientMappings
+    : {};
+
+  for (const [clientId, mapping] of Object.entries(clientMappings)) {
+    const roles = Array.isArray(mapping?.mappings)
+      ? mapping.mappings.map((r) => r?.name).filter(Boolean)
+      : [];
+    if (roles.length) {
+      clientRoles[clientId] = roles;
+    }
+  }
+
+  return { realmRoles, clientRoles };
+};
+
 const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames, username = null) => {
   const names = normalizeTbiamRoleNameList(roleNames).filter(isTbiamCatalogRoleName);
   const safeUsername = username ? String(username).trim() : null;
@@ -3027,6 +3057,33 @@ const getCurrentUser = async (authHeader) => {
       const err = new Error('User inactive');
       err.status = 403;
       throw err;
+    }
+
+    if (accountType === 'sso' && user.keycloak_id) {
+      try {
+        const adminToken = await getKeycloakAdminToken();
+        const roleMappings = await fetchKeycloakAllRoleMappingsForUser(
+          adminToken,
+          user.keycloak_id,
+          user.realm || decoded.realm || decoded.keycloak_realm
+        );
+
+        user.keycloak_realm_roles = roleMappings.realmRoles;
+        user.keycloak_client_roles = roleMappings.clientRoles;
+
+        const liveSsoRoles = mergeRoleNames(
+          roleMappings.realmRoles,
+          Object.values(roleMappings.clientRoles).flatMap((roles) => (Array.isArray(roles) ? roles : []))
+        );
+
+        user.roles = mergeRoleNames(user.roles, liveSsoRoles);
+      } catch (e) {
+        logger.warn('Live Keycloak role fetch failed for current user', {
+          error: e.message,
+          keycloakId: user.keycloak_id,
+          realm: user.realm || decoded.realm || decoded.keycloak_realm || null
+        });
+      }
     }
 
     return buildCurrentUserResponse(user, decoded, accountType);

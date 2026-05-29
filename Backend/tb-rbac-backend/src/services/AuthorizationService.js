@@ -25,10 +25,14 @@ class AuthorizationService {
     try {
       logger.info('Initializing Authorization Service...');
       
-      // Initialize database first
-      logger.info('Initializing database connection...');
-      await database.initialize(); 
-      logger.info('Database connection established');
+      // Initialize database first (index.js may have already initialized — avoid re-seeding)
+      if (!database.isConnected) {
+        logger.info('Initializing database connection...');
+        await database.initialize();
+        logger.info('Database connection established');
+      } else {
+        logger.info('Database connection already established');
+      }
       
       // Test database connectivity
       logger.info('Testing database connectivity...');
@@ -48,6 +52,9 @@ class AuthorizationService {
       
       // Load initial policies
       await this.loadInitialPolicies();
+
+      await this.ensureTbiamAdminCasbinGrouping();
+      await database.ensureTbiamAdminCatalogDefaults();
       
       this.isInitialized = true;
       logger.info('Authorization Service initialized successfully');
@@ -159,6 +166,8 @@ class AuthorizationService {
         // This allows policies like ['user', '/syslog/*', 'GET'] to match when subject is 'user'
         ['user', 'user'],
         ['admin', 'admin'],
+        ['tbiam-admin', 'tbiam-admin'],
+        ['tbiam-admin', 'admin'],
         ['tbsysloguser', 'tbsysloguser'],
         ['tbsyslogadmin', 'tbsyslogadmin']
       ];
@@ -342,6 +351,38 @@ class AuthorizationService {
     } catch (error) {
       logger.error('Error loading initial policies:', error);
       throw error;
+    }
+  }
+
+  /**
+   * tbiam-admin inherits CyberSIO admin Casbin policies (same as gateway role expansion).
+   */
+  async ensureTbiamAdminCasbinGrouping() {
+    if (!this.rbacEnforcer) {
+      return;
+    }
+    const pairs = [
+      ['tbiam-admin', 'tbiam-admin'],
+      ['tbiam-admin', 'admin']
+    ];
+    for (const [child, parent] of pairs) {
+      try {
+        const hasPolicy = await this.rbacEnforcer.hasGroupingPolicy(child, parent);
+        if (!hasPolicy) {
+          await this.rbacEnforcer.addGroupingPolicy(child, parent);
+        }
+      } catch (e) {
+        logger.warn('Casbin tbiam-admin grouping ensure skipped', {
+          child,
+          parent,
+          error: e.message
+        });
+      }
+    }
+    try {
+      await this.safePersistPolicy();
+    } catch (e) {
+      logger.warn('Casbin persist after tbiam-admin grouping skipped', { error: e.message });
     }
   }
 
@@ -539,6 +580,7 @@ class AuthorizationService {
     const product = [{ label: 'tbiam', value: 'tbiam' }];
     if (key === 'tbiam-admin') {
       return {
+        permissionNames: ['tbiam.admin', 'cyb.admin'],
         permissionName: 'tbiam.admin',
         product,
         description: 'TB IAM admin — /iam console'
@@ -569,18 +611,61 @@ class AuthorizationService {
     return this.resolveTbiamRoleCatalogMeta(roleName) != null;
   }
 
+  async mergeTbiamAdminRequiredPermissionIds(permIds = []) {
+    const merged = [...(Array.isArray(permIds) ? permIds : [])];
+    for (const permName of ['cyb.admin', 'tbiam.admin']) {
+      const perm = await database.getPermissionByName(permName);
+      if (perm && !merged.includes(perm.id)) {
+        merged.push(perm.id);
+      }
+    }
+    return merged;
+  }
+
   async ensureTbiamCatalogRole(roleName) {
     const meta = this.resolveTbiamRoleCatalogMeta(roleName);
     if (!meta) return { ok: false, error: 'NOT_TBIAM_ROLE', roleName };
 
     let role = await database.getRole(roleName);
     if (!role) {
-      role = await database.createRole(roleName, meta.product, 'active', meta.description);
-      const perm = await database.getPermissionByName(meta.permissionName);
-      if (perm) {
-        await database.setRolePermissionMappings(role.id, [perm.id]);
+      role = await database.createRole(roleName, null, 'active', meta.description);
+      if (meta.product && meta.product.length > 0) {
+        await database.query(
+          `
+            UPDATE roles
+            SET product = $1::jsonb
+            WHERE role_name = $2
+              AND (
+                product IS NULL
+                OR product = '[]'::jsonb
+                OR jsonb_array_length(product) = 0
+              )
+          `,
+          [JSON.stringify(meta.product), roleName],
+          { isWrite: true }
+        );
+        role = await database.getRole(roleName);
       }
     }
+
+    const permNames = Array.isArray(meta.permissionNames)
+      ? meta.permissionNames
+      : meta.permissionName
+        ? [meta.permissionName]
+        : [];
+    for (const permName of permNames) {
+      const perm = await database.getPermissionByName(permName);
+      if (perm) {
+        await database.addRolePermissionMapping(role.id, perm.id);
+      }
+    }
+
+    const normalizedKey = String(roleName || '').trim().toLowerCase().replace(/_/g, '-');
+    if (normalizedKey === 'tbiam-admin') {
+      await database.ensureTbiamAdminCatalogDefaults();
+    }
+
+    // Never overwrite product on existing catalog roles (admin UI assignments must persist).
     return { ok: true, role };
   }
 
@@ -1103,7 +1188,11 @@ class AuthorizationService {
 
       // Map catalog permission ids → role (before Casbin so we can delete the role row on failure)
       if (catalogPermissionIds !== undefined) {
-        const sync = await this.replaceCatalogPermissionsForRole(dbRole.id, catalogPermissionIds);
+        let permIdsToSync = catalogPermissionIds;
+        if (String(role || '').trim().toLowerCase().replace(/_/g, '-') === 'tbiam-admin') {
+          permIdsToSync = await this.mergeTbiamAdminRequiredPermissionIds(catalogPermissionIds);
+        }
+        const sync = await this.replaceCatalogPermissionsForRole(dbRole.id, permIdsToSync);
         if (!sync.ok) {
           await database.deleteRole(role);
           if (sync.error === 'PERMISSION_NOT_FOUND') {
@@ -1562,7 +1651,11 @@ class AuthorizationService {
           logger.error(`Cannot set catalog permissions: role ${roleName} not in database`);
           return false;
         }
-        const sync = await this.replaceCatalogPermissionsForRole(dbRow.id, catalogPermissionIds);
+        let permIdsToSync = catalogPermissionIds;
+        if (String(roleName || '').trim().toLowerCase().replace(/_/g, '-') === 'tbiam-admin') {
+          permIdsToSync = await this.mergeTbiamAdminRequiredPermissionIds(catalogPermissionIds);
+        }
+        const sync = await this.replaceCatalogPermissionsForRole(dbRow.id, permIdsToSync);
         if (!sync.ok) {
           if (sync.error === 'PERMISSION_NOT_FOUND') {
             logger.error(`Unknown permission id when updating role ${roleName}: ${sync.permId}`);
