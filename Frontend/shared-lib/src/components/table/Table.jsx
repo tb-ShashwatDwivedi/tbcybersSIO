@@ -386,6 +386,7 @@ const Table = forwardRef(({
     endDate: '',
     filtersKey: '',
     extraParamsKey: '',
+    apiEndpoint:''
   });
 
   useEffect(() => {
@@ -397,13 +398,14 @@ const Table = forwardRef(({
       prev.startDate !== startDate ||
       prev.endDate !== endDate ||
       prev.filtersKey !== filtersKey ||
-      prev.extraParamsKey !== extraParamsKey;
+      prev.extraParamsKey !== extraParamsKey ||
+      prev.apiEndpoint !== apiEndpoint
 
       if (changed && paginationModel.page !== 0) {
       setPaginationModel(prevModel => ({ ...prevModel, page: 0 }));
       }
 
-    prevParamsRef.current = { searchQuery, startDate, endDate, filtersKey, extraParamsKey };
+    prevParamsRef.current = { searchQuery, startDate, endDate, filtersKey, extraParamsKey , apiEndpoint };
   }, [searchQuery, startDate, endDate, filters, extraParams]);
 
 
