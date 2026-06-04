@@ -279,11 +279,11 @@ function updateUser(id, data) {
     });
 }
 
-function deleteUser(id, roles) {
+function deleteUser(id, roles , userName) {
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-    body: JSON.stringify({ roles })
+    body: JSON.stringify({ roles, userName })
   })
     .then(async (res) => {
       if (!res.ok) {
@@ -394,7 +394,7 @@ export default function UserManagement() {
 
       try {
         await deleteExternalRoleMappingsForUser(user);
-        await deleteUser(user.id, user.roles);
+        await deleteUser(user.id, user.roles , user.name);
         Swal.fire({
           title: "Success!",
           text: "User deleted successfully",

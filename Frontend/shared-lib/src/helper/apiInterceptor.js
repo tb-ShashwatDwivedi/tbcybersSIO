@@ -280,11 +280,12 @@ api.interceptors.request.use(
             config.headers.Authorization = `Bearer ${token}`;
         }
         // Add pam_token header if present
+        
         try {
-            const pamToken = localStorage.getItem('access_token');
+            const pamToken = localStorage.getItem('pam_token');
             // console.log("pamToken " , pamToken);
             if (pamToken) {
-                config.headers['access_token'] = pamToken;
+                config.headers['tbpam_token'] = pamToken;
             }
         } catch (_) { }
 
