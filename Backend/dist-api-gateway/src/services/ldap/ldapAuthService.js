@@ -11,7 +11,6 @@ const {
   searchEntries
 } = require('../../ldap/connectionManager');
 const { mapLdapEntryToUser } = require('../../ldap/attributeMapper');
-const { resolveRolesFromMemberOf } = require('../../ldap/roleMapper');
 const { buildUserSearchFilter } = require('../../utils/ldapFilter');
 const { logLdapEvent } = require('./ldapAuditService');
 const {
@@ -160,12 +159,7 @@ const finalizeLdapLogin = async (entry, safeUsername, providerId) => {
     throw err;
   }
 
-  const { platformRole } = resolveRolesFromMemberOf(
-    entry.memberof || entry.memberOf || ldapUser.groups,
-    providerId
-  );
-
-  const user = await provisionUserFromLdap(ldapUser, platformRole, providerId);
+  const user = await provisionUserFromLdap(ldapUser, providerId);
 
   logLdapEvent('info', 'LDAP login successful', {
     userId: user.user_id,

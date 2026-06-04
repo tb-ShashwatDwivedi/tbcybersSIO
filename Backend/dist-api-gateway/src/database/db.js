@@ -244,16 +244,15 @@ const createTableQueries = [
    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
  );`,
  `INSERT INTO products (product_id, name, description) VALUES
-(1, 'TBSIEM', 'SIEM Product'),
-(2, 'TBSYSLOG', 'Syslog Management'),
-(3, 'TBUEBA', 'User Behavior Analytics'),
-(4, 'TBSOAR', 'Security Orchestration'),
-(5, 'TBVA', 'Vulnerability Assessment'),
-(6, 'TBIAM', 'Identity Access Management'),
-(7, 'TBNAC', 'Network Access Control'),
-(8, 'TBPATCH', 'Patch Management'),
-(9, 'TBPAM', 'Privileged Access Management'),
-(10, 'TBPATCHMANAGER', 'Advanced Patch Manager')
+(1, 'tbSIEM', 'SIEM Product'),
+(2, 'tbSYSLOG', 'Syslog Management'),
+(3, 'tbUEBA', 'User Behavior Analytics'),
+(4, 'tbSOAR', 'Security Orchestration'),
+(5, 'tbVA', 'Vulnerability Assessment'),
+(6, 'tbIAM', 'Identity Access Management'),
+(7, 'tbNAC', 'Network Access Control'),
+(8, 'tbPATCH', 'Patch Management'),
+(9, 'tbPAM', 'Privileged Access Management')
 ON CONFLICT (product_id) DO NOTHING;`,
 
   // i18n translations
@@ -472,7 +471,10 @@ ON CONFLICT (product_id) DO NOTHING;`,
 
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);`
+);`,
+`ALTER TABLE product_licenses
+ADD COLUMN IF NOT EXISTS max_assets INT NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS current_assets INT NOT NULL DEFAULT 0;`
 ,
 `CREATE TABLE IF NOT EXISTS  platform_license (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -496,6 +498,7 @@ ON CONFLICT (product_id) DO NOTHING;`,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     enforcement_mode VARCHAR(20) DEFAULT 'hard'
 );`,
+
 `CREATE TABLE IF NOT EXISTS cybersio_assets (
   asset_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   asset_name TEXT NOT NULL,

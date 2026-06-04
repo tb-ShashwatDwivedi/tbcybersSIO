@@ -843,6 +843,58 @@ const incrementPlatformLicenseUsage = async (client, isAdmin) => {
   }
 };
 
+const decrementPlatformLicenseUsage = async (isAdmin, licenseId = null) => {
+  const column = isAdmin ? 'current_admins' : 'current_users';
+  const sql = licenseId
+    ? `UPDATE platform_license
+       SET ${column} = GREATEST(${column} - 1, 0),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1`
+    : `UPDATE platform_license
+       SET ${column} = GREATEST(${column} - 1, 0),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE status IN ('active','validated')`;
+
+  await query(sql, licenseId ? [licenseId] : [], { isWrite: true });
+};
+
+/**
+ * Enforce license limits when a user receives their first role (e.g. LDAP user after update).
+ */
+const assertPlatformLicenseSlotAvailable = async (isAdmin) => {
+  const licenseResult = await query(
+    `SELECT id, max_admins, current_admins, max_users, current_users, enforcement_mode
+     FROM platform_license
+     WHERE status IN ('active', 'validated')
+       AND start_date <= NOW()
+       AND grace_end_date >= NOW()
+     ORDER BY updated_at DESC
+     LIMIT 1
+     FOR UPDATE`,
+    [],
+    { isWrite: true }
+  );
+
+  if (licenseResult.rowCount === 0) {
+    const err = new Error('No active platform license found');
+    err.status = 403;
+    err.code = 'PLATFORM_LICENSE_NOT_ACTIVE';
+    throw err;
+  }
+
+  const lic = licenseResult.rows[0];
+
+  if (isAdmin) {
+    if (lic.max_admins != null && lic.current_admins >= lic.max_admins) {
+      throw buildLicenseLimitError(true);
+    }
+  } else if (lic.max_users != null && lic.current_users >= lic.max_users) {
+    throw buildLicenseLimitError(false);
+  }
+
+  return lic;
+};
+
 const fetchUserRoleNames = async (userId) => {
   const { rows } = await query(
     `SELECT r.role_name
@@ -2125,14 +2177,33 @@ const updateUser = async (userId, userData, token) => {
     await query('BEGIN', [], { isWrite: true });
 
     const existingRoleNames = await fetchUserRoleNames(userId);
-    const targetRoles = userData?.roles !== undefined
-      ? userData.roles
+    const rolesToAssign = userData?.roles !== undefined
+      ? (Array.isArray(userData.roles) ? userData.roles : [])
       : existingRoleNames;
 
-    const wasAdmin = await resolveIsAdminFromRoles(existingRoleNames);
-    const willBeAdmin = await resolveIsAdminFromRoles(Array.isArray(targetRoles) ? targetRoles : []);
+    const hadRoles = existingRoleNames.length > 0;
+    const hasRoles = rolesToAssign.length > 0;
 
-    const licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
+    const wasAdmin = hadRoles ? await resolveIsAdminFromRoles(existingRoleNames) : false;
+    const willBeAdmin = hasRoles ? await resolveIsAdminFromRoles(rolesToAssign) : false;
+
+    let licenseRow = null;
+
+    if (!hadRoles && hasRoles) {
+      licenseRow = await assertPlatformLicenseSlotAvailable(willBeAdmin);
+    } else if (hadRoles && !hasRoles) {
+      licenseRow = await query(
+        `SELECT id FROM platform_license
+         WHERE status IN ('active', 'validated')
+         ORDER BY updated_at DESC
+         LIMIT 1
+         FOR UPDATE`,
+        [],
+        { isWrite: true }
+      ).then((r) => r.rows[0] || null);
+    } else if (hadRoles && hasRoles && wasAdmin !== willBeAdmin) {
+      licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
+    }
 
     let hashedPassword = null;
     if (password) {
@@ -2170,9 +2241,8 @@ const updateUser = async (userId, userData, token) => {
     // Clear old roles
     await query(`DELETE FROM user_roles WHERE user_id = $1`, [userId], { isWrite: true });
 
-    // Reassign new roles
+    // Reassign new roles (RBAC catalog role ids as strings, resolved via getUserTypeFromRoles)
     const assignedRoles = [];
-    const rolesToAssign = Array.isArray(targetRoles) ? targetRoles : [];
     for (const roleName of rolesToAssign) {
       const roleInsert = await query(
         `INSERT INTO roles (role_name)
@@ -2195,7 +2265,31 @@ const updateUser = async (userId, userData, token) => {
       );
     }
 
-    await adjustPlatformLicenseAfterRoleChange(licenseRow, wasAdmin, willBeAdmin);
+    if (!hadRoles && hasRoles) {
+      if (willBeAdmin) {
+        await query(
+          `UPDATE platform_license
+           SET current_admins = current_admins + 1,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [licenseRow.id],
+          { isWrite: true }
+        );
+      } else {
+        await query(
+          `UPDATE platform_license
+           SET current_users = current_users + 1,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [licenseRow.id],
+          { isWrite: true }
+        );
+      }
+    } else if (hadRoles && !hasRoles) {
+      await decrementPlatformLicenseUsage(wasAdmin, licenseRow?.id);
+    } else {
+      await adjustPlatformLicenseAfterRoleChange(licenseRow, wasAdmin, willBeAdmin);
+    }
 
     await query('COMMIT', [], { isWrite: true });
 

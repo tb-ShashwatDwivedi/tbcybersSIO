@@ -730,6 +730,7 @@ const createLicenseEndpoint = (
       eps: lic.eps_value,
       license_key: lic.license_key,
       storage_GB: lic.storage_value,
+      max_assets: lic.max_assets,
       created_at: lic.created_at,
       updated_at: lic.updated_at,
       timestamp: new Date().toISOString()
@@ -745,6 +746,41 @@ createLicenseEndpoint(
 createLicenseEndpoint(
   '/getLicenseSyslogInfo',
   'TBSYSLOG_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseUebaInfo',
+  'TBUEBA_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseSoarInfo',
+  'TBSOAR_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseVaInfo',
+  'TBVA_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseIamInfo',
+  'TBIAM_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseNacInfo',
+  'TBNAC_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicensePatchInfo',
+  'TBPATCH_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicensePamInfo',
+  'TBPAM_PRODUCT_ID'
 );
 
 module.exports = router;

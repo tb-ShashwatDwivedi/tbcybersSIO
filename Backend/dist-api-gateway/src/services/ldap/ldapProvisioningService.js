@@ -160,7 +160,11 @@ const syncUserRoleGroups = async (userId, ldapGroupNames = [], ldapProviderId = 
   return syncedGroups;
 };
 
-const provisionUserFromLdap = async (ldapUser, platformRole, ldapProviderId) => {
+/**
+ * Create or refresh gateway user from LDAP. Does not assign RBAC/catalog roles —
+ * roles are assigned later via user update (User Management).
+ */
+const provisionUserFromLdap = async (ldapUser, ldapProviderId) => {
   const {
     username,
     email,
@@ -245,7 +249,6 @@ const provisionUserFromLdap = async (ldapUser, platformRole, ldapProviderId) => 
       logLdapEvent('info', 'LDAP user provisioned', { userId, username, ldapProviderId });
     }
 
-    await assignUserRole(userId, platformRole);
     await syncUserRoleGroups(userId, groups || [], ldapProviderId);
 
     await query('COMMIT', [], { isWrite: true });

@@ -19,6 +19,47 @@ function parseStorageToMB(value) {
   throw new Error('Invalid storage_value format. Use MB or GB.');
 }
 
+function parseMetaInt(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function buildProductLicenseMetadata({
+  metadata,
+  max_users,
+  max_assets,
+  asset_scope
+} = {}) {
+  return {
+    ...(metadata && typeof metadata === 'object' ? metadata : {}),
+    ...(max_users != null && { max_users }),
+    ...(max_assets != null && { max_assets }),
+    ...(asset_scope != null && asset_scope !== '' && { asset_scope })
+  };
+}
+
+function formatProductLicense(license) {
+  if (!license) return license;
+
+  const meta =
+    license.metadata && typeof license.metadata === 'object'
+      ? license.metadata
+      : {};
+
+  return {
+    ...license,
+    max_users:
+      parseMetaInt(meta.max_users) ??
+      parseMetaInt(license.max_users),
+    max_assets:
+      parseMetaInt(meta.max_assets) ??
+      parseMetaInt(license.max_assets) ??
+      0,
+    asset_scope: meta.asset_scope ?? license.asset_scope ?? null
+  };
+}
+
 const createLicense = async (licenseData) => {
   try {
     const {
@@ -42,12 +83,12 @@ const createLicense = async (licenseData) => {
       .update(`${product_id}-${Date.now()}`)
       .digest('hex');
 
-    const mergedMetadata = {
-      ...(metadata && typeof metadata === 'object' ? metadata : {}),
-      ...(max_users != null && { max_users }),
-      ...(max_assets != null && { max_assets }),
-      ...(asset_scope != null && asset_scope !== '' && { asset_scope })
-    };
+    const mergedMetadata = buildProductLicenseMetadata({
+      metadata,
+      max_users,
+      max_assets,
+      asset_scope
+    });
 
     const start = start_date ? new Date(start_date) : new Date();
     const end = end_date
@@ -67,6 +108,7 @@ const createLicense = async (licenseData) => {
         enforcement_mode,
         eps_value,
         storage_value,
+        max_assets,
         metadata
       )
       VALUES
@@ -77,7 +119,8 @@ const createLicense = async (licenseData) => {
         COALESCE($6, 'hard'),
         COALESCE($7, 0),
         COALESCE($8, 0),
-        COALESCE($9::jsonb, '{}'::jsonb)
+        COALESCE($9, 0),
+        COALESCE($10::jsonb, '{}'::jsonb)
       )
       RETURNING *;
       `,
@@ -90,6 +133,7 @@ const createLicense = async (licenseData) => {
         enforcement_mode || 'hard',
         eps_value || 0,
         storageMB,
+        max_assets ?? 0,
         mergedMetadata
       ],
       { isWrite: true }
@@ -97,7 +141,7 @@ const createLicense = async (licenseData) => {
 
     return {
       message: 'License issued',
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
 
   } catch (error) {
@@ -254,12 +298,21 @@ const createProductLicense = async (licenseData) => {
       enforcement_mode,
       eps_value,
       storage_value,
+      max_users,
+      max_assets,
+      asset_scope,
       metadata,
       support_start_date,
       support_end_date
     } = licenseData;
 
     const storageMB = parseStorageToMB(storage_value);
+    const mergedMetadata = buildProductLicenseMetadata({
+      metadata,
+      max_users,
+      max_assets,
+      asset_scope
+    });
 
     const result = await query(
       `
@@ -274,6 +327,7 @@ const createProductLicense = async (licenseData) => {
         enforcement_mode,
         eps_value,
         storage_value,
+        max_assets,
         metadata,
         support_start_date,
         support_end_date
@@ -286,9 +340,10 @@ const createProductLicense = async (licenseData) => {
         COALESCE($7, 'hard'),
         COALESCE($8, 0),
         COALESCE($9, 0),
-        COALESCE($10, '{}'::jsonb),
-        COALESCE($11, CURRENT_TIMESTAMP),
-        COALESCE($12, CURRENT_TIMESTAMP)
+        COALESCE($10, 0),
+        COALESCE($11, '{}'::jsonb),
+        COALESCE($12, CURRENT_TIMESTAMP),
+        COALESCE($13, CURRENT_TIMESTAMP)
       )
       RETURNING *;
       `,
@@ -302,7 +357,8 @@ const createProductLicense = async (licenseData) => {
         enforcement_mode || 'hard',
         eps_value || 0,
         storageMB,
-        metadata || null,
+        max_assets ?? 0,
+        mergedMetadata,
         support_start_date || new Date(),
         support_end_date || new Date()
       ],
@@ -311,7 +367,7 @@ const createProductLicense = async (licenseData) => {
 
     return {
       message: 'Product license created successfully',
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
   } catch (error) {
     logger.error('Failed to create product license', { error: error.message });
@@ -346,7 +402,7 @@ const activateLicense = async (licenseId) => {
 
     return {
       message: 'License activated',
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
   } catch (error) {
     logger.error('Failed to activate license', {
@@ -393,7 +449,7 @@ const validateLicense = async (licenseData) => {
 
     return {
       valid: true,
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
   } catch (error) {
     logger.error('Failed to validate license', {
@@ -452,12 +508,16 @@ const renewLicense = async (licenseId, payload) => {
       storage_value,
       status,
       support_start_date,
-      support_end_date
+      support_end_date,
+      max_users,
+      max_assets,
+      asset_scope
     } = payload;
 
     let updates = [];
     let values = [];
     let index = 1;
+    const metadataPatch = {};
 
     // Optional updates
     if (end_date !== undefined) {
@@ -492,6 +552,27 @@ const renewLicense = async (licenseId, payload) => {
     if (support_end_date !== undefined) {
       updates.push(`support_end_date = $${index++}`);
       values.push(support_end_date);
+    }
+
+    if (max_assets !== undefined) {
+      updates.push(`max_assets = $${index++}`);
+      values.push(max_assets);
+      metadataPatch.max_assets = max_assets;
+    }
+
+    if (max_users !== undefined) {
+      metadataPatch.max_users = max_users;
+    }
+
+    if (asset_scope !== undefined) {
+      metadataPatch.asset_scope = asset_scope;
+    }
+
+    if (Object.keys(metadataPatch).length > 0) {
+      updates.push(
+        `metadata = COALESCE(metadata, '{}'::jsonb) || $${index++}::jsonb`
+      );
+      values.push(JSON.stringify(metadataPatch));
     }
 
     if (updates.length === 0) {
@@ -530,13 +611,16 @@ const renewLicense = async (licenseId, payload) => {
         storage_value,
         status,
         support_start_date,
-        support_end_date
+        support_end_date,
+        max_users,
+        max_assets,
+        asset_scope
       }
     });
 
     return {
       message: 'License renewed',
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
 
   } catch (error) {
@@ -575,7 +659,7 @@ const revokeLicense = async (licenseId, reason) => {
 
     return {
       message: 'License revoked',
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
   } catch (error) {
     logger.error('Failed to revoke license', {
@@ -613,7 +697,7 @@ const expireLicense = async (licenseId) => {
 
     return {
       message: 'License expired manually',
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
   } catch (error) {
     logger.error('Failed to expire license', {
@@ -647,7 +731,7 @@ const getUserLicenses = async (userId) => {
     });
 
     return {
-      licenses: result.rows
+      licenses: result.rows.map(formatProductLicense)
     };
   } catch (error) {
     logger.error('Failed to get user licenses', {
@@ -676,7 +760,7 @@ const getAllLicenses = async () => {
     });
 
     return {
-      licenses: result.rows
+      licenses: result.rows.map(formatProductLicense)
     };
   } catch (error) {
     logger.error('Failed to get all licenses', {
@@ -710,7 +794,7 @@ const getLicenseById = async (licenseId) => {
     });
 
     return {
-      license: result.rows[0]
+      license: formatProductLicense(result.rows[0])
     };
   } catch (error) {
     logger.error('Failed to get license by ID', {

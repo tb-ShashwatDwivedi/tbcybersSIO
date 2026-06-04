@@ -11,7 +11,7 @@ const {
   resolveLdapProviderId
 } = require('../../ldap/config');
 const { mapLdapEntryToUser } = require('../../ldap/attributeMapper');
-const { resolveRolesFromMemberOf, groupCnFromDn } = require('../../ldap/roleMapper');
+const { groupCnFromDn } = require('../../ldap/roleMapper');
 const {
   startSyncAudit,
   completeSyncAudit,
@@ -112,15 +112,10 @@ const syncUsersForProvider = async (ldapProviderId, triggeredBy = 'api') => {
         continue;
       }
 
-      const { platformRole } = resolveRolesFromMemberOf(
-        entry.memberOf || ldapUser.groups,
-        ldapProviderId
-      );
-
       const before = ldapUser.ldap_dn
         ? await findUserByLdapDn(ldapUser.ldap_dn, ldapProviderId)
         : null;
-      await provisionUserFromLdap(ldapUser, platformRole, ldapProviderId);
+      await provisionUserFromLdap(ldapUser, ldapProviderId);
 
       if (!before) summary.recordsCreated += 1;
       else summary.recordsUpdated += 1;
