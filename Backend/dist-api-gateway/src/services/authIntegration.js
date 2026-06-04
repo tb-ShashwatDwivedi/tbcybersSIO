@@ -121,13 +121,18 @@ const buildCurrentUserResponse = async (user, decoded, accountType) => {
     keycloak_realm_roles: decoded.keycloak_realm_roles || user.keycloak_realm_roles || [],
     keycloak_client_roles: decoded.keycloak_client_roles || user.keycloak_client_roles || {}
   });
+  let ssoIdpTbiamRoles = [];
   if (accountType === 'sso') {
-    const decodedClientRoles =
-      decoded.keycloak_client_roles && typeof decoded.keycloak_client_roles === 'object'
-        ? Object.values(decoded.keycloak_client_roles)
-            .flatMap((roles) => (Array.isArray(roles) ? roles : []))
-        : [];
-    formatted.roles = mergeRoleNames(
+    const ssoUserContext = { ...user, ...formatted, liveKeycloakRolesFetched: user.liveKeycloakRolesFetched };
+    ssoIdpTbiamRoles = collectSsoIdpTbiamRoles(ssoUserContext, decoded);
+    const mergedClientRoles = mergeKeycloakClientRoles(
+      formatted.keycloak_client_roles,
+      decoded.keycloak_client_roles
+    );
+    const decodedClientRoles = Object.values(mergedClientRoles).flatMap((roles) =>
+      Array.isArray(roles) ? roles : []
+    );
+    const legacyRoleSources = [
       formatted.roles,
       decoded.roles,
       decoded.iam_roles,
@@ -135,9 +140,14 @@ const buildCurrentUserResponse = async (user, decoded, accountType) => {
       decodedClientRoles,
       formatted.iam_roles,
       formatted.keycloak_realm_roles,
-      Object.values(formatted.keycloak_client_roles || {})
-        .flatMap((roles) => (Array.isArray(roles) ? roles : []))
-    );
+      Object.values(formatted.keycloak_client_roles || {}).flatMap((roles) =>
+        Array.isArray(roles) ? roles : []
+      )
+    ];
+    formatted.roles = buildSsoIamRoles(mergeRoleNames(...legacyRoleSources), ssoIdpTbiamRoles);
+    if (ssoIdpTbiamRoles.length) {
+      formatted.iam_roles = ssoIdpTbiamRoles;
+    }
   }
 
   return {
@@ -149,7 +159,12 @@ const buildCurrentUserResponse = async (user, decoded, accountType) => {
     permissions: decoded.permissions?.length
       ? decoded.permissions
       : rbacClaims.permissions,
-    role_name: decoded.role_name?.length ? decoded.role_name : rbacClaims.roleNames,
+    role_name:
+      accountType === 'sso' && ssoIdpTbiamRoles.length
+        ? ssoIdpTbiamRoles
+        : decoded.role_name?.length
+          ? decoded.role_name
+          : rbacClaims.roleNames,
     rbacCatalogExternalUserProfile: rbacCatalogProfile
   };
 };
@@ -269,6 +284,7 @@ const isTbiamCatalogRoleName = (role) => {
   return /^tbiam-(user|manager)-\d+$/.test(key);
 };
 
+/** TB IAM catalog roles from IdP only (token / Keycloak), never from gateway DB `user.roles`. */
 const collectTbiamRolesFromUser = (user = {}) => {
   const out = new Set();
   const push = (r) => {
@@ -282,17 +298,109 @@ const collectTbiamRolesFromUser = (user = {}) => {
       if (Array.isArray(roles)) roles.forEach(push);
     }
   }
-  (user.roles || []).forEach(push);
   return [...out];
 };
 
 const normalizeTbiamRoleNameList = (roles) =>
   [...new Set((Array.isArray(roles) ? roles : []).map(normalizeTbiamRoleKey).filter(Boolean))].sort();
 
+const stripTbiamCatalogRoles = (roles) =>
+  (Array.isArray(roles) ? roles : [])
+    .map((role) => String(role || '').trim())
+    .filter((role) => role && !isTbiamCatalogRoleName(role));
+
+/** Legacy admin aliases injected by expandEquivalentRoles — not real IdP IAM assignments. */
+const SSO_IAM_SYNTHETIC_ROLE_KEYS = new Set([
+  'cybersio-admin',
+  'admin',
+  'tbsiemadmin',
+  'tbiam-admin'
+]);
+
+const stripSsoIamSyntheticRoles = (roles) =>
+  (Array.isArray(roles) ? roles : [])
+    .map((role) => String(role || '').trim())
+    .filter((role) => {
+      if (!role) return false;
+      if (isTbiamCatalogRoleName(role)) return false;
+      return !SSO_IAM_SYNTHETIC_ROLE_KEYS.has(normalizeTbiamRoleKey(role));
+    });
+
+/**
+ * SSO/IAM role list: non-catalog roles preserved; TB IAM catalog roles come only from IdP (no admin aliases).
+ */
+const buildSsoIamRoles = (existingRoles, idpTbiamRoles, syncedTbiamRoles = null) => {
+  const tbiam = normalizeTbiamRoleNameList(
+    syncedTbiamRoles?.length ? syncedTbiamRoles : idpTbiamRoles
+  );
+  return mergeRoleNames(stripSsoIamSyntheticRoles(existingRoles), tbiam);
+};
+
+/** Keep non-catalog roles; replace TB IAM catalog roles with the IdP (or post-sync) set. */
+const buildRolesWithIdpTbiam = (existingRoles, idpTbiamRoles, syncedTbiamRoles = null) => {
+  const tbiam = normalizeTbiamRoleNameList(
+    syncedTbiamRoles?.length ? syncedTbiamRoles : idpTbiamRoles
+  );
+  return expandEquivalentRoles(mergeRoleNames(stripTbiamCatalogRoles(existingRoles), tbiam));
+};
+
+const hasLiveKeycloakRoleMappings = (user = {}, decoded = {}) =>
+  Boolean(
+    user.liveKeycloakRolesFetched ||
+    (Array.isArray(user.keycloak_realm_roles) && user.keycloak_realm_roles.length > 0) ||
+    Object.values(user.keycloak_client_roles || {}).some(
+      (roles) => Array.isArray(roles) && roles.length > 0
+    ) ||
+    (Array.isArray(decoded.keycloak_realm_roles) && decoded.keycloak_realm_roles.length > 0) ||
+    Object.values(decoded.keycloak_client_roles || {}).some(
+      (roles) => Array.isArray(roles) && roles.length > 0
+    )
+  );
+
+/** TB IAM catalog roles for SSO: prefer Keycloak mappings over stale gateway JWT role lists. */
+const collectSsoIdpTbiamRoles = (user = {}, decoded = {}) => {
+  if (hasLiveKeycloakRoleMappings(user, decoded)) {
+    return collectTbiamRolesFromUser({
+      keycloak_realm_roles: mergeRoleNames(
+        user.keycloak_realm_roles,
+        decoded.keycloak_realm_roles
+      ),
+      keycloak_client_roles: mergeKeycloakClientRoles(
+        user.keycloak_client_roles,
+        decoded.keycloak_client_roles
+      )
+    });
+  }
+  const iamOnly = collectTbiamRolesFromUser({
+    iam_roles: mergeRoleNames(decoded.iam_roles, user.iam_roles)
+  });
+  if (iamOnly.length) return iamOnly;
+  return collectTbiamRolesFromUser({
+    iam_roles: mergeRoleNames(decoded.iam_roles, user.iam_roles),
+    keycloak_realm_roles: mergeRoleNames(decoded.keycloak_realm_roles, user.keycloak_realm_roles),
+    keycloak_client_roles: mergeKeycloakClientRoles(
+      user.keycloak_client_roles,
+      decoded.keycloak_client_roles
+    )
+  });
+};
+
 const mergeRoleNames = (...roleLists) =>
   [...new Set(roleLists.flatMap((list) => (Array.isArray(list) ? list : []))
     .map((role) => String(role || '').trim())
     .filter(Boolean))];
+
+const mergeKeycloakClientRoles = (...roleMaps) => {
+  const out = {};
+  for (const map of roleMaps) {
+    if (!map || typeof map !== 'object') continue;
+    for (const [clientId, roles] of Object.entries(map)) {
+      if (!Array.isArray(roles)) continue;
+      out[clientId] = mergeRoleNames(out[clientId], roles);
+    }
+  }
+  return out;
+};
 
 const expandEquivalentRoles = (roles = []) => {
   const expanded = new Set(
@@ -403,6 +511,13 @@ const generateToken = (sessionData) => {
     role_name: Array.isArray(sessionData.rbac_role_names) ? sessionData.rbac_role_names : [],
     permissions: Array.isArray(sessionData.rbac_permissions) ? sessionData.rbac_permissions : [],
     iam_roles: Array.isArray(sessionData.iam_roles) ? sessionData.iam_roles : [],
+    keycloak_realm_roles: Array.isArray(sessionData.keycloak_realm_roles)
+      ? sessionData.keycloak_realm_roles
+      : [],
+    keycloak_client_roles:
+      sessionData.keycloak_client_roles && typeof sessionData.keycloak_client_roles === 'object'
+        ? sessionData.keycloak_client_roles
+        : {},
     auth_provider: sessionData.auth_provider || null,
 
     // IMPORTANT
@@ -1134,10 +1249,11 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
         tbiamRoles,
         user.user_name
       );
-      user.roles = expandEquivalentRoles(mergeRoleNames(
+      user.roles = buildSsoIamRoles(
         existingUserRoles,
+        tbiamRoles,
         assigned?.length ? assigned : tbiamRoles
-      ));
+      );
     } catch (e) {
       logger.warn('TB IAM role sync to SSO DB failed', { error: e.message, ssoUserId: user.sso_user_id });
     }
@@ -1167,6 +1283,8 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     auth_provider: 'keycloak',
     realm,
     keycloak_realm: realm,
+    keycloak_realm_roles: user.keycloak_realm_roles || [],
+    keycloak_client_roles: user.keycloak_client_roles || {},
     iam_access_token: tokens.access_token,
     iam_refresh_token: tokens.refresh_token || null
   };
@@ -1185,15 +1303,11 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   }
 
   const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
-  const mergedRoles = expandEquivalentRoles(
-    mergeRoleNames(user.roles, rbacClaims.roleNames, tbiamRoles)
-  );
-  sessionPayload.rbac_role_names = rbacClaims.roleNames;
+  const mergedRoles = buildSsoIamRoles(user.roles, tbiamRoles);
+  sessionPayload.rbac_role_names = tbiamRoles.length ? tbiamRoles : rbacClaims.roleNames;
   sessionPayload.rbac_permissions = rbacClaims.permissions;
   sessionPayload.roles = mergedRoles;
-  sessionPayload.iam_roles = expandEquivalentRoles(
-    mergeRoleNames(user.iam_roles, tbiamRoles, rbacClaims.roleNames)
-  );
+  sessionPayload.iam_roles = tbiamRoles;
 
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);
@@ -3070,13 +3184,51 @@ const getCurrentUser = async (authHeader) => {
 
         user.keycloak_realm_roles = roleMappings.realmRoles;
         user.keycloak_client_roles = roleMappings.clientRoles;
+        user.liveKeycloakRolesFetched = true;
 
-        const liveSsoRoles = mergeRoleNames(
-          roleMappings.realmRoles,
-          Object.values(roleMappings.clientRoles).flatMap((roles) => (Array.isArray(roles) ? roles : []))
-        );
+        const liveTbiamRoles = collectTbiamRolesFromUser({
+          keycloak_realm_roles: roleMappings.realmRoles,
+          keycloak_client_roles: roleMappings.clientRoles
+        });
+        const storedTbiamRoles = (user.roles || []).filter(isTbiamCatalogRoleName);
+        const realm = user.realm || decoded.realm || decoded.keycloak_realm;
 
-        user.roles = mergeRoleNames(user.roles, liveSsoRoles);
+        if (!tbiamRoleListsEqual(storedTbiamRoles, liveTbiamRoles)) {
+          logger.info('SSO TB IAM roles changed on current-user — updating gateway and RBAC', {
+            ssoUserId: user.sso_user_id,
+            username: user.user_name,
+            previousRoles: normalizeTbiamRoleNameList(storedTbiamRoles),
+            currentRoles: liveTbiamRoles
+          });
+          try {
+            await syncKeycloakRolesToSsoUser(user.sso_user_id, liveTbiamRoles, user.user_name);
+          } catch (e) {
+            logger.warn('TB IAM role sync to SSO DB failed (current user)', {
+              error: e.message,
+              ssoUserId: user.sso_user_id
+            });
+          }
+          try {
+            await syncSsoRolesToRbacCatalog({
+              ssoUserId: user.sso_user_id,
+              realm,
+              keycloakId: user.keycloak_id,
+              username: user.user_name,
+              roleNames: liveTbiamRoles
+            });
+          } catch (e) {
+            logger.warn('TB IAM role sync to RBAC SSO catalog failed (current user)', {
+              error: e.message,
+              ssoUserId: user.sso_user_id,
+              realm
+            });
+          }
+        }
+
+        user.roles = buildSsoIamRoles(user.roles, liveTbiamRoles);
+        if (liveTbiamRoles.length) {
+          user.iam_roles = liveTbiamRoles;
+        }
       } catch (e) {
         logger.warn('Live Keycloak role fetch failed for current user', {
           error: e.message,

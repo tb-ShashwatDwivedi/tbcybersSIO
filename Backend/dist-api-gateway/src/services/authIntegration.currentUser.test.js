@@ -30,18 +30,19 @@ describe('authIntegration.getCurrentUser', () => {
     jest.clearAllMocks();
   });
 
-  it('merges all SSO role sources into user.roles', async () => {
+  it('merges non-catalog SSO roles and uses IdP TB IAM roles over stale DB/JWT catalog roles', async () => {
     jwt.verify.mockReturnValue({
       user_id: '65fd886d-2735-4074-b40a-cf7ca47e928a',
       sso_user_id: '65fd886d-2735-4074-b40a-cf7ca47e928a',
       account_type: 'sso',
       realm: 'master',
-      roles: ['jwt-role-a'],
+      roles: ['jwt-role-a', 'tbiam-admin', 'cybersio-admin', 'admin', 'tbsiemadmin'],
       iam_roles: ['iam-role-a'],
+      role_name: ['tbiam-admin'],
       keycloak_realm_roles: ['realm-role-a'],
       keycloak_client_roles: {
         account: ['manage-account'],
-        cybersio: ['tbiam-admin', 'client-role-a'],
+        cybersio: ['tbiam-user-1', 'client-role-a'],
       },
     });
 
@@ -56,11 +57,12 @@ describe('authIntegration.getCurrentUser', () => {
         first_name: 'Admin',
         last_name: 'User',
         user_contact: null,
-        roles: ['db-role-a'],
+        roles: ['db-role-a', 'tbiam-admin'],
       }],
     });
 
     axios.get.mockResolvedValue({ data: { success: false } });
+    axios.post.mockRejectedValue(new Error('keycloak admin unavailable'));
 
     const result = await getCurrentUser('Bearer test-token');
 
@@ -72,8 +74,14 @@ describe('authIntegration.getCurrentUser', () => {
       'iam-role-a',
       'realm-role-a',
       'manage-account',
-      'tbiam-admin',
+      'tbiam-user-1',
       'client-role-a',
     ]));
+    expect(result.user.roles).not.toContain('tbiam-admin');
+    expect(result.user.roles).not.toContain('cybersio-admin');
+    expect(result.user.roles).not.toContain('admin');
+    expect(result.user.roles).not.toContain('tbsiemadmin');
+    expect(result.role_name).toEqual(expect.arrayContaining(['tbiam-user-1']));
+    expect(result.role_name).not.toContain('tbiam-admin');
   });
 });
