@@ -22,7 +22,8 @@ const FormMultiSelect = React.forwardRef(
       className = "",
       required = false,
       isRequired = false,
-      error
+      error,
+      setIsDropdownOpen=()=>{}
     },
     ref
   ) => {
@@ -82,6 +83,7 @@ const FormMultiSelect = React.forwardRef(
           !dropdownRef.current?.contains(e.target)
         ) {
           setOpen(false);
+          setIsDropdownOpen(false)
           setSearch("");
         }
       };
@@ -111,7 +113,15 @@ const FormMultiSelect = React.forwardRef(
         <div className="relative">
           <div
             ref={triggerRef}
-            onClick={() => !disabled && setOpen((p) => !p)}
+            onClick={() => {
+              if (!disabled) {
+                setOpen((prev) => {
+                  const newValue = !prev;
+                  setIsDropdownOpen(newValue);
+                  return newValue;
+                });
+              }
+            }}
             className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} ${className} dark:bg-gray-900`}
           >
             {value.length === 0 ? (
