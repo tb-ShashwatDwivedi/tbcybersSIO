@@ -35,7 +35,7 @@ const SERVICE_TARGET_CACHE_TTL_MS =
   parseInt(process.env.SERVICE_TARGET_CACHE_TTL_MS, 10) || 10000;
 
 const SERVICE_HEALTH_TIMEOUT_MS =
-  parseInt(process.env.SERVICE_HEALTH_TIMEOUT_MS, 10) || 3000;
+  parseInt(process.env.SERVICE_HEALTH_TIMEOUT_MS, 10) || 30000;
 
 const HEALTHY_TARGET_CACHE = new Map();
 

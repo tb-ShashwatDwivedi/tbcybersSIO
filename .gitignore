@@ -1,2 +1,3 @@
 /Backend/tb-rbac-backend/node_modules
 .env
+/Backend/dist-api-gateway/dist1

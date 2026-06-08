@@ -132,6 +132,14 @@ if (nodeEnv !== 'test') {
   }));
 }
 
+app.use('/health', (req, res) => {
+  res.json({
+    data: 'OK',
+    success: true,
+    message: 'Health check successful'
+  });
+}); 
+
 // Add request ID to each request
 app.use((req, res, next) => {
   req.id = Date.now().toString() + Math.random().toString(36).substr(2, 9);

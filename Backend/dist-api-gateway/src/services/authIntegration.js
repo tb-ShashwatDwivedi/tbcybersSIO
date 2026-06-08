@@ -1580,7 +1580,7 @@ const loginUser = async (credentials) => {
       return loginLdapUser(credentials);
     }
 
-    {
+    { 
 
       tbpamresponse = await getTbpamToken(username, password, {
         guacTotp,
