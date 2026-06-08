@@ -32,6 +32,19 @@ import { useDashboard } from '../../../hooks/useDashboard';
 
 const FIM_PIE_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#8b5cf6'];
 
+const ALERT_LEVEL_COLORS = [
+  '#3BA3C6',
+  '#C68642',
+  '#F6D155',
+  '#6EC1B2',
+  '#F57F17',
+  '#A25DDC',
+  '#FFB74D',
+  '#81C784',
+  '#FFD166',
+  '#C94C4C',
+];
+
 function fmtCount(v, loading) {
   if (loading) return '…';
   if (v == null || Number.isNaN(Number(v))) return '—';
@@ -49,18 +62,68 @@ function normalizeKeyCount(rows) {
     .filter((row) => row.key);
 }
 
+/** API: `{ date, "3": n, "5": n, ... }` per bucket (rule.level → doc_count). */
 function normalizeAlertLevelEvolution(rows) {
   if (!Array.isArray(rows)) return [];
-  return rows.map((row) => ({
-    date: row?.date ?? row?.key_as_string ?? row?.key ?? '',
-    count: Number(row?.doc_count ?? row?.value ?? 0) || 0,
-  }));
+  return rows.map((row) => {
+    const point = {
+      date: row?.date ?? row?.key_as_string ?? row?.key ?? '',
+    };
+
+    Object.entries(row || {}).forEach(([key, value]) => {
+      if (key === 'date' || key === 'key_as_string' || key === 'key') return;
+      if (key === 'doc_count' || key === 'value') return;
+      const num = Number(value);
+      if (!Number.isNaN(num)) point[key] = num;
+    });
+
+    // Legacy single-series shape
+    if (Object.keys(point).length === 1) {
+      point.count = Number(row?.doc_count ?? row?.value ?? 0) || 0;
+    }
+
+    return point;
+  });
 }
 
 function formatDateAxisLabel(date) {
   if (typeof date !== 'string' || !date) return date ?? '';
   if (date.includes('T')) return date.slice(5, 10);
   return date.length > 10 ? date.slice(0, 10) : date;
+}
+
+function AlertLevelTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+
+  const rows = payload
+    .filter((entry) => (Number(entry.value) || 0) > 0)
+    .sort((a, b) => Number(a.dataKey) - Number(b.dataKey));
+
+  if (rows.length === 0) return null;
+
+  return (
+    <div className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-[11px] shadow-lg dark:border-slate-600 dark:bg-slate-900">
+      <p className="mb-1.5 font-semibold text-slate-900 dark:text-slate-100">
+        {formatDateAxisLabel(label)}
+      </p>
+      <div className="space-y-0.5">
+        {rows.map((entry) => (
+          <div key={entry.dataKey} className="flex items-center justify-between gap-4">
+            <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+              <span
+                className="inline-block h-2 w-2 rounded-full"
+                style={{ backgroundColor: entry.color }}
+              />
+              Level {entry.dataKey}
+            </span>
+            <span className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
+              {entry.value}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function TbSiemDashboard() {
@@ -95,9 +158,33 @@ function TbSiemDashboard() {
   }, [topMitreRaw.Top_5_Agents, threatHuntingDashboardData?.Top_5_Agents]);
 
   const alertLevelSeries = useMemo(
-    () => normalizeAlertLevelEvolution(threatHuntingDashboardData?.Top_10_Alert_level_evolution),
-    [threatHuntingDashboardData?.Top_10_Alert_level_evolution],
+    () =>
+      normalizeAlertLevelEvolution(
+        threatHuntingDashboardData?.Top_10_Alert_level_evolution
+          ?? threatHuntingDashboardData?.result?.Top_10_Alert_level_evolution,
+      ),
+    [
+      threatHuntingDashboardData?.Top_10_Alert_level_evolution,
+      threatHuntingDashboardData?.result?.Top_10_Alert_level_evolution,
+    ],
   );
+
+  const alertLevelKeys = useMemo(() => {
+    if (!alertLevelSeries.length) return [];
+    return Object.keys(alertLevelSeries[0])
+      .filter((key) => key !== 'date' && /^\d+$/.test(String(key)))
+      .filter((key) => alertLevelSeries.some((row) => (Number(row[key]) || 0) > 0))
+      .sort((a, b) => Number(a) - Number(b));
+  }, [alertLevelSeries]);
+
+  const alertLevelYMax = useMemo(() => {
+    if (!alertLevelSeries.length || !alertLevelKeys.length) return 10;
+    const peak = alertLevelSeries.reduce((max, row) => {
+      const total = alertLevelKeys.reduce((sum, key) => sum + (Number(row[key]) || 0), 0);
+      return Math.max(max, total);
+    }, 0);
+    return peak === 0 ? 10 : Math.ceil(peak * 1.12);
+  }, [alertLevelSeries, alertLevelKeys]);
 
   const fimPieData = useMemo(() => {
     const rows = normalizeKeyCount(fimRaw.eventCounts);
@@ -239,34 +326,59 @@ function TbSiemDashboard() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 w-full">
           <ChartCard title="Top 10 alert level evolution" className="w-full min-w-0">
-            <ChartBox>
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={alertLevelSeries} margin={chartMargins}>
-                  <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
-                  <XAxis
-                    dataKey="date"
-                    tick={axisTickStyle}
-                    tickFormatter={formatDateAxisLabel}
-                    minTickGap={8}
-                    angle={alertLevelSeries.length > 10 ? -30 : 0}
-                    textAnchor={alertLevelSeries.length > 10 ? 'end' : 'middle'}
-                    height={alertLevelSeries.length > 10 ? 40 : 28}
-                  />
-                  <YAxis tick={axisTickStyle} width={32} allowDecimals={false} />
-                  <Tooltip
-                    labelFormatter={formatDateAxisLabel}
-                    formatter={(v) => [v, 'Alerts']}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="count"
-                    stroke="#f97316"
-                    fill="#f97316"
-                    fillOpacity={0.25}
-                    name="Alerts"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+            <ChartBox className="!h-[200px] !min-h-[200px]">
+              {alertLevelSeries.length > 0 && alertLevelKeys.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={alertLevelSeries}
+                    margin={{ top: 4, right: 8, left: 4, bottom: 28 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                    <XAxis
+                      dataKey="date"
+                      tick={axisTickStyle}
+                      tickFormatter={formatDateAxisLabel}
+                      minTickGap={8}
+                      angle={alertLevelSeries.length > 10 ? -30 : 0}
+                      textAnchor={alertLevelSeries.length > 10 ? 'end' : 'middle'}
+                      height={alertLevelSeries.length > 10 ? 40 : 28}
+                    />
+                    <YAxis
+                      domain={[0, alertLevelYMax]}
+                      tick={axisTickStyle}
+                      width={36}
+                      allowDecimals={false}
+                      tickCount={5}
+                    />
+                    <Tooltip content={<AlertLevelTooltip />} />
+                    <Legend
+                      verticalAlign="bottom"
+                      align="center"
+                      iconType="circle"
+                      iconSize={8}
+                      wrapperStyle={{ fontSize: 10, lineHeight: '14px', paddingTop: 4 }}
+                      formatter={(value) => `Level ${value}`}
+                    />
+                    {alertLevelKeys.map((key, idx) => (
+                      <Area
+                        key={key}
+                        type="monotone"
+                        dataKey={key}
+                        stackId="alertLevels"
+                        stroke={ALERT_LEVEL_COLORS[idx % ALERT_LEVEL_COLORS.length]}
+                        fill={ALERT_LEVEL_COLORS[idx % ALERT_LEVEL_COLORS.length]}
+                        fillOpacity={0.82}
+                        strokeWidth={1.5}
+                        name={key}
+                      />
+                    ))}
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm theme-text-secondary">
+                  No data available for this range
+                </div>
+              )}
             </ChartBox>
           </ChartCard>
 

@@ -823,8 +823,8 @@ import {
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
 import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
-import { fetchConfig } from "../../../config";
- 
+import { fetchConfig, parseConfiguration } from "../../../config";
+
 const UserContext = createContext();
  
 export const useUser = () => {
@@ -888,15 +888,20 @@ export const UserProvider = ({ children }) => {
  
   useEffect(() => {
     const enablePam = async () => {
-      const res = await fetchConfig()
-      const arr = JSON.parse(res?.Configuration)
-      console.log('arr', arr);
-      const isPamEnabled = arr.some(item => item.pam === '1');
-      localStorage.setItem("isPam", isPamEnabled)
-      setEnabled(isPamEnabled)
-    }
-    enablePam()
-  }, [])
+      try {
+        const res = await fetchConfig();
+        const arr = parseConfiguration(res, []);
+        const isPamEnabled = Array.isArray(arr) && arr.some((item) => item.pam === '1');
+        localStorage.setItem('isPam', isPamEnabled);
+        setEnabled(isPamEnabled);
+      } catch (error) {
+        console.error('Failed to load PAM configuration:', error);
+        localStorage.setItem('isPam', false);
+        setEnabled(false);
+      }
+    };
+    enablePam();
+  }, []);
  
   console.log("isPamEnabled____________________", enabled)
  

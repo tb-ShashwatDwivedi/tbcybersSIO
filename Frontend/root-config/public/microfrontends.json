@@ -1,25 +1,91 @@
 {
-  "TB_CYBERSIO_PLATFORM_SHARED_URL": "https://192.168.0.32:8080/tb-shared.js",
-  "TB_SIEM_UI_URL": "https://192.168.0.32:8082/tb-siem-ui.js",
-  "TB_PAM_UI_URL": "https://192.168.0.32:8083/tb-pam-ui.js",
-  "TB_RBAC_URL": "https://192.168.0.32:8084/tb-rbac.js",
-  "TB_VA_UI_URL": "https://192.168.0.32:8088/tb-va-ui.js",
-  "TB_ROOT_CONTAINER_CYBERSIO_URL": "https://192.168.0.32:8081/tb-root-container-cybersio.js",
-  "TB_ROOT_CONFIG_URL": "https://192.168.0.32:9000/tb-root-config.js",
-  "BACKEND_URL": "https://192.168.0.182:9007",
-  "TB_UEBA_UI_URL": "https://192.168.0.32:8085/tb-ueba-ui.js",
-  "TB_SYSLOG_UI_URL": "https://192.168.0.32:8086/tb-syslog-ui.js",
-  "TB_IAM_UI_URL": "https://192.168.0.32:8087/tb-iam-ui.js",
-  "TB_PAM_LUNA_URL": "http://192.168.0.183:555",
-  "TB_NAC_UI_URL": "https://192.168.0.32:8089/tb-nac-ui.js",
-  "TB_SOAR_UI_URL": "https://192.168.0.32:9005/tb-soar-ui.js",
-  "TB_PATCH_UI_URL": "https://192.168.0.32:8070/tb-patch-ui.js",
-  "TB_THIRD_PARTY_UI_URL": "https://192.168.0.32:8071/tb-thirdParty-ui.js",
-  "TB_CYBERSIO_UI_URL": "https://192.168.0.32:8090/tb-cybersio-ui.js",
-  "TB_CHATBOT_UI_URL": "https://192.168.0.32:8091/tb-chatBot-ui.js",
-  "TB_PATCHMANAGER_UI_URL": "https://192.168.0.32:8092/tb-patchmanager-ui.js",
+  "TB_CYBERSIO_PLATFORM_SHARED_URL": "https://192.168.0.23:8080/tb-shared.js",
+  "TB_ROOT_CONTAINER_CYBERSIO_URL": "https://192.168.0.23:8081/tb-root-container-cybersio.js",
+  "TB_ROOT_CONFIG_URL": "https://192.168.0.23:9000/tb-root-config.js",
+  "TB_CYBERSIO_UI_URL": "https://192.168.0.23:8090/tb-cybersio-ui.js",
+  "TB_CHATBOT_UI_URL": "https://192.168.0.23:8091/tb-chatBot-ui.js",
+  "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.23:9000/cybersio",
+
+  "BACKEND_URL": "https://192.168.0.20:5002",
+  "BACKEND_URLS": [
+    "https://192.168.0.23:5002",
+    "https://192.168.0.20:5002"
+  ],
   "SSO_BACKEND_URL": "https://192.168.0.182:9007",
+  "SSO_BACKEND_URLS": [
+    "https://192.168.0.182:9007",
+    "https://192.168.0.183:9007"
+  ],
   "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.182:9007/api/auth/sso/tbiam/callback",
-  "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.32:9000/cybersio",
-  "TB_IAMUSER_UI_URL": "https://192.168.0.32:8093/tb-iamuser-ui.js"
+
+  "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
+  "TB_SIEM_UI_URLS": [
+    "https://192.168.0.23:8082/tb-siem-ui.js",
+    "https://192.168.0.190:8001/tb-siem-ui.js"
+  ],
+  "TB_PAM_UI_URL": "https://192.168.0.23:8083/tb-pam-ui.js",
+  "TB_PAM_UI_URLS": [
+    "https://192.168.0.23:8083/tb-pam-ui.js",
+    "https://192.168.0.24:8083/tb-pam-ui.js"
+  ],
+  "TB_RBAC_URL": "https://192.168.0.23:8084/tb-rbac.js",
+  "TB_RBAC_URLS": [
+    "https://192.168.0.23:8084/tb-rbac.js",
+    "https://192.168.0.24:8084/tb-rbac.js"
+  ],
+  "TB_VA_UI_URL": "https://192.168.0.23:8088/tb-va-ui.js",
+  "TB_VA_UI_URLS": [
+    "https://192.168.0.23:8088/tb-va-ui.js",
+    "https://192.168.0.24:8088/tb-va-ui.js"
+  ],
+  "TB_UEBA_UI_URL": "https://192.168.0.23:8085/tb-ueba-ui.js",
+  "TB_UEBA_UI_URLS": [
+    "https://192.168.0.23:8085/tb-ueba-ui.js",
+    "https://192.168.0.24:8085/tb-ueba-ui.js"
+  ],
+  "TB_SYSLOG_UI_URL": "https://192.168.0.23:8086/tb-syslog-ui.js",
+  "TB_SYSLOG_UI_URLS": [
+    "https://192.168.0.23:8086/tb-syslog-ui.js",
+    "https://192.168.0.24:8086/tb-syslog-ui.js"
+  ],
+  "TB_IAM_UI_URL": "https://192.168.0.23:8087/tb-iam-ui.js",
+  "TB_IAM_UI_URLS": [
+    "https://192.168.0.23:8087/tb-iam-ui.js",
+    "https://192.168.0.24:8087/tb-iam-ui.js"
+  ],
+  "TB_PAM_LUNA_URL": "http://192.168.0.183:555",
+  "TB_PAM_LUNA_URLS": [
+    "http://192.168.0.183:555",
+    "http://192.168.0.184:555"
+  ],
+  "TB_NAC_UI_URL": "https://192.168.0.23:8089/tb-nac-ui.js",
+  "TB_NAC_UI_URLS": [
+    "https://192.168.0.23:8089/tb-nac-ui.js",
+    "https://192.168.0.24:8089/tb-nac-ui.js"
+  ],
+  "TB_SOAR_UI_URL": "https://192.168.0.23:9005/tb-soar-ui.js",
+  "TB_SOAR_UI_URLS": [
+    "https://192.168.0.23:9005/tb-soar-ui.js",
+    "https://192.168.0.24:9005/tb-soar-ui.js"
+  ],
+  "TB_PATCH_UI_URL": "https://192.168.0.23:8070/tb-patch-ui.js",
+  "TB_PATCH_UI_URLS": [
+    "https://192.168.0.23:8070/tb-patch-ui.js",
+    "https://192.168.0.24:8070/tb-patch-ui.js"
+  ],
+  "TB_THIRD_PARTY_UI_URL": "https://192.168.0.23:8071/tb-thirdParty-ui.js",
+  "TB_THIRD_PARTY_UI_URLS": [
+    "https://192.168.0.23:8071/tb-thirdParty-ui.js",
+    "https://192.168.0.24:8071/tb-thirdParty-ui.js"
+  ],
+  "TB_PATCHMANAGER_UI_URL": "https://192.168.0.23:8092/tb-patchmanager-ui.js",
+  "TB_PATCHMANAGER_UI_URLS": [
+    "https://192.168.0.23:8092/tb-patchmanager-ui.js",
+    "https://192.168.0.24:8092/tb-patchmanager-ui.js"
+  ],
+  "TB_IAMUSER_UI_URL": "https://192.168.0.23:8093/tb-iamuser-ui.js",
+  "TB_IAMUSER_UI_URLS": [
+    "https://192.168.0.23:8093/tb-iamuser-ui.js",
+    "https://192.168.0.24:8093/tb-iamuser-ui.js"
+  ]
 }
