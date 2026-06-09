@@ -824,6 +824,7 @@ import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
 import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
 import { fetchConfig, parseConfiguration } from "../../../config";
+import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
 
 const UserContext = createContext();
  
@@ -1601,7 +1602,12 @@ export const UserProvider = ({ children }) => {
   const logout = async (history) => {
     await signOut(history);
   };
- 
+
+  useIdleSessionTimeout({
+    enabled: isAuthenticated && !loading,
+    onIdleLogout: () => signOut(null),
+  });
+
   return (
     <UserContext.Provider
       value={{
