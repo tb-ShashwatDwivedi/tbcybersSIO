@@ -187,19 +187,27 @@ const startLicenseCron = () => {
   );
 };
 
+function toDateString(value) {
+  if (!value) return null;
+  return new Date(value).toISOString().split("T")[0];
+}
+
 async function runLicenseCheck() {
   const result = await query(`
-    SELECT *
-    FROM product_licenses
-    WHERE status IN ('issued','active','validated')
-      AND end_date IS NOT NULL
+    SELECT l.*, p.name AS product_name
+    FROM product_licenses l
+    INNER JOIN products p ON l.product_id = p.product_id
+    WHERE l.status IN ('issued','active','validated')
+      AND l.end_date IS NOT NULL
   `);
 
   const now = new Date();
-  const today = now.toISOString().split("T")[0];
-
+  const today = toDateString(now);
+console.log("-----------------today--------------------",today);
+console.log("-----------------result.rows--------------------",result.rows);
   for (const license of result.rows) {
     try {
+      const productName = license.product_name;
       const expiry = new Date(license.end_date);
 
       // ✅ use DB value (important fix)
@@ -220,6 +228,7 @@ async function runLicenseCheck() {
       ) {
         await sendLicenseAlertEmail({
           customerName: "Admin",
+          productName,
           daysLeft: Math.max(daysToExpiry, 0),
           type: "warning"
         });
@@ -244,6 +253,7 @@ async function runLicenseCheck() {
       ) {
         await sendLicenseAlertEmail({
           customerName: "Admin",
+          productName,
           daysLeft: license.grace_days || 7,
           type: "grace"
         });
@@ -266,10 +276,11 @@ async function runLicenseCheck() {
         now > expiry &&
         now < graceEnd &&
         license.expiry_notified &&
-        license.last_grace_email_sent !== today
+        toDateString(license.last_grace_email_sent) !== today
       ) {
         await sendLicenseAlertEmail({
           customerName: "Admin",
+          productName,
           daysLeft: Math.max(graceLeft, 0),
           type: "grace"
         });
@@ -293,6 +304,7 @@ async function runLicenseCheck() {
       ) {
         await sendLicenseAlertEmail({
           customerName: "Admin",
+          productName,
           type: "final"
         });
 

@@ -262,10 +262,12 @@ const createITSMTicket = async (data, source = 'SYSTEM') => {
 
 const sendLicenseAlertEmail = async ({
   customerName = 'Customer',
+  productName,
   daysLeft = 0,
   type,
 }) => {
-  logger.info('License email triggered', { customerName, daysLeft, type });
+  const product = productName || 'CyberSIO';
+  logger.info('License email triggered', { customerName, productName: product, daysLeft, type });
 
   try {
     const toEmail = process.env.LICENSE_EMAIL;
@@ -278,20 +280,20 @@ const sendLicenseAlertEmail = async ({
     let html = '';
 
     if (type === 'warning') {
-      subject = `Reminder: CyberSIO License Expiring in ${daysLeft} Day(s)`;
+      subject = `Reminder: ${product} License Expiring in ${daysLeft} Day(s)`;
       html = `
           <p>Dear ${customerName},</p>
-          <p>Your <strong>CyberSIO</strong> license will expire in
+          <p>Your <strong>${product}</strong> license will expire in
           <strong>${daysLeft} day(s)</strong>.</p>
           <p>Please renew your license before expiry to avoid service disruption.</p>
           <br/>
           <p>Regards,<br/>CyberSIO Team</p>
         `;
     } else if (type === 'grace') {
-      subject = `Action Required: CyberSIO License in Grace Period (${daysLeft} Day(s) Remaining)`;
+      subject = `Action Required: ${product} License in Grace Period (${daysLeft} Day(s) Remaining)`;
       html = `
           <p>Dear ${customerName},</p>
-          <p>Your <strong>CyberSIO</strong> license has expired.</p>
+          <p>Your <strong>${product}</strong> license has expired.</p>
           <p>
             The platform is currently in <strong>restricted mode</strong>.
             Backend services are running, but <strong>UI access is disabled</strong>.
@@ -307,13 +309,13 @@ const sendLicenseAlertEmail = async ({
           <p>Regards,<br/>CyberSIO Team</p>
         `;
     } else if (type === 'final') {
-      subject = `CyberSIO Services Stopped – License Upgrade Required`;
+      subject = `${product} Services Stopped – License Upgrade Required`;
       html = `
           <p>Dear ${customerName},</p>
           <p>
-            As the license was not upgraded within the
+            As your <strong>${product}</strong> license was not upgraded within the
             <strong>7-day grace period</strong>,
-            CyberSIO backend and platform services have been stopped.
+            backend and platform services have been stopped.
           </p>
           <p>To resume services, please upgrade your license immediately.</p>
           <p>For assistance, contact CyberSIO support or sales team.</p>
@@ -332,7 +334,7 @@ const sendLicenseAlertEmail = async ({
       priority: 'high',
     });
 
-    logger.info(`License email sent to ${toEmail}`, { type });
+    logger.info(`License email sent to ${toEmail}`, { type, productName: product });
     return result;
   } catch (error) {
     logger.error('License email failed', { error: error.message });
