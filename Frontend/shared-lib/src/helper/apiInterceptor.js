@@ -2,6 +2,10 @@ import axios from 'axios';
 import { getToken } from './getToken';
 import Swal from 'sweetalert2';
 import { getBackendAPI } from '../config/getBackendAPI';
+import {
+    isBackendConnectionError,
+    replaceUrlOrigin,
+} from '../config/resolveHaUrl';
 import { waitUntilSessionHydrated } from './sessionHydrationGate';
 
 // Create axios instance with default configuration
@@ -351,8 +355,28 @@ api.interceptors.response.use(
             }
         }
 
-        // Handle different types of errors
-        // handleApiError(error);
+        if (
+            isBackendConnectionError(error) &&
+            !originalRequest._haRetry &&
+            originalRequest.url
+        ) {
+            const previousBackend = localStorage.getItem('BACKEND_URL') || '';
+            originalRequest._haRetry = true;
+
+            try {
+                const nextBackend = await getBackendAPI(true);
+                if (nextBackend && nextBackend !== previousBackend) {
+                    originalRequest.url = replaceUrlOrigin(
+                        originalRequest.url,
+                        previousBackend,
+                        nextBackend
+                    );
+                    return api(originalRequest);
+                }
+            } catch (retryError) {
+                console.error('Backend HA failover failed:', retryError);
+            }
+        }
 
         return Promise.reject(error);
     }

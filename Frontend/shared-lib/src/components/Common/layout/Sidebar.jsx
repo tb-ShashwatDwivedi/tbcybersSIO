@@ -21,6 +21,7 @@ const SidebarItem = ({
   currentPath,
   userRole = [],
 }) => {
+  console.log("this is the item ", item.name)
   const hasChildren =
     Array.isArray(item.childList) && item.childList.length > 0;
   const [open, setOpen] = useState(false);
@@ -30,6 +31,7 @@ const SidebarItem = ({
   }, [isCollapsed]);
 
   if (hasChildren || item.keyparameter) {
+    // console.log("this is the item ", item.name)
     const label = item.keyparameter || item.name || "Untitled";
     return (
       <div className="flex flex-col">
@@ -194,7 +196,7 @@ function FormRealmSelector({ realm, setRealm, onNavigate }) {
           setRealm(initialRealm);
           try {
             localStorage.setItem(TBiam_REALM_KEY, initialRealm);
-          } catch {}
+          } catch { }
         }
       } catch {
         setOptions([{ label: "demo", value: "demo" }]);
@@ -211,7 +213,7 @@ function FormRealmSelector({ realm, setRealm, onNavigate }) {
       setRealm(realmName);
       try {
         localStorage.setItem(TBiam_REALM_KEY, realmName);
-      } catch {}
+      } catch { }
     }
   }, [realmName, realm, setRealm]);
 
@@ -233,7 +235,7 @@ function FormRealmSelector({ realm, setRealm, onNavigate }) {
           setRealm(newRealm);
           try {
             localStorage.setItem(TBiam_REALM_KEY, newRealm);
-          } catch {}
+          } catch { }
           window.location.href = `/iam/dashboard?realm=${encodeURIComponent(newRealm)}`;
         }}
         options={options}
@@ -279,7 +281,7 @@ export default function Sidebar({
   const toggleSidebar = () => setIsCollapsed(!isCollapsed);
   const showBackButton = window.location.pathname !== "/cybersio";
 
-
+  console.log("this is the end ", toolName, navigation)
 
   useEffect(() => {
     if (!addTeamOpen) return;
@@ -433,10 +435,23 @@ export default function Sidebar({
           </div>
         )}
 
-        {navigation.map(
-          (item) =>
-            (!item.roles || item.roles.length === 0 ||
-              item?.roles?.some((role) => userRole.includes(role))) && (
+        {navigation.map((item) => {
+          const hasAccess =
+            !item.roles ||
+            item.roles.length === 0 ||
+            item?.roles?.some((role) => userRole.includes(role));
+
+          console.log("[Sidebar] navigation item check", {
+            itemId: item.id || item.keyparameter,
+            itemLabel: item.label,
+            itemRoles: item.roles,
+            item,
+            userRole,
+            hasAccess,
+          });
+
+          return (
+            hasAccess && (
               <SidebarItem
                 key={item.id || item.keyparameter}
                 item={item}
@@ -447,7 +462,8 @@ export default function Sidebar({
                 userRole={userRole}
               />
             )
-        )}
+          );
+        })}
       </nav>
 
       {/* Versions footer */}

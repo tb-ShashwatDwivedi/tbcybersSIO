@@ -43,35 +43,6 @@ export function getBackendErrorMessage(error) {
   return "Unknown error";
 }
 
-/**
- * Role id for external-user-role-mappings URL.
- * - Plain id: "2" → "2"
- * - cyb-prefixed: "cyb.user" / "cyb.admin" → "user" / "admin"
- * - Comma-separated: uses first entry only
- */
-function normalizeExternalRoleId(role) {
-  if (role == null || role === "") return "";
-  let value = String(role).trim();
-  if (!value) return "";
-
-  if (value.includes(",")) {
-    value = value.split(",")[0].trim();
-  }
-
-  if (!value.includes(".")) {
-    return value;
-  }
-
-  const parts = value.split(".").map((p) => p.trim()).filter(Boolean);
-  if (parts.length < 2) return value;
-
-  if (parts[0].toLowerCase() === "cyb") {
-    return parts.slice(1).join(".");
-  }
-
-  return parts[parts.length - 1];
-}
-
 /** Numeric catalog role_ids from auth user.roles (used for external mapping delete). */
 function getUserCatalogRoleIds(user) {
   const raw =
@@ -81,6 +52,65 @@ function getUserCatalogRoleIds(user) {
         ? [user.role]
         : [];
   return [...new Set(raw.map((r) => Number(r)).filter((n) => !Number.isNaN(n) && n > 0))];
+}
+
+function normalizeRoleIds(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw != null && raw !== ""
+      ? [raw]
+      : [];
+  return [...new Set(list.map((r) => Number(r)).filter((n) => !Number.isNaN(n) && n > 0))];
+}
+
+/** Sync external-user-role-mappings: delete removed, create added, patch kept if username changed. */
+async function syncExternalRoleMappings({
+  externalUserId,
+  previousExternalUserId,
+  previousRoleIds,
+  nextRoleIds,
+}) {
+  const prev = normalizeRoleIds(previousRoleIds);
+  const next = normalizeRoleIds(nextRoleIds);
+  const prevSet = new Set(prev);
+  const nextSet = new Set(next);
+
+  const toRemove = prev.filter((id) => !nextSet.has(id));
+  const toAdd = next.filter((id) => !prevSet.has(id));
+  const toKeep = next.filter((id) => prevSet.has(id));
+  const deleteUserId = previousExternalUserId || externalUserId;
+
+  await Promise.all(
+    toRemove.map((roleId) =>
+      rbacAPI.deleteExternalRoleMapping(deleteUserId, roleId),
+    ),
+  );
+
+  await Promise.all(
+    toAdd.map((roleId) =>
+      rbacAPI.externalRoleMapping({ user_id: externalUserId, role_id: roleId }),
+    ),
+  );
+
+  if (previousExternalUserId && previousExternalUserId !== externalUserId) {
+    await Promise.all(
+      toKeep.map((roleId) =>
+        rbacAPI.updateExternalRoleMapping(roleId, {
+          user_id: externalUserId,
+          role_id: roleId,
+        }),
+      ),
+    );
+  }
+}
+
+async function createExternalRoleMappings(externalUserId, roleIds) {
+  const ids = normalizeRoleIds(roleIds);
+  await Promise.all(
+    ids.map((roleId) =>
+      rbacAPI.externalRoleMapping({ user_id: externalUserId, role_id: roleId }),
+    ),
+  );
 }
 
 async function deleteExternalRoleMappingsForUser(user) {
@@ -521,39 +551,30 @@ export default function UserManagement() {
 
 
     try {
-      if (editUser) {
-        const editRoleMappingPayload = {
-          user_id: editUser.name,
-          role_id: formData?.role,
+      const roleIds = normalizeRoleIds(
+        Array.isArray(formData.roles) ? formData.roles : formData.role,
+      );
 
-        }
-        const userRole = normalizeExternalRoleId(
-          editUser?.roles?.[0] ?? editUser?.role,
-        );
-        await updateUser(editUser.id, formData);
-        await rbacAPI.updateExternalRoleMapping(userRole, editRoleMappingPayload);
-        await
-          Swal.fire("Success!", "User updated successfully.", "success");
+      if (editUser) {
+        await updateUser(editUser.id, { ...formData, roles: roleIds });
+        await syncExternalRoleMappings({
+          externalUserId: formData.name,
+          previousExternalUserId: editUser.name,
+          previousRoleIds: editUser.roles,
+          nextRoleIds: roleIds,
+        });
+        Swal.fire("Success!", "User updated successfully.", "success");
       } else {
         const apiData = {
           ...formData,
           password: formData.password,
           status: formData.status === "active" ? "active" : "inactive",
-          // Ensure roles is an array
-          roles: Array.isArray(formData.roles)
-            ? formData.roles
-            : [formData.role],
-          // Ensure groups is an array
+          roles: roleIds,
           groups: Array.isArray(formData.groups) ? formData.groups : [],
         };
-        const externalRoleMappingPayload = {
-          //for now name 
-          user_id: formData.name,
-          role_id: formData.role
-        }
 
         await createUser(apiData);
-        await rbacAPI.externalRoleMapping(externalRoleMappingPayload);
+        await createExternalRoleMappings(formData.name, roleIds);
         Swal.fire("Success!", "User created successfully.", "success");
       }
       setModalOpen(false);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, StatusBadge } from '@tb/cybersio-platform-shared';
+import { Modal, StatusBadge, FormMultiSelect } from '@tb/cybersio-platform-shared';
 import { Eye, EyeOff } from 'lucide-react';
 import Swal from 'sweetalert2';
 
@@ -43,7 +43,7 @@ export default function UserModal({
     name: '',
     email: '',
     password: '',
-    role: '',
+    roles: [],
     status: 'active'
   });
   const [showPassword, setShowPassword] = useState(false);
@@ -52,15 +52,20 @@ export default function UserModal({
   // Initialize form when editUser changes
   useEffect(() => {
     if (editUser) {
+      const userRoles = Array.isArray(editUser.roles)
+        ? editUser.roles
+        : editUser.role != null && editUser.role !== ''
+          ? [editUser.role]
+          : [];
       setForm({
         name: editUser.name,
         email: editUser.email,
         password: '',
-        role: editUser.role,
+        roles: userRoles.map((id) => Number(id)).filter((n) => !Number.isNaN(n)),
         status: editUser.status || 'active'
       });
     } else {
-      setForm({ name: '', email: '', password: '', role: '', status: 'active' });
+      setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
     }
     setValidationErrors({});
     setShowPassword(false);
@@ -103,8 +108,8 @@ export default function UserModal({
     }
 
     // Role validation
-    if (!form.role) {
-      errors.role = 'Role is required';
+    if (!Array.isArray(form.roles) || form.roles.length === 0) {
+      errors.roles = 'At least one role is required';
     }
 
     setValidationErrors(errors);
@@ -126,16 +131,21 @@ export default function UserModal({
 
     await onSubmit(form);
     // Reset form to initial state after submit
-    setForm({ name: '', email: '', password: '', role: '', status: 'active' });
+    setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
     setValidationErrors({});
     setShowPassword(false);
   }
+
+  const roleOptions = roles.map((r) => ({ value: r.id, label: r.label }));
+  const selectedRoles = roleOptions.filter((opt) =>
+    form.roles.some((id) => Number(id) === Number(opt.value))
+  );
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={() => {
-        setForm({ name: '', email: '', password: '', role: '', status: 'active' });
+        setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
         onClose();
       }}
       title={editUser ? 'Edit User' : 'Add User'}
@@ -229,53 +239,31 @@ export default function UserModal({
             </ul>
           </div>
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-            Role <span className="text-red-500">*</span>
-          </label>
-          <div className="relative">
-            <select
-              name="role"
-              value={form.role}
-              onChange={handleChange}
-              disabled={roles.length === 0}
-              className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] appearance-none pr-12 ${roles.length === 0 ? 'cursor-not-allowed bg-gray-100 dark:bg-gray-800' : 'cursor-pointer'} ${validationErrors.role
-                ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
-                : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
-                } text-gray-900 dark:text-white`}
-            >
-              <option value="" className="bg-white dark:bg-gray-700">
-                {roles.length === 0 ? 'Loading roles...' : 'Select a role'}
-              </option>
-              {roles.map(role => (
-                <option key={role.value} value={role.id} className="bg-white dark:bg-gray-700">
-                  {role.label}
-                </option>
-              ))}
-            </select>
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-              {roles.length === 0 ? (
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 dark:border-blue-400"></div>
-              ) : (
-                <svg className="h-5 w-5 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              )}
-            </div>
-          </div>
-          {validationErrors.role && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-start">
-              <span className="mr-1">⚠</span>
-              {validationErrors.role}
-            </p>
-          )}
-          {roles.length === 0 && (
-            <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400 flex items-start">
-              <span className="mr-1">⚠</span>
-              No roles available. Please try again later.
-            </p>
-          )}
-        </div>
+        <FormMultiSelect
+          label="Roles"
+          required
+          options={roleOptions}
+          value={selectedRoles}
+          onChange={(selected) => {
+            const next = selected
+              .map((o) => Number(o.value))
+              .filter((n) => !Number.isNaN(n));
+            setForm((prev) => ({ ...prev, roles: next }));
+            if (validationErrors.roles) {
+              setValidationErrors((prev) => ({ ...prev, roles: '' }));
+            }
+          }}
+          error={validationErrors.roles}
+          placeholder={roles.length === 0 ? 'Loading roles...' : 'Select roles'}
+          disabled={roles.length === 0}
+          loading={roles.length === 0}
+        />
+        {roles.length === 0 && (
+          <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400 flex items-start">
+            <span className="mr-1">⚠</span>
+            No roles available. Please try again later.
+          </p>
+        )}
 
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
@@ -323,7 +311,7 @@ export default function UserModal({
           <button
             type="button"
             onClick={() => {
-              setForm({ name: '', email: '', password: '', role: '', status: 'active' });
+              setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
               onClose();
             }}
             className="px-6 py-3 text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-600 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors min-h-[44px] text-base font-medium"

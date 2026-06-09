@@ -56,7 +56,7 @@ export default function App() {
           );
         }
         const res = await completeTbiamSso(pending);
-        persistTbiamLoginResponse(res);
+        persistTbiamLoginResponse(res.data);
         window.location.href = "/cybersio";
       } catch (e) {
         // eslint-disable-next-line no-console

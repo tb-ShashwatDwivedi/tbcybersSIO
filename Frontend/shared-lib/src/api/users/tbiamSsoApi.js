@@ -96,7 +96,7 @@ export function syncTbiamSessionRoles(extraRoles = []) {
   };
   const enriched = enrichUserWithTbiamRoles(merged);
   try {
-    // localStorage.setItem("user_info", JSON.stringify(enriched));
+    localStorage.setItem("user_info", JSON.stringify(enriched));
   } catch {
     /* ignore */
   }
@@ -320,7 +320,19 @@ export function redirectByTbiamRoles(user) {
  * Persist tokens and user from /api/auth/sso/tbiam/complete (or similar) response body.
  */
 export function persistTbiamLoginResponse(payload) {
-  const d = payload?.data != null ? payload.data : payload;
+  // Payload shape can be:
+  // 1) direct backend result: { token, refreshToken, user, data, rbacCatalogExternalUserProfile, ... }
+  // 2) axios response body (same as #1)
+  // 3) axios response wrapper: { data: <backend result> }
+  // We must prefer the object that actually has `token` + `user` at its top level.
+  const d =
+    payload?.token && payload?.user
+      ? payload
+      : payload?.data?.token && payload?.data?.user
+        ? payload.data
+        : payload?.data != null
+          ? payload.data
+          : payload;
   if (!d?.token || !d?.user) {
     throw new Error("Invalid TB IAM login response");
   }
@@ -339,7 +351,13 @@ export function persistTbiamLoginResponse(payload) {
   }
 
   const enrichedUser = enrichUserWithTbiamRoles(d.user);
-  // localStorage.setItem("user_info", JSON.stringify(enrichedUser));
+  localStorage.setItem("user_info", JSON.stringify(enrichedUser));
+  if (d.rbacCatalogExternalUserProfile != null) {
+    localStorage.setItem(
+      "user_profile",
+      JSON.stringify(d.rbacCatalogExternalUserProfile)
+    );
+  }
   if (d.user?.keycloak_realm) {
     localStorage.setItem("tbiam_realm", String(d.user.keycloak_realm));
   }

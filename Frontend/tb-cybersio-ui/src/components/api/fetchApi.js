@@ -6,6 +6,17 @@ export function getAuthToken() {
   return localStorage.getItem('access_token') || localStorage.getItem('userJWT') || '';
 }
 
+/** SSE URL via platform BACKEND_URL from localStorage. */
+export function buildBackendSseUrl(apiPath) {
+  const backend = (localStorage.getItem('BACKEND_URL') || '').replace(/\/$/, '');
+  if (!backend) throw new Error('BACKEND_URL is not configured');
+  const base = `${backend}${apiPath}`;
+  const token = getAuthToken();
+  if (!token) return base;
+  const separator = base.includes('?') ? '&' : '?';
+  return `${base}${separator}token=${encodeURIComponent(token)}`;
+}
+
 /** SSE URL for a tbNAC node: https://{ip}:9005/v1/tbnac/... */
 export function buildNacNodeSseUrl(ip, apiPath) {
   const host = String(ip ?? '').trim();

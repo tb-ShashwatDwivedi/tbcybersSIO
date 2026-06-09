@@ -160,7 +160,7 @@ const RolesManagement = () => {
     for (const p of permissionCatalog) {
       const id = Number(p?.id);
       if (!Number.isNaN(id)) {
-        map.set(id, permissionTableLabel(p) || `#${id}`);
+        map.set(id, p.permission_name || `#${id}`);
       }
     }
     return map;

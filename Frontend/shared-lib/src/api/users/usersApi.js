@@ -2,14 +2,22 @@
 import axios from "axios";
 import { TBXMS_BACKEND_IP } from "../../config/Config";
 import { fetchConfig } from '../../config';
+import { getBackendAPI } from '../../config/getBackendAPI';
 
 const fetchConfiguration = async () => {
   try {
     const configData = await fetchConfig();
+    if (!configData?.BACKEND_URL) {
+      const backendUrl = await getBackendAPI();
+      if (backendUrl) {
+        configData.BACKEND_URL = backendUrl;
+      }
+    }
     return configData;
   } catch (error) {
     console.error("Failed to load config", error);
-    return {}; // Return an empty object if configuration fails
+    const backendUrl = await getBackendAPI().catch(() => '');
+    return backendUrl ? { BACKEND_URL: backendUrl } : {};
   }
 };
 // const URL = `${process.env.REACT_APP_XMSV2_API}`; 
@@ -37,9 +45,13 @@ const pamUserLogin = async (user_data, localIP) => {
 
 const userLogin = async (user_data) => {
   const configuration = await fetchConfiguration();
-  localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  localStorage.setItem('BACKEND_URL', backendUrl);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${configuration?.BACKEND_URL}/api/auth/login`, user_data);
+  return axios.post(`${backendUrl}/api/auth/login`, user_data);
   // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
 };
 const userSignup = async (user_data) => {

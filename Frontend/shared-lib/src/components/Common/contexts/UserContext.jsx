@@ -823,8 +823,9 @@ import {
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
 import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
-import { fetchConfig } from "../../../config";
- 
+import { fetchConfig, parseConfiguration } from "../../../config";
+import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
+
 const UserContext = createContext();
  
 export const useUser = () => {
@@ -848,17 +849,28 @@ export const UserProvider = ({ children }) => {
   const [isAdmin, setIsAdmin] = useState(
     localStorage.getItem("isAdmin") === "true" || false
   );
-  const [user_info, setUserInfo] = useState(
-    JSON.parse(localStorage.getItem("user_info"))
-  );
-  const [userProfile, setUserProfile] = useState(
-    JSON.parse(localStorage.getItem("user_profile"))
-  )
+  const [user_info, setUserInfo] = useState(() => {
+    try {
+      const raw = localStorage.getItem("user_info");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [userProfile, setUserProfile] = useState(() => {
+    try {
+      const raw = localStorage.getItem("user_profile");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
  
   const clearInMemoryAuthState = () => {
     setIsAuthenticated(false);
     setIsAdmin(false);
     setUserInfo(null);
+    setUserProfile(null);
     setUser(null);
     setSiemEps(null);
   };
@@ -873,6 +885,7 @@ export const UserProvider = ({ children }) => {
       "PAM_LUNA_URL",
       "isAdmin",
       "user_info",
+      "user_profile",
       "board",
       "keycloakAccessToken",
       "keycloakRefreshToken",
@@ -888,15 +901,20 @@ export const UserProvider = ({ children }) => {
  
   useEffect(() => {
     const enablePam = async () => {
-      const res = await fetchConfig()
-      const arr = JSON.parse(res?.Configuration)
-      console.log('arr', arr);
-      const isPamEnabled = arr.some(item => item.pam === '1');
-      localStorage.setItem("isPam", isPamEnabled)
-      setEnabled(isPamEnabled)
-    }
-    enablePam()
-  }, [])
+      try {
+        const res = await fetchConfig();
+        const arr = parseConfiguration(res, []);
+        const isPamEnabled = Array.isArray(arr) && arr.some((item) => item.pam === '1');
+        localStorage.setItem('isPam', isPamEnabled);
+        setEnabled(isPamEnabled);
+      } catch (error) {
+        console.error('Failed to load PAM configuration:', error);
+        localStorage.setItem('isPam', false);
+        setEnabled(false);
+      }
+    };
+    enablePam();
+  }, []);
  
   console.log("isPamEnabled____________________", enabled)
  
@@ -933,7 +951,10 @@ export const UserProvider = ({ children }) => {
       try {
         const hasToken = localStorage.getItem("access_token");
         const storedUserInfo = localStorage.getItem("user_info");
-        const storedUserProfile = JSON.parse(localStorage.getItem('user_profile'))
+        const storedUserProfileRaw = localStorage.getItem('user_profile');
+        const storedUserProfile = storedUserProfileRaw
+          ? JSON.parse(storedUserProfileRaw)
+          : null;
         const hasUserInfo = !!storedUserInfo;
  
         if (hasToken && hasUserInfo) {
@@ -943,6 +964,13 @@ export const UserProvider = ({ children }) => {
           setIsAuthenticated(true);
           setUserProfile(storedUserProfile)
         } else if (hasToken) {
+          const ssoPending = new URLSearchParams(window.location.search).get(
+            "sso_pending"
+          );
+          if (ssoPending) {
+            // Browser SSO handshake is finishing; tokens/user_info are applied in App.js
+            return;
+          }
           // Token exists but no user info – inconsistent; clear session (calls API once)
           logout();
         }
@@ -953,8 +981,8 @@ export const UserProvider = ({ children }) => {
         // Invalid JSON or corrupted storage
         localStorage.clear();
         sessionStorage.clear();
- 
-        setIsAuthenticated(false);
+
+        clearInMemoryAuthState();
       } finally {
         setLoading(false);
       }
@@ -1249,7 +1277,7 @@ export const UserProvider = ({ children }) => {
         error.response = res; // 🔥 keep backend response
         throw error;
       }
- 
+ console.log(enabled, "enabled");
       const { data } = res;
  
       if (enabled) {
@@ -1574,7 +1602,12 @@ export const UserProvider = ({ children }) => {
   const logout = async (history) => {
     await signOut(history);
   };
- 
+
+  useIdleSessionTimeout({
+    enabled: isAuthenticated && !loading,
+    onIdleLogout: () => signOut(null),
+  });
+
   return (
     <UserContext.Provider
       value={{
