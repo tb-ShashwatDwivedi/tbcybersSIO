@@ -14,5 +14,8 @@
   
   "Configuration":"y/yiSEiI038Spe4Z5dFDprSFl9doB8EcGAtLojlUTjMldGexfSlB1io8SF/HxEl6wnMQ1T1MgcwH0HemHl07oOuR9p1n/H9nvK23BKFxfWxUpot2ovaRPPUb2KJ4rlFCa6MUXLdrivaBk1z5hSmwFSj7bNNn5eyxyt8QoXYw/UPpWHR/NyWgzAAG0yDUafn4g5bQZ81K3fucuH42DPpzWSSmYmfrk2HiU7PBje2gmzaKDzVXpP1Za4/SZp83nlULu5zT42zsAghmxCZv0GEUVCO4ObcpeAzornT6LcuPxs8wQMtFHlLT9RjeRmqtpzoUSPhEngzhYH7fuYxM78CfpxYOvKley6kBUX60+f9RydIh3r8jrLLKaOQsm0NqftvO",
   "idleTimeout": "300000",
+  "PROBE_TIMEOUT_MS": "2500",
+  "BACKEND_CACHE_TTL_MS": "60000",
+  "MFE_CACHE_PREFIX": "tb_ha_mfe_",
   "Products": "XDa9CZQb4TtoJTUlhN04SZcysi6piHbIAFZRj9cNm9M="
 }

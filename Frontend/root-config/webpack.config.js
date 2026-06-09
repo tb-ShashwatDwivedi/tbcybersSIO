@@ -121,6 +121,10 @@ module.exports = (webpackConfigEnv, argv) => {
             to: "microfrontends.json"
           },
           {
+            from: "public/ha-resolve.js",
+            to: "ha-resolve.js"
+          },
+          {
             from: "react@18.3.1/**",
             context: "public",
             noErrorOnMissing: true,

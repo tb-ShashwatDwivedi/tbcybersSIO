@@ -201,7 +201,7 @@ export { NAC_API } from "./pages/NAC/common/api";
 export { default as LinearIndeterminate } from "./pages/progressBar/ProgressBar";
 
 // config.js exports
-export { fetchConfig } from "./config";
+export { fetchConfig, parseConfiguration } from "./config";
 
 // export resusable components
 export { default as LinearAccordion } from "./components/Common/LinearAccordion";
