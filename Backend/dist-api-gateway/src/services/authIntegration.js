@@ -17,8 +17,12 @@ const {
 const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
 const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
 const { query } = require('../database/db');
+const { getPrimaryDatabase } = require('../config/ha_config');
+const { getUserTypeFromRoles } = require('./platformLicenseRoleValidation');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const ldapAuthService = require('./ldap/ldapAuthService');
+const { isLdapAuthConfigured } = require('../ldap/config');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -1662,34 +1666,31 @@ const getAllRoles = async () => {
 // ==============================
 // PLATFORM LICENSE CHECK (LOCKED)
 // ==============================
-const hasAdminRole = (roles = []) => roles.some(
-  (role) => String(role).toLowerCase() === 'admin'
-);
+const buildLicenseLimitError = (isAdmin) => {
+  const err = new Error(isAdmin ? 'Admin license limit exceeded' : 'User license limit exceeded');
+  err.status = 403;
+  err.code = isAdmin ? 'ADMIN_LICENSE_LIMIT_EXCEEDED' : 'USER_LICENSE_LIMIT_EXCEEDED';
+  return err;
+};
 
-const platformLicenseMiddleware = async (roles = []) => {
-  const usersCountResult = await query(
-    `SELECT COUNT(*)::INT AS total_users FROM users`,
-    []
+const assertPlatformLicenseForRegistration = async (client, isAdmin) => {
+  const usersCountResult = await client.query(
+    `SELECT COUNT(*)::INT AS total_users FROM users`
   );
-  console.log("usersCountResult in platformLicenseMiddleware>>>>>>>", usersCountResult.rows?.[0]?.total_users);
 
-  // Bootstrap case: no users created yet, skip platform limits.
   if ((usersCountResult.rows?.[0]?.total_users || 0) === 0) {
-    return;
+    return { skipLicenseUpdate: true };
   }
 
-  const result = await query(
+  const licenseResult = await client.query(
     `SELECT max_admins, current_admins, max_users, current_users
      FROM platform_license
      WHERE status IN ('active','validated')
      LIMIT 1
-     FOR UPDATE`,
-    [],
-    { isWrite: true }
+     FOR UPDATE`
   );
-  console.log("result in platformLicenseMiddleware>>>>>>>", result.rows?.[0]);
 
-  if (result.rowCount === 0) {
+  if (licenseResult.rowCount === 0) {
     const err = new Error('No active platform license found');
     err.status = 403;
     throw err;
@@ -1700,49 +1701,84 @@ const platformLicenseMiddleware = async (roles = []) => {
     current_admins,
     max_users,
     current_users
-  } = result.rows[0];
-
-  const isAdmin = hasAdminRole(Array.isArray(roles) ? roles : []);
+  } = licenseResult.rows[0];
 
   if (isAdmin) {
     if (max_admins !== null && current_admins >= max_admins) {
-      const err = new Error('Admin limit exceeded');
-      err.status = 403;
-      throw err;
+      throw buildLicenseLimitError(true);
     }
-  } else {
-    if (max_users !== null && current_users >= max_users) {
-      const err = new Error('User limit exceeded');
-      err.status = 403;
-      throw err;
-    }
+  } else if (max_users !== null && current_users >= max_users) {
+    throw buildLicenseLimitError(false);
   }
+
+  return { skipLicenseUpdate: false };
 };
 
+const incrementPlatformLicenseUsage = async (client, isAdmin) => {
+  const column = isAdmin ? 'current_admins' : 'current_users';
+  await client.query(
+    `UPDATE platform_license
+     SET ${column} = ${column} + 1,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE status IN ('active','validated')`
+  );
 
-// ==============================
-// UPDATE LICENSE USAGE
-// ==============================
-const updateLicenseUsage = async (roles = []) => {
-  const isAdmin = hasAdminRole(Array.isArray(roles) ? roles : []);
+  logger.info('Platform license usage incremented', {
+    licenseBucket: isAdmin ? 'admin' : 'user',
+    column
+  });
+};
+
+const decrementPlatformLicenseUsage = async (isAdmin, licenseId = null) => {
+  const column = isAdmin ? 'current_admins' : 'current_users';
+  const sql = licenseId
+    ? `UPDATE platform_license
+       SET ${column} = GREATEST(${column} - 1, 0),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1`
+    : `UPDATE platform_license
+       SET ${column} = GREATEST(${column} - 1, 0),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE status IN ('active','validated')`;
+
+  await query(sql, licenseId ? [licenseId] : [], { isWrite: true });
+};
+
+/**
+ * Enforce license limits when a user receives their first role (e.g. LDAP user after update).
+ */
+const assertPlatformLicenseSlotAvailable = async (isAdmin) => {
+  const licenseResult = await query(
+    `SELECT id, max_admins, current_admins, max_users, current_users, enforcement_mode
+     FROM platform_license
+     WHERE status IN ('active', 'validated')
+       AND start_date <= NOW()
+       AND grace_end_date >= NOW()
+     ORDER BY updated_at DESC
+     LIMIT 1
+     FOR UPDATE`,
+    [],
+    { isWrite: true }
+  );
+
+  if (licenseResult.rowCount === 0) {
+    const err = new Error('No active platform license found');
+    err.status = 403;
+    err.code = 'PLATFORM_LICENSE_NOT_ACTIVE';
+    throw err;
+  }
+
+  const lic = licenseResult.rows[0];
 
   if (isAdmin) {
-    await query(
-      `UPDATE platform_license
-       SET current_admins = current_admins + 1,
-           updated_at = CURRENT_TIMESTAMP`,
-      [],
-      { isWrite: true }
-    );
-  } else {
-    await query(
-      `UPDATE platform_license
-       SET current_users = current_users + 1,
-           updated_at = CURRENT_TIMESTAMP`,
-      [],
-      { isWrite: true }
-    );
+    if (lic.max_admins != null && lic.current_admins >= lic.max_admins) {
+      throw buildLicenseLimitError(true);
+    }
+  } else if (lic.max_users != null && lic.current_users >= lic.max_users) {
+    throw buildLicenseLimitError(false);
   }
+
+  return lic;
 };
 
 const fetchUserRoleNames = async (userId) => {
@@ -1754,6 +1790,12 @@ const fetchUserRoleNames = async (userId) => {
     [userId]
   );
   return rows.map((row) => row.role_name);
+};
+
+const resolveIsAdminFromRoles = async (roles = []) => {
+  if (!Array.isArray(roles) || roles.length === 0) return false;
+  const { isAdmin } = await getUserTypeFromRoles(roles);
+  return isAdmin;
 };
 
 /**
@@ -1891,149 +1933,139 @@ const registerUser = async (userData) => {
     }
 
     const hashedPassword = await hashPassword(password);
+    const { isAdmin } = await getUserTypeFromRoles(roles);
 
-    // ==============================
-    // BEGIN TRANSACTION
-    // ==============================
-    await query('BEGIN', [], { isWrite: true });
+    const primaryPool = await getPrimaryDatabase();
+    const client = await primaryPool.connect();
 
-    // ==============================
-    // LICENSE CHECK (LOCK ROW)
-    // ==============================
-    await platformLicenseMiddleware(roles);
+    try {
+      await client.query('BEGIN');
 
-    // ==============================
-    // CHECK SOFT-DELETED USER
-    // ==============================
-    const existingDeleted = await query(
-      `SELECT user_id FROM users WHERE user_email = $1 AND is_deleted = true LIMIT 1`,
-      [email]
-    );
+      const licenseState = await assertPlatformLicenseForRegistration(client, isAdmin);
 
-    let user;
-    let userId;
-
-    if (existingDeleted.rowCount > 0) {
-      const updateUserQuery = `
-        UPDATE users 
-        SET user_name = $1,
-            password = $2,
-            user_contact = $3,
-            first_name = $4,
-            last_name = $5,
-            user_active_status = $6,
-            is_deleted = false,
-            updated_at = CURRENT_TIMESTAMP,
-            admin_id = $8
-        WHERE user_email = $7 AND is_deleted = true
-        RETURNING *;
-      `;
-
-      const userResult = await query(updateUserQuery, [
-        username,
-        hashedPassword,
-        user_contact,
-        first_name,
-        last_name,
-        user_active_status,
-        email,
-        admin_id
-      ], { isWrite: true });
-
-      user = userResult.rows[0];
-      userId = user.user_id;
-
-      await query(`DELETE FROM user_roles WHERE user_id = $1`, [userId], { isWrite: true });
-      await query(`DELETE FROM user_role_groups WHERE user_id = $1`, [userId], { isWrite: true });
-
-    } else {
-      const insertUserQuery = `
-        INSERT INTO users 
-        (user_name, user_email, password, user_contact, first_name, last_name, user_active_status, admin_id, realm)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'local')
-        RETURNING *;
-      `;
-
-      const userResult = await query(insertUserQuery, [
-        username,
-        email,
-        hashedPassword,
-        user_contact,
-        first_name,
-        last_name,
-        user_active_status,
-        admin_id
-      ], { isWrite: true });
-
-      user = userResult.rows[0];
-      userId = user.user_id;
-    }
-
-    // ==============================
-    // ROLE & GROUP ASSIGNMENT
-    // ==============================
-    const userGroups = [];
-    const userRoles = [];
-
-    for (const roleName of roles) {
-      const roleResult = await query(
-        `INSERT INTO roles (role_name)
-         VALUES ($1)
-         ON CONFLICT (role_name) DO UPDATE SET role_name = EXCLUDED.role_name
-         RETURNING role_id, role_name`,
-        [roleName],
-        { isWrite: true }
+      const existingDeleted = await client.query(
+        `SELECT user_id FROM users WHERE user_email = $1 AND is_deleted = true LIMIT 1`,
+        [email]
       );
 
-      const roleId = roleResult.rows[0].role_id;
+      let user;
+      let userId;
 
-      await query(
-        `INSERT INTO user_roles (user_id, role_id)
-         VALUES ($1, $2)
-         ON CONFLICT DO NOTHING`,
-        [userId, roleId],
-        { isWrite: true }
-      );
+      if (existingDeleted.rowCount > 0) {
+        const updateUserQuery = `
+          UPDATE users 
+          SET user_name = $1,
+              password = $2,
+              user_contact = $3,
+              first_name = $4,
+              last_name = $5,
+              user_active_status = $6,
+              is_deleted = false,
+              updated_at = CURRENT_TIMESTAMP,
+              admin_id = $8
+          WHERE user_email = $7 AND is_deleted = true
+          RETURNING *;
+        `;
 
-      userRoles.push(roleName);
+        const userResult = await client.query(updateUserQuery, [
+          username,
+          hashedPassword,
+          user_contact,
+          first_name,
+          last_name,
+          user_active_status,
+          email,
+          admin_id
+        ]);
+
+        user = userResult.rows[0];
+        userId = user.user_id;
+
+        await client.query(`DELETE FROM user_roles WHERE user_id = $1`, [userId]);
+        await client.query(`DELETE FROM user_role_groups WHERE user_id = $1`, [userId]);
+      } else {
+        const insertUserQuery = `
+          INSERT INTO users 
+          (user_name, user_email, password, user_contact, first_name, last_name, user_active_status, admin_id, realm)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'local')
+          RETURNING *;
+        `;
+
+        const userResult = await client.query(insertUserQuery, [
+          username,
+          email,
+          hashedPassword,
+          user_contact,
+          first_name,
+          last_name,
+          user_active_status,
+          admin_id
+        ]);
+
+        user = userResult.rows[0];
+        userId = user.user_id;
+      }
+
+      const userGroups = [];
+      const userRoles = [];
+
+      for (const roleName of roles) {
+        const roleResult = await client.query(
+          `INSERT INTO roles (role_name)
+           VALUES ($1)
+           ON CONFLICT (role_name) DO UPDATE SET role_name = EXCLUDED.role_name
+           RETURNING role_id, role_name`,
+          [roleName]
+        );
+
+        const roleId = roleResult.rows[0].role_id;
+
+        await client.query(
+          `INSERT INTO user_roles (user_id, role_id)
+           VALUES ($1, $2)
+           ON CONFLICT DO NOTHING`,
+          [userId, roleId]
+        );
+
+        userRoles.push(roleName);
+      }
+
+      if (!licenseState.skipLicenseUpdate) {
+        await incrementPlatformLicenseUsage(client, isAdmin);
+      }
+
+      await client.query('COMMIT');
+
+      user.roles = userRoles;
+      user.groups = userGroups;
+
+      const { session } = await createUserSession(user, {
+        deviceInfo: userData.deviceInfo || null,
+        ipAddress: userData.ipAddress || null
+      });
+      const sessionPayload = {
+        ...user,
+        session_id: session.session_id,
+        jwt_id: session.jwt_id
+      };
+
+      const token = generateToken(sessionPayload);
+      const refreshToken = generateRefreshToken(sessionPayload);
+
+      return {
+        message: 'User created successfully',
+        token,
+        refreshToken,
+        user: formatUser(user)
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
     }
-
-    // ==============================
-    // UPDATE LICENSE USAGE
-    // ==============================
-    await updateLicenseUsage(roles);
-
-    // ==============================
-    // COMMIT
-    // ==============================
-    await query('COMMIT', [], { isWrite: true });
-
-    user.roles = userRoles;
-    user.groups = userGroups;
-
-    const { session } = await createUserSession(user, {
-      deviceInfo: userData.deviceInfo || null,
-      ipAddress: userData.ipAddress || null
-    });
-    const sessionPayload = {
-      ...user,
-      session_id: session.session_id,
-      jwt_id: session.jwt_id
-    };
-
-    const token = generateToken(sessionPayload);
-    const refreshToken = generateRefreshToken(sessionPayload);
-
-    return {
-      message: 'User created successfully',
-      token,
-      refreshToken,
-      user: formatUser(user)
-    };
 
   } catch (error) {
-    await query('ROLLBACK', [], { isWrite: true }).catch(() => {});
-
     logger.error('Failed to register user', {
       error: error.message,
       email: userData?.email,
@@ -2338,10 +2370,10 @@ const revokeUserSession = async (userId, sessionId, accountType = 'local') => {
 };
 
 /**
- * Issue JWT session tokens after successful authentication.
+ * Issue JWT session tokens after successful authentication (local, LDAP, or SSO-provisioned).
  */
 const finalizeUserLogin = async (user, credentials, options = {}) => {
-  const { tbpamToken = null, tbpamresponse = null } = options;
+  const { useLdap = false, tbpamToken = null, tbpamresponse = null } = options;
 
   const sessionMeta = {
     deviceInfo: credentials.deviceInfo || null,
@@ -2383,6 +2415,7 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     adminId: user.admin_id,
     email: user.user_email,
     username: user.user_name,
+    useLdap,
     tbpamTokenAvailable: !!tbpamToken,
     rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
   });
@@ -2398,12 +2431,37 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
   };
 };
 
+/**
+ * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
+ */
+const loginLdapUser = async (credentials) => {
+  if (!isLdapAuthConfigured()) {
+    const err = new Error('LDAP is not configured');
+    err.status = 503;
+    throw err;
+  }
+
+  const loginUsername = credentials.username || credentials.email;
+  const user = await ldapAuthService.authenticateLdapUser({
+    username: loginUsername,
+    password: credentials.password,
+    ldapProviderId: credentials.ldapProviderId,
+    email: credentials.email
+  });
+
+  return finalizeUserLogin(user, credentials, { useLdap: true });
+};
+
 const loginUser = async (credentials) => {
   try {
-    const { username, password, guacTotp, tbpamForwardedFor } = credentials;
+    const { username, password, useLdap, guacTotp, tbpamForwardedFor } = credentials;
     let user;
     let tbpamToken = null;
     let tbpamresponse = null;
+
+    if (useLdap) {
+      return loginLdapUser(credentials);
+    }
 
     {
 
@@ -2482,11 +2540,12 @@ const loginUser = async (credentials) => {
       }
     }
 
-    return finalizeUserLogin(user, credentials, { tbpamToken, tbpamresponse });
+    return finalizeUserLogin(user, credentials, { useLdap: false, tbpamToken, tbpamresponse });
   } catch (error) {
     logger.error('Failed to login user', {
       error: error.message,
-      email: credentials.email
+      email: credentials.email,
+      useLdap: credentials.useLdap || false
     });
     throw error;
   }
@@ -3000,14 +3059,33 @@ const updateUser = async (userId, userData, token) => {
     await query('BEGIN', [], { isWrite: true });
 
     const existingRoleNames = await fetchUserRoleNames(userId);
-    const targetRoles = userData?.roles !== undefined
-      ? userData.roles
+    const rolesToAssign = userData?.roles !== undefined
+      ? (Array.isArray(userData.roles) ? userData.roles : [])
       : existingRoleNames;
 
-    const wasAdmin = hasAdminRole(existingRoleNames);
-    const willBeAdmin = hasAdminRole(Array.isArray(targetRoles) ? targetRoles : []);
+    const hadRoles = existingRoleNames.length > 0;
+    const hasRoles = rolesToAssign.length > 0;
 
-    const licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
+    const wasAdmin = hadRoles ? await resolveIsAdminFromRoles(existingRoleNames) : false;
+    const willBeAdmin = hasRoles ? await resolveIsAdminFromRoles(rolesToAssign) : false;
+
+    let licenseRow = null;
+
+    if (!hadRoles && hasRoles) {
+      licenseRow = await assertPlatformLicenseSlotAvailable(willBeAdmin);
+    } else if (hadRoles && !hasRoles) {
+      licenseRow = await query(
+        `SELECT id FROM platform_license
+         WHERE status IN ('active', 'validated')
+         ORDER BY updated_at DESC
+         LIMIT 1
+         FOR UPDATE`,
+        [],
+        { isWrite: true }
+      ).then((r) => r.rows[0] || null);
+    } else if (hadRoles && hasRoles && wasAdmin !== willBeAdmin) {
+      licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
+    }
 
     let hashedPassword = null;
     if (password) {
@@ -3045,9 +3123,8 @@ const updateUser = async (userId, userData, token) => {
     // Clear old roles
     await query(`DELETE FROM user_roles WHERE user_id = $1`, [userId], { isWrite: true });
 
-    // Reassign new roles
+    // Reassign new roles (RBAC catalog role ids as strings, resolved via getUserTypeFromRoles)
     const assignedRoles = [];
-    const rolesToAssign = Array.isArray(targetRoles) ? targetRoles : [];
     for (const roleName of rolesToAssign) {
       const roleInsert = await query(
         `INSERT INTO roles (role_name)
@@ -3070,7 +3147,31 @@ const updateUser = async (userId, userData, token) => {
       );
     }
 
-    await adjustPlatformLicenseAfterRoleChange(licenseRow, wasAdmin, willBeAdmin);
+    if (!hadRoles && hasRoles) {
+      if (willBeAdmin) {
+        await query(
+          `UPDATE platform_license
+           SET current_admins = current_admins + 1,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [licenseRow.id],
+          { isWrite: true }
+        );
+      } else {
+        await query(
+          `UPDATE platform_license
+           SET current_users = current_users + 1,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [licenseRow.id],
+          { isWrite: true }
+        );
+      }
+    } else if (hadRoles && !hasRoles) {
+      await decrementPlatformLicenseUsage(wasAdmin, licenseRow?.id);
+    } else {
+      await adjustPlatformLicenseAfterRoleChange(licenseRow, wasAdmin, willBeAdmin);
+    }
 
     await query('COMMIT', [], { isWrite: true });
 
@@ -3106,6 +3207,9 @@ const deleteUser = async (userId, roles, token) => {
   try {
     await query('BEGIN', [], { isWrite: true });
 
+    const existingRoleNames = await fetchUserRoleNames(userId);
+    const isAdmin = await resolveIsAdminFromRoles(existingRoleNames);
+
     const result = await query(
       `UPDATE users
        SET is_deleted = true, updated_at = CURRENT_TIMESTAMP
@@ -3121,12 +3225,9 @@ const deleteUser = async (userId, roles, token) => {
       throw err;
     }
 
-    const hasAdminRole = Array.isArray(roles)
-      && roles.some((role) => String(role).toLowerCase() === 'admin');
-
     await query(
       `UPDATE platform_license
-       SET ${hasAdminRole ? 'current_admins' : 'current_users'} = GREATEST(${hasAdminRole ? 'current_admins' : 'current_users'} - 1, 0),
+       SET ${isAdmin ? 'current_admins' : 'current_users'} = GREATEST(${isAdmin ? 'current_admins' : 'current_users'} - 1, 0),
            updated_at = CURRENT_TIMESTAMP`,
       [],
       { isWrite: true }
@@ -3250,7 +3351,9 @@ module.exports = {
   getAuthServiceUrl,
   getAllRoles,
   registerUser,
+  getUserTypeFromRoles,
   loginUser,
+  loginLdapUser,
   logoutUser,
   refreshToken,
   changePassword,

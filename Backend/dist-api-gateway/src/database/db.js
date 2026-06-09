@@ -148,6 +148,14 @@ const createTableQueries = [
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
 
+  // LDAP integration columns
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_provider_id VARCHAR(64);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(255);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(255);`,
+  `CREATE INDEX IF NOT EXISTS idx_users_ldap_dn ON users (ldap_dn) WHERE ldap_dn IS NOT NULL;`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ldap_provider_dn ON users (ldap_provider_id, ldap_dn) WHERE ldap_provider_id IS NOT NULL AND ldap_dn IS NOT NULL;`,
+
   // Roles
   `CREATE TABLE IF NOT EXISTS roles (
    role_id SERIAL PRIMARY KEY,
@@ -214,6 +222,25 @@ const createTableQueries = [
    group_id SERIAL PRIMARY KEY,
    group_name VARCHAR(100) UNIQUE NOT NULL,
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+ );`,
+  `ALTER TABLE role_groups ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+  `ALTER TABLE role_groups ADD COLUMN IF NOT EXISTS ldap_provider_id VARCHAR(64);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_role_groups_ldap_provider_name ON role_groups (ldap_provider_id, group_name) WHERE ldap_provider_id IS NOT NULL;`,
+
+  // LDAP sync audit trail
+  `CREATE TABLE IF NOT EXISTS ldap_sync_audit (
+   audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   sync_type VARCHAR(32) NOT NULL,
+   ldap_provider_id VARCHAR(64),
+   triggered_by VARCHAR(100) DEFAULT 'api',
+   status VARCHAR(32) NOT NULL DEFAULT 'running',
+   records_processed INT DEFAULT 0,
+   records_created INT DEFAULT 0,
+   records_updated INT DEFAULT 0,
+   records_deactivated INT DEFAULT 0,
+   error_message TEXT,
+   started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   completed_at TIMESTAMP
  );`,
 
   // Mapping roles to groups
@@ -361,16 +388,15 @@ const createTableQueries = [
    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
  );`,
  `INSERT INTO products (product_id, name, description) VALUES
-(1, 'TBSIEM', 'SIEM Product'),
-(2, 'TBSYSLOG', 'Syslog Management'),
-(3, 'TBUEBA', 'User Behavior Analytics'),
-(4, 'TBSOAR', 'Security Orchestration'),
-(5, 'TBVA', 'Vulnerability Assessment'),
-(6, 'TBIAM', 'Identity Access Management'),
-(7, 'TBNAC', 'Network Access Control'),
-(8, 'TBPATCH', 'Patch Management'),
-(9, 'TBPAM', 'Privileged Access Management'),
-(10, 'TBPATCHMANAGER', 'Advanced Patch Manager')
+(1, 'tbSIEM', 'SIEM Product'),
+(2, 'tbSYSLOG', 'Syslog Management'),
+(3, 'tbUEBA', 'User Behavior Analytics'),
+(4, 'tbSOAR', 'Security Orchestration'),
+(5, 'tbVA', 'Vulnerability Assessment'),
+(6, 'tbIAM', 'Identity Access Management'),
+(7, 'tbNAC', 'Network Access Control'),
+(8, 'tbPATCH', 'Patch Management'),
+(9, 'tbPAM', 'Privileged Access Management')
 ON CONFLICT (product_id) DO NOTHING;`,
 
   // i18n translations
@@ -591,7 +617,10 @@ ON CONFLICT (product_id) DO NOTHING;`,
 
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);`
+);`,
+`ALTER TABLE product_licenses
+ADD COLUMN IF NOT EXISTS max_assets INT NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS current_assets INT NOT NULL DEFAULT 0;`
 ,
 `CREATE TABLE IF NOT EXISTS  platform_license (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -615,6 +644,7 @@ ON CONFLICT (product_id) DO NOTHING;`,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     enforcement_mode VARCHAR(20) DEFAULT 'hard'
 );`,
+
 `CREATE TABLE IF NOT EXISTS cybersio_assets (
   asset_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   asset_name TEXT NOT NULL,

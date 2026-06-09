@@ -4,6 +4,12 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const authIntegration = require('../services/authIntegration');
 const logger = require('../utils/logger');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
+const { requireLdapConfigured } = require('../middleware/ldapMiddleware');
+const {
+  isLdapAuthConfigured,
+  listLdapProvidersPublic,
+  listLdapProvidersForDropdown
+} = require('../ldap/config');
 
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
@@ -305,31 +311,85 @@ router.post('/register',
     } = req.body;
     console.log('req.body in register> ', req.body);
 
-    const result = await authIntegration.registerUser({
-      username,
-      email,
-      password,
-      user_contact,
-      first_name,
-      last_name,
-      user_active_status,
-      groups,
-      roles,
-      admin_id: admin_id || null,
-      ...sessionMetaFromReq(req)
-    });
+    try {
+      const result = await authIntegration.registerUser({
+        username,
+        email,
+        password,
+        user_contact,
+        first_name,
+        last_name,
+        user_active_status,
+        groups,
+        roles,
+        admin_id: admin_id || null,
+        ...sessionMetaFromReq(req)
+      });
 
-    logger.info('User registered via gateway', {
-      email,
-      username,
-      userId: result.user?.user_id
-    });
+      logger.info('User registered via gateway', {
+        email,
+        username,
+        userId: result.user?.user_id
+      });
 
-    res.status(201).json(result);
+      res.status(201).json(result);
+    } catch (error) {
+      if (
+        error.code === 'ADMIN_LICENSE_LIMIT_EXCEEDED'
+        || error.code === 'USER_LICENSE_LIMIT_EXCEEDED'
+      ) {
+        return res.status(error.status || 403).json({
+          success: false,
+          message: error.message
+        });
+      }
+
+      throw error;
+    }
   })
 );
 
-// User login — local credentials (username or email + password)
+/**
+ * Login dropdown: list AD/LDAP providers (public, no auth).
+ * Use returned id as ldapProviderId on POST /api/auth/login when useLdap=true.
+ */
+router.get(
+  '/ldap-providers',
+  asyncHandler((req, res) => {
+    const providers = listLdapProvidersForDropdown();
+    res.json({
+      success: true,
+      enabled: providers.length > 0,
+      multiProvider: providers.length > 1,
+      providers
+    });
+  })
+);
+
+// LDAP availability (no credentials) — extended detail for admin/diagnostics
+router.get(
+  '/ldap-status',
+  asyncHandler((req, res) => {
+    const providers = listLdapProvidersPublic();
+    const enabled = providers.length > 0;
+
+    res.json({
+      success: true,
+      ldap: {
+        enabled,
+        multiProvider: providers.length > 1,
+        providers,
+        /** @deprecated Use ldap.providers; kept for single-provider clients */
+        authMode: providers[0]?.authMode || null,
+        defaultRole: providers[0]?.defaultRole || null,
+        useGroupRoleMapping: providers[0]?.useGroupRoleMapping ?? false,
+        hasRoleMapping: providers[0]?.hasRoleMapping ?? false
+      }
+    });
+  })
+);
+
+// User login — local by default; set useLdap: true for Active Directory / LDAP
 router.post('/login',
   [
     body().custom((_, { req }) => {
@@ -345,6 +405,12 @@ router.post('/login',
       .if((value) => value && String(value).includes('@'))
       .isEmail()
       .withMessage('Invalid email format'),
+    body('ldapProviderId')
+      .optional()
+      .trim()
+      .isLength({ min: 1, max: 64 })
+      .matches(/^[a-z0-9][a-z0-9_-]*$/)
+      .withMessage('ldapProviderId must be a lowercase slug (a-z, 0-9, _, -)'),
     body('username')
       .optional()
       .trim()
@@ -361,8 +427,11 @@ router.post('/login',
   ],
   validateRequest,
   asyncHandler(async (req, res) => {
-    const { email, password, username, guacTotp: guacTotpCamel } = req.body;
-    const loginUsername = username || email;
+    const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel } = req.body;
+    // Local login resolves by user_name; email is optional (username-only is supported).
+    const loginUsername = useLdap
+      ? username
+      : (username || email);
     const guacTotpRaw = req.body['guac-totp'] ?? guacTotpCamel;
     const guacTotp =
       guacTotpRaw == null || String(guacTotpRaw).trim() === ''
@@ -379,6 +448,8 @@ router.post('/login',
       username: loginUsername,
       email,
       password,
+      useLdap,
+      ldapProviderId,
       guacTotp,
       tbpamForwardedFor,
       ...sessionMetaFromReq(req)

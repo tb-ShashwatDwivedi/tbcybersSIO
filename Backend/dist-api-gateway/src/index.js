@@ -98,6 +98,7 @@ const urlencodedParser = express.urlencoded({ extended: true, limit: '100mb' });
 
 const LOCAL_BODY_PARSER_PREFIXES = [
   '/api/auth',
+  '/api/v1/ldap',
   '/api/auditlogs',
   '/api/assets',
   '/api/v1/license',
@@ -128,6 +129,14 @@ if (nodeEnv !== 'test') {
     } 
   }));
 }
+
+app.use('/health', (req, res) => {
+  res.json({
+    data: 'OK',
+    success: true,
+    message: 'Health check successful'
+  });
+}); 
 
 // Add request ID to each request
 app.use((req, res, next) => {
@@ -296,6 +305,8 @@ async function startServer() {
       logger.info(`📚 API docs: ${protocol.toLowerCase()}://localhost:${port}/api/docs`);
       logger.info(`🏠 Root: ${protocol.toLowerCase()}://localhost:${port}/`);
       startLicenseCron();
+      const { startLdapSyncJob } = require('./jobs/ldapSyncJob');
+      startLdapSyncJob();
       // Start periodic user count updates
       // startUserCountUpdate();
     });

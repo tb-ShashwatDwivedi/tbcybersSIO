@@ -8,6 +8,7 @@ const axios = require('axios');
 
 const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
+const ldapRoutes = require('./ldap');
 const authIntegration = require('../services/authIntegration');
 const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
@@ -35,7 +36,7 @@ const SERVICE_TARGET_CACHE_TTL_MS =
   parseInt(process.env.SERVICE_TARGET_CACHE_TTL_MS, 10) || 10000;
 
 const SERVICE_HEALTH_TIMEOUT_MS =
-  parseInt(process.env.SERVICE_HEALTH_TIMEOUT_MS, 10) || 3000;
+  parseInt(process.env.SERVICE_HEALTH_TIMEOUT_MS, 10) || 30000;
 
 const HEALTHY_TARGET_CACHE = new Map();
 
@@ -378,6 +379,12 @@ router.use(
   '/api/auth',
   auditMiddleware({ serviceName: 'authentication' }),
   authRoutes
+);
+
+router.use(
+  '/api/v1/ldap',
+  auditMiddleware({ serviceName: 'ldap' }),
+  ldapRoutes
 );
 
 /**
@@ -765,6 +772,7 @@ const createLicenseEndpoint = (
       eps: lic.eps_value,
       license_key: lic.license_key,
       storage_GB: lic.storage_value,
+      max_assets: lic.max_assets,
       created_at: lic.created_at,
       updated_at: lic.updated_at,
       timestamp: new Date().toISOString()
@@ -780,6 +788,41 @@ createLicenseEndpoint(
 createLicenseEndpoint(
   '/getLicenseSyslogInfo',
   'TBSYSLOG_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseUebaInfo',
+  'TBUEBA_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseSoarInfo',
+  'TBSOAR_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseVaInfo',
+  'TBVA_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseIamInfo',
+  'TBIAM_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseNacInfo',
+  'TBNAC_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicensePatchInfo',
+  'TBPATCH_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicensePamInfo',
+  'TBPAM_PRODUCT_ID'
 );
 
 module.exports = router;

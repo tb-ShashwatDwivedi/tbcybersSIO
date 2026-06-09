@@ -45,7 +45,10 @@ async function getActiveLicenseByProduct(productId) {
     SELECT
       pl.*,
       (NULLIF(pl.metadata->>'max_users',''))::int AS max_users,
-      (NULLIF(pl.metadata->>'max_assets',''))::int AS max_assets,
+      COALESCE(
+        (NULLIF(pl.metadata->>'max_assets',''))::int,
+        pl.max_assets
+      ) AS max_assets,
       pl.metadata->>'asset_scope' AS asset_scope
     FROM product_licenses pl
     WHERE pl.product_id = $1

@@ -2,6 +2,7 @@ const express = require('express');
 const { body, param, query } = require('express-validator');
 const { asyncHandler } = require('../middleware/errorHandler');
 const licenseIntegration = require('../services/licenseIntegration');
+const { validationResult } = require('express-validator');
 const logger = require('../utils/logger');
 
 const router = express.Router();
@@ -90,6 +91,9 @@ router.post('/product-licenses',
     body('enforcement_mode').optional().isIn(['hard', 'soft']).withMessage('enforcement_mode must be hard or soft'),
     body('eps_value').optional().isInt({ min: 0 }).withMessage('eps_value must be a non-negative integer'),
     body('storage_value').optional().isString().withMessage('storage_value must be a string like 500GB/2048MB'),
+    body('max_users').optional().isInt({ min: 0 }).withMessage('max_users must be a non-negative integer'),
+    body('max_assets').optional().isInt({ min: 0 }).withMessage('max_assets must be a non-negative integer'),
+    body('asset_scope').optional().isString().withMessage('asset_scope must be a string'),
     body('metadata').optional().isObject().withMessage('metadata must be an object'),
     body('support_start_date').optional().isISO8601().withMessage('support_start_date must be a valid ISO 8601 date'),
     body('support_end_date').optional().isISO8601().withMessage('support_end_date must be a valid ISO 8601 date'),
@@ -199,10 +203,12 @@ router.post('/create',
     body('product_id').isInt().withMessage('Valid product ID is required'),
     body('start_date').optional().isISO8601().withMessage('Start date must be a valid ISO 8601 date'),
     body('end_date').optional().isISO8601().withMessage('End date must be a valid ISO 8601 date'),
-    body('max_users').optional().isInt().withMessage('max_users must be an integer'),
-    body('max_assets').optional().isInt().withMessage('max_assets must be an integer'),
+    body('max_users').optional().isInt({ min: 0 }).withMessage('max_users must be a non-negative integer'),
+    body('max_assets').optional().isInt({ min: 0 }).withMessage('max_assets must be a non-negative integer'),
     body('asset_scope').optional().isString().withMessage('asset_scope must be a string'),
     body('enforcement_mode').optional().isIn(['hard','soft']).withMessage('enforcement_mode must be hard or soft'),
+    body('eps_value').optional().isInt({ min: 0 }).withMessage('eps_value must be a non-negative integer'),
+    body('storage_value').optional().isString().withMessage('storage_value must be a string like 500GB/2048MB'),
     body('metadata').optional().isObject().withMessage('metadata must be an object')
   ],
   asyncHandler(async (req, res) => {
@@ -325,6 +331,18 @@ router.patch(
       .optional()
       .isISO8601()
       .withMessage('support_end_date must be a valid ISO 8601 date'),
+    // body('max_users')
+    //   .optional()
+    //   .isInt({ min: 0 })
+    //   .withMessage('max_users must be a non-negative integer'),
+    body('max_assets')
+      .optional()
+      .isInt({ min: 0 })
+      .withMessage('max_assets must be a non-negative integer'),
+    // body('asset_scope')
+    //   .optional()
+    //   .isString()
+    //   .withMessage('asset_scope must be a string'),
     body().custom((value) => {
       const hasUpdatableField =
         value?.end_date !== undefined ||
@@ -332,7 +350,10 @@ router.patch(
         value?.storage_value !== undefined ||
         value?.status !== undefined ||
         value?.support_start_date !== undefined ||
-        value?.support_end_date !== undefined;
+        value?.support_end_date !== undefined ||
+        value?.max_users !== undefined ||
+        value?.max_assets !== undefined ||
+        value?.asset_scope !== undefined;
 
       if (!hasUpdatableField) {
         throw new Error('At least one field is required for renewal update');
@@ -344,12 +365,12 @@ router.patch(
   asyncHandler(async (req, res) => {
 
     // Validate request
-    // const errors = validationResult(req);
-    // if (!errors.isEmpty()) {
-    //   return res.status(400).json({
-    //     errors: errors.array()
-    //   });
-    // }
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({
+        errors: errors.array()
+      });
+    }
     const { licenseId } = req.params;
 
     const result = await licenseIntegration.renewLicense(
