@@ -314,11 +314,11 @@ export default function DataTable({
   return (
     <div
       className="shadow-sm rounded-lg border border-blue-200 dark:border-blue-800 
-             overflow-hidden bg-gradient-to-r from-blue-50 to-indigo-50 
+             bg-gradient-to-r from-blue-50 to-indigo-50 
              dark:from-blue-950/40 dark:to-indigo-950/40"
     >
       {((searchable && searchKey) || enableColumnToggle) && (
-        <div className="p-6 border-b border-gray-200 dark:border-gray-800">
+        <div className="relative z-20 p-6 border-b border-gray-200 dark:border-gray-800 overflow-visible">
           <div className="flex items-center justify-between gap-4">
             {searchable && searchKey && (
               <div className="flex-1">
@@ -362,7 +362,7 @@ export default function DataTable({
                   <div
                     className={`absolute ${
                       searchable ? "right-0" : "left-0"
-                    } top-full mt-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg max-h-80 overflow-y-auto z-50`}
+                    } top-full mt-2 w-64 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg max-h-80 overflow-y-auto z-50`}
                   >
                     <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                       <div className="flex items-center justify-between space-x-4 mb-3">
@@ -424,7 +424,7 @@ export default function DataTable({
         </div>
       )}
 
-      <div className={`${scrollable ? "overflow-x-auto" : ""}`}>
+      <div className={`${scrollable ? "overflow-x-auto" : ""} rounded-b-lg`}>
         <table
           ref={tableRef}
           className="min-w-full divide-y divide-gray-200 dark:divide-gray-800"

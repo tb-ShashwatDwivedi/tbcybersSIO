@@ -1,5 +1,6 @@
 // Common Components Export
 export { default as DataTable } from './DataTable';
+export { default as RowActionMenu } from './RowActionMenu';
 export { default as Modal } from './Modal';
 export { default as ProtectedRoute } from './ProtectedRoute';
 export { default as StatusBadge } from './StatusBadge';

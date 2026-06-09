@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, StatusBadge, FormMultiSelect, FormSelect , useSharedUser as useUser } from '@tb/cybersio-platform-shared';
+import { Modal, StatusBadge, FormMultiSelect, useSharedUser as useUser } from '@tb/cybersio-platform-shared';
 import Swal from 'sweetalert2';
 import { rbacAPI } from '../services/api';
 
@@ -60,12 +60,9 @@ export default function RoleModal({
         product: Array.isArray(editRole.product)
           ? editRole.product
           : (editRole.product ? [editRole.product] : []),
-        permission_ids: (() => {
-          const ids = Array.isArray(editRole.permission_ids)
-            ? editRole.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
-            : [];
-          return ids.length ? [ids[0]] : [];
-        })(),
+        permission_ids: Array.isArray(editRole.permission_ids)
+          ? editRole.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+          : [],
         inheritedRole: editRole.inheritedRole || '',
         status: editRole.status || 'active',
         description: editRole.description || ''
@@ -142,11 +139,12 @@ export default function RoleModal({
 
   const permissionOptions = permissionCatalog.map((p) => ({
     value: Number(p.id),
-    label: catalogPermissionLabel(p.permission_name)
+    label: p.permission_name
   })).filter((o) => !Number.isNaN(o.value));
 
-  const permissionSelectValue =
-    form.permission_ids.length > 0 ? form.permission_ids[0] : '';
+  const permissionMultiSelectValue = form.permission_ids
+    .map((id) => permissionOptions.find((o) => o.value === id))
+    .filter(Boolean);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -180,7 +178,7 @@ export default function RoleModal({
     }
 
     if (!Array.isArray(form.permission_ids) || form.permission_ids.length === 0) {
-      errors.permission_ids = 'Select a permission';
+      errors.permission_ids = 'Select at least one permission';
     }
 
     // Inherited role validation (single select)
@@ -276,25 +274,23 @@ export default function RoleModal({
           helpText="Choose one or more products this role applies to"
           placeholder="Select products"
         />
-        <FormSelect
+        <FormMultiSelect
           label="Permissions"
           required
           options={permissionOptions}
-          value={permissionSelectValue}
-          onChange={(e) => {
-            const raw = e.target.value;
-            const next =
-              raw === '' || raw == null
-                ? []
-                : [Number(raw)].filter((n) => !Number.isNaN(n));
+          value={permissionMultiSelectValue}
+          onChange={(selected) => {
+            const next = selected
+              .map((o) => Number(o.value))
+              .filter((n) => !Number.isNaN(n));
             setForm((prev) => ({ ...prev, permission_ids: next }));
             if (validationErrors.permission_ids) {
               setValidationErrors((prev) => ({ ...prev, permission_ids: '' }));
             }
           }}
           error={permissionsError || validationErrors.permission_ids}
-          helpText={permissionsError ? undefined : 'Choose one permission'}
-          placeholder={permissionsLoading ? 'Loading permissions...' : 'Select permission'}
+          helpText={permissionsError ? undefined : 'Choose one or more permissions'}
+          placeholder={permissionsLoading ? 'Loading permissions...' : 'Select permissions'}
           disabled={permissionsLoading}
         />
 
