@@ -72,6 +72,11 @@ const auditMiddleware = ({
                     (requestPath === '/api/auth/register' || requestPath === '/api/auth/signup');
                 const isUpdateUserApi =
                     req.method === 'PUT' && /^\/api\/auth\/[^/?#]+$/.test(requestPath);
+                const isUpdateUserStatusApi =
+                    req.method === 'PATCH' && /^\/api\/auth\/[^/?#]+\/status$/.test(requestPath);
+                const isDeactivateRoleApi =
+                    req.method === 'PATCH' &&
+                    /^\/api\/v1\/rbac\/roles\/[^/?#]+\/deactivate$/.test(requestPath);
                 const deletedUserFromPath = isDeleteUserApi
                     ? (requestPath.match(/^\/api\/auth\/([^/?#]+)$/)?.[1] || null)
                     : null;
@@ -103,10 +108,10 @@ const auditMiddleware = ({
 
                 let deletedUsername = null;
                 let targetUserId = null;
-                if (isDeleteUserApi || isUpdateUserApi) {
+                if (isDeleteUserApi || isUpdateUserApi || isUpdateUserStatusApi) {
                     targetUserId =
                         req.params?.userId ||
-                        requestPath.match(/^\/api\/auth\/([^/?#]+)$/)?.[1] ||
+                        requestPath.match(/^\/api\/auth\/([^/?#]+)(?:\/status)?$/)?.[1] ||
                         null;
                 }
                 if (targetUserId) {
@@ -148,6 +153,21 @@ const auditMiddleware = ({
                     summary = updatedUsername
                         ? `Update User (${updatedUsername}) - ${outcome}`
                         : `Update User - ${outcome}`;
+                }
+                if (isUpdateUserStatusApi) {
+                    const statusUsername = deletedUsername || targetUserId || null;
+                    summary = statusUsername
+                        ? `Update User Status (${statusUsername}) - ${outcome}`
+                        : `Update User Status - ${outcome}`;
+                }
+                if (isDeactivateRoleApi) {
+                    const roleName =
+                        req.params?.role ||
+                        requestPath.match(/^\/api\/v1\/rbac\/roles\/([^/?#]+)\/deactivate$/)?.[1] ||
+                        null;
+                    summary = roleName
+                        ? `Deactivate Role (${roleName}) - ${outcome}`
+                        : `Deactivate Role - ${outcome}`;
                 }
                 await query(
                     `

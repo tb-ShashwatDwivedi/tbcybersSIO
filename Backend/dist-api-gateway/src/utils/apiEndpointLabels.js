@@ -46,6 +46,10 @@ const ENDPOINT_LABELS = {
   "POST /api/assets/bulkImport": "Bulk Import Assets",
   "DELETE /api/assets/deleteAsset": "Delete Asset",
   "PUT /api/assets/updateAsset": "Update Asset",
+  "POST /connect/api/v1/connectors": "Create Connector",
+  "PUT /connect/api/v1/connectors": "Update Connector",
+  "DELETE /connect/api/v1/connectors": "Delete Connector",
+  "PATCH /connect/api/v1/connectors": "Update Connector",
   //report schedule
   "POST /tbsiem/reportSchedule/createSchedule": "Create SIEM Report Schedule",
   "GET /tbsiem/reportSchedule/": "Get SIEM Report Schedule",
@@ -54,6 +58,9 @@ const ENDPOINT_LABELS = {
   "DELETE /tbsiem/reportSchedule/:scheduleId": "Delete SIEM Report Schedule",
   "PATCH /tbsiem/reportSchedule/:scheduleId/resume": "Resume SIEM Report Schedule",
   "PATCH /tbsiem/reportSchedule/:scheduleId/pause": "Pause SIEM Report Schedule",
+  "GET /syslog/list-indices/download-xlsx": "Download Syslog storage usage XLSX",
+  "GET /syslog/list-indices/download-pdf": "Download Syslog storage usage PDF",
+ 
  
 
   //syslog
@@ -73,6 +80,8 @@ const ENDPOINT_LABELS = {
   "POST /api/v1/rbac/roles": "Create Role",
   "DELETE /api/v1/rbac/roles": "Delete Role",
   "PUT /api/v1/rbac/roles": "Update Role",
+  "PATCH /api/v1/rbac/roles/:role/deactivate": "Deactivate Role",
+  "PATCH /api/auth/:userId/status": "Update User Status",
   // "POST /api/v1/rbac/users": "Create User",
   // "DELETE /api/v1/rbac/users": "Delete User",
   // "PUT /api/v1/rbac/users": "Update User",

@@ -23,6 +23,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const ldapAuthService = require('./ldap/ldapAuthService');
 const { isLdapAuthConfigured } = require('../ldap/config');
+const { log } = require('console');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -2659,6 +2660,8 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       user: formatUser(user)
     };
   } catch (error) {
+    console.log("errror in refreshToken:::::", error);
+    
     logger.error('Failed to refresh token', { error: error.message });
     if (error.status) {
       throw error;

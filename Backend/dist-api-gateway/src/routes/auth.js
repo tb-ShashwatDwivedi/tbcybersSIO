@@ -13,6 +13,7 @@ const {
 
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
+const { platformLicenseMiddleware } = require('../middleware/platformLicenseMiddleware');
 
 const clientIpFromReq = (req) => {
   const forwardedForHeader = req.headers['x-forwarded-for'];
@@ -426,6 +427,7 @@ router.post('/login',
     body('guac-totp').optional()
   ],
   validateRequest,
+  platformLicenseMiddleware(),
   asyncHandler(async (req, res) => {
     const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel } = req.body;
     // Local login resolves by user_name; email is optional (username-only is supported).
