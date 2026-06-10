@@ -592,7 +592,7 @@ const RolesManagement = () => {
           totalRows={totalRows}
           actions={(role) => (
             <div className="flex space-x-2 items-center justify-center">
-              <button
+              {/* <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleToggleStatus(role);
@@ -615,7 +615,7 @@ const RolesManagement = () => {
                 ) : (
                   <UserCheck className="h-4 w-4" />
                 )}
-              </button>
+              </button> */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();

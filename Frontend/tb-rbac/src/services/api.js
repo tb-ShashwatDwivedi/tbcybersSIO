@@ -28,10 +28,47 @@ export const API_BASE = (() => {
   return "https://192.168.0.19:8080";
 })();
 
+function normalizeProductName(productName) {
+  return (productName || "").trim().toLowerCase();
+}
+
+export function mapLicensesToProductOptions(licenses, { activeOnly = true } = {}) {
+  if (!Array.isArray(licenses)) return [];
+
+  const seen = new Set();
+  const options = [];
+
+  for (const license of licenses) {
+    if (activeOnly && license?.status !== "active") continue;
+
+    const value = normalizeProductName(license?.product_name);
+    if (!value || seen.has(value)) continue;
+
+    seen.add(value);
+    options.push({ value, label: value });
+  }
+
+  return options.sort((a, b) => a.label.localeCompare(b.label));
+}
+
 // Remove local interceptors; shared api handles tokens and refresh
 
 // RBAC API functions
 export const rbacAPI = {
+  /** Active licensed products for role assignment dropdowns. */
+  getLicensedProducts: async (isAdmin = true) => {
+    try {
+      const endpoint = isAdmin ? "/api/v1/license/" : "/api/v1/license/my/licenses";
+      const response = await api.get(`${API_BASE}${endpoint}`);
+      const licenses = response?.data?.licenses ?? [];
+      return mapLicensesToProductOptions(licenses);
+    } catch (error) {
+      const message =
+        error?.response?.data?.message || "Failed to fetch licensed products";
+      throw new Error(message);
+    }
+  },
+
   // Dropdown roles for selects
   getDropdownRoles: async () => {
     try {
