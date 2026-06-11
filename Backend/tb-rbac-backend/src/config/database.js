@@ -230,7 +230,7 @@ class Database {
         CREATE INDEX IF NOT EXISTS idx_rbac_audit_log_subject ON rbac_audit_log(subject);
       `);
 
-      // Default catalog seed: permissions, TB PAM default role, map cyb.user → tbpam-default (idempotent)
+      // Default catalog seed: permissions, TB PAM default role, map cyb.user → tbpamadmin (idempotent)
       await client.query(`
         INSERT INTO permissions (permission_name, description)
         VALUES
@@ -243,7 +243,7 @@ class Database {
       `);
       // Catalog roles: insert row without product; default product only when column is empty.
       await this.seedCatalogRoleRow(client, {
-        roleName: 'tbpam-default',
+        roleName: 'tbpamadmin',
         status: 'active',
         description: 'Default TB PAM catalog role',
         defaultProduct: [{ label: 'tbpam', value: 'tbpam' }]
@@ -253,7 +253,7 @@ class Database {
         SELECT r.id, p.id
         FROM roles r
         INNER JOIN permissions p ON p.permission_name = 'cyb.user'
-        WHERE r.role_name = 'tbpam-default'
+        WHERE r.role_name = 'tbpamadmin'
         ON CONFLICT (role_id, perm_id) DO NOTHING
       `);
 
