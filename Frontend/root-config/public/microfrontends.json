@@ -6,30 +6,20 @@
   "TB_CHATBOT_UI_URL": "https://192.168.0.23:8091/tb-chatBot-ui.js",
   "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.23:9000/cybersio",
 
-  "BACKEND_URL": "https://192.168.0.182:9007",
+  "BACKEND_URL": "https://192.168.0.20:5002",
   "BACKEND_URLS": [
-<<<<<<< HEAD
     "https://192.168.0.20:5002"
-=======
-    "https://192.168.0.182:9007",
-    "https://192.168.0.182:9007"
->>>>>>> 76afc10 (Update configuration files with new BASE_URLs and microfrontend URLs)
   ],
   "SSO_BACKEND_URL": "https://192.168.0.182:9007",
   "SSO_BACKEND_URLS": [
     "https://192.168.0.182:9007",
-    "https://192.168.0.182:9007"
+    "https://192.168.0.183:9007"
   ],
   "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.182:9007/api/auth/sso/tbiam/callback",
 
   "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
   "TB_SIEM_UI_URLS": [
-<<<<<<< HEAD
     "https://192.168.0.23:8082/tb-siem-ui.js"
-=======
-    "https://192.168.0.23:8082/tb-siem-ui.js",
-    "https://192.168.0.190:8001/tb-siem-ui.js"
->>>>>>> 76afc10 (Update configuration files with new BASE_URLs and microfrontend URLs)
   ],
   "TB_PAM_UI_URL": "https://192.168.0.54:8083/tb-pam-ui.js",
   "TB_PAM_UI_URLS": [
@@ -62,18 +52,14 @@
     "http://192.168.0.183:555",
     "http://192.168.0.184:555"
   ],
- 
+  "TB_NAC_UI_URL": "https://192.168.0.32:8089/tb-nac-ui.js",
   "TB_NAC_UI_URLS": [
     "https://192.168.0.61:8089/tb-nac-ui.js",
     "https://192.168.0.191:1001/tb-nac-ui.js"
   ],
   "TB_SOAR_UI_URL": "https://192.168.0.23:9005/tb-soar-ui.js",
   "TB_SOAR_UI_URLS": [
-<<<<<<< HEAD
     
-=======
-    "https://192.168.0.23:9005/tb-soar-ui.js",
->>>>>>> 76afc10 (Update configuration files with new BASE_URLs and microfrontend URLs)
     "https://192.168.0.23:9005/tb-soar-ui.js"
   ],
   "TB_PATCH_UI_URL": "https://192.168.0.32:8070/tb-patch-ui.js",
