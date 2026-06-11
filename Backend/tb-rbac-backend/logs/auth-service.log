@@ -30366,6 +30366,7 @@
 {"level":"info","message":"::ffff:192.168.0.182 - - [11/Jun/2026:05:54:47 +0000] \"GET /api/v1/rbac/catalog/external-users/guacadmin/profile HTTP/1.1\" 200 - \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-06-11 05:54:47"}
 {"level":"info","message":"::ffff:192.168.0.182 - - [11/Jun/2026:05:55:26 +0000] \"GET /health HTTP/1.1\" 200 274 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-06-11 05:55:26"}
 {"level":"info","message":"::ffff:192.168.0.182 - - [11/Jun/2026:05:56:26 +0000] \"GET /health HTTP/1.1\" 200 274 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-06-11 05:56:26"}
+<<<<<<< HEAD
 {"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-06-11 06:10:50"}
 {"level":"info","message":"📊 Initializing database connection...","service":"rbac-authorization-service","timestamp":"2026-06-11 06:10:50"}
 {"level":"info","message":"🚀 Starting RBAC/ABAC Authorization Service...","service":"rbac-authorization-service","timestamp":"2026-06-11 06:10:50"}
@@ -30416,3 +30417,6 @@
 {"level":"info","message":"💾 Database: PostgreSQL at [\"192.168.0.152\"]:5432","service":"rbac-authorization-service","timestamp":"2026-06-11 06:10:50"}
 {"level":"info","message":"📝 Health check: https://localhost:5003/health","service":"rbac-authorization-service","timestamp":"2026-06-11 06:10:50"}
 {"level":"info","message":"📚 API docs: https://localhost:5003/api/docs","service":"rbac-authorization-service","timestamp":"2026-06-11 06:10:50"}
+=======
+{"level":"info","message":"::ffff:192.168.0.182 - - [11/Jun/2026:05:57:26 +0000] \"GET /health HTTP/1.1\" 200 274 \"-\" \"axios/1.11.0\"","service":"rbac-authorization-service","timestamp":"2026-06-11 05:57:26"}
+>>>>>>> 45b5d13 (Your message describing backend changes)
