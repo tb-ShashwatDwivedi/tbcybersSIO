@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   DataTable,
   StatusBadge,
@@ -363,7 +363,32 @@ export default function UserManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [dropdownRoles, setDropdownRoles] = useState([]);
-  const { user_info } = useSharedUser()
+  const { user_info, userProfile } = useSharedUser();
+
+  const isSuperAdmin =
+    user_info?.roles?.includes("super_admin") ||
+    userProfile?.catalog_permissions?.some(
+      (p) => p.permission_name === "super_admin",
+    );
+
+  const visibleDropdownRoles = useMemo(() => {
+    const filtered = dropdownRoles.filter((r) => {
+      const name = (r.value || "").toLowerCase();
+      if (name === "super_admin") return false;
+      if (isSuperAdmin) return name === "admin";
+      return true;
+    });
+
+    if (!editUser?.roles?.length) return filtered;
+
+    const visibleIds = new Set(filtered.map((r) => Number(r.id)));
+    const extra = dropdownRoles.filter(
+      (r) =>
+        editUser.roles.some((id) => Number(id) === Number(r.id)) &&
+        !visibleIds.has(Number(r.id)),
+    );
+    return extra.length ? [...filtered, ...extra] : filtered;
+  }, [dropdownRoles, isSuperAdmin, editUser]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -906,7 +931,7 @@ export default function UserManagement() {
         editUser={editUser}
         onSubmit={handleSubmit}
         saving={saving}
-        roles={dropdownRoles}
+        roles={visibleDropdownRoles}
       />
     </div>
   );
