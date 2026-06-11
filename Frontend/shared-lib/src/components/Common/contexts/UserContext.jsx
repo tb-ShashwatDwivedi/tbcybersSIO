@@ -895,7 +895,7 @@ export const UserProvider = ({ children }) => {
       authKeys.forEach((key) => localStorage.removeItem(key));
     } catch (_) { }
     try {
-      authKeys.forEach((key) => sessionStorage.removeItem(key));
+      sessionStorage.clear();
     } catch (_) { }
   };
  
