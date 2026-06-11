@@ -59,6 +59,13 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS ?
 // }));
 
 app.use(cors());
+app.use('/health', (req, res) => {
+  res.json({
+    data: 'OK',
+    success: true,
+    message: 'Health check successful'
+  });
+});
 
 // Rate limiting
 const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000; // 15 minutes

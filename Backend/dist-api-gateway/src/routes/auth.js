@@ -165,6 +165,7 @@ router.post('/sso/tbiam/callback',
   ],
   asyncHandler(async (req, res) => {
     const { code } = req.body;
+    
     const result = await authIntegration.keycloakLogin(code, sessionMetaFromReq(req));
     logger.info('Keycloak SSO login successful via gateway', {
       userId: result.user?.user_id,

@@ -65,4 +65,24 @@ describe('catalog role seed', () => {
     const permNames = permRows.rows.map((row) => row.permission_name);
     expect(permNames).toEqual(expect.arrayContaining(['cyb.admin', 'tbiam.admin']));
   });
+
+  it('seeds canonical catalog permissions (cyb, tbiam, deployer, approver)', async () => {
+    await database.initializeSchema();
+
+    const rows = await database.listPermissions();
+    const names = rows.map((row) => row.permission_name);
+
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'cyb.admin',
+        'cyb.manager',
+        'cyb.user',
+        'tbiam.admin',
+        'tbiam.manager',
+        'tbiam.user',
+        'deployer',
+        'approver'
+      ])
+    );
+  });
 });

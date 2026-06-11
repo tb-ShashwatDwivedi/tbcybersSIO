@@ -155,6 +155,12 @@ const buildCurrentUserResponse = async (user, decoded, accountType) => {
     }
   }
 
+  formatted.roles = resolveDisplayRoleNames({
+    userRoles: formatted.roles,
+    rbacClaims,
+    rbacProfile: rbacCatalogProfile
+  });
+
   return {
     success: true,
     message: 'Current user retrieved',
@@ -426,6 +432,51 @@ const expandEquivalentRoles = (roles = []) => {
   }
 
   return [...expanded];
+};
+
+const isNumericRoleToken = (role) => /^\d+$/.test(String(role ?? '').trim());
+
+/**
+ * Prefer RBAC catalog role names for API responses / localStorage (not numeric role ids).
+ */
+const resolveDisplayRoleNames = ({
+  userRoles = [],
+  rbacClaims = null,
+  rbacProfile = null
+} = {}) => {
+  const rbacNames = rbacClaims?.roleNames?.length
+    ? rbacClaims.roleNames
+    : (rbacProfile?.roles_summary || [])
+      .map((summary) => summary?.role_name)
+      .filter(Boolean);
+
+  if (rbacNames.length) {
+    return expandEquivalentRoles(rbacNames);
+  }
+
+  const idToName = new Map(
+    (rbacProfile?.roles_summary || [])
+      .filter((summary) => summary?.role_id != null && summary?.role_name)
+      .map((summary) => [String(summary.role_id), summary.role_name])
+  );
+
+  const sourceRoles = Array.isArray(userRoles) ? userRoles : [];
+  const resolved = sourceRoles
+    .map((role) => {
+      const token = String(role ?? '').trim();
+      if (!token) return null;
+      if (isNumericRoleToken(token) && idToName.has(token)) {
+        return idToName.get(token);
+      }
+      return isNumericRoleToken(token) ? null : role;
+    })
+    .filter(Boolean);
+
+  if (resolved.length) {
+    return expandEquivalentRoles(resolved);
+  }
+
+  return expandEquivalentRoles(sourceRoles.filter((role) => !isNumericRoleToken(role)));
 };
 
 const tbiamRoleListsEqual = (storedRoles, tokenRoles) => {
@@ -1321,6 +1372,12 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
 
   const formattedUser = formatUser({
     ...user,
+    roles: resolveDisplayRoleNames({
+      userRoles: sessionPayload.roles,
+      rbacClaims,
+      rbacProfile: rbacCatalogExternalUserProfile
+    }),
+    iam_roles: sessionPayload.iam_roles,
     rbac_role_names: sessionPayload.rbac_role_names,
     rbac_permissions: sessionPayload.rbac_permissions
   });
@@ -2421,13 +2478,23 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
   });
 
+  const responseUser = formatUser({
+    ...user,
+    roles: resolveDisplayRoleNames({
+      userRoles: mergedRoles,
+      rbacClaims,
+      rbacProfile: rbacCatalogExternalUserProfile
+    }),
+    iam_roles: sessionPayload.iam_roles
+  });
+
   return {
     message: 'Login successful',
     token,
     refreshToken,
     tbpamToken,
     rbacCatalogExternalUserProfile,
-    user: formatUser(user),
+    user: responseUser,
     tbpamresponse
   };
 };
@@ -3090,7 +3157,7 @@ const updateUser = async (userId, userData, token) => {
       licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
     }
 
-    let hashedPassword = null;
+    let hashedPassword = null;      
     if (password) {
       hashedPassword = await hashPassword(password);
     }
@@ -3119,7 +3186,7 @@ const updateUser = async (userId, userData, token) => {
     if (userResult.rowCount === 0) {
       await query('ROLLBACK', [], { isWrite: true });
       const err = new Error('User not found');
-      err.status = 404;
+      err.status = 404;    
       throw err;
     }
 
