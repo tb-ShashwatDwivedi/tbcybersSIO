@@ -24,6 +24,7 @@ const bcrypt = require('bcryptjs');
 const ldapAuthService = require('./ldap/ldapAuthService');
 const { isLdapAuthConfigured } = require('../ldap/config');
 const { log } = require('console');
+const { ApiError } = require('../middleware/errorHandler');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -2839,41 +2840,37 @@ const changePassword = async (token, oldPassword, newPassword) => {
 const getUserBasicInfoByUsername = async (username) => {
   const normalized = String(username || '').trim();
   if (!normalized) {
-    const err = new Error('Username is required');
-    err.status = 400;
-    throw err;
+    throw new ApiError(400, 'Username is required');
   }
 
+  let userResult;
   try {
-    const userResult = await query(
+    userResult = await query(
       `SELECT user_id, user_email, created_at
        FROM users
        WHERE user_name = $1 AND is_deleted = false
        LIMIT 1`,
       [normalized]
     );
-
-    const user = userResult.rows[0];
-    if (!user) {
-      const err = new Error('User not found');
-      err.status = 404;
-      throw err;
-    }
-
-    logger.info('User basic info retrieved', { username: normalized, userId: user.user_id });
-
-    return {
-      message: 'User basic info retrieved',
-      user: formatUserBasic(user)
-    };
   } catch (error) {
-    if (error.status) throw error;
     logger.error('Failed to get user basic info by username', {
       error: error.message,
       username: normalized
     });
     throw error;
   }
+
+  const user = userResult.rows[0];
+  if (!user) {
+    throw new ApiError(404, 'User not found');
+  }
+
+  logger.info('User basic info retrieved', { username: normalized, userId: user.user_id });
+
+  return {
+    message: 'User basic info retrieved',
+    user: formatUserBasic(user)
+  };
 };
 
 /**
