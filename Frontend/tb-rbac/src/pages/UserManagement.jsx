@@ -843,7 +843,7 @@ export default function UserManagement() {
           data={paginatedUsers}
           columns={columns}
           searchable
-          searchKey="name"
+          searchKey={["name", "email"]}
           tableId="user-management-table"
           paginated={true}
           pageSize={pageSize}
