@@ -95,6 +95,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 script {
+                    deleteDir()
                     checkout scm
                     echo "✅ Repository checked out successfully"
                     
@@ -109,6 +110,18 @@ pipeline {
                         ls -la Backend/ || echo "Backend directory not found"
                     """
                 }
+            }
+        }
+
+        stage('Git Info') {
+            steps {
+                sh '''
+                pwd
+                git status
+                git branch
+                git log --oneline -5
+                git rev-parse HEAD
+                '''
             }
         }
         
