@@ -218,7 +218,7 @@ pipeline {
                             
                             sh """
                                 set -e
-                                rm -rf ${versionFolder}
+                                rm -rvf ${versionFolder}
                                 mkdir -p ${versionFolder}
                                 
                                 cp -r Backend/${service}/dist ${versionFolder}/
