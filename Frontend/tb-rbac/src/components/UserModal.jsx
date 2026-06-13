@@ -87,6 +87,8 @@ export default function UserModal({
     // Name validation
     if (!form.name.trim()) {
       errors.name = 'Name is required';
+    } else if (form.name.trim().length < 3) {
+      errors.name = 'Name must be at least 3 characters long';
     }
 
     // Email validation

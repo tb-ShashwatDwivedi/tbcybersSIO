@@ -29,41 +29,12 @@ import {
 } from '../shared/DashboardPrimitives';
 import { useDashboard } from '../../../hooks/useDashboard';
 
-const caseBySev = [
-  { sev: 'Crit', hours: 18.4 },
-  { sev: 'High', hours: 12.1 },
-  { sev: 'Med', hours: 8.6 },
-  { sev: 'Low', hours: 4.2 },
-];
 
-const execTrend = [
-  { t: 'W1', n: 42 },
-  { t: 'W2', n: 55 },
-  { t: 'W3', n: 38 },
-  { t: 'W4', n: 61 },
-];
-
-const socLine = [
-  { t: 'Mon', avgRes: 6.2, autoRate: 41 },
-  { t: 'Tue', avgRes: 5.8, autoRate: 44 },
-  { t: 'Wed', avgRes: 5.1, autoRate: 48 },
-  { t: 'Thu', avgRes: 4.9, autoRate: 52 },
-  { t: 'Fri', avgRes: 4.4, autoRate: 55 },
-];
-
-const workload = [
-  { user: 'A.K.', cases: 14 },
-  { user: 'M.R.', cases: 11 },
-  { user: 'S.P.', cases: 9 },
-  { user: 'J.L.', cases: 8 },
-  { user: 'T.W.', cases: 6 },
-];
-
-function fmtMttrHours(mttrMinutes, loading) {
+function fmtMttrMinutes(value, loading) {
   if (loading) return '…';
-  const m = Number(String(mttrMinutes ?? '').replace(/,/g, ''));
-  if (Number.isNaN(m)) return '—';
-  return (m / 60).toFixed(2);
+  const s = String(value ?? '').trim();
+  if (!s || s === 'null' || s === 'undefined') return '—';
+  return s;
 }
 
 function fmtPercent(value, loading) {
@@ -151,7 +122,11 @@ function TbSoarDashboard() {
   return (
     <div className="space-y-2 theme-text-primary">
       <KpiRow>
-        <KpiTile label="MTTR (h)" value={fmtMttrHours(mttr.mttr_minutes, loading)} accent="emerald" />
+        <KpiTile
+          label="MTTR (min)"
+          value={fmtMttrMinutes(mttr.mttr_minutes, loading)}
+          accent="emerald"
+        />
         <KpiTile
           label="Resolution rate %"
           value={fmtPercent(resolution.resolution_rate, loading)}

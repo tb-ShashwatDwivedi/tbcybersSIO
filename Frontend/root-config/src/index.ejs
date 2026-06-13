@@ -11,10 +11,87 @@
   <meta http-equiv="Content-Security-Policy"
     content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; script-src * 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; object-src 'none';">
   <meta name="importmap-type" use-injector />
+  <style>
+    #tb-app-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+      color: #f1f5f9;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      transition: opacity 0.25s ease;
+    }
+
+    #tb-app-splash.tb-app-splash--hide {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #tb-app-splash .tb-app-splash__spinner {
+      width: 44px;
+      height: 44px;
+      border: 3px solid #334155;
+      border-top-color: #60a5fa;
+      border-radius: 50%;
+      animation: tb-app-splash-spin 0.8s linear infinite;
+    }
+
+    #tb-app-splash .tb-app-splash__title {
+      margin: 20px 0 8px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    #tb-app-splash .tb-app-splash__status {
+      margin: 0;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+
+    @keyframes tb-app-splash-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
   <script src="/ha-resolve.js"></script>
+</head>
+
+<body>
+  <div id="tb-app-splash" role="status" aria-live="polite" aria-busy="true">
+    <div class="tb-app-splash__spinner" aria-hidden="true"></div>
+    <p class="tb-app-splash__title">CyberSIO</p>
+    <p id="tb-app-splash-status" class="tb-app-splash__status">Initializing…</p>
+  </div>
   <!-- Production: load microfrontends.json at runtime and inject import map -->
   <script>
     (function () {
+      function setSplashStatus(message) {
+        var statusEl = document.getElementById('tb-app-splash-status');
+        if (statusEl) statusEl.textContent = message;
+      }
+
+      function hideSplash() {
+        var splash = document.getElementById('tb-app-splash');
+        if (!splash || splash.dataset.hidden === 'true') return;
+        splash.dataset.hidden = 'true';
+        splash.classList.add('tb-app-splash--hide');
+        window.setTimeout(function () {
+          if (splash.parentNode) splash.parentNode.removeChild(splash);
+        }, 300);
+      }
+
+      window.TbAppSplash = {
+        setStatus: setSplashStatus,
+        hide: hideSplash,
+      };
+
+      window.addEventListener('single-spa:first-mount', hideSplash);
+
       function injectImportMap(imports) {
         var script = document.createElement('script');
         script.type = 'importmap';
@@ -61,6 +138,8 @@
         });
       }
 
+      setSplashStatus('Loading configuration…');
+
       Promise.all([
         loadJson('/config.json'),
         loadJson('/microfrontends.json'),
@@ -68,6 +147,7 @@
         var appConfig = results[0];
         var mfe = results[1];
         applyHaSettingsFromConfig(appConfig);
+        setSplashStatus('Preparing platform modules…');
 
         var imports = {};
 
@@ -99,27 +179,29 @@
             });
         });
 
+        setSplashStatus('Checking service health…');
+
         return Promise.all(toolResolutions).then(function (resolvedTools) {
           resolvedTools.forEach(function (item) {
             if (item.url) imports[item.specifier] = item.url;
           });
 
           injectImportMap(imports);
+          setSplashStatus('Loading application shell…');
           return import('@tb/root-config');
         });
       }).catch(function (err) {
         console.error('Failed to initialize import map from microfrontends.json', err);
-        var el = document.createElement('div');
-        el.style.cssText = 'color:#ef4444;text-align:center;padding:16px;';
-        el.textContent = 'Failed to load configuration. Please try again later.';
-        document.body.appendChild(el);
+        setSplashStatus('Failed to load configuration. Please try again later.');
+        var splash = document.getElementById('tb-app-splash');
+        if (splash) {
+          splash.style.background = '#1f2937';
+          var spinner = splash.querySelector('.tb-app-splash__spinner');
+          if (spinner) spinner.style.display = 'none';
+        }
       });
     })();
   </script>
-
-</head>
-
-<body>
   <noscript>
     You need to enable JavaScript to run this app.
   </noscript>

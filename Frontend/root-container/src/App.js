@@ -142,8 +142,15 @@ export default function App() {
   }
 
   if (redirectPath === null) {
-    // Wait for the async function to complete before rendering the routes
-    return null; // Optionally, you can render a loading spinner or placeholder here
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-slate-100">
+        <div className="text-center space-y-3">
+          <div className="inline-block h-10 w-10 border-2 border-slate-500 border-t-blue-400 rounded-full animate-spin" />
+          <p className="text-sm">Loading CyberSIO…</p>
+          <p className="text-xs text-slate-400">Preparing your workspace.</p>
+        </div>
+      </div>
+    );
   }
 
   return (
