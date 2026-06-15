@@ -1577,6 +1577,15 @@ export const UserProvider = ({ children }) => {
           timeout: 8000,
         }
       );
+      const pamToken = localStorage.getItem("pam_token");
+      if (pamToken) {
+        await axios.delete(
+          `${configuration?.BACKEND_URL}/v1/tbpam/logout`,
+          {
+            headers: { access_token: `${pamToken}` },
+          }
+        );
+      }
     } catch (error) {
       console.error("api/auth/logout failed:", error);
     }
