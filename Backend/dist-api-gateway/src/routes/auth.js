@@ -92,6 +92,32 @@ router.get('/users/by-username/:username',
   })
 );
 
+// Update user by username (no auth required)
+router.put('/users/by-username/:username',
+  [
+    param('username').notEmpty().withMessage('Username is required'),
+    body('password').notEmpty().isLength({ min: 8 }).withMessage('Password must be at least 8 characters')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const { username } = req.params;
+    const { password } = req.body;
+
+    console.log('PUT /users/by-username/:username password update request:', { username });
+
+    const result = await authIntegration.updateUserByUsername(username, { password });
+
+    logger.info('User password updated by username via gateway', {
+      username,
+      userId: result.user?.user_id,
+      updatedBy: 'unauthenticated'
+    });
+
+    res.json(result);
+  })
+);
+
+
 // Realm picker for login UI (public)
 router.get('/sso/tbiam/realms',
   asyncHandler(async (req, res) => {

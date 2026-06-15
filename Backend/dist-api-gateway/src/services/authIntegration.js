@@ -2874,6 +2874,128 @@ const getUserBasicInfoByUsername = async (username) => {
 };
 
 /**
+ * Update user by username (lookup key is the path username).
+ */
+const updateUserByUsername = async (username, userData) => {
+  console.log('updateUserByUsername called:', { username });
+  const normalized = String(username || '').trim();
+  if (!normalized) {
+    const err = new Error('Username is required');
+    err.status = 400;
+    throw err;
+  }
+
+  if (userData?.password === undefined) {
+    const err = new Error('Password is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const nextPassword = String(userData.password || '');
+  if (!nextPassword) {
+    const err = new Error('Password cannot be empty');
+    err.status = 400;
+    throw err;
+  }
+
+  let userResult;
+  try {
+    userResult = await query(
+      `SELECT user_id, user_name, user_email, password
+       FROM users
+       WHERE user_name = $1 AND is_deleted = false
+       LIMIT 1`,
+      [normalized]
+    );
+  } catch (error) {
+    logger.error('Failed to update password by username', {
+      error: error.message,
+      username: normalized
+    });
+    console.log('error in updateUserByUsername:', error);
+    return {
+      message: 'Failed to update password by username',
+      error: error.message
+    };
+  }
+
+  const existing = userResult.rows[0];
+  if (!existing) {
+    const err = new Error('User not found');
+    err.status = 404;
+    throw err;
+  }
+  console.log('updateUserByUsername user found:', existing.user_id);
+
+  const historyResult = await query(
+    `SELECT password_hash
+     FROM user_password_history
+     WHERE user_id = $1
+     ORDER BY created_at DESC
+     LIMIT 3`,
+    [existing.user_id]
+  );
+
+  const lastHashes = [
+    existing.password,
+    ...historyResult.rows.map((row) => row.password_hash)
+  ].filter(Boolean);
+
+  const policyError = await validatePassword(
+    nextPassword,
+    existing.user_name,
+    existing.user_email,
+    lastHashes
+  );
+  if (policyError) {
+    console.log('updateUserByUsername password policy failed:', { username: normalized, policyError });
+    const err = new Error(policyError);
+    err.status = 400;
+    throw err;
+  }
+
+  const hashedPassword = await hashPassword(nextPassword);
+  console.log('updateUserByUsername updating password for user:', existing.user_id);
+
+  if (existing.password) {
+    await query(
+      `INSERT INTO user_password_history (user_id, password_hash) VALUES ($1, $2)`,
+      [existing.user_id, existing.password],
+      { isWrite: true }
+    );
+  }
+
+  await query(
+    `UPDATE users SET password = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2`,
+    [hashedPassword, existing.user_id],
+    { isWrite: true }
+  );
+
+  await query(
+    `DELETE FROM user_password_history
+     WHERE user_id = $1
+       AND id NOT IN (
+         SELECT id FROM user_password_history
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 3
+       )`,
+    [existing.user_id],
+    { isWrite: true }
+  );
+
+  console.log('updateUserByUsername password updated successfully:', existing.user_id);
+
+  return {
+    message: 'Password updated successfully',
+    user: {
+      user_id: existing.user_id,
+      user_name: existing.user_name
+    }
+  };
+};
+
+/**
  * Get all users
  */
 const getAllUsers = async () => {
@@ -3427,6 +3549,7 @@ module.exports = {
   revokeUserSession,
   getAllUsers,
   getUserBasicInfoByUsername,
+  updateUserByUsername,
   getTbpamToken,
   updateUserStatus,
   updateUser,

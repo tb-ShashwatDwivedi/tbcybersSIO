@@ -77,6 +77,7 @@ const ENDPOINT_LABELS = {
   'POST /api/auth/logout': 'User Logout',
   "DELETE /api/auth": "Delete User",
   "PUT /api/auth": "Update User",
+  "PUT /api/auth/users/by-username/:username": "Update User",
   "POST /api/v1/rbac/roles": "Create Role",
   "DELETE /api/v1/rbac/roles": "Delete Role",
   "PUT /api/v1/rbac/roles": "Update Role",
@@ -93,6 +94,14 @@ const ENDPOINT_LABELS = {
 
   //assets
   "POST /api/assets/create": "Create Asset",
+
+  "POST /api/v1/license/product-licenses": "Create Product License",
+  "POST /api/v1/license/platform-license": "Save Platform License",
+  "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
+  "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
+  "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
+  "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
+  "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
 
   // 'GET /api/': 'API Get',
   // 'POST /api/': 'API Create',

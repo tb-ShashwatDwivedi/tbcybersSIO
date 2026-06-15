@@ -70,13 +70,24 @@ const auditMiddleware = ({
                 const isCreateUserApi =
                     req.method === 'POST' &&
                     (requestPath === '/api/auth/register' || requestPath === '/api/auth/signup');
+                const isUpdateUserByUsernameApi =
+                    req.method === 'PUT' &&
+                    /^\/api\/auth\/users\/by-username\/[^/?#]+$/.test(requestPath);
                 const isUpdateUserApi =
-                    req.method === 'PUT' && /^\/api\/auth\/[^/?#]+$/.test(requestPath);
+                    req.method === 'PUT' &&
+                    /^\/api\/auth\/[^/?#]+$/.test(requestPath) &&
+                    !isUpdateUserByUsernameApi;
                 const isUpdateUserStatusApi =
                     req.method === 'PATCH' && /^\/api\/auth\/[^/?#]+\/status$/.test(requestPath);
                 const isDeactivateRoleApi =
                     req.method === 'PATCH' &&
                     /^\/api\/v1\/rbac\/roles\/[^/?#]+\/deactivate$/.test(requestPath);
+                const isLicenseMutatingApi =
+                    /^\/api\/v1\/license/.test(requestPath) &&
+                    ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method);
+                const licenseActionMatch = requestPath.match(
+                    /^\/api\/v1\/license\/(?:product-licenses|platform-license|(\d+)\/(activate|deactivate|renew|revoke|expire))$/
+                );
                 const deletedUserFromPath = isDeleteUserApi
                     ? (requestPath.match(/^\/api\/auth\/([^/?#]+)$/)?.[1] || null)
                     : null;
@@ -108,10 +119,16 @@ const auditMiddleware = ({
 
                 let deletedUsername = null;
                 let targetUserId = null;
-                if (isDeleteUserApi || isUpdateUserApi || isUpdateUserStatusApi) {
+                if (isDeleteUserApi || isUpdateUserApi || isUpdateUserStatusApi || isUpdateUserByUsernameApi) {
                     targetUserId =
                         req.params?.userId ||
                         requestPath.match(/^\/api\/auth\/([^/?#]+)(?:\/status)?$/)?.[1] ||
+                        null;
+                }
+                if (isUpdateUserByUsernameApi) {
+                    deletedUsername =
+                        req.params?.username ||
+                        requestPath.match(/^\/api\/auth\/users\/by-username\/([^/?#]+)$/)?.[1] ||
                         null;
                 }
                 if (targetUserId) {
@@ -144,7 +161,7 @@ const auditMiddleware = ({
                         ? `User Create (${createdUsername}) - ${outcome}`
                         : `User Create - ${outcome}`;
                 }
-                if (isUpdateUserApi) {
+                if (isUpdateUserApi || isUpdateUserByUsernameApi) {
                     const updatedUsername =
                         req.body?.username ||
                         deletedUsername ||
@@ -168,6 +185,23 @@ const auditMiddleware = ({
                     summary = roleName
                         ? `Deactivate Role (${roleName}) - ${outcome}`
                         : `Deactivate Role - ${outcome}`;
+                }
+                if (isLicenseMutatingApi) {
+                    if (requestPath.endsWith('/product-licenses')) {
+                        summary = `Product License Create - ${outcome}`;
+                    } else if (requestPath.endsWith('/platform-license')) {
+                        summary = `Platform License Save - ${outcome}`;
+                    } else if (licenseActionMatch) {
+                        const [, licenseId, action] = licenseActionMatch;
+                        const label = action
+                            ? action.charAt(0).toUpperCase() + action.slice(1)
+                            : 'Update';
+                        summary = licenseId
+                            ? `Product License ${label} (${licenseId}) - ${outcome}`
+                            : `Product License ${label} - ${outcome}`;
+                    } else {
+                        summary = `License Configuration - ${outcome}`;
+                    }
                 }
                 await query(
                     `
