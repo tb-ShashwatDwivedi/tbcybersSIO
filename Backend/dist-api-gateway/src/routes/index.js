@@ -468,6 +468,8 @@ registerProxyRoute({
   route: '/connect/api/v1',
   serviceName: 'TBCONNECTOR',
   envVarName: 'TBCONNECTOR_SERVICE_URL',
+  enableAudit: true,
+  auditServiceName: 'connector',
   fallbackTarget: 'https://192.168.0.188:8080',
   healthPath: '/health',
   targetSuffixToStrip: '/connect/api/v1'
