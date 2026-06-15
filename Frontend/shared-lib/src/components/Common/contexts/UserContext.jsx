@@ -1319,7 +1319,7 @@ export const UserProvider = ({ children }) => {
 
       // --- TOKEN STORAGE ---
       localStorage.setItem("access_token", data.token);
-      localStorage.setItem("pam_token", data?.tbpamresponse?.authToken);
+      localStorage.setItem("pam_token", data?.tbpamresponse?.authToken || "");
       localStorage.setItem("refresh_token", data.refreshToken);
       localStorage.setItem("isAdmin", data.user.roles?.includes("admin"));
       localStorage.setItem("user_info", JSON.stringify(data.user));

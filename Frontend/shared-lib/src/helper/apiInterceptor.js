@@ -46,6 +46,21 @@ const getRefreshTokenLocal = () => {
     } catch (_) { return null; }
 };
 
+const isValidPamToken = (value) => {
+    if (value == null || typeof value !== 'string') return false;
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    const normalized = trimmed.toLowerCase();
+    return normalized !== 'undefined' && normalized !== 'null';
+};
+
+const getPamTokenLocal = () => {
+    try {
+        const raw = localStorage.getItem('pam_token');
+        return isValidPamToken(raw) ? raw.trim() : null;
+    } catch (_) { return null; }
+};
+
 const clearAuthStorage = () => {
     const authKeys = [
         'access_token',
@@ -284,10 +299,8 @@ api.interceptors.request.use(
             config.headers.Authorization = `Bearer ${token}`;
         }
         // Add pam_token header if present
-        
         try {
-            const pamToken = localStorage.getItem('pam_token');
-            // console.log("pamToken " , pamToken);
+            const pamToken = getPamTokenLocal();
             if (pamToken) {
                 config.headers['tbpam_token'] = pamToken;
             }
@@ -327,8 +340,15 @@ api.interceptors.response.use(
         }
 
         // 401 handling with single refresh + queued retries
-        if ( error.response?.status === 401 && !originalRequest._retry) {
-            if (isRefreshing) {
+        if (error.response?.status === 401 && !originalRequest._retry) {
+            if (getPamTokenLocal()) {
+                processQueue(error, null);
+                isRefreshing = false;
+                forceLogoutRedirect();
+                return Promise.reject(error);
+            }
+
+            if (isRefreshing) {``
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
                 }).then((newToken) => {
