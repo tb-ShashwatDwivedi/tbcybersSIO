@@ -60,6 +60,7 @@ const ENDPOINT_LABELS = {
   "PATCH /tbsiem/reportSchedule/:scheduleId/pause": "Pause SIEM Report Schedule",
   "GET /syslog/list-indices/download-xlsx": "Download Syslog storage usage XLSX",
   "GET /syslog/list-indices/download-pdf": "Download Syslog storage usage PDF",
+  
  
  
 
@@ -70,6 +71,12 @@ const ENDPOINT_LABELS = {
   'PUT /syslog/sys_input_item': 'Update Syslog Input',
   'GET /syslog/downloadLogsWithCaching': 'Download Syslog Logs',
   'DELETE /syslog/sys_input_item': 'Delete Syslog Input',
+  'PATCH /syslog/reportSchedule/pause': 'Pause Syslog Report Schedule',
+  'PATCH /syslog/reportSchedule/resume': 'Resume Syslog Report Schedule',
+  'DELETE /syslog/reportSchedule': 'Delete Syslog Report Schedule',
+  'PUT /syslog/reportSchedule': 'Update Syslog Report Schedule',
+  'GET /syslog/download/pdf': 'Download Syslog Report PDF',
+  'POST /syslog/reportSchedule/createSchedule': 'Create Syslog Report Schedule',
   //auth
   'POST /api/auth/login': 'User Login',
   'POST /api/auth/register': 'User Create',
