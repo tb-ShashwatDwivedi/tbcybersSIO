@@ -156,6 +156,15 @@ const createTableQueries = [
   `CREATE INDEX IF NOT EXISTS idx_users_ldap_dn ON users (ldap_dn) WHERE ldap_dn IS NOT NULL;`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ldap_provider_dn ON users (ldap_provider_id, ldap_dn) WHERE ldap_provider_id IS NOT NULL AND ldap_dn IS NOT NULL;`,
 
+  // CyberSIO MFA (TOTP) — local/LDAP only; separate from PAM guacTotp
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_encrypted TEXT;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_verified_at TIMESTAMP NULL;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used_at TIMESTAMP NULL;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used_step BIGINT NULL;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enrolled_by UUID NULL REFERENCES users(user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_users_totp_enabled ON users(totp_enabled);`,
+
   // Roles
   `CREATE TABLE IF NOT EXISTS roles (
    role_id SERIAL PRIMARY KEY,

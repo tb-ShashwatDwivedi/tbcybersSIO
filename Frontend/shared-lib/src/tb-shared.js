@@ -24,7 +24,7 @@ export const bootstrap = lifecycles.bootstrap;
 export const mount = lifecycles.mount;
 export const unmount = lifecycles.unmount;
 
-export { userLogin, userSignup } from "./api/users/usersApi";
+export { userLogin, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
 export {
   getTbiamRealms,
   getTbiamAuthUrl,

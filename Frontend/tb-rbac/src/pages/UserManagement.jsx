@@ -5,8 +5,11 @@ import {
   useSharedUser,
   Loader,
   api as sharedApi,
+  mfaAdminEnable,
+  mfaAdminDisable,
+  mfaAdminReset,
 } from "@tb/cybersio-platform-shared";
-import { Plus, Edit, Trash2, UserCheck, UserX } from "lucide-react";
+import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw } from "lucide-react";
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
 import { API_BASE, rbacAPI } from "../services/api";
@@ -189,6 +192,7 @@ function fetchUsers() {
             last_name: user.last_name,
             user_contact: user.user_contact,
             is_deleted: Boolean(user.is_deleted),
+            mfa_status: user.mfa_status || "off",
           };
         })
         .filter(Boolean); // Remove any null entries
@@ -349,6 +353,22 @@ function toggleUserStatus(id, currentStatus) {
       console.error("Error updating user status:", error);
       throw error;
     });
+}
+
+function formatMfaStatus(status) {
+  if (status === "enrolled") return "Enrolled";
+  if (status === "pending_enrollment") return "Pending Enrollment";
+  return "Off";
+}
+
+function mfaAdminAction(userId, action) {
+  const token = localStorage.getItem("access_token");
+  if (!token) {
+    return Promise.reject(new Error("Authentication required"));
+  }
+  if (action === "enable") return mfaAdminEnable(userId, token);
+  if (action === "disable") return mfaAdminDisable(userId, token);
+  return mfaAdminReset(userId, token);
 }
 
 export default function UserManagement() {
@@ -615,6 +635,35 @@ export default function UserManagement() {
     }
   }
 
+  function handleMfaAction(user, action) {
+    const labels = {
+      enable: "enable MFA for",
+      disable: "disable MFA for",
+      reset: "reset MFA enrollment for",
+    };
+    Swal.fire({
+      title: "Are you sure?",
+      text: `Do you want to ${labels[action]} ${user.name}?`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Yes",
+      cancelButtonText: "Cancel",
+    }).then(async (result) => {
+      if (!result.isConfirmed) return;
+      try {
+        await mfaAdminAction(user.id, action);
+        Swal.fire("Success!", "MFA settings updated.", "success");
+        loadUsers();
+      } catch (error) {
+        Swal.fire(
+          "Error!",
+          getBackendErrorMessage(error) || "Failed to update MFA settings",
+          "error"
+        );
+      }
+    });
+  }
+
   const columns = [
     { key: "name", label: "Name", sortable: true },
     { key: "email", label: "Email", sortable: true },
@@ -646,6 +695,21 @@ export default function UserManagement() {
             </span>
           </div>
         );
+      },
+    },
+    {
+      key: "mfa_status",
+      label: "MFA",
+      sortable: true,
+      render: (value) => {
+        const label = formatMfaStatus(value);
+        const variant =
+          value === "enrolled"
+            ? "success"
+            : value === "pending_enrollment"
+              ? "warning"
+              : "default";
+        return <StatusBadge status={label} variant={variant} />;
       },
     },
     {
@@ -858,6 +922,42 @@ export default function UserManagement() {
           }}
           actions={(user) => (
             <div className="flex space-x-2 items-center justify-center">
+              {user.mfa_status === "off" && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleMfaAction(user, "enable");
+                  }}
+                  className="text-emerald-600 hover:text-emerald-800 transition-colors"
+                  title="Enable MFA"
+                >
+                  <Shield className="h-4 w-4" />
+                </button>
+              )}
+              {user.mfa_status !== "off" && (
+                <>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleMfaAction(user, "reset");
+                    }}
+                    className="text-amber-600 hover:text-amber-800 transition-colors"
+                    title="Reset MFA enrollment"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleMfaAction(user, "disable");
+                    }}
+                    className="text-gray-600 hover:text-gray-800 transition-colors"
+                    title="Disable MFA"
+                  >
+                    <ShieldOff className="h-4 w-4" />
+                  </button>
+                </>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
