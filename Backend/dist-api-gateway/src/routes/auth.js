@@ -10,6 +10,10 @@ const {
   listLdapProvidersPublic,
   listLdapProvidersForDropdown
 } = require('../ldap/config');
+const mfaRoutes = require('../modules/mfa/mfa.routes');
+const mfaController = require('../modules/mfa/mfa.controller');
+
+mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
@@ -42,6 +46,8 @@ const validateRequest = (req, res, next) => {
 
 // Add JSON parsing middleware specifically for auth routes
 router.use(express.json({ limit: '10mb' }));
+
+router.use('/mfa', mfaRoutes);
 
 /**
  * Authentication Routes

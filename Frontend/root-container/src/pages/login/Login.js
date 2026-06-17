@@ -14,11 +14,15 @@ import {
   Footer,
   getTbiamRealms,
   getTbiamAuthUrl,
+  mfaFetchEnrollment,
+  mfaFetchQr,
+  mfaVerifyEnrollment,
+  mfaVerifyLogin,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
 
 function Login(props) {
-  const { login } = useSharedUser();
+  const { login, applyCyberSioLoginSession } = useSharedUser();
   const navigate = useNavigate();
   const location = useLocation();
   const [captchaValue, setCaptchaValue] = useState(generateCaptcha());
@@ -39,6 +43,11 @@ function Login(props) {
   const [totpData, setTotpData] = useState(null);
   const [totpError, setTotpError] = useState("");
   const [hideQr, setHideQr] = useState(false);
+  const [cybersioMfaMode, setCybersioMfaMode] = useState(null);
+  const [cybersioMfaToken, setCybersioMfaToken] = useState("");
+  const [cybersioMfaQr, setCybersioMfaQr] = useState("");
+  const [cybersioMfaOtp, setCybersioMfaOtp] = useState("");
+  const [cybersioMfaError, setCybersioMfaError] = useState("");
   const [useLdap, setUseLdap] = useState(false);
 
   const isPrivateIP = (ip) => {
@@ -261,6 +270,59 @@ function Login(props) {
   };
 
   // Handle login submission (traditional)
+  const openCybersioMfaEnrollment = async (mfaToken) => {
+    setCybersioMfaMode("enroll");
+    setCybersioMfaToken(mfaToken);
+    setCybersioMfaError("");
+    setCybersioMfaOtp("");
+    try {
+      const res = await mfaFetchEnrollment(mfaToken);
+      setCybersioMfaQr(res.data?.qrCode || "");
+    } catch (error) {
+      setCybersioMfaError(
+        error?.response?.data?.message || "Failed to load MFA enrollment"
+      );
+    }
+  };
+
+  const openCybersioMfaVerify = async (mfaToken) => {
+    setCybersioMfaMode("verify");
+    setCybersioMfaToken(mfaToken);
+    setCybersioMfaError("");
+    setCybersioMfaOtp("");
+    setCybersioMfaQr("");
+    try {
+      const res = await mfaFetchQr(mfaToken);
+      setCybersioMfaQr(res.data?.qrCode || "");
+    } catch (error) {
+      setCybersioMfaError(
+        error?.response?.data?.message || "Failed to load MFA QR code"
+      );
+    }
+  };
+
+  const completeCybersioMfa = async () => {
+    if (!cybersioMfaToken || cybersioMfaOtp.length !== 6) return;
+    setCybersioMfaError("");
+    setIsLoading(true);
+    try {
+      const verifyFn =
+        cybersioMfaMode === "enroll" ? mfaVerifyEnrollment : mfaVerifyLogin;
+      const res = await verifyFn(cybersioMfaToken, cybersioMfaOtp);
+      applyCyberSioLoginSession(res.data);
+      setCybersioMfaMode(null);
+      setCybersioMfaToken("");
+      setCybersioMfaOtp("");
+      setIsLoading(false);
+      navigate("/siem/dashboard");
+    } catch (error) {
+      setCybersioMfaError(
+        error?.response?.data?.message || "Invalid authentication code"
+      );
+      setIsLoading(false);
+    }
+  };
+
   const handleLogin = async () => {
     try {
       console.log(hideQr)
@@ -279,6 +341,18 @@ function Login(props) {
       );
 
     } catch (error) {
+      if (error?.message === "MFA_REQUIRED" && error?.mfa) {
+        setIsLoading(false);
+        if (error.mfa.mfaEnrollmentRequired) {
+          await openCybersioMfaEnrollment(error.mfa.mfaToken);
+          return;
+        }
+        if (error.mfa.mfaRequired) {
+          await openCybersioMfaVerify(error.mfa.mfaToken);
+          return;
+        }
+      }
+
       console.error("Login error:", error);
 
       const errData = error?.response?.data?.data;
@@ -703,6 +777,70 @@ function Login(props) {
               </button>
             </div>
 
+          </div>
+        </div>
+      )}
+      {cybersioMfaMode && (
+        <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-[400px] text-center">
+            <h2 className="text-lg text-black font-semibold mb-2">
+              {cybersioMfaMode === "enroll"
+                ? "Set up CyberSIO MFA"
+                : "CyberSIO MFA verification"}
+            </h2>
+            {cybersioMfaQr && (
+              <>
+                <p className="text-sm text-gray-600 mb-4">
+                  {cybersioMfaMode === "enroll"
+                    ? "Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator."
+                    : "Scan the QR code or enter the 6-digit code from your authenticator app."}
+                </p>
+                <img
+                  src={cybersioMfaQr}
+                  alt="MFA QR Code"
+                  className="mx-auto mb-4 w-48 h-48"
+                />
+              </>
+            )}
+            {!cybersioMfaQr && cybersioMfaMode === "verify" && (
+              <p className="text-sm text-gray-600 mb-4">
+                Enter the 6-digit code from your authenticator app.
+              </p>
+            )}
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={cybersioMfaOtp}
+              onChange={(e) => setCybersioMfaOtp(e.target.value.replace(/\D/g, ""))}
+              placeholder="Enter 6-digit code"
+              className="w-full border p-2 rounded mb-2 text-center text-black"
+            />
+            {cybersioMfaError && (
+              <p className="text-red-500 text-sm mb-2">{cybersioMfaError}</p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCybersioMfaMode(null);
+                  setCybersioMfaToken("");
+                  setCybersioMfaOtp("");
+                  setCybersioMfaQr("");
+                }}
+                className="flex-1 bg-gray-400 text-white py-2 rounded"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={completeCybersioMfa}
+                disabled={cybersioMfaOtp.length !== 6 || isLoading}
+                className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
+              >
+                {isLoading ? "Verifying..." : "Continue"}
+              </button>
+            </div>
           </div>
         </div>
       )}

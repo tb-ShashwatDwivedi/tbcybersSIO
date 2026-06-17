@@ -1234,6 +1234,28 @@ export const UserProvider = ({ children }) => {
   // };
 
 
+  const applyCyberSioLoginSession = (data) => {
+    if (!data?.user) {
+      throw new Error('User details unavailable');
+    }
+
+    localStorage.setItem('access_token', data.token);
+    localStorage.setItem('pam_token', data?.tbpamresponse?.authToken || '');
+    localStorage.setItem('refresh_token', data.refreshToken);
+    localStorage.setItem('isAdmin', data.user.roles?.includes('admin'));
+    localStorage.setItem('user_info', JSON.stringify(data.user));
+    localStorage.setItem(
+      'user_profile',
+      JSON.stringify(data.rbacCatalogExternalUserProfile || null)
+    );
+
+    setIsAuthenticated(true);
+    setIsAdmin(data.user.roles?.includes('admin'));
+    setUserInfo(data.user);
+    setUserProfile(data.rbacCatalogExternalUserProfile ?? null);
+    setUser(data.user);
+  };
+
   const login = async (
     login,
     password,
@@ -1315,28 +1337,27 @@ export const UserProvider = ({ children }) => {
       }
 
 
-      if (!data?.user) throw new Error("User details unavailable");
+      if (!data?.user) {
+        if (data?.mfaEnrollmentRequired || data?.mfaRequired) {
+          const mfaErr = new Error('MFA_REQUIRED');
+          mfaErr.mfa = data;
+          setIsLoading(false);
+          throw mfaErr;
+        }
+        throw new Error('User details unavailable');
+      }
 
       // --- TOKEN STORAGE ---
-      localStorage.setItem("access_token", data.token);
-      localStorage.setItem("pam_token", data?.tbpamresponse?.authToken || "");
-      localStorage.setItem("refresh_token", data.refreshToken);
-      localStorage.setItem("isAdmin", data.user.roles?.includes("admin"));
-      localStorage.setItem("user_info", JSON.stringify(data.user));
-      localStorage.setItem("user_profile", JSON.stringify(data.rbacCatalogExternalUserProfile))
-
-      // --- STATE UPDATES ---
-      setError(null);
+      applyCyberSioLoginSession(data);
       setIsLoading(false);
-      setIsAuthenticated(true);
-      setIsAdmin(data.user.roles?.includes("admin"));
-      setUserInfo(data.user);
-      setUserProfile(data.rbacCatalogExternalUserProfile)
-      setUser(data.user);
 
       // redirectByTbiamRoles(data.user);
 
     } catch (error) {
+      if (error?.message === 'MFA_REQUIRED' && error?.mfa) {
+        setIsLoading(false);
+        throw error;
+      }
       const errData = error?.response?.data?.data;
 
       // 🔥 Let UI handle TOTP modal
@@ -1641,7 +1662,8 @@ export const UserProvider = ({ children }) => {
         logout,
         signUp,
         signOut,
-        setUserProfile
+        setUserProfile,
+        applyCyberSioLoginSession,
       }}
     >
       {children}

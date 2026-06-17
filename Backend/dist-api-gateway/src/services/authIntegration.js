@@ -27,6 +27,7 @@ const ldapAuthService = require('./ldap/ldapAuthService');
 const { isLdapAuthConfigured } = require('../ldap/config');
 const { log } = require('console');
 const { ApiError } = require('../middleware/errorHandler');
+const mfaService = require('../modules/mfa/mfa.service');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -2446,6 +2447,41 @@ const revokeUserSession = async (userId, sessionId, accountType = 'local') => {
 };
 
 /**
+ * After password validation, gate CyberSIO MFA (local/LDAP only).
+ */
+const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
+  const mfaUser = await mfaService.getUserForMfaGate(user.user_id);
+  if (!mfaUser) {
+    return null;
+  }
+
+  const decision = await mfaService.evaluatePostPasswordAuth({
+    user: mfaUser,
+    authProvider: loginOptions.useLdap ? 'ldap' : 'local',
+    credentials,
+    loginOptions,
+  });
+
+  if (!decision.required) {
+    return null;
+  }
+
+  if (decision.enrollmentRequired) {
+    return {
+      message: 'MFA enrollment required',
+      mfaEnrollmentRequired: true,
+      mfaToken: decision.mfaToken,
+    };
+  }
+
+  return {
+    message: 'MFA verification required',
+    mfaRequired: true,
+    mfaToken: decision.mfaToken,
+  };
+};
+
+/**
  * Issue JWT session tokens after successful authentication (local, LDAP, or SSO-provisioned).
  */
 const finalizeUserLogin = async (user, credentials, options = {}) => {
@@ -2547,6 +2583,11 @@ const loginLdapUser = async (credentials) => {
     email: credentials.email
   });
 
+  const mfaBlock = await gateMfaIfRequired(user, credentials, { useLdap: true });
+  if (mfaBlock) {
+    return mfaBlock;
+  }
+
   return finalizeUserLogin(user, credentials, { useLdap: true });
 };
 
@@ -2637,6 +2678,15 @@ const loginUser = async (credentials) => {
           });
         }
       }
+    }
+
+    const mfaBlock = await gateMfaIfRequired(user, credentials, {
+      useLdap: false,
+      tbpamToken,
+      tbpamresponse,
+    });
+    if (mfaBlock) {
+      return mfaBlock;
     }
 
     return finalizeUserLogin(user, credentials, { useLdap: false, tbpamToken, tbpamresponse });
@@ -3120,7 +3170,9 @@ const getAllUsers = async () => {
              u.user_active_status,
              u.is_deleted,
              u.created_at,
-             u.updated_at
+             u.updated_at,
+             u.totp_enabled,
+             u.totp_verified_at
       FROM users u
       LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
       LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
@@ -3137,15 +3189,17 @@ const getAllUsers = async () => {
       GROUP BY u.user_id, u.user_name, u.user_email,
                u.user_contact, u.first_name, u.last_name,
                u.user_active_status, u.is_deleted,
-               u.created_at, u.updated_at, u.admin_id
+               u.created_at, u.updated_at, u.admin_id,
+               u.totp_enabled, u.totp_verified_at
       ORDER BY u.created_at DESC;
     `;
     const result = await query(sql);
+    const users = (result.rows || []).map(mfaService.mapUserMfaStatusField);
     
     logger.info('All users retrieved successfully', {
       userCount: result.rows?.length || 0
     });
-    return { users: result.rows };
+    return { users };
   } catch (error) {
     logger.error('Failed to get all users', { error: error.message });
     throw error;
@@ -3670,5 +3724,6 @@ module.exports = {
   getKeycloakLogoutRedirectUrl,
   revokeGatewaySessionFromAuthHeader,
   keycloakLogout,
-  keycloakRopcLogin
+  keycloakRopcLogin,
+  finalizeUserLogin,
 };

@@ -77,6 +77,80 @@ const getCurrentUser = async (accessToken) => {
   });
 };
 
+const mfaAuthHeaders = (mfaToken) => ({
+  Authorization: `Bearer ${mfaToken}`,
+  'Content-Type': 'application/json',
+});
+
+const mfaFetchEnrollment = async (mfaToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  return axios.post(
+    `${backendUrl}/api/auth/mfa/enrollment`,
+    {},
+    { headers: mfaAuthHeaders(mfaToken) }
+  );
+};
+
+const mfaFetchQr = async (mfaToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  return axios.post(
+    `${backendUrl}/api/auth/mfa/qr`,
+    {},
+    { headers: mfaAuthHeaders(mfaToken) }
+  );
+};
+
+const mfaVerifyEnrollment = async (mfaToken, otp) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  return axios.post(
+    `${backendUrl}/api/auth/mfa/enrollment/verify`,
+    { otp },
+    { headers: mfaAuthHeaders(mfaToken) }
+  );
+};
+
+const mfaVerifyLogin = async (mfaToken, otp) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  return axios.post(
+    `${backendUrl}/api/auth/mfa/verify`,
+    { otp },
+    { headers: mfaAuthHeaders(mfaToken) }
+  );
+};
+
+const mfaAdminEnable = async (userId, accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  return axios.put(
+    `${backendUrl}/api/auth/mfa/admin/users/${userId}/enable`,
+    {},
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+};
+
+const mfaAdminDisable = async (userId, accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  return axios.put(
+    `${backendUrl}/api/auth/mfa/admin/users/${userId}/disable`,
+    {},
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+};
+
+const mfaAdminReset = async (userId, accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  return axios.delete(
+    `${backendUrl}/api/auth/mfa/admin/users/${userId}/reset`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+};
+
 // SSO logout using Keycloak refresh token
 const ssoLogout = async (refreshToken) => {
   const configuration = await fetchConfiguration();
@@ -95,4 +169,11 @@ export {
   userROPC,
   ssoLogout,
   getCurrentUser,
+  mfaFetchEnrollment,
+  mfaFetchQr,
+  mfaVerifyEnrollment,
+  mfaVerifyLogin,
+  mfaAdminEnable,
+  mfaAdminDisable,
+  mfaAdminReset,
 };
