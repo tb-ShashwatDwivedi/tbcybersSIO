@@ -77,6 +77,7 @@ const ENDPOINT_LABELS = {
   'PUT /syslog/reportSchedule': 'Update Syslog Report Schedule',
   'GET /syslog/download/pdf': 'Download Syslog Report PDF',
   'POST /syslog/reportSchedule/createSchedule': 'Create Syslog Report Schedule',
+  'GET /syslog/downloadPdf': 'Download Syslog Report PDF',
   //auth
   'POST /api/auth/login': 'User Login',
   'POST /api/auth/register': 'User Create',
