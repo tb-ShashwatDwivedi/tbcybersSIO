@@ -1,4 +1,4 @@
-import { HardDrive, LayoutDashboard, Logs, Settings } from "lucide-react";
+import { Brain, HardDrive, LayoutDashboard, Logs, Settings } from "lucide-react";
 
 export const menuItems = [
     {
@@ -8,6 +8,13 @@ export const menuItems = [
         icon: LayoutDashboard,
         roles: ['admin', 'user'],
 
+    },
+    {
+        id: 5,
+        name: 'AI SOC Dashboard',
+        href: '/cybersio/ai-soc',
+        icon: Brain,
+        roles: ['admin', 'user'],
     },
     {
         id: 2,

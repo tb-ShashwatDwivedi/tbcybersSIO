@@ -21,6 +21,7 @@ const Assets = lazy(() => import('./pages/assets/Assets'));
 const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
 const Dashboard = lazy(() => import('./pages/dashboard/Dashboard'));
 const DefaultDashboardMain = lazy(() => import('./pages/defaultDashboard/DefaultDashboardMain'));
+const AiSocDashboard = lazy(() => import('./pages/aiSoc/AiSocDashboard'));
 
 function HomeRoute() {
   const { user_info } = useUser();
@@ -89,6 +90,7 @@ function App() {
                 }>
                   <Routes>
                     <Route path="/cybersio" element={<HomeRoute />} />
+                    <Route path="/cybersio/ai-soc" element={<AiSocDashboard />} />
                     <Route path="/cybersio/auditlogs" element={<AuditLogs />} />
                     <Route path="/cybersio/assets" element={<Assets />} />
 
