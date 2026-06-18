@@ -17,7 +17,6 @@ import {
   mfaFetchEnrollment,
   mfaFetchQr,
   mfaVerifyEnrollment,
-  mfaVerifyLogin,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
 
@@ -305,9 +304,7 @@ function Login(props) {
     setCybersioMfaError("");
     setIsLoading(true);
     try {
-      const verifyFn =
-        cybersioMfaMode === "enroll" ? mfaVerifyEnrollment : mfaVerifyLogin;
-      const res = await verifyFn(cybersioMfaToken, cybersioMfaOtp);
+      const res = await mfaVerifyEnrollment(cybersioMfaToken, cybersioMfaOtp);
       applyCyberSioLoginSession(res.data);
       setCybersioMfaMode(null);
       setCybersioMfaToken("");

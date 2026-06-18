@@ -53,7 +53,7 @@ router.post(
 router.post(
   '/enrollment/verify',
   mfaVerifyRateLimit,
-  requireMfaChallengeEnroll,
+  requireMfaChallengeAny,
   [
     body('otp').optional().isString(),
     body('code').optional().isString(),
