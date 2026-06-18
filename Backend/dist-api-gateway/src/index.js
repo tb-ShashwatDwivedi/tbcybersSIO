@@ -23,6 +23,7 @@ const startLicenseCron=require('./utils/licenseEngine');
 //get agent rules 12 or above every 1 minute
 const logger = require('./utils/logger');
 const routes = require('./routes');
+const swaggerRoutes = require('./routes/swagger');
 const { createRouteProxies } = require('./middleware/proxy');
 const { initializeServiceDiscovery } = require('./services/ServiceDiscovery');
 const { 
@@ -160,6 +161,9 @@ app.get('/cybersio/version', (req, res) => {
   });
 });
 
+// OpenAPI documentation (UI + JSON spec)
+app.use('/api/docs', swaggerRoutes);
+
 // Gateway routes
 app.use('', routes);
 
@@ -168,57 +172,6 @@ app.use('', routes);
 // Object.entries(routeProxies).forEach(([route, proxy]) => {
 //   app.use(route, proxy);
 // });
-
-// API documentation endpoint
-app.get('/api/docs', (req, res) => {
-  const gatewayName = process.env.GATEWAY_NAME || 'cybersio-api-gateway';
-  const gatewayVersion = process.env.GATEWAY_VERSION || '1.0.0';
-  
-  res.json({
-    service: `${gatewayName} API Documentation`,
-    version: gatewayVersion,
-    description: 'API Gateway for Cybersio Microservices Architecture',
-    timestamp: new Date().toISOString(),
-    endpoints: {
-      'GET /api/v1/health': 'Gateway health check',
-      'GET /api/v1/stats': 'Gateway statistics',
-      'GET /api/v1/health/:service': 'Individual service health check',
-      'POST /api/v1/cache/clear': 'Clear service health cache',
-      'GET /api/v1/circuit-breakers': 'Get circuit breaker status',
-      'GET /api/v1/docs': 'This documentation'
-    },
-    services: {
-      rbac: {
-        name: 'rbac-service',
-        url: process.env.RBAC_SERVICE_URL || 'https://192.168.0.19:8081'
-      },
-      tbsiem: {
-        name: 'tbsiem-service', 
-        url: process.env.TBSIEM_SERVICE_URL || 'https://192.168.1.88:5001'
-      },
-      tbpam: {
-        name: 'tbpam-service',
-        url: process.env.TBPAM_SERVICE_URL || 'http://192.168.0.81:9001'
-      },
-      syslog: {
-        name: 'syslog-service',
-        url: process.env.SYSLOG_SERVICE_URL || 'https://192.168.1.88:5104'
-      },
-      tbiam: {
-        name: 'tbiam-service',
-        url: process.env.TBIAM_SERVICE_URL || 'https://192.168.0.49:9001'
-      },
-      tbueba: {
-        name: 'tbueba-service',
-        url: process.env.TBUEBA_SERVICE_URL || 'https://192.168.0.34:443'
-      },
-      tbva: {
-        name: 'tbva-service',
-        url: process.env.TBVA_SERVICE_URL || 'https://localhost:8085'
-      }
-    }
-  });
-});
 
 // Root endpoint
 app.get('/', (req, res) => {
@@ -231,8 +184,11 @@ app.get('/', (req, res) => {
     description: 'API Gateway for Cybersio Microservices Architecture',
     status: 'running',
     timestamp: new Date().toISOString(),
-    documentation: '/api/docs',
-    health: '/api/v1/health'
+    documentation: {
+      ui: '/api/docs/ui',
+      json: '/api/docs/json'
+    },
+    health: '/health'
   });
 });
 
@@ -309,7 +265,8 @@ async function startServer() {
       const protocol = server instanceof https.Server ? 'HTTPS' : 'HTTP';
       logger.info(`🚀 API Gateway running on ${protocol} at port ${port}`);
       logger.info(`📝 Health check: ${protocol.toLowerCase()}://localhost:${port}/api/v1/health`);
-      logger.info(`📚 API docs: ${protocol.toLowerCase()}://localhost:${port}/api/docs`);
+      logger.info(`📚 API docs UI: ${protocol.toLowerCase()}://localhost:${port}/api/docs/ui`);
+      logger.info(`📄 OpenAPI JSON: ${protocol.toLowerCase()}://localhost:${port}/api/docs/json`);
       logger.info(`🏠 Root: ${protocol.toLowerCase()}://localhost:${port}/`);
       startLicenseCron();
       const { startLdapSyncJob } = require('./jobs/ldapSyncJob');

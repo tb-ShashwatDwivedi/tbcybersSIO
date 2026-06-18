@@ -397,7 +397,8 @@ const createTableQueries = [
 (7, 'tbNAC', 'Network Access Control'),
 (8, 'tbPATCH', 'Patch Management'),
 (9, 'tbPAM', 'Privileged Access Management'),
-(10, 'Astra AI', 'Astra AI Assistant')
+(10, 'Astra AI', 'Astra AI Assistant'),
+(11,'AI SOC','AI SOC Dashboard')
 ON CONFLICT (product_id) DO NOTHING;`,
 
   // i18n translations
@@ -613,8 +614,8 @@ ON CONFLICT (product_id) DO NOTHING;`,
   -- ✅ prevent daily email spam
   last_grace_email_sent DATE,
 
-  support_start_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  support_end_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  support_start_date TIMESTAMP,
+  support_end_date TIMESTAMP,
 
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -622,6 +623,16 @@ ON CONFLICT (product_id) DO NOTHING;`,
 `ALTER TABLE product_licenses
 ADD COLUMN IF NOT EXISTS max_assets INT NOT NULL DEFAULT 0,
 ADD COLUMN IF NOT EXISTS current_assets INT NOT NULL DEFAULT 0;`,
+
+`ALTER TABLE product_licenses
+ ADD COLUMN IF NOT EXISTS support_start_date TIMESTAMP,
+ ADD COLUMN IF NOT EXISTS support_end_date TIMESTAMP;`,
+
+`ALTER TABLE product_licenses
+  ALTER COLUMN support_start_date DROP DEFAULT,
+  ALTER COLUMN support_start_date DROP NOT NULL,
+  ALTER COLUMN support_end_date DROP DEFAULT,
+  ALTER COLUMN support_end_date DROP NOT NULL;`,
 
 `DO $$
  BEGIN

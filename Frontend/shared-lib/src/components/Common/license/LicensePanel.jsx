@@ -3,7 +3,7 @@ import { X, RefreshCw, AlertTriangle, CheckCircle2, Clock, Ban, Shield } from 'l
 import { fetchConfig } from '../../../config';
 import { useUser } from '../contexts/UserContext';
 import { getLicenseStatus } from './getLicenseStatus';
-import { getLicenseDetailRows } from './licenseProductFields';
+import { getLicenseDetailRows, getCapacityDisplayItems } from './licenseProductFields';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -458,8 +458,14 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
               <ul className="divide-y divide-gray-200 dark:divide-gray-800">
                 {licenses.map((lic) => {
                   const utilSnapshot = utilizationMap[lic.license_id];
-                  const { featureRows } = getLicenseDetailRows(lic, utilSnapshot);
                   const eps = epsMap[lic.license_key.toLowerCase()] || {};
+                  const productName = (lic.product_name || '').toUpperCase();
+                  const isSiemOrSyslog = productName === 'TBSIEM' || productName === 'TBSYSLOG';
+                  const showEpsSection = isSiemOrSyslog && Object.keys(eps).length > 0;
+                  const { featureRows } = getLicenseDetailRows(lic, utilSnapshot);
+                  const capacityItems = getCapacityDisplayItems(lic, utilSnapshot, {
+                    skipEpsStorage: showEpsSection,
+                  });
                   const licenseStatus = getLicenseStatus(eps);
                   const licenseMaxEPS = parseFloat(eps?.licenseMaxEPS || 0);
                   const licenseMaxStorage = parseFloat(eps?.licenseMaxStorageGB || 0);
@@ -482,10 +488,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
                   const isExpired = diffDays <= 0;
                   const isExpiringSoon = diffDays > 0 && diffDays <= 7;
-                  const productName = (lic.product_name || '').toUpperCase();
-                  const isSiemOrSyslog = productName === 'TBSIEM' || productName === 'TBSYSLOG';
-                  const showConfiguredLimits = productName === 'TBSIEM' || productName === 'TBSYSLOG';
-
 
                   const getBarColor = (percent) => {
                     if (percent < 75) return "bg-green-500";
@@ -540,22 +542,39 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                         </div>
                       )}
 
-                      {!isSiemOrSyslog && utilSnapshot?.utilization?.length > 0 && (
+                      {capacityItems.length > 0 && (
                         <div className="mt-3 rounded border border-gray-200 dark:border-gray-800 p-3">
-                          <div className="text-xs font-semibold text-gray-900 dark:text-gray-100 mb-2">Licensed Capacity</div>
-                          <div className="space-y-2">
-                            {utilSnapshot.utilization.map((item) => (
-                              <div key={item.attribute} className="grid grid-cols-2 gap-2 text-xs">
-                                <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
-                                  <div className="text-gray-500">{item.label}</div>
-                                  <div className="font-medium">{item.maximum}</div>
+                          <div className="text-xs font-semibold text-gray-900 dark:text-gray-100 mb-2">License Utilization</div>
+                          <div className="space-y-3">
+                            {capacityItems.map((item) => {
+                              const percent = item.percent ?? (item.max > 0 ? (item.current / item.max) * 100 : 0);
+                              return (
+                                <div key={item.key}>
+                                  <div className="flex justify-between text-xs mb-1">
+                                    <span className="text-gray-500 dark:text-gray-400">{item.label}</span>
+                                    <span className={`font-medium ${getUsageTextColor(percent)}`}>
+                                      {percent.toFixed(1)}%
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-2 bg-gray-200 dark:bg-gray-800 rounded overflow-hidden mb-2">
+                                    <div
+                                      className={`h-full transition-all duration-500 ease-in-out ${getBarColor(percent)}`}
+                                      style={{ width: `${Math.min(percent, 100)}%` }}
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2 text-xs">
+                                    <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                      <div className="text-gray-500 dark:text-gray-400">Maximum Value</div>
+                                      <div className="font-medium text-gray-900 dark:text-gray-100">{item.max}</div>
+                                    </div>
+                                    <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                      <div className="text-gray-500 dark:text-gray-400">{item.currentLabel || 'Current Value'}</div>
+                                      <div className="font-medium text-gray-900 dark:text-gray-100">{item.current}</div>
+                                    </div>
+                                  </div>
                                 </div>
-                                <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
-                                  <div className="text-gray-500">{item.currentLabel}</div>
-                                  <div className="font-medium">{item.current}</div>
-                                </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       )}

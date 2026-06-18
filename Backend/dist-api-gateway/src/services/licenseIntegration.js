@@ -41,6 +41,12 @@ function isFutureEndDate(endDate) {
   return !Number.isNaN(end.getTime()) && end > new Date();
 }
 
+function normalizeOptionalDate(value) {
+  if (value === undefined) return undefined;
+  if (value == null || value === '') return null;
+  return value;
+}
+
 function extractMetadataFromPayload(payload = {}) {
   const patch = {};
   for (const field of METADATA_FIELDS) {
@@ -389,8 +395,8 @@ const createProductLicense = async (licenseData) => {
         COALESCE($9, 0),
         COALESCE($10, 0),
         COALESCE($11, '{}'::jsonb),
-        COALESCE($12, CURRENT_TIMESTAMP),
-        COALESCE($13, CURRENT_TIMESTAMP)
+        $12,
+        $13
       )
       RETURNING *;
       `,
@@ -406,8 +412,8 @@ const createProductLicense = async (licenseData) => {
         storageMB,
         max_assets ?? 0,
         mergedMetadata,
-        support_start_date || new Date(),
-        support_end_date || new Date(),
+        normalizeOptionalDate(support_start_date),
+        normalizeOptionalDate(support_end_date),
         defaultStatus
       ],
       { isWrite: true }
@@ -682,14 +688,16 @@ const renewLicense = async (licenseId, payload) => {
       values.push(status);
     }
 
-    if (support_start_date !== undefined) {
+    const normalizedSupportStartDate = normalizeOptionalDate(support_start_date);
+    if (normalizedSupportStartDate !== undefined) {
       updates.push(`support_start_date = $${index++}`);
-      values.push(support_start_date);
+      values.push(normalizedSupportStartDate);
     }
 
-    if (support_end_date !== undefined) {
+    const normalizedSupportEndDate = normalizeOptionalDate(support_end_date);
+    if (normalizedSupportEndDate !== undefined) {
       updates.push(`support_end_date = $${index++}`);
-      values.push(support_end_date);
+      values.push(normalizedSupportEndDate);
     }
 
     if (max_assets !== undefined) {

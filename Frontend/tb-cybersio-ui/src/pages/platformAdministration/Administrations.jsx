@@ -80,8 +80,18 @@ const buildProductLicensePayload = (form) => {
     license_key: String(form.license_key || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase(),
     end_date: form.end_date,
     start_date: form.start_date,
-    support_start_date: form.support_start_date,
-    support_end_date: form.support_end_date,
+  }
+
+  if (form.support_start_date) {
+    payload.support_start_date = form.support_start_date
+  } else if (form.support_start_date === '') {
+    payload.support_start_date = null
+  }
+
+  if (form.support_end_date) {
+    payload.support_end_date = form.support_end_date
+  } else if (form.support_end_date === '') {
+    payload.support_end_date = null
   }
 
   PRODUCT_PAYLOAD_KEYS.forEach((key) => {

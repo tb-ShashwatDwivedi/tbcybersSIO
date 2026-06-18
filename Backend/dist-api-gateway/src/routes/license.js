@@ -81,9 +81,11 @@ const dateValidators = [
       return true;
     }),
   body('support_start_date')
+    .optional({ values: 'falsy' })
     .isISO8601()
-    .withMessage('support_start_date is required and must be ISO 8601')
+    .withMessage('support_start_date must be ISO 8601 when provided')
     .custom((value) => {
+      if (!value) return true;
       const start = new Date(value);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -91,9 +93,11 @@ const dateValidators = [
       return true;
     }),
   body('support_end_date')
+    .optional({ values: 'falsy' })
     .isISO8601()
-    .withMessage('support_end_date is required and must be ISO 8601')
+    .withMessage('support_end_date must be ISO 8601 when provided')
     .custom((value, { req }) => {
+      if (!value) return true;
       if (!req.body.support_start_date) return true;
       if (new Date(value) <= new Date(req.body.support_start_date)) {
         throw new Error('support_end_date must be greater than support_start_date');
@@ -229,8 +233,21 @@ router.patch('/:licenseId/renew',
     body('start_date').optional().isISO8601(),
     body('eps_value').optional().isInt({ min: 1 }),
     body('storage_value').optional(),
-    body('support_start_date').optional().isISO8601(),
-    body('support_end_date').optional().isISO8601(),
+    body('support_start_date')
+      .optional({ values: 'falsy' })
+      .isISO8601()
+      .withMessage('support_start_date must be ISO 8601 when provided'),
+    body('support_end_date')
+      .optional({ values: 'falsy' })
+      .isISO8601()
+      .withMessage('support_end_date must be ISO 8601 when provided')
+      .custom((value, { req }) => {
+        if (!value || !req.body.support_start_date) return true;
+        if (new Date(value) <= new Date(req.body.support_start_date)) {
+          throw new Error('support_end_date must be greater than support_start_date');
+        }
+        return true;
+      }),
     ...productMetadataValidators,
     body().custom((value) => {
       const keys = [

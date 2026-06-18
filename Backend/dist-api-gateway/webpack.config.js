@@ -48,6 +48,7 @@ module.exports = {
       patterns: [
         { from: '.env', to: '.env', noErrorOnMissing: true, toType: 'file' },
         { from: 'package.json', to: 'package.json', noErrorOnMissing: true },
+        { from: 'src/docs/swagger', to: 'docs/swagger', noErrorOnMissing: true },
       ],
     }),
   ],
