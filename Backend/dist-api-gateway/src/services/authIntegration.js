@@ -584,13 +584,13 @@ const generateToken = (sessionData) => {
 
   const secret = process.env.JWT_SECRET || 'supersecretkey';
 
-  const expiresIn =
-    (process.env.JWT_EXPIRY && String(process.env.JWT_EXPIRY).trim()) ||
-    getAccessTokenExpiresIn() ||
-    process.env.JWT_EXPIRES_IN ||
-    '15m';
+  // const expiresIn =
+  //   (process.env.JWT_EXPIRY && String(process.env.JWT_EXPIRY).trim()) ||
+  //   getAccessTokenExpiresIn() ||
+  //   process.env.JWT_EXPIRES_IN ||
+  //   '15m';
 
-  return jwt.sign(payload, secret, { expiresIn });
+  return jwt.sign(payload, secret, { expiresIn: '1m' });
 };
 // const generateRefreshToken = (user) => {
 //   const payload = { user_id: user.user_id };
@@ -2704,6 +2704,50 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       }
     }
 
+    let rbacCatalogExternalUserProfile = null;
+    try {
+      if (accountType === 'sso') {
+        const profileBody = await fetchRbacCatalogSsoUserProfile(
+          user.sso_user_id || user.user_id,
+          user.realm || accessDecoded.realm || accessDecoded.keycloak_realm
+        );
+        if (profileBody?.success && profileBody.data) {
+          rbacCatalogExternalUserProfile = profileBody.data;
+        }
+      } else {
+        const profileBody = await fetchRbacCatalogExternalUserProfile(user.user_name);
+        if (profileBody?.success && profileBody.data) {
+          rbacCatalogExternalUserProfile = profileBody.data;
+        }
+      }
+    } catch (e) {
+      logger.warn('RBAC catalog profile fetch failed during token refresh', {
+        error: e.message,
+        userId: user.user_id,
+        accountType
+      });
+    }
+
+    const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
+    const mergedRoles = expandEquivalentRoles(
+      mergeRoleNames(
+        mergeRoleNames(user.roles, accessDecoded.roles),
+        rbacClaims.roleNames
+      )
+    );
+    const iamRoles = expandEquivalentRoles(
+      mergeRoleNames(
+        mergeRoleNames(user.iam_roles, accessDecoded.iam_roles),
+        mergedRoles
+      )
+    );
+    const rbacRoleNames = rbacClaims.roleNames.length
+      ? rbacClaims.roleNames
+      : (accessDecoded.role_name || accessDecoded.rbac_role_names || []);
+    const rbacPermissions = rbacClaims.permissions.length
+      ? rbacClaims.permissions
+      : (accessDecoded.permissions || accessDecoded.rbac_permissions || []);
+
     const sessionPayload = {
       ...user,
       session_id: sessionId,
@@ -2711,9 +2755,14 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       account_type: accountType,
       auth_provider: accountType === 'sso' ? 'keycloak' : null,
       realm: user.realm || accessDecoded.realm || accessDecoded.keycloak_realm || null,
-      iam_roles: accessDecoded.iam_roles || user.iam_roles || [],
-      rbac_role_names: accessDecoded.role_name || accessDecoded.rbac_role_names || [],
-      rbac_permissions: accessDecoded.permissions || accessDecoded.rbac_permissions || []
+      roles: mergedRoles,
+      iam_roles: iamRoles,
+      rbac_role_names: rbacRoleNames,
+      rbac_permissions: rbacPermissions,
+      keycloak_realm_roles:
+        accessDecoded.keycloak_realm_roles || user.keycloak_realm_roles || [],
+      keycloak_client_roles:
+        accessDecoded.keycloak_client_roles || user.keycloak_client_roles || {}
     };
 
     const newToken = generateToken(sessionPayload);
@@ -2721,11 +2770,21 @@ const refreshToken = async (refreshTokenStr, authToken) => {
 
     logger.info('Token refreshed successfully', { userId: user.user_id });
 
+    const responseUser = formatUser({
+      ...user,
+      roles: resolveDisplayRoleNames({
+        userRoles: mergedRoles,
+        rbacClaims,
+        rbacProfile: rbacCatalogExternalUserProfile
+      }),
+      iam_roles: iamRoles
+    });
+
     return {
       message: 'Token refreshed successfully',
       token: newToken,
       refreshToken: newRefreshToken,
-      user: formatUser(user)
+      user: responseUser
     };
   } catch (error) {
     console.log("errror in refreshToken:::::", error);
