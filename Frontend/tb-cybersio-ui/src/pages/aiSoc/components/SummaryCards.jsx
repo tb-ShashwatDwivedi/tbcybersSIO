@@ -1,8 +1,8 @@
 import React from 'react';
-import { Activity, Clock, Shield, Zap } from 'lucide-react';
+import { Activity, Clock, Shield, Sparkles, Zap } from 'lucide-react';
 import { ACCENT_ICON, panelCard } from './themeClasses';
 
-const ICONS = { shield: Shield, activity: Activity, zap: Zap, clock: Clock };
+const ICONS = { shield: Shield, activity: Activity, zap: Zap, clock: Clock, sparkles: Sparkles };
 
 export default function SummaryCards({ cards }) {
   return (

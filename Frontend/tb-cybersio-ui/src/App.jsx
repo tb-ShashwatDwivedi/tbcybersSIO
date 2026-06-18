@@ -1,50 +1,83 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom';
 import {
   SharedThemeProvider as CustomThemeProvider,
-  useSharedTheme as useTheme,
   SharedUserProvider as UserProvider,
   useSharedUser as useUser,
   SharedConfigProvider as ConfigProvider,
-  useSharedConfig as useConfig,
-  Loader, NotFound, CommonLayout, 
+  Loader,
+  NotFound,
+  CommonLayout,
 } from '@tb/cybersio-platform-shared';
-import { Toaster } from 'react-hot-toast'
+import { Toaster } from 'react-hot-toast';
 import { menuItems } from './components/menuItems';
 import { getData } from './components/api/fetchApi';
 import { API } from './components/api/main';
 import ProtectedRoutes from './components/ProtectedRoutes';
-// import DefaultDashboardMain from './pages/defaultDashboard/DefaultDashboardMain';
+import { useAiSocAccess } from './hooks/useAiSocAccess';
 
 const Administrations = lazy(() => import('./pages/platformAdministration/Administrations'));
 const Assets = lazy(() => import('./pages/assets/Assets'));
 const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
-const Dashboard = lazy(() => import('./pages/dashboard/Dashboard'));
 const DefaultDashboardMain = lazy(() => import('./pages/defaultDashboard/DefaultDashboardMain'));
 const AiSocDashboard = lazy(() => import('./pages/aiSoc/AiSocDashboard'));
 
-function HomeRoute() {
+function HomeRoute({ aiSocOnlyMode }) {
   const { user_info } = useUser();
   const userRoles = user_info?.roles || [];
   const isSuperAdmin = userRoles.includes('super_admin');
-  return isSuperAdmin ? <Navigate to="/cybersio/platformAdministration" replace /> : <DefaultDashboardMain />;
+
+  if (aiSocOnlyMode) {
+    return <Navigate to="/cybersio/ai-soc" replace />;
+  }
+
+  return isSuperAdmin
+    ? <Navigate to="/cybersio/platformAdministration" replace />
+    : <DefaultDashboardMain />;
 }
 
-function LayoutWithContext({ children, version }) {
+function AiSocAccessGuard({ aiSocOnlyMode, loading, children }) {
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader />
+      </div>
+    );
+  }
+
+  if (aiSocOnlyMode && location.pathname !== '/cybersio/ai-soc') {
+    return <Navigate to="/cybersio/ai-soc" replace />;
+  }
+
+  if (!aiSocOnlyMode && location.pathname === '/cybersio/ai-soc') {
+    return <Navigate to="/cybersio" replace />;
+  }
+
+  return children;
+}
+
+function LayoutWithContext({ children, version, navigation }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user_info , userProfile } = useUser();
-  const handleNavigate = (path) => {
-    navigate(path);
-  };
+  const { user_info, userProfile } = useUser();
+
   const roles = userProfile?.catalog_permissions?.map(
-    (itm) => itm?.permission_name?.replace("cyb.", "")
+    (itm) => itm?.permission_name?.replace('cyb.', ''),
   );
 
   return (
     <CommonLayout
-      navigation={menuItems}
-      onNavigate={handleNavigate}
+      navigation={navigation}
+      onNavigate={(path) => navigate(path)}
       currentPath={location.pathname}
       toolName="CyberSIO"
       userRole={roles ?? user_info?.roles ?? []}
@@ -56,20 +89,63 @@ function LayoutWithContext({ children, version }) {
     </CommonLayout>
   );
 }
-const validRoutes = [
-  "/thirdParty"
-]
+
+function AppRoutes({ version }) {
+  const { aiSocOnlyMode, loading } = useAiSocAccess();
+
+  const navigation = useMemo(() => {
+    if (loading) return [];
+    if (aiSocOnlyMode) {
+      return menuItems.filter((item) => item.href === '/cybersio/ai-soc');
+    }
+    return menuItems.filter((item) => item.href !== '/cybersio/ai-soc');
+  }, [aiSocOnlyMode, loading]);
+
+  return (
+    <LayoutWithContext version={version} navigation={navigation}>
+      <AiSocAccessGuard aiSocOnlyMode={aiSocOnlyMode} loading={loading}>
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center min-h-screen">
+              <Loader />
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/cybersio" element={<HomeRoute aiSocOnlyMode={aiSocOnlyMode} />} />
+            <Route path="/cybersio/ai-soc" element={<AiSocDashboard />} />
+            {!aiSocOnlyMode && (
+              <>
+                <Route path="/cybersio/auditlogs" element={<AuditLogs />} />
+                <Route path="/cybersio/assets" element={<Assets />} />
+                <Route
+                  path="/cybersio/platformAdministration"
+                  element={
+                    <ProtectedRoutes allowedRoles={['super_admin']}>
+                      <Administrations />
+                    </ProtectedRoutes>
+                  }
+                />
+              </>
+            )}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </AiSocAccessGuard>
+    </LayoutWithContext>
+  );
+}
 
 function App() {
-  const [productVersion, setProductVersion] = useState("N/A");
+  const [productVersion, setProductVersion] = useState('N/A');
 
   useEffect(() => {
     const fetchVersion = async () => {
       try {
         const res = await getData(API.VERSION);
-        setProductVersion(res || "N/A");
+        setProductVersion(res || 'N/A');
       } catch (error) {
-        console.log("error", error);
+        console.log('error', error);
       }
     };
 
@@ -77,53 +153,25 @@ function App() {
   }, []);
 
   return (
-    
-      <CustomThemeProvider>
-        <UserProvider>
-          <ConfigProvider>
-            <Router>
-              <LayoutWithContext version={productVersion}>
-                <Suspense fallback={
-                  <div className="flex items-center justify-center min-h-screen">
-                    <Loader />
-                  </div>
-                }>
-                  <Routes>
-                    <Route path="/cybersio" element={<HomeRoute />} />
-                    <Route path="/cybersio/ai-soc" element={<AiSocDashboard />} />
-                    <Route path="/cybersio/auditlogs" element={<AuditLogs />} />
-                    <Route path="/cybersio/assets" element={<Assets />} />
-
-                    <Route
-                      path="/cybersio/platformAdministration"
-                      element={
-                        <ProtectedRoutes allowedRoles={['super_admin']}>
-                          <Administrations/>
-                        </ProtectedRoutes>
-                      }
-                    />
-                    {/* <Route path="/cybersio/platformAdministration" element={<Administrations />} /> */}
-                    <Route path="*" element={<NotFound />} />
-                  </Routes>
-
-                </Suspense>
-              </LayoutWithContext>
-            </Router>
-            <Toaster
-              position="top-right"
-              toastOptions={{
-                style: {
-                  zIndex: 999999,
-
-                },
-                className:
-                  "bg-white text-black dark:bg-gray-900 dark:text-white shadow-lg rounded-lg",
-              }}
-            />
-          </ConfigProvider>
-        </UserProvider>
-      </CustomThemeProvider>
-   
+    <CustomThemeProvider>
+      <UserProvider>
+        <ConfigProvider>
+          <Router>
+            <AppRoutes version={productVersion} />
+          </Router>
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              style: {
+                zIndex: 999999,
+              },
+              className:
+                'bg-white text-black dark:bg-gray-900 dark:text-white shadow-lg rounded-lg',
+            }}
+          />
+        </ConfigProvider>
+      </UserProvider>
+    </CustomThemeProvider>
   );
 }
 

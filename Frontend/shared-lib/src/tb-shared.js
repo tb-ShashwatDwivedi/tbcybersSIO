@@ -202,6 +202,13 @@ export { default as LinearIndeterminate } from "./pages/progressBar/ProgressBar"
 
 // config.js exports
 export { fetchConfig, parseConfiguration } from "./config";
+export {
+  isAiSocProductName,
+  readStoredUserProfile,
+  userProfileHasAiSoc,
+  getCyberSioLandingPath,
+  getCyberSioLandingPathFromProfile,
+} from "./utils/aiSocAccess";
 
 // export resusable components
 export { default as LinearAccordion } from "./components/Common/LinearAccordion";

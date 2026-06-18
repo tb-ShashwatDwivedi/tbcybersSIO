@@ -1,604 +1,570 @@
-const spark = (base, variance = 0.15) =>
-  Array.from({ length: 24 }, (_, i) => {
-    const wave = Math.sin(i / 3) * variance;
-    const noise = (Math.random() - 0.5) * variance * 0.5;
-    return Math.max(0, base * (1 + wave + noise));
-  });
+function formatEfficiencyPercent(rate) {
+  if (rate == null || Number.isNaN(Number(rate))) return '—';
+  return `${Number(rate).toFixed(1)}%`;
+}
 
-export const SUMMARY_CARDS = [
-  {
-    id: 'soc-health',
-    title: 'SOC Health Score',
-    value: '74%',
-    sub: '0 critical • 9 warning',
-    icon: 'shield',
+function formatMttrMinutes(minutes) {
+  if (minutes == null || Number.isNaN(Number(minutes))) return '—';
+  const value = Number(minutes);
+  if (value < 60) {
+    return Number.isInteger(value) ? `${value}m` : `${value.toFixed(1)}m`;
+  }
+  const hours = Math.floor(value / 60);
+  const mins = Math.round(value % 60);
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+function formatEfficiencySub(loading, hasData, text) {
+  if (loading) return '…';
+  if (!hasData) return '—';
+  return text;
+}
+
+export function buildEfficiencySummaryCards(metrics, loading = false) {
+  const placeholder = '…';
+  const data = metrics || {};
+  const autonomous = data.autonomous_response_rate;
+  const playbook = data.playbook_automation_success_rate;
+  const human = data.human_intervention_required ?? data.human_intervention;
+  const mttr = data.ai_assisted_mttr;
+
+  return [
+    {
+      id: 'autonomous-response-rate',
+      title: 'Autonomous Response Rate',
+      value: loading ? placeholder : formatEfficiencyPercent(autonomous?.rate),
+      sub: formatEfficiencySub(
+        loading,
+        autonomous != null,
+        `${autonomous?.automatic_incidents ?? 0} / ${autonomous?.total_incidents ?? 0} incidents`,
+      ),
+      icon: 'zap',
     accent: 'emerald',
   },
   {
-    id: 'ai-confidence',
-    title: 'AI Confidence',
-    value: '90.8%',
-    sub: 'Model confidence avg',
+      id: 'playbook-automation-success',
+      title: 'Playbook Automation Success Rate',
+      value: loading ? placeholder : formatEfficiencyPercent(playbook?.rate),
+      sub: formatEfficiencySub(
+        loading,
+        playbook != null,
+        `${playbook?.successful_runs ?? 0} / ${playbook?.total_runs ?? 0} runs`,
+      ),
     icon: 'activity',
-    accent: 'sky',
-  },
-  {
-    id: 'autonomous-rate',
-    title: 'Autonomous Rate',
-    value: '76.7%',
-    sub: 'Auto-responses / incidents',
-    icon: 'zap',
     accent: 'emerald',
   },
   {
-    id: 'mttd',
-    title: 'AI-assisted MTTD',
-    value: '46m',
-    sub: 'Mean time to detect',
-    icon: 'clock',
+      id: 'human-intervention-required',
+      title: 'Human Intervention Required',
+      value: loading ? placeholder : formatEfficiencyPercent(human?.rate),
+      sub: formatEfficiencySub(
+        loading,
+        human != null,
+        `${human?.manual_incidents ?? 0} / ${human?.total_incidents ?? 0} incidents`,
+      ),
+      icon: 'shield',
     accent: 'amber',
   },
+    {
+      id: 'ai-assisted-mttr',
+      title: 'AI-assisted MTTR',
+      value: loading ? placeholder : formatMttrMinutes(mttr?.mttr_minutes),
+      sub: formatEfficiencySub(
+        loading,
+        mttr != null,
+        `${mttr?.resolved_incidents ?? 0} resolved incidents`,
+      ),
+      icon: 'clock',
+      accent: 'sky',
+    },
+  ];
+}
+
+export function buildUebaKpis(uebaMetrics = {}, loading = false) {
+  const placeholder = '…';
+  const avg = uebaMetrics.rarity?.avgRarity;
+  const rarityTotalHits = uebaMetrics.rarity?.totalHits;
+  const rareCount = uebaMetrics.rareEvents?.count;
+
+  const clickableCard = (id, title, data, subLabel) => ({
+    id,
+    title,
+    value: loading ? placeholder : String(data?.count ?? '—'),
+    sub: loading ? '…' : `click for ${subLabel}`,
+    showTrend: false,
+    clickable: true,
+  });
+
+  return [
+    {
+      id: 'avg-rarity-score',
+      title: 'Average Rarity Score',
+      value: loading ? placeholder : (avg != null ? Number(avg).toFixed(2) : '—'),
+      sub: formatEfficiencySub(
+        loading,
+        avg != null,
+        `${rarityTotalHits ?? 0} events analyzed`,
+      ),
+      showTrend: false,
+      clickable: false,
+    },
+   
+    clickableCard(
+      'extremely-rare-events',
+      'Extremely Rare Events',
+      uebaMetrics.extremelyRare,
+      'details',
+    ),
+    clickableCard('rare-users', 'Rare Users', uebaMetrics.rareUsers, 'user details'),
+    clickableCard('rare-hosts', 'Rare Hosts', uebaMetrics.rareHosts, 'host details'),
+    clickableCard('rare-processes', 'Rare Processes', uebaMetrics.rareProcesses, 'process details'),
+    clickableCard('rare-ips', 'Rare IPs', uebaMetrics.rareIPs, 'IP details'),
+  ];
+}
+
+export function buildDetectionKpis(detectionMetrics = {}, loading = false) {
+  const placeholder = '…';
+  const confidence = detectionMetrics.confidence;
+  const efficiency = detectionMetrics.efficiency;
+  const coverage = detectionMetrics.coverage;
+
+  return [
+    {
+      id: 'ai-confidence-score',
+      title: 'AI Confidence Score',
+      value: loading
+        ? placeholder
+        : (confidence?.avgConfidence != null
+          ? `${Number(confidence.avgConfidence).toFixed(1)}%`
+          : '—'),
+      sub: formatEfficiencySub(
+        loading,
+        confidence?.avgConfidence != null,
+        `${confidence?.totalHits ?? 0} events scored`,
+      ),
+      showTrend: false,
+    },
+    {
+      id: 'detection-efficiency',
+      title: 'Detection Efficiency',
+      value: loading
+        ? placeholder
+        : (efficiency?.efficiency != null ? Number(efficiency.efficiency).toFixed(2) : '—'),
+      sub: formatEfficiencySub(
+        loading,
+        efficiency?.efficiency != null,
+        `${efficiency?.incidentCount ?? 0} incidents / ${efficiency?.anomalyCount ?? 0} anomalies`,
+      ),
+      showTrend: false,
+    },
+    {
+      id: 'detector-coverage',
+      title: 'Detector Coverage',
+      value: loading
+        ? placeholder
+        : (coverage?.coverage != null ? `${Number(coverage.coverage).toFixed(0)}%` : '—'),
+      sub: formatEfficiencySub(
+        loading,
+        coverage?.coverage != null,
+        `${coverage?.activeDetectors ?? 0} / ${coverage?.totalDetectors ?? 0} active`,
+      ),
+      showTrend: false,
+    },
+   
+  ];
+}
+
+export const RISK_DISTRIBUTION_TIERS = [
+  { key: 'critical', label: 'Critical', barClass: 'bg-rose-500', dotClass: 'bg-rose-500' },
+  { key: 'high', label: 'High', barClass: 'bg-orange-500', dotClass: 'bg-orange-500' },
+  { key: 'medium', label: 'Medium', barClass: 'bg-amber-500', dotClass: 'bg-amber-500' },
+  { key: 'low', label: 'Low', barClass: 'bg-emerald-500', dotClass: 'bg-emerald-500' },
+  { key: 'informational', label: 'Informational', barClass: 'bg-sky-500', dotClass: 'bg-sky-500' },
+];
+
+export function buildRiskKpis(riskMetrics = {}, loading = false) {
+  const placeholder = '…';
+
+  return [
+    {
+      id: 'top-risk-entities',
+      title: 'Top Risk Entities',
+      value: loading ? placeholder : String(riskMetrics.entities?.count ?? '—'),
+      sub: loading ? '…' : 'click for entity details',
+      showTrend: false,
+      detailType: 'entities',
+    },
+    {
+      id: 'top-risk-hosts',
+      title: 'Top Risk Hosts',
+      value: loading ? placeholder : String(riskMetrics.hosts?.count ?? '—'),
+      sub: loading ? '…' : 'click for host breakdown',
+      showTrend: false,
+      detailType: 'buckets',
+    },
+    {
+      id: 'top-risk-users',
+      title: 'Top Risk Users',
+      value: loading ? placeholder : String(riskMetrics.users?.count ?? '—'),
+      sub: loading ? '…' : 'click for user breakdown',
+      showTrend: false,
+      detailType: 'buckets',
+    },
+    {
+      id: 'top-risk-processes',
+      title: 'Top Risk Processes',
+      value: loading ? placeholder : String(riskMetrics.processes?.count ?? '—'),
+      sub: loading ? '…' : 'click for process breakdown',
+      showTrend: false,
+      detailType: 'buckets',
+      bucketLabel: 'process',
+    },
+  ];
+}
+
+export function buildBaselineAnomalyKpis(metrics = {}, loading = false) {
+  const placeholder = '…';
+
+  const countCard = (id, title, data, sub) => ({
+    id,
+    title,
+    value: loading ? placeholder : (data?.count != null ? String(data.count) : '—'),
+    sub: loading ? '…' : sub,
+    showTrend: false,
+    clickable: false,
+  });
+
+  const clickableBucketCard = (id, title, data, subLabel, bucketLabel) => ({
+    id,
+    title,
+    value: loading ? placeholder : String(data?.count ?? '—'),
+    sub: loading ? '…' : `click for ${subLabel}`,
+    showTrend: false,
+    clickable: true,
+    bucketLabel,
+  });
+
+  return [
+    countCard('host-baselines', 'Host Baselines', metrics.hostBaselines, 'hosts with baseline'),
+    countCard('ip-baselines', 'IP Baselines', metrics.ipBaselines, 'IPs with baseline'),
+    countCard(
+      'process-baselines',
+      'Process Baselines',
+      metrics.processBaselines,
+      'processes with baseline',
+    ),
+    countCard(
+      'total-anomalies',
+      'Total Anomalies Detected',
+      metrics.totalAnomalies,
+      'anomalies detected',
+    ),
+    {
+      id: 'avg-anomaly-score',
+      title: 'Average Anomaly Score',
+      value: loading
+        ? placeholder
+        : (metrics.avgAnomalyScore?.avgScore != null
+          ? Number(metrics.avgAnomalyScore.avgScore).toFixed(2)
+          : '—'),
+      sub: loading ? '…' : 'avg anomaly score',
+      showTrend: false,
+      clickable: false,
+    },
+    countCard(
+      'high-confidence-anomalies',
+      'High Confidence Anomalies',
+      metrics.highConfidenceAnomalies,
+      'high confidence anomalies',
+    ),
+    clickableBucketCard(
+      'top-anomalous-users',
+      'Top Anomalous Users',
+      metrics.topAnomalousUsers,
+      'user breakdown',
+    ),
+    clickableBucketCard(
+      'top-anomalous-hosts',
+      'Top Anomalous Hosts',
+      metrics.topAnomalousHosts,
+      'host breakdown',
+    ),
+    clickableBucketCard(
+      'top-anomalous-processes',
+      'Top Anomalous Processes',
+      metrics.topAnomalousProcesses,
+      'process breakdown',
+      'process',
+    ),
+  ];
+}
+
+export const INCIDENT_AGING_BUCKETS = [
+  { key: '0_5_hours', label: '30 min' },
+  { key: '1_hour', label: '1 hour' },
+  { key: '3_hours', label: '3 hours' },
+  { key: '6_hours', label: '6 hours' },
+  { key: '6_plus_hours', label: '6+ hours' },
+];
+
+export const INCIDENT_SEVERITY_LEVELS = [
+  { key: 'critical', label: 'Critical', barClass: 'bg-rose-500', dotClass: 'bg-rose-500' },
+  { key: 'high', label: 'High', barClass: 'bg-orange-500', dotClass: 'bg-orange-500' },
+  { key: 'medium', label: 'Medium', barClass: 'bg-amber-500', dotClass: 'bg-amber-500' },
+  { key: 'low', label: 'Low', barClass: 'bg-emerald-500', dotClass: 'bg-emerald-500' },
+];
+
+export const INCIDENT_STATUS_LEVELS = [
+  { key: 'resolved', label: 'Resolved', barClass: 'bg-emerald-500', dotClass: 'bg-emerald-500' },
+  { key: 'unresolved', label: 'Unresolved', barClass: 'bg-amber-500', dotClass: 'bg-amber-500' },
+];
+
+/** Incident metrics KPIs — backed by incidentsMetrics API. */
+export const INCIDENT_KPI_DEFINITIONS = [
+  { id: 'open-incident', title: 'Open Incidents' },
+  { id: 'resolved-incident-count', title: 'Resolved Incidents' },
+  { id: 'resolution-rate', title: 'Resolution Rate' },
+ 
+
+];
+
+export function buildIncidentKpis(incidents, loading = false) {
+  const kpis = buildMergedKpis(INCIDENT_KPI_DEFINITIONS, { incidents, loading });
+  const total = incidents?.resolution_rate?.total_incidents ?? 0;
+  const resolved = incidents?.resolution_rate?.resolved_incidents ?? incidents?.resolved_incidents ?? 0;
+  const topAnalyst = incidents?.incident_distribution?.[0];
+  const trendLatest = incidents?.incident_trend?.at(-1)?.incidents ?? 0;
+
+  const subs = {
+    'open-incident': loading ? '…' : 'unresolved',
+    'resolved-incident-count': loading ? '…' : `of ${total} total`,
+    'resolution-rate': loading ? '…' : `${resolved} / ${total} resolved`,
+    'incident-trend': loading ? '…' : `${trendLatest} incidents (latest)`,
+    'incident-aging': loading ? '…' : 'open by age bucket',
+    'incident-by-status': loading ? '…' : 'resolved / unresolved',
+    'incident-by-severity': loading ? '…' : 'critical / high / med / low',
+    'incident-distribution': loading ? '…' : topAnalyst ? `top: ${topAnalyst.analyst_name}` : '—',
+  };
+
+  return kpis.map((kpi) => ({ ...kpi, sub: subs[kpi.id] }));
+}
+
+/** KPI metadata only — values come from APIs via buildMergedKpis(). */
+export const KPI_DEFINITIONS = [
+  { id: 'incident-aging', title: 'Incident Aging Analysis', source: 'tbSOAR', formula: 'Open incidents grouped by age bucket' },
+  { id: 'incident-trend', title: 'Incident Trend', source: 'tbSOAR', formula: 'period_over_period(incident_count)' },
+  { id: 'resolution-rate', title: 'Resolution Rate', source: 'tbSOAR', formula: 'resolved_incidents / total_incidents * 100' },
+  { id: 'resolved-incident-count', title: 'Resolved Incident (Count)', source: 'tbSOAR', formula: 'COUNT(incidents WHERE status IN (Resolved, Close))' },
+  { id: 'incident-distribution', title: 'Incident Distribution', source: 'tbSOAR', formula: 'incidents per analyst' },
+  { id: 'autonomous-response-rate', title: 'Autonomous Response Rate', source: 'tbSOAR', formula: 'auto_responses / total_incidents * 100' },
+  { id: 'playbook-automation-success', title: 'Playbook Automation Success Rate', source: 'tbSOAR', formula: 'successful_playbooks / total_playbooks * 100' },
+  { id: 'human-intervention-required', title: 'Human Intervention Required', source: 'tbSOAR', formula: 'human_interventions / total_incidents * 100' },
+  { id: 'ai-assisted-mttr', title: 'AI-assisted MTTR', source: 'tbSOAR + Astra AI', formula: 'AVG(resolve_time - detection_time) with AI assist' },
+  { id: 'open-incident', title: 'Open Incident', source: 'tbSOAR', formula: 'COUNT(incidents WHERE status IN (Open, In Case, Pending))' },
+  { id: 'incident-by-status', title: 'Incident by Status', source: 'tbSOAR', formula: 'Resolved+Close vs Open+In Case+Pending' },
+  { id: 'incident-by-severity', title: 'Incident by Severity', source: 'tbSOAR', formula: 'COUNT by severity: Critical / High / Medium / Low' },
+  { id: 'avg-rarity-score', title: 'Average Rarity Score', source: 'tbUEBA / Astra AI', formula: 'AVG(rarity_score)' },
+  { id: 'rare-events-count', title: 'Rare Events Count', source: 'tbUEBA / Astra AI', formula: 'COUNT(events WHERE rarity_score > threshold)' },
+  { id: 'extremely-rare-events', title: 'Extremely Rare Events', source: 'tbUEBA / Astra AI', formula: 'COUNT(events WHERE rarity_score > extreme_threshold)' },
+  { id: 'rare-users', title: 'Rare Users', source: 'tbUEBA', formula: 'COUNT(DISTINCT users WHERE rarity_score > threshold)' },
+  { id: 'rare-hosts', title: 'Rare Hosts', source: 'tbUEBA', formula: 'COUNT(DISTINCT hosts WHERE rarity_score > threshold)' },
+  { id: 'rare-processes', title: 'Rare Processes', source: 'tbUEBA', formula: 'COUNT(DISTINCT processes WHERE rarity_score > threshold)' },
+  { id: 'rare-ips', title: 'Rare IPs', source: 'tbUEBA', formula: 'COUNT(DISTINCT ips WHERE rarity_score > threshold)' },
+  { id: 'host-baselines', title: 'Host Baselines', source: 'tbUEBA', formula: 'COUNT(learned host baselines)' },
+  { id: 'ip-baselines', title: 'IP Baselines', source: 'tbUEBA', formula: 'COUNT(learned IP baselines)' },
+  { id: 'process-baselines', title: 'Process Baselines', source: 'tbUEBA', formula: 'COUNT(learned process baselines)' },
+  { id: 'total-anomalies-detected', title: 'Total Anomalies Detected', source: 'tbUEBA / Astra AI', formula: 'SUM(anomalies) over period' },
+  { id: 'avg-anomaly-score', title: 'Average Anomaly Score', source: 'tbUEBA / Astra AI', formula: 'AVG(anomaly_score)' },
+  { id: 'high-confidence-anomalies', title: 'High Confidence Anomalies', source: 'tbUEBA / Astra AI', formula: 'COUNT(anomalies WHERE confidence > threshold)' },
+  { id: 'top-anomalous-users', title: 'Top Anomalous Users', source: 'tbUEBA', formula: 'TOP N users by anomaly score' },
+  { id: 'top-anomalous-hosts', title: 'Top Anomalous Hosts', source: 'tbUEBA', formula: 'TOP N hosts by anomaly score' },
+  { id: 'top-anomalous-processes', title: 'Top Anomalous Processes', source: 'tbUEBA', formula: 'TOP N processes by anomaly score' },
+  { id: 'risk-distribution', title: 'Risk Distribution', source: 'Astra AI', formula: 'Distribution of entities by risk tier' },
+  { id: 'top-risk-users', title: 'Top Risk Users', source: 'tbUEBA + Astra AI', formula: 'TOP N users by risk score' },
+  { id: 'top-risk-hosts', title: 'Top Risk Hosts', source: 'tbUEBA + Astra AI', formula: 'TOP N hosts by risk score' },
+  { id: 'top-risk-processes', title: 'Top Risk Processes', source: 'tbUEBA + Astra AI', formula: 'TOP N processes by risk score' },
+  { id: 'top-risk-entities', title: 'Top Risk Entities', source: 'Astra AI', formula: 'TOP N entities by composite risk score' },
+  { id: 'detector-performance', title: 'Detector Performance', source: 'tbSIEM', formula: 'true_positives / (true_positives + false_negatives) * 100' },
+  { id: 'detector-coverage', title: 'Detector Coverage', source: 'tbSIEM + Astra AI', formula: 'detected_threats / total_threats * 100' },
+  { id: 'ai-confidence-score', title: 'AI Confidence Score', source: 'Astra AI', formula: 'AVG(model_confidence)' },
+  { id: 'detection-efficiency', title: 'Detection Efficiency', source: 'tbSIEM + Astra AI', formula: 'true_positives / total_alerts * 100' },
+  { id: 'top-tactics', title: 'Top Tactics', source: 'tbSIEM', formula: 'TOP N MITRE tactics by match count' },
+  { id: 'top-7-rules-match', title: 'Top 7 Rules Match', source: 'tbSIEM', formula: 'SUM(matches) for top 7 detection rules' },
+  { id: 'sca-status', title: 'SCA Status', source: 'tbSIEM', formula: 'compliant_checks / total_sca_checks * 100' },
 ];
 
 export const NAV_TABS = [
-  { id: 'all', label: 'All KPIs', count: 34 },
-  { id: 'ai-intelligence', label: 'AI Intelligence' },
-  { id: 'predictive-threat', label: 'Predictive Threat' },
-  { id: 'autonomous-soc', label: 'Autonomous SOC' },
-  { id: 'identity-intelligence', label: 'Identity Intelligence' },
-  { id: 'risk-intelligence', label: 'Risk Intelligence' },
-  { id: 'ai-soc-performance', label: 'AI SOC Performance' },
-  { id: 'analyst-productivity', label: 'Analyst Productivity' },
+  { id: 'all', label: 'All KPIs', count: KPI_DEFINITIONS.length },
 ];
 
-export const TOP_RISK_ENTITIES = [
-  { id: 1, name: 'alice.zhang@corp.com', type: 'Privileged User', score: 95, icon: 'user' },
-  { id: 2, name: 'CORP\\svc-deploy', type: 'Service Account', score: 91, icon: 'shield' },
-  { id: 3, name: '10.12.4.88', type: 'Network Device', score: 80, icon: 'network' },
-  { id: 4, name: 'bob.miller@corp.com', type: 'User', score: 72, icon: 'user' },
-  { id: 5, name: '10.12.4.91', type: 'Endpoint', score: 70, icon: 'server' },
-];
+export const KPI_CATEGORIES = [];
 
-export const LIVE_ALERTS = [
-  { id: 1, title: 'Total Anomalies Detected', category: 'AI Intelligence' },
-  { id: 2, title: 'Behavioral Anomaly Rate', category: 'AI Intelligence' },
-  { id: 3, title: 'High-Risk Identities Count', category: 'Identity Intelligence' },
-  { id: 4, title: 'Privilege Abuse Prediction Rate', category: 'Identity Intelligence' },
-  { id: 5, title: 'Credential Compromise Prediction', category: 'Identity Intelligence' },
-  { id: 6, title: 'Dynamic Risk Score', category: 'Risk Intelligence' },
-];
-
-export const CATEGORY_HEALTH = [
-  { label: 'AI Intelligence', percentage: 60, color: '#38bdf8' },
-  { label: 'Predictive Threat', percentage: 100, color: '#f472b6' },
-  { label: 'Autonomous SOC', percentage: 100, color: '#34d399' },
-  { label: 'Identity Intelligence', percentage: 40, color: '#fbbf24' },
-  { label: 'Risk Intelligence', percentage: 50, color: '#fb923c' },
-  { label: 'AI SOC Performance', percentage: 80, color: '#22d3ee' },
-  { label: 'Analyst Productivity', percentage: 100, color: '#22d3ee' },
-];
-
-function kpi(id, overrides) {
+function calcIncidentTrend(trendRows) {
+  if (!Array.isArray(trendRows) || trendRows.length === 0) {
+    return { value: '0', numericValue: 0, trendDirection: 'up', trendPositive: true };
+  }
+  if (trendRows.length === 1) {
+    const count = Number(trendRows[0]?.incidents) || 0;
+    return { value: String(count), numericValue: count, trendDirection: 'up', trendPositive: false };
+  }
+  const prev = Number(trendRows[trendRows.length - 2]?.incidents) || 0;
+  const last = Number(trendRows[trendRows.length - 1]?.incidents) || 0;
+  const pct = prev === 0 ? (last > 0 ? 100 : 0) : ((last - prev) / prev) * 100;
+  const rounded = Math.abs(pct);
   return {
-    id,
-    sparklineData: spark(overrides.numericValue ?? 50),
-    warningThreshold: 20,
-    criticalThreshold: 10,
-    formula: 'Calculated by Astra AI engine',
-    previousValue: null,
-    ...overrides,
+    value: `${pct >= 0 ? '+' : '-'}${rounded.toFixed(1)}%`,
+    numericValue: rounded,
+    trendDirection: pct >= 0 ? 'up' : 'down',
+    trendPositive: pct <= 0,
+    trend: rounded,
+    showTrend: true,
   };
 }
 
-export const KPI_CATEGORIES = [
-  {
-    id: 'ai-intelligence',
-    title: 'AI Intelligence',
-    color: '#38bdf8',
-    bgClass:
-      'border theme-border-primary bg-sky-50/60 dark:bg-sky-950/40 border-sky-200/80 dark:border-sky-900/50',
-    titleClass: 'text-sky-700 dark:text-sky-400',
-    sparkColor: '#38bdf8',
-    warningCount: 2,
-    kpis: [
-      kpi('ai-total-anomalies', {
-        title: 'Total Anomalies Detected',
-        value: '779',
-        numericValue: 779,
-        trend: 4.3,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'warning',
-        source: 'tbUEBA / Astra AI',
-        previousValue: '814',
-        formula: 'SUM(anomalies) over period',
-      }),
-      kpi('ai-behavioral-rate', {
-        title: 'Behavioral Anomaly Rate',
-        value: '11.5%',
-        numericValue: 11.5,
-        trend: 10.2,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbUEBA / Astra AI',
-        previousValue: '12.8%',
-        formula: 'anomalies / total_events * 100',
-      }),
-      kpi('ai-confidence-score', {
-        title: 'AI Confidence Score',
-        value: '90.8%',
-        numericValue: 90.8,
-        trend: 2.1,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '89.0%',
-        formula: 'AVG(model_confidence)',
-      }),
-      kpi('ai-snr', {
-        title: 'Signal-to-Noise Ratio',
-        value: '0.90',
-        numericValue: 0.9,
-        trend: 3.4,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbUEBA + Astra AI',
-        previousValue: '0.87',
-        formula: 'true_positives / total_alerts',
-      }),
-      kpi('ai-correlation', {
-        title: 'Correlation Accuracy',
-        value: '84.7%',
-        numericValue: 84.7,
-        trend: 1.8,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI + tbSIEM',
-        previousValue: '83.2%',
-        formula: 'correct_correlations / total_correlations * 100',
-      }),
-    ],
-  },
-  {
-    id: 'predictive-threat',
-    title: 'Predictive Threat',
-    color: '#f472b6',
-    bgClass:
-      'border theme-border-primary bg-rose-50/60 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/40',
-    titleClass: 'text-rose-700 dark:text-rose-400',
-    sparkColor: '#f87171',
-    warningCount: 0,
-    kpis: [
-      kpi('pt-predicted-attacks', {
-        title: 'Predicted Attacks (Count)',
-        value: '41',
-        numericValue: 41,
-        trend: 0.7,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '40',
-        formula: 'COUNT(predicted_attacks)',
-      }),
-      kpi('pt-accuracy', {
-        title: 'Predicted vs Actual Accuracy',
-        value: '91.8%',
-        numericValue: 91.8,
-        trend: 5.0,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI + tbSIEM',
-        previousValue: '87.4%',
-        formula: 'correct_predictions / total_predictions * 100',
-      }),
-      kpi('pt-pre-attack', {
-        title: 'Pre-Attack Detection Rate',
-        value: '73.3%',
-        numericValue: 73.3,
-        trend: 7.0,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbSIEM + UEBA',
-        previousValue: '78.8%',
-        formula: 'pre_attack_detections / total_attacks * 100',
-      }),
-      kpi('pt-escalation', {
-        title: 'Threat Escalation Probability',
-        value: '26.9%',
-        numericValue: 26.9,
-        trend: 6.3,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '28.7%',
-        formula: 'AVG(escalation_probability)',
-      }),
-      kpi('pt-attack-path', {
-        title: 'Attack Path Prediction Accuracy',
-        value: '76.5%',
-        numericValue: 76.5,
-        trend: 2.0,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '75.0%',
-        formula: 'correct_paths / predicted_paths * 100',
-      }),
-    ],
-  },
-  {
-    id: 'autonomous-soc',
-    title: 'Autonomous SOC',
-    color: '#34d399',
-    bgClass:
-      'border theme-border-primary bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-900/40',
-    titleClass: 'text-emerald-700 dark:text-emerald-400',
-    sparkColor: '#34d399',
-    warningCount: 0,
-    kpis: [
-      kpi('as-response-rate', {
-        title: 'Autonomous Response Rate',
-        value: '77.4%',
-        numericValue: 77.4,
-        trend: 6.6,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'good',
-        source: 'tbSOAR',
-        previousValue: '82.9%',
-        formula: 'auto_responses / total_incidents * 100',
-      }),
-      kpi('as-actions', {
-        title: 'Total Autonomous Actions Executed',
-        value: '579',
-        numericValue: 579,
-        trend: 5.9,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbSOAR',
-        previousValue: '547',
-        formula: 'COUNT(autonomous_actions)',
-      }),
-      kpi('as-playbook', {
-        title: 'Playbook Automation Success Rate',
-        value: '91.2%',
-        numericValue: 91.2,
-        trend: 6.9,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'good',
-        source: 'tbSOAR',
-        previousValue: '97.9%',
-        formula: 'successful_playbooks / total_playbooks * 100',
-      }),
-      kpi('as-human', {
-        title: 'Human Intervention Required',
-        value: '8.7%',
-        numericValue: 8.7,
-        trend: 13.0,
-        trendDirection: 'up',
-        trendPositive: false,
-        status: 'good',
-        source: 'tbSOAR',
-        previousValue: '7.7%',
-        formula: 'human_interventions / total_incidents * 100',
-      }),
-      kpi('as-containment', {
-        title: 'Auto-Containment Rate',
-        value: '88.2%',
-        numericValue: 88.2,
-        trend: 2.5,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'good',
-        source: 'tbSOAR',
-        previousValue: '90.4%',
-        formula: 'auto_contained / total_threats * 100',
-      }),
-    ],
-  },
-  {
-    id: 'identity-intelligence',
-    title: 'Identity Intelligence',
-    color: '#fbbf24',
-    bgClass:
-      'border theme-border-primary bg-amber-50/60 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-900/40',
-    titleClass: 'text-amber-700 dark:text-amber-400',
-    sparkColor: '#fbbf24',
-    warningCount: 2,
-    kpis: [
-      kpi('ii-risk-score', {
-        title: 'Identity Risk Score (Avg)',
-        value: '71',
-        numericValue: 71,
-        trend: 5.0,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'warning',
-        source: 'tbIAM + UEBA',
-        previousValue: '74.7',
-        formula: 'AVG(identity_risk_score)',
-        warningThreshold: 65,
-        criticalThreshold: 80,
-      }),
-      kpi('ii-high-risk', {
-        title: 'High-Risk Identities Count',
-        value: '12',
-        numericValue: 12,
-        trend: 7.1,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbIAM',
-        previousValue: '13',
-        formula: 'COUNT(identities WHERE risk > threshold)',
-      }),
-      kpi('ii-privilege', {
-        title: 'Privilege Abuse Prediction Rate',
-        value: '2.0%',
-        numericValue: 2.0,
-        trend: 11.1,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbPAM',
-        previousValue: '1.8%',
-        formula: 'predicted_abuse / total_privileged_sessions * 100',
-      }),
-      kpi('ii-credential', {
-        title: 'Credential Compromise Prediction',
-        value: '4.7%',
-        numericValue: 4.7,
-        trend: 4.4,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbIAM',
-        previousValue: '4.9%',
-        formula: 'compromise_predictions / total_identities * 100',
-      }),
-      kpi('ii-lateral', {
-        title: 'Lateral Movement Prediction',
-        value: '11.0%',
-        numericValue: 11.0,
-        trend: 7.8,
-        trendDirection: 'up',
-        trendPositive: false,
-        status: 'warning',
-        source: 'tbUEBA',
-        previousValue: '10.2%',
-        formula: 'lateral_movement_events / total_sessions * 100',
-      }),
-    ],
-  },
-  {
-    id: 'risk-intelligence',
-    title: 'Risk Intelligence',
-    color: '#fb923c',
-    bgClass:
-      'border theme-border-primary bg-orange-50/60 dark:bg-orange-950/30 border-orange-200/80 dark:border-orange-900/40',
-    titleClass: 'text-orange-700 dark:text-orange-400',
-    sparkColor: '#fb923c',
-    warningCount: 2,
-    kpis: [
-      kpi('ri-dynamic', {
-        title: 'Dynamic Risk Score',
-        value: '75',
-        numericValue: 75,
-        trend: 3.1,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'warning',
-        source: 'Astra AI',
-        previousValue: '77.4',
-        formula: 'WEIGHTED_AVG(risk_factors)',
-        warningThreshold: 70,
-        criticalThreshold: 85,
-      }),
-      kpi('ri-drift', {
-        title: 'Risk Drift',
-        value: '9.5%',
-        numericValue: 9.5,
-        trend: 6.9,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '10.2%',
-        formula: 'ABS(current_risk - baseline_risk) / baseline_risk * 100',
-      }),
-      kpi('ri-impact', {
-        title: 'Business Impact Prediction',
-        value: '$1K',
-        numericValue: 1000,
-        trend: 9.8,
-        trendDirection: 'up',
-        trendPositive: false,
-        status: 'warning',
-        source: 'Astra AI',
-        previousValue: '$910',
-        formula: 'SUM(predicted_impact)',
-      }),
-      kpi('ri-reduction', {
-        title: 'Risk Reduction via AI',
-        value: '40.1%',
-        numericValue: 40.1,
-        trend: 6.1,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '37.8%',
-        formula: '(baseline_risk - current_risk) / baseline_risk * 100',
-      }),
-    ],
-  },
-  {
-    id: 'ai-soc-performance',
-    title: 'AI SOC Performance',
-    color: '#22d3ee',
-    bgClass:
-      'border theme-border-primary bg-cyan-50/60 dark:bg-cyan-950/30 border-cyan-200/80 dark:border-cyan-900/40',
-    titleClass: 'text-cyan-700 dark:text-cyan-400',
-    sparkColor: '#22d3ee',
-    warningCount: 0,
-    kpis: [
-      kpi('asp-mttd', {
-        title: 'Mean Time to Detect',
-        value: '46m',
-        numericValue: 46,
-        trend: 8.2,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI + tbSIEM',
-        previousValue: '50m',
-        formula: 'AVG(detection_time - event_time)',
-        warningThreshold: 60,
-        criticalThreshold: 90,
-      }),
-      kpi('asp-mttr', {
-        title: 'Mean Time to Respond',
-        value: '22m',
-        numericValue: 22,
-        trend: 4.5,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbSOAR',
-        previousValue: '23m',
-        formula: 'AVG(response_time - detection_time)',
-      }),
-      kpi('asp-false-positive', {
-        title: 'False Positive Rate',
-        value: '8.3%',
-        numericValue: 8.3,
-        trend: 2.1,
-        trendDirection: 'down',
-        trendPositive: true,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '8.5%',
-        formula: 'false_positives / total_alerts * 100',
-      }),
-      kpi('asp-coverage', {
-        title: 'Detection Coverage',
-        value: '94.2%',
-        numericValue: 94.2,
-        trend: 1.3,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbSIEM + Astra AI',
-        previousValue: '93.0%',
-        formula: 'detected_threats / total_threats * 100',
-      }),
-      kpi('asp-sla', {
-        title: 'SLA Compliance',
-        value: '96.8%',
-        numericValue: 96.8,
-        trend: 0.5,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'SOC Ops',
-        previousValue: '96.3%',
-        formula: 'incidents_within_sla / total_incidents * 100',
-      }),
-    ],
-  },
-  {
-    id: 'analyst-productivity',
-    title: 'Analyst Productivity',
-    color: '#2dd4bf',
-    bgClass:
-      'border theme-border-primary bg-teal-50/60 dark:bg-teal-950/30 border-teal-200/80 dark:border-teal-900/40',
-    titleClass: 'text-teal-700 dark:text-teal-400',
-    sparkColor: '#2dd4bf',
-    warningCount: 1,
-    kpis: [
-      kpi('ap-incidents', {
-        title: 'Incidents per Analyst',
-        value: '26',
-        numericValue: 26,
-        trend: 5.5,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'warning',
-        source: 'SOC Ops',
-        previousValue: '27.5',
-        formula: 'total_incidents / analyst_count',
-        warningThreshold: 25,
-        criticalThreshold: 35,
-      }),
-      kpi('ap-time-saved', {
-        title: 'Time Saved per Incident',
-        value: '30m',
-        numericValue: 30,
-        trend: 6.0,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '32m',
-        formula: 'Manual time - AI time',
-        warningThreshold: 20,
-        criticalThreshold: 10,
-      }),
-      kpi('ap-auto-resolved', {
-        title: 'Alerts Auto-Resolved',
-        value: '67.3%',
-        numericValue: 67.3,
-        trend: 8.0,
-        trendDirection: 'up',
-        trendPositive: true,
-        status: 'good',
-        source: 'tbSOAR',
-        previousValue: '62.3%',
-        formula: 'auto_resolved / total_alerts * 100',
-      }),
-      kpi('ap-workload', {
-        title: 'Analyst Workload Reduction',
-        value: '45.1%',
-        numericValue: 45.1,
-        trend: 0.9,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'good',
-        source: 'SOC Ops',
-        previousValue: '45.5%',
-        formula: '(manual_hours - ai_hours) / manual_hours * 100',
-      }),
-      kpi('ap-decision', {
-        title: 'Decision Support Accuracy',
-        value: '83.1%',
-        numericValue: 83.1,
-        trend: 5.8,
-        trendDirection: 'down',
-        trendPositive: false,
-        status: 'good',
-        source: 'Astra AI',
-        previousValue: '88.2%',
-        formula: 'correct_recommendations / total_recommendations * 100',
-      }),
-    ],
-  },
-];
+function sumAgingBuckets(aging) {
+  if (!aging || typeof aging !== 'object') return 0;
+  return INCIDENT_AGING_BUCKETS.reduce(
+    (sum, bucket) => sum + (Number(aging[bucket.key]) || 0),
+    0,
+  );
+}
 
-export function getKpiById(kpiId) {
-  for (const category of KPI_CATEGORIES) {
-    const found = category.kpis.find((k) => k.id === kpiId);
-    if (found) return { ...found, categoryTitle: category.title, sparkColor: category.sparkColor };
-  }
-  return null;
+function emptyKpiValue(loading) {
+  return {
+    value: loading ? '…' : '—',
+    numericValue: 0,
+    showTrend: false,
+  };
+}
+
+/**
+ * Build KPI cards from definitions + live incident & efficiency API data.
+ */
+export function buildMergedKpis(definitions, { incidents, efficiency, loading = false } = {}) {
+  const placeholder = '…';
+  const valueResolvers = {
+    'incident-aging': () => {
+      const total = sumAgingBuckets(incidents?.incident_aging);
+      return {
+        value: loading ? placeholder : String(total),
+        numericValue: total,
+        showTrend: false,
+      };
+    },
+    'incident-trend': () => {
+      const trend = calcIncidentTrend(incidents?.incident_trend);
+      return {
+        value: loading ? placeholder : trend.value,
+        numericValue: trend.numericValue,
+        trendDirection: trend.trendDirection,
+        trendPositive: trend.trendPositive,
+        trend: trend.trend ?? 0,
+        showTrend: trend.showTrend !== false,
+      };
+    },
+    'resolution-rate': () => ({
+      value: loading ? placeholder : formatEfficiencyPercent(incidents?.resolution_rate?.resolution_rate),
+      numericValue: Number(incidents?.resolution_rate?.resolution_rate) || 0,
+      showTrend: false,
+    }),
+    'resolved-incident-count': () => ({
+      value: loading ? placeholder : String(incidents?.resolved_incidents ?? 0),
+      numericValue: Number(incidents?.resolved_incidents) || 0,
+      showTrend: false,
+    }),
+    'incident-distribution': () => {
+      const top = incidents?.incident_distribution?.[0];
+      const count = top?.incident_count ?? 0;
+      return {
+        value: loading ? placeholder : String(count),
+        numericValue: Number(count) || 0,
+        showTrend: false,
+      };
+    },
+    'open-incident': () => ({
+      value: loading ? placeholder : String(incidents?.incident_by_status?.unresolved ?? 0),
+      numericValue: Number(incidents?.incident_by_status?.unresolved) || 0,
+      showTrend: false,
+    }),
+    'incident-by-status': () => {
+      const resolved = incidents?.incident_by_status?.resolved ?? 0;
+      const unresolved = incidents?.incident_by_status?.unresolved ?? 0;
+      return {
+        value: loading ? placeholder : `${resolved} / ${unresolved}`,
+        numericValue: Number(resolved) || 0,
+        showTrend: false,
+      };
+    },
+    'incident-by-severity': () => {
+      const sev = incidents?.incident_by_severity ?? {};
+      const critical = sev.critical ?? 0;
+      const high = sev.high ?? 0;
+      const medium = sev.medium ?? 0;
+      const low = sev.low ?? 0;
+      return {
+        value: loading ? placeholder : `${critical} / ${high} / ${medium} / ${low}`,
+        numericValue: critical + high + medium + low,
+        showTrend: false,
+      };
+    },
+    'autonomous-response-rate': () => ({
+      value: loading ? placeholder : formatEfficiencyPercent(efficiency?.autonomous_response_rate?.rate),
+      numericValue: Number(efficiency?.autonomous_response_rate?.rate) || 0,
+      showTrend: false,
+    }),
+    'playbook-automation-success': () => ({
+      value: loading ? placeholder : formatEfficiencyPercent(efficiency?.playbook_automation_success_rate?.rate),
+      numericValue: Number(efficiency?.playbook_automation_success_rate?.rate) || 0,
+      showTrend: false,
+    }),
+    'human-intervention-required': () => {
+      const human =
+        efficiency?.human_intervention_required ?? efficiency?.human_intervention;
+      return {
+        value: loading ? placeholder : formatEfficiencyPercent(human?.rate),
+        numericValue: Number(human?.rate) || 0,
+        showTrend: false,
+      };
+    },
+    'ai-assisted-mttr': () => ({
+      value: loading ? placeholder : formatMttrMinutes(efficiency?.ai_assisted_mttr?.mttr_minutes),
+      numericValue: Number(efficiency?.ai_assisted_mttr?.mttr_minutes) || 0,
+      showTrend: false,
+    }),
+  };
+
+  return definitions.map((definition) => {
+    const resolve = valueResolvers[definition.id];
+    const values = resolve ? resolve() : emptyKpiValue(loading);
+    return {
+      ...definition,
+      ...values,
+      sparkColor: '#0d9488',
+      categoryId: null,
+      categoryTitle: null,
+    };
+  });
+}
+
+export function groupKpisByCategory(kpis, categoryMeta = {}) {
+  const groups = new Map();
+
+  kpis.forEach((item) => {
+    if (!item.categoryId) return;
+    if (!groups.has(item.categoryId)) {
+      groups.set(item.categoryId, {
+        id: item.categoryId,
+        title: item.categoryTitle ?? item.categoryId,
+        kpis: [],
+        ...categoryMeta[item.categoryId],
+      });
+    }
+    groups.get(item.categoryId).kpis.push(item);
+  });
+
+  return Array.from(groups.values());
+}
+
+export function getKpiById(kpiId, definitions = KPI_DEFINITIONS) {
+  return definitions.find((k) => k.id === kpiId) ?? null;
 }

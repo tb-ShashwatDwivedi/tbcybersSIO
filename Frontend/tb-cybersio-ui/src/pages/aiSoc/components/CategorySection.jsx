@@ -1,7 +1,6 @@
 import React from 'react';
 import KpiCard from './KpiCard';
-import StatusBadge from './StatusBadge';
-import { pillBadge } from './themeClasses';
+
 
 export default function CategorySection({ category, onKpiClick, searchQuery = '' }) {
   const filteredKpis = searchQuery
@@ -28,12 +27,7 @@ export default function CategorySection({ category, onKpiClick, searchQuery = ''
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {filteredKpis.map((kpi) => (
-          <KpiCard
-            key={kpi.id}
-            kpi={kpi}
-            sparkColor={category.sparkColor}
-            onClick={onKpiClick}
-          />
+          <KpiCard key={kpi.id} kpi={kpi} onClick={onKpiClick} />
         ))}
       </div>
     </section>

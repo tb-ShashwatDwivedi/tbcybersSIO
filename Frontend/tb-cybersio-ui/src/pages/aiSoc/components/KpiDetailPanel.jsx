@@ -1,8 +1,6 @@
 import React, { useEffect } from 'react';
 import { Info, TrendingDown, TrendingUp, X } from 'lucide-react';
-import { Line, LineChart, ResponsiveContainer } from 'recharts';
 import {
-  detailChartBox,
   detailThresholdBox,
   formulaBox,
   panelCard,
@@ -21,7 +19,7 @@ export default function KpiDetailPanel({ kpi, onClose }) {
 
   if (!kpi) return null;
 
-  const chartData = (kpi.sparklineData || []).map((value, index) => ({ index, value }));
+  const hasTrend = kpi.showTrend !== false && kpi.trend != null;
   const trendColor = kpi.trendPositive ? trendPositive : trendNegative;
   const TrendIcon = kpi.trendDirection === 'up' ? TrendingUp : TrendingDown;
   const trendPrefix = kpi.trendDirection === 'up' ? '+' : '-';
@@ -38,7 +36,9 @@ export default function KpiDetailPanel({ kpi, onClose }) {
         <div className="p-5">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
-              <p className="text-[11px] theme-text-secondary">{kpi.categoryTitle}</p>
+              {kpi.categoryTitle && (
+                <p className="text-[11px] theme-text-secondary">{kpi.categoryTitle}</p>
+              )}
               <h2 className="text-lg font-bold theme-text-primary mt-0.5">{kpi.title}</h2>
             </div>
             <button
@@ -53,13 +53,15 @@ export default function KpiDetailPanel({ kpi, onClose }) {
           <div className="flex items-end justify-between gap-4 mb-5">
             <div>
               <p className="text-3xl font-bold theme-text-primary tabular-nums">{kpi.value}</p>
-              <div className={`flex items-center gap-1 mt-1 text-sm ${trendColor}`}>
-                <TrendIcon className="h-4 w-4" />
-                <span>
-                  {trendPrefix}
-                  {kpi.trend}% from previous
-                </span>
-              </div>
+              {hasTrend && (
+                <div className={`flex items-center gap-1 mt-1 text-sm ${trendColor}`}>
+                  <TrendIcon className="h-4 w-4" />
+                  <span>
+                    {trendPrefix}
+                    {kpi.trend}% from previous
+                  </span>
+                </div>
+              )}
             </div>
             {kpi.previousValue && (
               <div className="text-right">
@@ -71,37 +73,22 @@ export default function KpiDetailPanel({ kpi, onClose }) {
             )}
           </div>
 
-          <div className="mb-5">
-            <p className="text-[10px] theme-text-secondary mb-2">24h Trend</p>
-            <div className={`h-32 ${detailChartBox}`}>
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <Line
-                    type="monotone"
-                    dataKey="value"
-                    stroke={kpi.sparkColor || '#0d9488'}
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+          {kpi.warningThreshold != null && kpi.criticalThreshold != null && (
+            <div className="grid grid-cols-2 gap-3 mb-5">
+              <div className={detailThresholdBox}>
+                <p className="text-[10px] theme-text-secondary">Warning Threshold</p>
+                <p className="text-lg font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
+                  {kpi.warningThreshold}
+                </p>
+              </div>
+              <div className={detailThresholdBox}>
+                <p className="text-[10px] theme-text-secondary">Critical Threshold</p>
+                <p className="text-lg font-bold text-rose-600 dark:text-rose-400 tabular-nums mt-0.5">
+                  {kpi.criticalThreshold}
+                </p>
+              </div>
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 mb-5">
-            <div className={detailThresholdBox}>
-              <p className="text-[10px] theme-text-secondary">Warning Threshold</p>
-              <p className="text-lg font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
-                {kpi.warningThreshold}
-              </p>
-            </div>
-            <div className={detailThresholdBox}>
-              <p className="text-[10px] theme-text-secondary">Critical Threshold</p>
-              <p className="text-lg font-bold text-rose-600 dark:text-rose-400 tabular-nums mt-0.5">
-                {kpi.criticalThreshold}
-              </p>
-            </div>
-          </div>
+          )}
 
           <div className="space-y-3 border-t theme-border-primary pt-4">
             <div>
