@@ -432,7 +432,12 @@ router.use(
   assetsRoutes
 );
 
-router.use('/api/v1/license', licenseRoutes);
+router.use(
+  '/api/v1/license',
+  authMiddleware,
+  auditMiddleware({ serviceName: 'cybersio-licensing' }),
+  licenseRoutes
+);
 
 router.use('/third-party', thirdPartyRoutes);
 
@@ -775,6 +780,7 @@ const createLicenseEndpoint = (
       license_key: lic.license_key,
       storage_GB: lic.storage_value,
       max_assets: lic.max_assets,
+      metadata: lic.metadata,
       created_at: lic.created_at,
       updated_at: lic.updated_at,
       timestamp: new Date().toISOString()

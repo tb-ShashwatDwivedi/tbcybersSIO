@@ -3,6 +3,7 @@ import { X, RefreshCw, AlertTriangle, CheckCircle2, Clock, Ban, Shield } from 'l
 import { fetchConfig } from '../../../config';
 import { useUser } from '../contexts/UserContext';
 import { getLicenseStatus } from './getLicenseStatus';
+import { getLicenseDetailRows } from './licenseProductFields';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -21,6 +22,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   const [epsMap, setEpsMap] = useState({});
   const [products, setProducts] = useState([]);
   const [nacTotalNodes, setNacTotalNodes] = useState(null);
+  const [utilizationMap, setUtilizationMap] = useState({});
   const fetchConfigData = async () => {
     try {
       const configData = await fetchConfig();
@@ -53,8 +55,16 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   };
   useEffect(() => {
     fetchConfigData();
-    loadLicenses()
-  }, [])
+  }, []);
+
+  // useEffect(() => {
+  //   if (isOpen) {
+  //     loadLicenses();
+  //   }
+  // }, [isOpen]);
+  useEffect(() => {
+    loadLicenses();
+  }, []);
   const normalizeKey = (key) =>
     key?.toString().trim().toLowerCase();
 
@@ -216,7 +226,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       case 'validated':
         return <span className={`${base} bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300`}>Active</span>;
       case 'issued':
-        return <span className={`${base} bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300`}>Issued</span>;
+      case 'inactive':
+        return <span className={`${base} bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300`}>Inactive</span>;
       case 'expired':
         return <span className={`${base} bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300`}>Expired</span>;
       case 'revoked':
@@ -232,9 +243,9 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     try {
       const cfg = await fetchConfig();
       const baseUrl = cfg?.BACKEND_URL?.replace(/\/$/, '') || '';
-      const endpoint = isAdmin ? '/api/v1/license/' : '/api/v1/license/my/licenses';
-      const url = `${baseUrl}${endpoint}`;
+      const licensesUrl = `${baseUrl}/api/v1/license${isAdmin ? '' : '/my/licenses'}`;
       const platformUrl = `${baseUrl}/api/v1/license/platform-license`;
+      const utilizationUrl = `${baseUrl}/api/v1/license/utilization`;
 
       const possibleProductId = (typeof window !== 'undefined' && window?.config?.PRODUCT_ID) || cfg?.PRODUCT_ID || localStorage.getItem('PRODUCT_ID');
 
@@ -244,12 +255,14 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       if (token) headers['Authorization'] = `Bearer ${token}`;
       if (possibleProductId) headers['x-product-id'] = `${possibleProductId}`;
 
-      const [licensesResult, platformResult] = await Promise.allSettled([
-        fetch(url, { headers }),
-        fetch(platformUrl, { headers })
+      const [licensesResult, platformResult, utilizationResult] = await Promise.allSettled([
+        fetch(licensesUrl, { headers }),
+        fetch(platformUrl, { headers }),
+        fetch(utilizationUrl, { headers }),
       ]);
       const res = licensesResult.status === 'fulfilled' ? licensesResult.value : null;
       const platformRes = platformResult.status === 'fulfilled' ? platformResult.value : null;
+      const utilizationRes = utilizationResult.status === 'fulfilled' ? utilizationResult.value : null;
 
       if (!res || !res.ok) {
         const text = res ? await res.text() : '';
@@ -257,6 +270,17 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       }
       const data = await res.json();
       setLicenses(Array.isArray(data?.licenses) ? data.licenses : []);
+
+      if (utilizationRes?.ok) {
+        const utilData = await utilizationRes.json();
+        const map = {};
+        (utilData?.utilization || []).forEach((item) => {
+          map[item.license_id] = item;
+        });
+        setUtilizationMap(map);
+      } else {
+        setUtilizationMap({});
+      }
 
       if (platformRes?.ok) {
         const platformData = await platformRes.json();
@@ -271,6 +295,9 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       setLoading(false);
     }
   };
+
+
+  
 
 
 
@@ -430,6 +457,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
             ) : (
               <ul className="divide-y divide-gray-200 dark:divide-gray-800">
                 {licenses.map((lic) => {
+                  const utilSnapshot = utilizationMap[lic.license_id];
+                  const { featureRows } = getLicenseDetailRows(lic, utilSnapshot);
                   const eps = epsMap[lic.license_key.toLowerCase()] || {};
                   const licenseStatus = getLicenseStatus(eps);
                   const licenseMaxEPS = parseFloat(eps?.licenseMaxEPS || 0);
@@ -454,6 +483,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                   const isExpired = diffDays <= 0;
                   const isExpiringSoon = diffDays > 0 && diffDays <= 7;
                   const productName = (lic.product_name || '').toUpperCase();
+                  const isSiemOrSyslog = productName === 'TBSIEM' || productName === 'TBSYSLOG';
                   const showConfiguredLimits = productName === 'TBSIEM' || productName === 'TBSYSLOG';
 
 
@@ -506,6 +536,46 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                           <div className="mt-1">
                             Expires in {diffDays} day{diffDays !== 1 && "s"}.
                             Renew now to avoid service interruption.
+                          </div>
+                        </div>
+                      )}
+
+                      {!isSiemOrSyslog && utilSnapshot?.utilization?.length > 0 && (
+                        <div className="mt-3 rounded border border-gray-200 dark:border-gray-800 p-3">
+                          <div className="text-xs font-semibold text-gray-900 dark:text-gray-100 mb-2">Licensed Capacity</div>
+                          <div className="space-y-2">
+                            {utilSnapshot.utilization.map((item) => (
+                              <div key={item.attribute} className="grid grid-cols-2 gap-2 text-xs">
+                                <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                  <div className="text-gray-500">{item.label}</div>
+                                  <div className="font-medium">{item.maximum}</div>
+                                </div>
+                                <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                  <div className="text-gray-500">{item.currentLabel}</div>
+                                  <div className="font-medium">{item.current}</div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {featureRows.length > 0 && (
+                        <div className="mt-3 rounded border border-gray-200 dark:border-gray-800 p-3">
+                          <div className="text-xs font-semibold text-gray-900 dark:text-gray-100 mb-2">Licensed Features</div>
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            {featureRows.map((row) => (
+                              <div key={row.key} className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                <div className="text-gray-500">{row.label}</div>
+                                <div className={`font-medium ${
+                                  row.enabled
+                                    ? 'text-green-600 dark:text-green-400'
+                                    : 'text-gray-900 dark:text-gray-100'
+                                }`}>
+                                  {row.value}
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
                       )}

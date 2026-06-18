@@ -38,9 +38,11 @@ function getProductIdSIEM(req) {
 async function getActiveLicenseByProduct(productId) {
   const id = Number(productId);
   if (productId == null || productId === '' || !Number.isFinite(id)) {
+
+    console.log("-----------------productId0--------------------",productId);
     return null;
   }
-
+  console.log("-----------------productId1--------------------",productId);
   const sql = `
     SELECT
       pl.*,
@@ -219,10 +221,59 @@ async function ensureWithinLimitSIEM(req, { type, assetKind }) {
   return { ok: true };
 }
 
+const { isFeatureEnabled } = require('./licenseProductConfig');
+
+async function ensureFeatureEnabled(productId, featureKey) {
+  const lic = await getActiveLicenseByProduct(productId);
+  if (!lic) {
+    const err = new Error('No active license for product');
+    err.status = 402;
+    throw err;
+  }
+  const meta = lic.metadata && typeof lic.metadata === 'object' ? lic.metadata : {};
+  const value = meta[featureKey];
+  if (!isFeatureEnabled(value)) {
+    const err = new Error(`Licensed feature disabled: ${featureKey}`);
+    err.status = 403;
+    err.code = 'LICENSE_FEATURE_DISABLED';
+    throw err;
+  }
+  return lic;
+}
+
+async function ensureCapacityAvailable(productId, fieldKey, incrementBy = 1) {
+  const lic = await getActiveLicenseByProduct(productId);
+  if (!lic) {
+    const err = new Error('No active license for product');
+    err.status = 402;
+    throw err;
+  }
+  const meta = lic.metadata && typeof lic.metadata === 'object' ? lic.metadata : {};
+  let max = null;
+  if (fieldKey === 'eps_value') max = lic.eps_value;
+  else if (fieldKey === 'storage_value') max = lic.storage_value;
+  else max = meta[fieldKey] != null ? Number(meta[fieldKey]) : null;
+
+  if (max == null || !Number.isFinite(max)) return lic;
+
+  const currentKey = `current_${fieldKey.replace(/^max_/, '')}`;
+  const used = Number(meta[currentKey] || 0);
+  if (used + incrementBy > max) {
+    const err = new Error(`License capacity exceeded for ${fieldKey}`);
+    err.status = lic.enforcement_mode === 'soft' ? 429 : 403;
+    err.code = 'LICENSE_CAPACITY_EXCEEDED';
+    err.details = { used, max, field: fieldKey };
+    throw err;
+  }
+  return lic;
+}
+
 module.exports = {
   ensureWithinLimit,
   ensureWithinLimitSIEM,
-  getActiveLicenseByProduct
+  getActiveLicenseByProduct,
+  ensureFeatureEnabled,
+  ensureCapacityAvailable,
 };
 
 

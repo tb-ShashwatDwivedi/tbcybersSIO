@@ -1,13 +1,11 @@
 import React from 'react'
 import { FormInput, FormSelect } from '@tb/cybersio-platform-shared'
-
-const statusOptions = [
-  { label: 'Issued', value: 'issued' },
-  { label: 'Active', value: 'active' },
-  { label: 'Validated', value: 'validated' },
-  { label: 'Expired', value: 'expired' },
-  { label: 'Revoked', value: 'revoked' },
-]
+import {
+  getProductFields,
+  getDefaultProductFieldValues,
+  normalizeProductKey,
+  YES_NO_OPTIONS,
+} from './licenseProductFields'
 
 const parseDateTime = (value) => {
   if (!value) return null
@@ -15,15 +13,20 @@ const parseDateTime = (value) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+const startOfToday = () => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return today
+}
+
 const LICENSE_KEY_LENGTH = 16
 const LICENSE_KEY_DISPLAY_MAX_LENGTH = 19
 const sanitizeLicenseKey = (value = '') =>
-  String(value).replace(/[^a-zA-Z0-9]/g, '').slice(0, LICENSE_KEY_LENGTH)
+  String(value).replace(/[^a-zA-Z0-9]/g, '').slice(0, LICENSE_KEY_LENGTH).toUpperCase()
 const formatLicenseKey = (value = '') =>
   sanitizeLicenseKey(value).match(/.{1,4}/g)?.join('-') || ''
 const isValidLicenseKey = (value = '') =>
-  value.length === LICENSE_KEY_LENGTH && /^[a-zA-Z0-9]+$/.test(value)
-
+  value.length === LICENSE_KEY_LENGTH && /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{16}$/.test(value)
 
 export function PlatformLicenseForm({
   values,
@@ -36,9 +39,10 @@ export function PlatformLicenseForm({
   const hasInvalidDateRange = Boolean(startDate && endDate && endDate <= startDate)
   const normalizedLicenseKey = sanitizeLicenseKey(values.license_key || '')
   const hasInvalidLicenseKey = !isValidLicenseKey(normalizedLicenseKey)
+  const startIsPast = Boolean(startDate && startDate < startOfToday())
 
   const handleSubmit = (e) => {
-    if (hasInvalidDateRange || hasInvalidLicenseKey) {
+    if (hasInvalidDateRange || hasInvalidLicenseKey || startIsPast) {
       e.preventDefault()
       return
     }
@@ -50,34 +54,36 @@ export function PlatformLicenseForm({
       <FormInput size="sm" type="number" min="0" label="Max Users *" value={values.max_users} onChange={(e) => onChange('max_users', e.target.value)} />
       <FormInput size="sm" type="number" min="1" label="Max Admins *" value={values.max_admins} onChange={(e) => onChange('max_admins', e.target.value)} />
       <FormInput size="sm" type="number" min="1" label="Max Assets *" value={values.max_assets} onChange={(e) => onChange('max_assets', e.target.value)} />
-      <FormInput size="sm" type="datetime-local" label="Start Date" value={values.start_date} onChange={(e) => onChange('start_date', e.target.value)} />
+      <div>
+        <FormInput size="sm" type="datetime-local" label="Start Date *" value={values.start_date} onChange={(e) => onChange('start_date', e.target.value)} />
+        {startIsPast && (
+          <p className="mt-1 text-xs text-rose-500">Start Date must not be a past date.</p>
+        )}
+      </div>
+      <div>
+        <FormInput
+          size="sm"
+          label="License Key * (format XXXX-XXXX-XXXX-XXXX)"
+          value={formatLicenseKey(values.license_key)}
+          maxLength={LICENSE_KEY_DISPLAY_MAX_LENGTH}
+          onChange={(e) => onChange('license_key', sanitizeLicenseKey(e.target.value))}
+          placeholder="AB12-CD34-EF56-GH78"
+        />
+        {hasInvalidLicenseKey && (
+          <p className="mt-1 text-xs text-rose-500">License Key must be 16 uppercase alphanumeric characters with at least one letter and one digit.</p>
+        )}
+      </div>
       <div>
         <FormInput size="sm" type="datetime-local" label="End Date *" min={values.start_date || undefined} value={values.end_date} onChange={(e) => onChange('end_date', e.target.value)} />
         {hasInvalidDateRange && (
           <p className="mt-1 text-xs text-rose-500">End Date must be greater than Start Date.</p>
         )}
       </div>
-      <div>
-        <FormInput
-          size="sm"
-          label="License Key * (Alphanumeric, format XXXX-XXXX-XXXX-XXXX)"
-          value={formatLicenseKey(values.license_key)}
-          maxLength={LICENSE_KEY_DISPLAY_MAX_LENGTH}
-          onChange={(e) => onChange('license_key', sanitizeLicenseKey(e.target.value))}
-          placeholder="AB12-CD34-EF56-GH78"
-        />
-        {/* <p className="mt-1 text-xs theme-text-secondary">Only letters and numbers are allowed, maximum 15 characters.</p> */}
-        {hasInvalidLicenseKey && (
-          <p className="mt-1 text-xs text-rose-500">License Key must be 16 alphanumeric characters (shown as XXXX-XXXX-XXXX-XXXX).</p>
-        )}
-      </div>
 
-      <FormSelect size="sm" label="Status" options={statusOptions} value={values.status} onChange={(e) => onChange('status', e.target.value)} />
-      {/* <FormSelect label="Enforcement Mode" options={enforcementOptions} value={values.enforcement_mode} onChange={(e) => onChange('enforcement_mode', e.target.value)} /> */}
       <div className="md:col-span-2">
         <button
           type="submit"
-          disabled={loading || hasInvalidDateRange || hasInvalidLicenseKey}
+          disabled={loading || hasInvalidDateRange || hasInvalidLicenseKey || startIsPast}
           className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
         >
           {loading ? 'Creating...' : 'Create Platform License'}
@@ -94,10 +100,13 @@ export function ProductLicenseForm({
   onSubmit,
   loading,
   isEdit = false,
+  readOnly = false,
 }) {
   const selectedProduct = products.find((item) => item.value === (values.product_id || ''))
-  const selectedProductName = (selectedProduct?.label || '').toUpperCase()
-  const showEpsAndStorage = selectedProductName === 'TBSIEM' || selectedProductName === 'TBSYSLOG'
+  const selectedProductName = selectedProduct?.label || values.product_name || ''
+  const productKey = normalizeProductKey(selectedProductName)
+  const { capacity, features } = getProductFields(selectedProductName)
+
   const startDate = parseDateTime(values.start_date)
   const endDate = parseDateTime(values.end_date)
   const supportStartDate = parseDateTime(values.support_start_date)
@@ -106,15 +115,43 @@ export function ProductLicenseForm({
   const hasInvalidSupportDateRange = Boolean(
     supportStartDate && supportEndDate && supportEndDate <= supportStartDate
   )
+  // Past-date rule applies on create only; existing licenses may already have started
+  const startIsPast = !isEdit && Boolean(startDate && startDate < startOfToday())
+  const supportStartIsPast = !isEdit && Boolean(supportStartDate && supportStartDate < startOfToday())
   const normalizedLicenseKey = sanitizeLicenseKey(values.license_key || '')
-  const hasInvalidLicenseKey = !isValidLicenseKey(normalizedLicenseKey)
+  const hasInvalidLicenseKey = !isEdit && !isValidLicenseKey(normalizedLicenseKey)
+
+  const missingRequiredCapacity = capacity
+    .filter((field) => field.required)
+    .some((field) => {
+      const val = values[field.key]
+      return val === '' || val == null || Number(val) <= 0
+    })
+
+  const handleProductChange = (productId) => {
+    const product = products.find((item) => item.value === productId)
+    const defaults = getDefaultProductFieldValues(product?.label || '')
+    Object.entries(defaults).forEach(([key, val]) => onChange(key, val))
+    onChange('product_id', productId)
+  }
 
   const handleSubmit = (e) => {
-    if (hasInvalidDateRange || hasInvalidSupportDateRange || hasInvalidLicenseKey) {
+    if (
+      hasInvalidDateRange ||
+      hasInvalidSupportDateRange ||
+      hasInvalidLicenseKey ||
+      startIsPast ||
+      supportStartIsPast ||
+      missingRequiredCapacity
+    ) {
       e.preventDefault()
       return
     }
     onSubmit(e)
+  }
+
+  if (readOnly) {
+    return null
   }
 
   return (
@@ -126,53 +163,124 @@ export function ProductLicenseForm({
           disabled={isEdit}
           options={products}
           value={values.product_id || ''}
-          onChange={(e) => onChange('product_id', e.target.value)}
+          onChange={(e) => handleProductChange(e.target.value)}
         />
       </div>
-      <FormInput size="sm" disabled={isEdit} type="datetime-local" label="Start Date" value={values.start_date} onChange={(e) => onChange('start_date', e.target.value)} />
+
+      <div>
+        <FormInput size="sm" disabled={isEdit} type="datetime-local" label="Start Date *" value={values.start_date} onChange={(e) => onChange('start_date', e.target.value)} />
+        {startIsPast && (
+          <p className="mt-1 text-xs text-rose-500">Start Date must not be a past date.</p>
+        )}
+      </div>
       <div>
         <FormInput size="sm" type="datetime-local" label="End Date *" min={values.start_date || undefined} value={values.end_date} onChange={(e) => onChange('end_date', e.target.value)} />
         {hasInvalidDateRange && (
           <p className="mt-1 text-xs text-rose-500">End Date must be greater than Start Date.</p>
         )}
       </div>
-     
-      {showEpsAndStorage && (
-        <FormInput type="number" size="sm" min="0" label="EPS Value" value={values.eps_value} onChange={(e) => onChange('eps_value', e.target.value)} />
-      )}
-      {showEpsAndStorage && (
-        <FormInput size="sm" label="Storage Value" value={values.storage_value} onChange={(e) => onChange('storage_value', e.target.value)} placeholder="In GB" />
-      )}
-      <div>
+
+      {/* <div>
         <FormInput
           size="sm"
           disabled={isEdit}
-          label="License Key * (Alphanumeric, format XXXX-XXXX-XXXX-XXXX)"
+          label="License Key * (format XXXX-XXXX-XXXX-XXXX)"
           value={formatLicenseKey(values.license_key)}
           maxLength={LICENSE_KEY_DISPLAY_MAX_LENGTH}
           onChange={(e) => onChange('license_key', sanitizeLicenseKey(e.target.value))}
           placeholder="AB12-CD34-EF56-GH78"
         />
-        {/* <p className="mt-1 text-xs theme-text-secondary">Only letters and numbers are allowed, maximum 15 characters.</p> */}
-        {hasInvalidLicenseKey && (
-          <p className="mt-1 text-xs text-rose-500">License Key must be 16 alphanumeric characters (shown as XXXX-XXXX-XXXX-XXXX).</p>
+        {hasInvalidLicenseKey && values.license_key && (
+          <p className="mt-1 text-xs text-rose-500">License Key must be 16 uppercase alphanumeric characters with at least one letter and one digit.</p>
+        )}
+      </div> */}
+
+      <div>
+        <FormInput size="sm" disabled={isEdit} type="datetime-local" label="Support Start Date " value={values.support_start_date} onChange={(e) => onChange('support_start_date', e.target.value)} />
+        {supportStartIsPast && (
+          <p className="mt-1 text-xs text-rose-500">Support Start Date must not be a past date.</p>
         )}
       </div>
-      {/* <FormInput type="number" min="0" label="Grace Days" value={values.grace_days} onChange={(e) => onChange('grace_days', e.target.value)} /> */}
-      <FormSelect size="sm" label="Status" options={statusOptions} value={values.status} onChange={(e) => onChange('status', e.target.value)} />
-      {/* <FormSelect label="Enforcement Mode" options={enforcementOptions} value={values.enforcement_mode} onChange={(e) => onChange('enforcement_mode', e.target.value)} /> */}
-      <FormInput size="sm" disabled={isEdit} type="datetime-local" label="Support Start Date" value={values.support_start_date} onChange={(e) => onChange('support_start_date', e.target.value)} />
       <div>
-        <FormInput size="sm" type="datetime-local" label="Support End Date" min={values.support_start_date || undefined} value={values.support_end_date} onChange={(e) => onChange('support_end_date', e.target.value)} />
+        <FormInput size="sm" type="datetime-local" label="Support End Date " min={values.support_start_date || undefined} value={values.support_end_date} onChange={(e) => onChange('support_end_date', e.target.value)} />
         {hasInvalidSupportDateRange && (
           <p className="mt-1 text-xs text-rose-500">Support End Date must be greater than Support Start Date.</p>
         )}
       </div>
-      
+      <div>
+        <FormInput
+          size="sm"
+          disabled={isEdit}
+          label="License Key * (format XXXX-XXXX-XXXX-XXXX)"
+          value={formatLicenseKey(values.license_key)}
+          maxLength={LICENSE_KEY_DISPLAY_MAX_LENGTH}
+          onChange={(e) => onChange('license_key', sanitizeLicenseKey(e.target.value))}
+          placeholder="AB12-CD34-EF56-GH78"
+        />
+        {hasInvalidLicenseKey && values.license_key && (
+          <p className="mt-1 text-xs text-rose-500">License Key must be 16 uppercase alphanumeric characters with at least one letter and one digit.</p>
+        )}
+      </div>
+
+      {values.product_id && (
+        <div className="md:col-span-2 pt-2 border-t border-gray-200 dark:border-gray-800 space-y-4">
+          {/* <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            Product-specific licensing attributes
+          </p> */}
+
+          {productKey === 'ASTRAAI' ? (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              No additional licensing attributes are required for Astra AI.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {capacity.map((field) => (
+                <div key={field.key}>
+                  <FormInput
+                    type="number"
+                    size="sm"
+                    min={field.min || 1}
+                    label={`${field.label}${field.required ? ' *' : ''}`}
+                    value={values[field.key] ?? ''}
+                    onChange={(e) => onChange(field.key, e.target.value)}
+                  />
+                  {field.description && (
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{field.description}</p>
+                  )}
+                </div>
+              ))}
+
+              {features.map((field) => (
+                <div key={field.key}>
+                  <FormSelect
+                    size="sm"
+                    label={`${field.label}${field.required ? ' *' : ''}`}
+                    options={YES_NO_OPTIONS}
+                    value={values[field.key] || 'No'}
+                    onChange={(e) => onChange(field.key, e.target.value)}
+                  />
+                  {field.description && (
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{field.description}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="md:col-span-2">
         <button
           type="submit"
-          disabled={loading || hasInvalidDateRange || hasInvalidSupportDateRange || hasInvalidLicenseKey}
+          disabled={
+            loading ||
+            hasInvalidDateRange ||
+            hasInvalidSupportDateRange ||
+            hasInvalidLicenseKey ||
+            startIsPast ||
+            supportStartIsPast ||
+            missingRequiredCapacity
+          }
           className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
         >
           {loading ? 'Saving...' : isEdit ? 'Update Product License' : 'Create Product License'}

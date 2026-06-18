@@ -1,9 +1,14 @@
-import { Edit, Trash2 } from 'lucide-react'
+import { Edit, Eye, Power, PowerOff } from 'lucide-react'
+import {
+  formatLicenseStatus,
+  canActivateLicense,
+  canDeactivateLicense,
+} from '../../pages/platformAdministration/licenseProductFields'
 
 const formatDate = (value) => {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (isNaN(date)) return value;
+  if (!value) return '-'
+  const date = new Date(value)
+  if (isNaN(date)) return value
   try {
     return new Intl.DateTimeFormat(undefined, {
       year: 'numeric',
@@ -11,16 +16,21 @@ const formatDate = (value) => {
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
-      hour12: false
-    }).format(date);
+      hour12: false,
+    }).format(date)
   } catch (e) {
-    return value;
+    return value
   }
-};
+}
 
-export const licenseHeaderCells = (onEdit, onDelete) => [
+const formatLicenseKey = (value = '') => {
+  const raw = String(value || '').replace(/[^a-zA-Z0-9]/g, '')
+  return raw.match(/.{1,4}/g)?.join('-') || raw || '-'
+}
+
+export const licenseHeaderCells = (onView, onEdit, onActivate, onDeactivate) => [
   {
-    header: 'Product',
+    header: 'Product Name',
     key: 'product_name',
     width: 160,
     renderCell: ({ row }) => row?.product_name || '-',
@@ -29,13 +39,13 @@ export const licenseHeaderCells = (onEdit, onDelete) => [
     header: 'License Key',
     key: 'license_key',
     width: 220,
-    renderCell: ({ row }) => row?.license_key || '-',
+    renderCell: ({ row }) => formatLicenseKey(row?.license_key),
   },
   {
     header: 'Status',
     key: 'status',
     width: 120,
-    renderCell: ({ row }) => row?.status || '-',
+    renderCell: ({ row }) => formatLicenseStatus(row?.status),
   },
   {
     header: 'Start Date',
@@ -50,35 +60,35 @@ export const licenseHeaderCells = (onEdit, onDelete) => [
     renderCell: ({ row }) => formatDate(row?.end_date),
   },
   {
-    header: 'Support Start',
+    header: 'Support Start Date',
     key: 'support_start_date',
     width: 180,
     renderCell: ({ row }) => formatDate(row?.support_start_date),
   },
   {
-    header: 'Support End',
+    header: 'Support End Date',
     key: 'support_end_date',
     width: 180,
     renderCell: ({ row }) => formatDate(row?.support_end_date),
   },
   {
-    header: 'EPS',
-    key: 'eps_value',
-    width: 100,
-    renderCell: ({ row }) => row?.eps_value ?? 0,
-  },
-  {
-    header: 'Storage (GB)',
-    key: 'storage_value',
-    width: 120,
-    renderCell: ({ row }) => row?.storage_value ?? '-',
-  },
-  {
     key: 'actions',
     header: 'Actions',
-    width: 180,
+    width: 280,
     renderCell: ({ row }) => (
-      <div className="inline-flex items-center gap-2">
+      <div className="inline-flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onView?.(row)
+          }}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-gray-700 dark:text-gray-300 border border-gray-400/40 bg-gray-500/5 hover:bg-gray-500/15 transition-colors"
+          title="View license"
+        >
+          <Eye className="w-3.5 h-3.5" />
+          View
+        </button>
         <button
           type="button"
           onClick={(e) => {
@@ -91,20 +101,35 @@ export const licenseHeaderCells = (onEdit, onDelete) => [
           <Edit className="w-3.5 h-3.5" />
           Edit
         </button>
-        {/* <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onDelete?.(row)
-          }}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-red-600 dark:text-red-400 border border-red-500/40 bg-red-500/5 hover:bg-red-500/15 transition-colors"
-          title="Delete license"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-          Delete
-        </button> */}
+        {canActivateLicense(row) && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onActivate?.(row)
+            }}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-green-600 dark:text-green-400 border border-green-500/40 bg-green-500/5 hover:bg-green-500/15 transition-colors"
+            title="Activate license"
+          >
+            <Power className="w-3.5 h-3.5" />
+            Activate
+          </button>
+        )}
+        {canDeactivateLicense(row?.status) && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onDeactivate?.(row)
+            }}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-amber-600 dark:text-amber-400 border border-amber-500/40 bg-amber-500/5 hover:bg-amber-500/15 transition-colors"
+            title="Deactivate license"
+          >
+            <PowerOff className="w-3.5 h-3.5" />
+            Deactivate
+          </button>
+        )}
       </div>
     ),
   },
 ]
-

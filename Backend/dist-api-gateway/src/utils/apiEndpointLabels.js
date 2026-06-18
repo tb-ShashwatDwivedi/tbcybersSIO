@@ -70,6 +70,13 @@ const ENDPOINT_LABELS = {
   'PUT /syslog/sys_input_item': 'Update Syslog Input',
   'GET /syslog/downloadLogsWithCaching': 'Download Syslog Logs',
   'DELETE /syslog/sys_input_item': 'Delete Syslog Input',
+  'PATCH /syslog/reportSchedule/pause': 'Pause Syslog Report Schedule',
+  'PATCH /syslog/reportSchedule/resume': 'Resume Syslog Report Schedule',
+  'DELETE /syslog/reportSchedule': 'Delete Syslog Report Schedule',
+  'PUT /syslog/reportSchedule': 'Update Syslog Report Schedule',
+  'GET /syslog/download/pdf': 'Download Syslog Report PDF',
+  'GET /syslog/downloadPdf': 'Download Syslog Report PDF',
+  'POST /syslog/reportSchedule/createSchedule': 'Create Syslog Report Schedule',
   //auth
   'POST /api/auth/login': 'User Login',
   'POST /api/auth/register': 'User Create',
@@ -78,6 +85,7 @@ const ENDPOINT_LABELS = {
   "DELETE /api/auth": "Delete User",
   "PUT /api/auth": "Update User",
   "PUT /api/auth/users/by-username/:username": "Update User",
+  "PUT /api/auth/users/by-username/:username": "Update User By Username",
   "POST /api/v1/rbac/roles": "Create Role",
   "DELETE /api/v1/rbac/roles": "Delete Role",
   "PUT /api/v1/rbac/roles": "Update Role",
@@ -94,6 +102,14 @@ const ENDPOINT_LABELS = {
 
   //assets
   "POST /api/assets/create": "Create Asset",
+
+  "POST /api/v1/license/product-licenses": "Create Product License",
+  "POST /api/v1/license/platform-license": "Save Platform License",
+  "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
+  "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
+  "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
+  "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
+  "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
 
   "POST /api/v1/license/product-licenses": "Create Product License",
   "POST /api/v1/license/platform-license": "Save Platform License",

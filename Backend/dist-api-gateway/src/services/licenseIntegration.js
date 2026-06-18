@@ -1,22 +1,32 @@
 const crypto = require('crypto');
 const logger = require('../utils/logger');
 const { query } = require('../database/db');
+const { METADATA_FIELDS, validateProductLicensePayload } = require('./licenseProductConfig');
 
 /**
  * Create a new license
  */
 
 function parseStorageToMB(value) {
-  if (value == null) return 0;
-  if (typeof value === 'number') return value;
+  if (value == null || value === '') return 0;
+  if (typeof value === 'number') return value * 1024;
 
   if (typeof value === 'string') {
     const v = value.toUpperCase().trim();
-    if (v.endsWith('GB')) return parseInt(v) * 1024;
-    if (v.endsWith('MB')) return parseInt(v);
+    if (!v) return 0;
+    if (v.endsWith('GB')) return parseInt(v, 10) * 1024;
+    if (v.endsWith('MB')) return parseInt(v, 10);
+    const asNum = parseInt(v, 10);
+    if (!Number.isNaN(asNum)) return asNum * 1024;
   }
 
   throw new Error('Invalid storage_value format. Use MB or GB.');
+}
+
+function storageMBToGB(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round((n / 1024) * 100) / 100;
 }
 
 function parseMetaInt(value) {
@@ -25,18 +35,41 @@ function parseMetaInt(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-function buildProductLicenseMetadata({
-  metadata,
-  max_users,
-  max_assets,
-  asset_scope
-} = {}) {
-  return {
+function isFutureEndDate(endDate) {
+  if (!endDate) return false;
+  const end = new Date(endDate);
+  return !Number.isNaN(end.getTime()) && end > new Date();
+}
+
+function extractMetadataFromPayload(payload = {}) {
+  const patch = {};
+  for (const field of METADATA_FIELDS) {
+    if (payload[field] !== undefined) {
+      patch[field] = payload[field];
+    }
+  }
+  return patch;
+}
+
+function buildProductLicenseMetadata(licenseData = {}) {
+  const {
+    metadata,
+    max_users,
+    max_assets,
+    asset_scope,
+    ...rest
+  } = licenseData;
+
+  const merged = {
     ...(metadata && typeof metadata === 'object' ? metadata : {}),
-    ...(max_users != null && { max_users }),
-    ...(max_assets != null && { max_assets }),
-    ...(asset_scope != null && asset_scope !== '' && { asset_scope })
+    ...extractMetadataFromPayload(rest),
   };
+
+  if (max_users != null) merged.max_users = max_users;
+  if (max_assets != null) merged.max_assets = max_assets;
+  if (asset_scope != null && asset_scope !== '') merged.asset_scope = asset_scope;
+
+  return merged;
 }
 
 function formatProductLicense(license) {
@@ -47,17 +80,21 @@ function formatProductLicense(license) {
       ? license.metadata
       : {};
 
-  return {
+  const formatted = {
     ...license,
-    max_users:
-      parseMetaInt(meta.max_users) ??
-      parseMetaInt(license.max_users),
-    max_assets:
-      parseMetaInt(meta.max_assets) ??
-      parseMetaInt(license.max_assets) ??
-      0,
-    asset_scope: meta.asset_scope ?? license.asset_scope ?? null
+    storage_value_gb: storageMBToGB(license.storage_value),
+    max_users: parseMetaInt(meta.max_users) ?? parseMetaInt(license.max_users),
+    max_assets: parseMetaInt(meta.max_assets) ?? parseMetaInt(license.max_assets) ?? 0,
+    asset_scope: meta.asset_scope ?? license.asset_scope ?? null,
   };
+
+  for (const field of METADATA_FIELDS) {
+    if (meta[field] != null) {
+      formatted[field] = meta[field];
+    }
+  }
+
+  return formatted;
 }
 
 const createLicense = async (licenseData) => {
@@ -115,7 +152,7 @@ const createLicense = async (licenseData) => {
       (
         $1, $2, $3, $4,
         COALESCE($5, 0),
-        'active',
+        COALESCE($11, 'issued'),
         COALESCE($6, 'hard'),
         COALESCE($7, 0),
         COALESCE($8, 0),
@@ -134,7 +171,8 @@ const createLicense = async (licenseData) => {
         eps_value || 0,
         storageMB,
         max_assets ?? 0,
-        mergedMetadata
+        mergedMetadata,
+        process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued'
       ],
       { isWrite: true }
     );
@@ -286,6 +324,14 @@ const getPlatformLicense = async () => {
 /**
  * Create product license in product_licenses table.
  */
+async function getProductNameById(productId) {
+  const { rows } = await query(
+    `SELECT name FROM products WHERE product_id = $1 LIMIT 1`,
+    [productId]
+  );
+  return rows[0]?.name || null;
+}
+
 const createProductLicense = async (licenseData) => {
   try {
     const {
@@ -306,13 +352,14 @@ const createProductLicense = async (licenseData) => {
       support_end_date
     } = licenseData;
 
-    const storageMB = parseStorageToMB(storage_value);
-    const mergedMetadata = buildProductLicenseMetadata({
-      metadata,
-      max_users,
-      max_assets,
-      asset_scope
-    });
+    const productName = await getProductNameById(product_id);
+    validateProductLicensePayload(product_id, productName, licenseData);
+
+    const storageMB = storage_value != null && storage_value !== ''
+      ? parseStorageToMB(storage_value)
+      : 0;
+    const mergedMetadata = buildProductLicenseMetadata(licenseData);
+    const defaultStatus = process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued';
 
     const result = await query(
       `
@@ -336,7 +383,7 @@ const createProductLicense = async (licenseData) => {
       (
         $1, $2, $3, $4,
         COALESCE($5, 0),
-        COALESCE($6, 'active'),
+        COALESCE($6, $14),
         COALESCE($7, 'hard'),
         COALESCE($8, 0),
         COALESCE($9, 0),
@@ -353,14 +400,15 @@ const createProductLicense = async (licenseData) => {
         start_date || new Date(),
         end_date,
         grace_days || 0,
-        status || 'active',
+        status || defaultStatus,
         enforcement_mode || 'hard',
         eps_value || 0,
         storageMB,
         max_assets ?? 0,
         mergedMetadata,
         support_start_date || new Date(),
-        support_end_date || new Date()
+        support_end_date || new Date(),
+        defaultStatus
       ],
       { isWrite: true }
     );
@@ -380,35 +428,91 @@ const createProductLicense = async (licenseData) => {
  */
 const activateLicense = async (licenseId) => {
   try {
+    const existing = await query(
+      `SELECT * FROM product_licenses WHERE license_id = $1`,
+      [licenseId]
+    );
+
+    if (existing.rowCount === 0) {
+      const err = new Error('License not found');
+      err.status = 404;
+      throw err;
+    }
+
+    const license = existing.rows[0];
+
+    if (!['issued', 'inactive', 'expired'].includes(license.status)) {
+      const err = new Error('License is already active or cannot be activated');
+      err.status = 400;
+      throw err;
+    }
+
+    const now = new Date();
+    const start = new Date(license.start_date);
+    const end = new Date(license.end_date);
+
+    if (start > now) {
+      const err = new Error('Cannot activate license before the start date');
+      err.status = 400;
+      throw err;
+    }
+
+    if (end <= now) {
+      const err = new Error('Cannot activate license after the end date has passed');
+      err.status = 400;
+      throw err;
+    }
+
     const result = await query(
       `UPDATE product_licenses
-       SET status='active', start_date=NOW(), updated_at=NOW()
-       WHERE product_license_id=$1 AND status='issued'
+       SET status='active',
+           warning_sent = FALSE,
+           expiry_notified = FALSE,
+           closure_notified = FALSE,
+           updated_at=NOW()
+       WHERE license_id=$1
        RETURNING *`,
       [licenseId],
       { isWrite: true }
     );
 
-    if (result.rowCount === 0) {
-      const err = new Error('License not found or already active');
-      err.status = 404;
-      throw err;
-    }
-
-    logger.info('License activated successfully', {
-      licenseId,
-      endDate: result.rows[0]?.end_date
-    });
+    logger.info('License activated successfully', { licenseId });
 
     return {
       message: 'License activated',
       license: formatProductLicense(result.rows[0])
     };
   } catch (error) {
-    logger.error('Failed to activate license', {
-      error: error.message,
-      licenseId
-    });
+    logger.error('Failed to activate license', { error: error.message, licenseId });
+    throw error;
+  }
+};
+
+const deactivateLicense = async (licenseId) => {
+  try {
+    const result = await query(
+      `UPDATE product_licenses
+       SET status='inactive', updated_at=NOW()
+       WHERE license_id=$1 AND status IN ('active', 'validated')
+       RETURNING *`,
+      [licenseId],
+      { isWrite: true }
+    );
+
+    if (result.rowCount === 0) {
+      const err = new Error('License not found or not active');
+      err.status = 404;
+      throw err;
+    }
+
+    logger.info('License deactivated successfully', { licenseId });
+
+    return {
+      message: 'License deactivated',
+      license: formatProductLicense(result.rows[0])
+    };
+  } catch (error) {
+    logger.error('Failed to deactivate license', { error: error.message, licenseId });
     throw error;
   }
 };
@@ -502,6 +606,25 @@ const validateLicense = async (licenseData) => {
 
 const renewLicense = async (licenseId, payload) => {
   try {
+    const existing = await query(
+      `SELECT l.*, p.name AS product_name
+       FROM product_licenses l
+       LEFT JOIN products p ON p.product_id = l.product_id
+       WHERE l.license_id = $1`,
+      [licenseId]
+    );
+    if (existing.rowCount === 0) {
+      const err = new Error('License not found');
+      err.status = 404;
+      throw err;
+    }
+    const current = existing.rows[0];
+    validateProductLicensePayload(
+      current.product_id,
+      current.product_name,
+      { ...formatProductLicense(current), ...payload }
+    );
+
     const {
       end_date,
       eps_value,
@@ -517,12 +640,27 @@ const renewLicense = async (licenseId, payload) => {
     let updates = [];
     let values = [];
     let index = 1;
-    const metadataPatch = {};
+    const metadataPatch = extractMetadataFromPayload(payload);
+
+    if (payload.start_date !== undefined) {
+      updates.push(`start_date = $${index++}`);
+      values.push(payload.start_date);
+    }
 
     // Optional updates
     if (end_date !== undefined) {
       updates.push(`end_date = $${index++}`);
       values.push(end_date);
+
+      // Extending validity on a previously expired license should reopen it for activation
+      if (current.status === 'expired' && status === undefined && isFutureEndDate(end_date)) {
+        updates.push(`status = $${index++}`);
+        values.push('inactive');
+        updates.push(`warning_sent = FALSE`);
+        updates.push(`expiry_notified = FALSE`);
+        updates.push(`closure_notified = FALSE`);
+        updates.push(`last_grace_email_sent = NULL`);
+      }
     }
 
     if (eps_value !== undefined) {
@@ -640,7 +778,7 @@ const revokeLicense = async (licenseId, reason) => {
     const result = await query(
       `UPDATE product_licenses
        SET status='revoked', revoked_reason=$1, updated_at=NOW()
-       WHERE product_license_id=$2::uuid AND status!='revoked'
+       WHERE license_id=$2 AND status!='revoked'
        RETURNING *`,
       [reason || 'No reason provided', licenseId],
       { isWrite: true }
@@ -679,7 +817,7 @@ const expireLicense = async (licenseId) => {
     const result = await query(
       `UPDATE product_licenses
        SET status='expired', updated_at=NOW()
-       WHERE product_license_id=$1::uuid AND status IN ('active', 'validated')
+       WHERE license_id=$1 AND status IN ('active', 'validated')
        RETURNING *`,
       [licenseId],
       { isWrite: true }
@@ -743,6 +881,31 @@ const getUserLicenses = async (userId) => {
 };
 
 /**
+ * Get active product licenses (for license panel / utilization)
+ */
+const getActiveLicenses = async () => {
+  try {
+    const result = await query(
+      `SELECT l.*, p.name AS product_name
+       FROM product_licenses l
+       LEFT JOIN products p ON l.product_id = p.product_id
+      --  WHERE l.status IN ('active', 'validated')
+         AND l.start_date <= NOW()
+         AND l.grace_end_date >= NOW()
+       ORDER BY l.created_at DESC`
+    );
+    console.log("resulresult:::::::::", result.rows);
+
+    return {
+      licenses: result.rows.map(formatProductLicense)
+    };
+  } catch (error) {
+    logger.error('Failed to get active licenses', { error: error.message });
+    throw error;
+  }
+};
+
+/**
  * Get all licenses
  */
 const getAllLicenses = async () => {
@@ -779,7 +942,7 @@ const getLicenseById = async (licenseId) => {
       `SELECT l.*, p.name AS product_name
        FROM product_licenses l
        LEFT JOIN products p ON l.product_id = p.product_id
-       WHERE l.product_license_id = $1::uuid`,
+       WHERE l.license_id = $1`,
       [licenseId]
     );
 
@@ -871,11 +1034,13 @@ module.exports = {
   createProductLicense,
   createLicense,
   activateLicense,
+  deactivateLicense,
   validateLicense,
   renewLicense,
   revokeLicense,
   expireLicense,
   getUserLicenses,
+  getActiveLicenses,
   getAllLicenses,
   getLicenseById,
   createProduct,
