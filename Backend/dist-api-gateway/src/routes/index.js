@@ -475,6 +475,17 @@ registerProxyRoute({
   targetSuffixToStrip: '/connect/api/v1'
 });
 
+registerProxyRoute({
+  route: '/ai-soc',
+  serviceName: 'AISOC',
+  envVarName: 'AISOC_SERVICE_URL',
+  enableAudit: true,
+  auditServiceName: 'aisoc',
+  fallbackTarget: 'https://192.168.0.20:3001',
+  healthPath: '/health',
+  targetSuffixToStrip: '/ai-soc'
+});
+
 /**
  * RBAC
  */
