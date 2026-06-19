@@ -25,6 +25,7 @@ export const mount = lifecycles.mount;
 export const unmount = lifecycles.unmount;
 
 export { userLogin, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
+export { canManageCyberSioMfa } from "./utils/canManageCyberSioMfa";
 export {
   getTbiamRealms,
   getTbiamAuthUrl,

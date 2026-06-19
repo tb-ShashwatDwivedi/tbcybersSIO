@@ -8,6 +8,7 @@ import {
   mfaAdminEnable,
   mfaAdminDisable,
   mfaAdminReset,
+  canManageCyberSioMfa,
 } from "@tb/cybersio-platform-shared";
 import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw } from "lucide-react";
 import Swal from "sweetalert2";
@@ -390,6 +391,15 @@ export default function UserManagement() {
     userProfile?.catalog_permissions?.some(
       (p) => p.permission_name === "super_admin",
     );
+
+  const canManageMfa = useMemo(
+    () =>
+      canManageCyberSioMfa({
+        roles: user_info?.roles || [],
+        catalogPermissions: userProfile?.catalog_permissions || [],
+      }),
+    [user_info?.roles, userProfile?.catalog_permissions],
+  );
 
   const visibleDropdownRoles = useMemo(() => {
     const filtered = dropdownRoles.filter((r) => {
@@ -922,39 +932,42 @@ export default function UserManagement() {
           }}
           actions={(user) => (
             <div className="flex space-x-2 items-center justify-center">
-              {user.mfa_status === "off" && (
+              {canManageMfa && user.mfa_status === "off" && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     handleMfaAction(user, "enable");
                   }}
-                  className="text-emerald-600 hover:text-emerald-800 transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-emerald-700 hover:text-emerald-900 transition-colors"
                   title="Enable MFA"
                 >
                   <Shield className="h-4 w-4" />
+                  <span>Enable MFA</span>
                 </button>
               )}
-              {user.mfa_status !== "off" && (
+              {canManageMfa && user.mfa_status !== "off" && (
                 <>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleMfaAction(user, "reset");
                     }}
-                    className="text-amber-600 hover:text-amber-800 transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-amber-700 hover:text-amber-900 transition-colors"
                     title="Reset MFA enrollment"
                   >
                     <RotateCcw className="h-4 w-4" />
+                    <span>Reset</span>
                   </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleMfaAction(user, "disable");
                     }}
-                    className="text-gray-600 hover:text-gray-800 transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-700 hover:text-gray-900 transition-colors"
                     title="Disable MFA"
                   >
                     <ShieldOff className="h-4 w-4" />
+                    <span>Disable</span>
                   </button>
                 </>
               )}

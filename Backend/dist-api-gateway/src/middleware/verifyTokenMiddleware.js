@@ -58,6 +58,11 @@ const verifyToken = async (req, res, next) => {
       username: decoded.username,
       email: decoded.email,
       roles: expandEquivalentRoles(tokenRoles),
+      permissions: Array.isArray(decoded.permissions)
+        ? decoded.permissions
+        : decoded.permissions
+        ? [decoded.permissions]
+        : [],
       groups: Array.isArray(decoded.groups)
         ? decoded.groups
         : decoded.groups
