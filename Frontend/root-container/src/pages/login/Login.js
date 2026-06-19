@@ -183,7 +183,6 @@ function Login(props) {
       // Get local IP
       const local = await getLocalIP()
       setLocalIP(local)
-      console.log('✅ Local IP:', local)
 
 
 
