@@ -2,7 +2,6 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { MFA_PURPOSE } = require('./mfa.constants');
 const { verifyMfaChallenge } = require('./mfa.challengeToken');
-const { isMfaAdminUser } = require('./mfa.adminAccess');
 
 const extractMfaToken = (req) => {
   const header = req.headers.authorization;
@@ -56,9 +55,10 @@ const mfaVerifyRateLimit = rateLimit({
 
 const requireMfaAdmin = (req, res, next) => {
   const roles = Array.isArray(req.user?.roles) ? req.user.roles : [];
-  const permissions = Array.isArray(req.user?.permissions) ? req.user.permissions : [];
-
-  if (!isMfaAdminUser({ roles, permissions })) {
+  const normalized = roles.map((r) => String(r).toLowerCase());
+  const allowed = ['super_admin', 'admin', 'cybersio-admin', 'tbiam-admin'];
+  const isAdmin = normalized.some((r) => allowed.includes(r));
+  if (!isAdmin) {
     return res.status(403).json({
       success: false,
       code: 'MFA_ADMIN_REQUIRED',
