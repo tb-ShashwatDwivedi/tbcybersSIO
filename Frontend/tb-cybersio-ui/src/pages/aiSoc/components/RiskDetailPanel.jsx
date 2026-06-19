@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { panelCard } from './themeClasses';
+import DetailMetricColumn from './DetailMetricColumn';
 
 function formatProcessLabel(key) {
   const normalized = String(key || '').replace(/\\/g, '/');
@@ -67,17 +68,22 @@ export default function RiskDetailPanel({ detail, onClose }) {
                       <p className="text-[11px] font-semibold theme-text-primary truncate">
                         {row.entityValue}
                       </p>
-                      <p className="text-[10px] theme-text-secondary capitalize mt-0.5">
-                        {row.entityType}
-                      </p>
+                      {row.entityType && (
+                        <p className="text-[10px] theme-text-secondary capitalize mt-0.5">
+                          {row.entityType}
+                        </p>
+                      )}
                     </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-bold theme-text-primary tabular-nums">
-                        {row.riskScore != null ? Number(row.riskScore).toFixed(2) : '—'}
-                      </p>
-                      <p className={`text-[10px] capitalize mt-0.5 ${riskLevelClass(row.riskLevel)}`}>
-                        {row.riskLevel || '—'}
-                      </p>
+                    <div className="text-right shrink-0 space-y-1.5">
+                      <DetailMetricColumn
+                        label="Risk Score"
+                        value={row.riskScore != null ? Number(row.riskScore).toFixed(2) : '—'}
+                      />
+                      <DetailMetricColumn
+                        label="Risk Level"
+                        value={row.riskLevel || '—'}
+                        valueClassName={`capitalize ${riskLevelClass(row.riskLevel)}`}
+                      />
                     </div>
                   </div>
                 </li>
@@ -86,22 +92,25 @@ export default function RiskDetailPanel({ detail, onClose }) {
               rows.map((row) => (
                 <li
                   key={row.key}
-                  className="flex items-center justify-between gap-2 rounded-lg border theme-border-primary theme-bg-primary px-2.5 py-2"
+                  className="rounded-lg border theme-border-primary theme-bg-primary p-2.5"
                 >
-                  <div className="min-w-0">
-                    <p
-                      className="text-[11px] theme-text-primary truncate"
-                      title={row.key}
-                    >
-                      {detail.bucketLabel === 'process' ? formatProcessLabel(row.key) : row.key}
-                    </p>
-                    <p className="text-[10px] theme-text-secondary mt-0.5">
-                      {row.docCount} events
-                    </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p
+                        className="text-[11px] font-semibold theme-text-primary truncate"
+                        title={row.key}
+                      >
+                        {detail.bucketLabel === 'process' ? formatProcessLabel(row.key) : row.key}
+                      </p>
+                      <p className="text-[10px] theme-text-secondary mt-1 tabular-nums">
+                        {row.occurrences ?? row.docCount ?? '—'} occurrence
+                      </p>
+                    </div>
+                    <DetailMetricColumn
+                      label="Risk Score"
+                      value={row.maxRisk != null ? Number(row.maxRisk).toFixed(2) : '—'}
+                    />
                   </div>
-                  <p className="text-sm font-bold theme-text-primary tabular-nums shrink-0">
-                    {row.maxRisk != null ? Number(row.maxRisk).toFixed(2) : '—'}
-                  </p>
                 </li>
               ))}
           </ul>

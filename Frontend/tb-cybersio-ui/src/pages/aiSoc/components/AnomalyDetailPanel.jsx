@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { panelCard } from './themeClasses';
+import DetailMetricColumn from './DetailMetricColumn';
 
 function formatProcessLabel(key) {
   const normalized = String(key || '').replace(/\\/g, '/');
@@ -50,17 +51,18 @@ export default function AnomalyDetailPanel({ detail, onClose }) {
             {rows.map((row) => (
               <li
                 key={row.key}
-                className="flex items-center justify-between gap-2 rounded-lg border theme-border-primary theme-bg-primary px-2.5 py-2"
+                className="flex items-start justify-between gap-2 rounded-lg border theme-border-primary theme-bg-primary px-2.5 py-2"
               >
                 <p
-                  className="text-[11px] theme-text-primary truncate min-w-0"
+                  className="text-[11px] font-semibold theme-text-primary truncate min-w-0"
                   title={row.key}
                 >
                   {detail.bucketLabel === 'process' ? formatProcessLabel(row.key) : row.key}
                 </p>
-                <p className="text-sm font-bold text-amber-500 tabular-nums shrink-0">
-                  {row.docCount}
-                </p>
+                <DetailMetricColumn
+                  label="Occurrences"
+                  value={row.occurrences ?? row.docCount ?? '—'}
+                />
               </li>
             ))}
           </ul>

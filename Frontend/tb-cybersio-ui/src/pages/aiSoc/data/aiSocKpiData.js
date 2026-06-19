@@ -67,7 +67,7 @@ export function buildEfficiencySummaryCards(metrics, loading = false) {
   },
     {
       id: 'ai-assisted-mttr',
-      title: 'AI-assisted MTTR',
+      title: 'MTTR (minutes)',
       value: loading ? placeholder : formatMttrMinutes(mttr?.mttr_minutes),
       sub: formatEfficiencySub(
         loading,
@@ -304,7 +304,7 @@ export const INCIDENT_AGING_BUCKETS = [
   { key: '1_hour', label: '1 hour' },
   { key: '3_hours', label: '3 hours' },
   { key: '6_hours', label: '6 hours' },
-  { key: '6_plus_hours', label: '6+ hours' },
+  // { key: '6_plus_hours', label: '6+ hours' },
 ];
 
 export const INCIDENT_SEVERITY_LEVELS = [

@@ -43,7 +43,7 @@ function HomeRoute({ aiSocOnlyMode }) {
     : <DefaultDashboardMain />;
 }
 
-function AiSocAccessGuard({ aiSocOnlyMode, loading, children }) {
+function AiSocAccessGuard({ aiSocOnlyMode, hasAiSoc, loading, children }) {
   const location = useLocation();
 
   if (loading) {
@@ -58,7 +58,7 @@ function AiSocAccessGuard({ aiSocOnlyMode, loading, children }) {
     return <Navigate to="/cybersio/ai-soc" replace />;
   }
 
-  if (!aiSocOnlyMode && location.pathname === '/cybersio/ai-soc') {
+  if (!hasAiSoc && location.pathname === '/cybersio/ai-soc') {
     return <Navigate to="/cybersio" replace />;
   }
 
@@ -91,19 +91,26 @@ function LayoutWithContext({ children, version, navigation }) {
 }
 
 function AppRoutes({ version }) {
-  const { aiSocOnlyMode, loading } = useAiSocAccess();
+  const { aiSocOnlyMode, hasAiSoc, loading } = useAiSocAccess();
 
   const navigation = useMemo(() => {
     if (loading) return [];
     if (aiSocOnlyMode) {
       return menuItems.filter((item) => item.href === '/cybersio/ai-soc');
     }
-    return menuItems.filter((item) => item.href !== '/cybersio/ai-soc');
-  }, [aiSocOnlyMode, loading]);
+    return menuItems.filter((item) => {
+      if (item.href === '/cybersio/ai-soc') return hasAiSoc;
+      return true;
+    });
+  }, [aiSocOnlyMode, hasAiSoc, loading]);
 
   return (
     <LayoutWithContext version={version} navigation={navigation}>
-      <AiSocAccessGuard aiSocOnlyMode={aiSocOnlyMode} loading={loading}>
+      <AiSocAccessGuard
+        aiSocOnlyMode={aiSocOnlyMode}
+        hasAiSoc={hasAiSoc}
+        loading={loading}
+      >
         <Suspense
           fallback={
             <div className="flex items-center justify-center min-h-screen">

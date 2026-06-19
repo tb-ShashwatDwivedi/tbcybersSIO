@@ -30,6 +30,7 @@ export const DASHBOARD_MODULE_PRODUCT = {
 
 const PRODUCT_KEY_ALIASES = {
   tbsyslog: 'tbsiem',
+  tbpatch: 'tbpatchmanager',
   tbpatchmanager: 'tbpatchmanager',
 };
 

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { panelCard } from './themeClasses';
+import DetailMetricColumn from './DetailMetricColumn';
 
 function formatEntityLabel(value, entityType) {
   const text = String(value || '');
@@ -70,12 +71,13 @@ export default function RarityDetailPanel({ detail, onClose }) {
                       </p>
                     )}
                     <p className="text-[10px] theme-text-secondary mt-1 tabular-nums">
-                      {row.occurrences ?? '—'} occ / {row.historicalAverage ?? '—'} avg
+                      {row.occurrences ?? '—'} occurrence / {row.historicalAverage ?? '—'} avg
                     </p>
                   </div>
-                  <p className="text-sm font-bold text-amber-500 tabular-nums shrink-0">
-                    {row.rarityScore != null ? Number(row.rarityScore).toFixed(2) : '—'}
-                  </p>
+                  <DetailMetricColumn
+                    label="Rarity Score"
+                    value={row.rarityScore != null ? Number(row.rarityScore).toFixed(2) : '—'}
+                  />
                 </div>
               </li>
             ))}

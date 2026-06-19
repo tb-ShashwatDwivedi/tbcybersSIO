@@ -14,7 +14,7 @@ export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoa
         return {
           key: item.key,
           label: formatDetectorLabel(item.key),
-          count: avgScore,
+          count: Number(item.docCount) || 0,
           displayValue: avgScore.toFixed(2),
         };
       }),
@@ -34,10 +34,12 @@ export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoa
       <div className="mt-4 pt-4 border-t theme-border-primary min-w-0 overflow-hidden">
         <BarMetricRows
           title="Detector Performance"
+          subtitle="Value: avg score"
           rows={detectorRows}
           loading={metricsLoading}
           barClass="bg-sky-500"
           labelWidth="w-[100px]"
+          valueWidth="w-12"
           maxHeight="max-h-[180px]"
         />
       </div>

@@ -1,12 +1,20 @@
 import { useMemo } from 'react';
-import { useSharedUser, userProfileHasAiSoc } from '@tb/cybersio-platform-shared';
+import {
+  useSharedUser,
+  userProfileHasAiSoc,
+  userProfileHasOnlyAiSoc,
+} from '@tb/cybersio-platform-shared';
 
 export function useAiSocAccess() {
   const { userProfile, loading } = useSharedUser();
-  const aiSocOnlyMode = useMemo(
+  const hasAiSoc = useMemo(
     () => userProfileHasAiSoc(userProfile),
     [userProfile],
   );
+  const aiSocOnlyMode = useMemo(
+    () => userProfileHasOnlyAiSoc(userProfile),
+    [userProfile],
+  );
 
-  return { aiSocOnlyMode, loading };
+  return { aiSocOnlyMode, hasAiSoc, loading };
 }

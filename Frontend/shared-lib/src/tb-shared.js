@@ -205,7 +205,10 @@ export { fetchConfig, parseConfiguration } from "./config";
 export {
   isAiSocProductName,
   readStoredUserProfile,
+  collectProfileProductKeys,
+  collectModuleProductKeys,
   userProfileHasAiSoc,
+  userProfileHasOnlyAiSoc,
   getCyberSioLandingPath,
   getCyberSioLandingPathFromProfile,
 } from "./utils/aiSocAccess";

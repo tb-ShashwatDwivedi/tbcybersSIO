@@ -242,11 +242,15 @@ export const fetchSocAiDetectorPerformance = async (date_from, date_to) => {
 };
 
 function mapAggBuckets(buckets = []) {
-  return buckets.map((bucket) => ({
-    key: bucket.key,
-    docCount: Number(bucket.doc_count) || 0,
-    maxRisk: bucket.max_risk?.value ?? null,
-  }));
+  return buckets.map((bucket) => {
+    const occurrences = Number(bucket.occurrences ?? bucket.doc_count) || 0;
+    return {
+      key: bucket.key,
+      docCount: occurrences,
+      occurrences,
+      maxRisk: bucket.max_risk?.value ?? null,
+    };
+  });
 }
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
@@ -325,10 +329,14 @@ async function fetchSocAiCountMetric(apiPath, date_from, date_to) {
 }
 
 function mapSimpleAggBuckets(buckets = []) {
-  return buckets.map((bucket) => ({
-    key: bucket.key,
-    docCount: Number(bucket.doc_count) || 0,
-  }));
+  return buckets.map((bucket) => {
+    const occurrences = Number(bucket.occurrences ?? bucket.doc_count) || 0;
+    return {
+      key: bucket.key,
+      docCount: occurrences,
+      occurrences,
+    };
+  });
 }
 
 async function fetchSocAiTopAnomalyBuckets(apiPath, bucketsKey, date_from, date_to) {
@@ -343,16 +351,16 @@ async function fetchSocAiTopAnomalyBuckets(apiPath, bucketsKey, date_from, date_
 }
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiHostBaselines = (date_from, date_to) =>
-  fetchSocAiCountMetric(API.AI_SOC_HOST_BASELINES, date_from, date_to);
+export const fetchSocAiHostBaselines = () =>
+  fetchSocAiCountMetric(API.AI_SOC_HOST_BASELINES);
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiIPBaselines = (date_from, date_to) =>
-  fetchSocAiCountMetric(API.AI_SOC_IP_BASELINES, date_from, date_to);
+export const fetchSocAiIPBaselines = () =>
+  fetchSocAiCountMetric(API.AI_SOC_IP_BASELINES);
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiProcessBaselines = (date_from, date_to) =>
-  fetchSocAiCountMetric(API.AI_SOC_PROCESS_BASELINES, date_from, date_to);
+export const fetchSocAiProcessBaselines = () =>
+  fetchSocAiCountMetric(API.AI_SOC_PROCESS_BASELINES);
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
 export const fetchSocAiTotalAnomaliesDetected = (date_from, date_to) =>
