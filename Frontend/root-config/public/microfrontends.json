@@ -1,14 +1,14 @@
 {
-  "TB_CYBERSIO_PLATFORM_SHARED_URL": "https://192.168.0.23:8080/tb-shared.js",
-  "TB_ROOT_CONTAINER_CYBERSIO_URL": "https://192.168.0.23:8081/tb-root-container-cybersio.js",
-  "TB_ROOT_CONFIG_URL": "https://192.168.0.23:9000/tb-root-config.js",
-  "TB_CYBERSIO_UI_URL": "https://192.168.0.23:8090/tb-cybersio-ui.js",
+  "TB_CYBERSIO_PLATFORM_SHARED_URL": "https://192.168.0.54:8080/tb-shared.js",
+  "TB_ROOT_CONTAINER_CYBERSIO_URL": "https://192.168.0.54:8081/tb-root-container-cybersio.js",
+  "TB_ROOT_CONFIG_URL": "https://192.168.0.54:9000/tb-root-config.js",
+  "TB_CYBERSIO_UI_URL": "https://192.168.0.54:8090/tb-cybersio-ui.js",
   "TB_CHATBOT_UI_URL": "https://192.168.0.23:8091/tb-chatBot-ui.js",
   "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.23:9000/cybersio",
 
-  "BACKEND_URL": "https://192.168.0.20:5002",
+  "BACKEND_URL": "https://192.168.0.19:9007",
   "BACKEND_URLS": [
-    "https://192.168.0.20:5002"
+    "https://192.168.0.19:9007"
   ],
   "SSO_BACKEND_URL": "https://192.168.0.182:9007",
   "SSO_BACKEND_URLS": [
@@ -17,11 +17,9 @@
   ],
   "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.182:9007/api/auth/sso/tbiam/callback",
 
-  "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
+  "TB_SIEM_UI_URL": "https://192.168.0.20:8082/tb-siem-ui.js",
   "TB_SIEM_UI_URLS": [
-    "https://192.168.0.23:8082/tb-siem-ui.js",
-    "https://192.168.0.20:8082/tb-siem-ui.js",
-    "https://192.168.0.181:8001/tb-siem-ui.js"
+    "https://192.168.0.20:8082/tb-siem-ui.js"
   ],
   "TB_PAM_UI_URL": "https://192.168.0.54:8083/tb-pam-ui.js",
   "TB_PAM_UI_URLS": [
@@ -61,7 +59,7 @@
   ],
   "TB_SOAR_UI_URL": "https://192.168.0.23:9005/tb-soar-ui.js",
   "TB_SOAR_UI_URLS": [
-    
+
     "https://192.168.0.23:9005/tb-soar-ui.js"
   ],
   "TB_PATCH_UI_URL": "https://192.168.0.32:8070/tb-patch-ui.js",
