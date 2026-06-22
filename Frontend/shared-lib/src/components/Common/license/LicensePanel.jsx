@@ -4,6 +4,20 @@ import { fetchConfig } from '../../../config';
 import { useUser } from '../contexts/UserContext';
 import { getLicenseStatus } from './getLicenseStatus';
 import { getLicenseDetailRows, getCapacityDisplayItems } from './licenseProductFields';
+import {
+  PRODUCT_LIVE_SSE,
+  PRODUCT_LIVE_REST,
+  parseLiveSsePayload,
+  mergeLiveCapacityOverrides,
+  getLicensedProductIds,
+  getRestUtilizationProductIds,
+  getToolLiveRestPollTargets,
+  hasLicensedProduct,
+  getLiveCapacityOverrides,
+  buildUtilizationRestUrl,
+  buildToolLiveRestUrl,
+  LIVE_UTILIZATION_REST_POLL_MS,
+} from './licenseLiveMetrics';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -21,7 +35,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   const token = useMemo(() => localStorage.getItem('access_token') || '', []);
   const [epsMap, setEpsMap] = useState({});
   const [products, setProducts] = useState([]);
-  const [nacTotalNodes, setNacTotalNodes] = useState(null);
+  const [liveMetricsByProductId, setLiveMetricsByProductId] = useState({});
   const [utilizationMap, setUtilizationMap] = useState({});
   const fetchConfigData = async () => {
     try {
@@ -153,10 +167,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       const streamToken = localStorage.getItem("access_token");
       if (!products || products.length === 0) return;
 
-      if (!products.includes("nac")) {
-        setNacTotalNodes(null);
-      }
-
       // If SIEM exists
       if (products.includes("dashboard")) {
         const siemStream = startEpsStream(
@@ -173,26 +183,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         );
         streams.push(syslogStream);
       }
-
-      // NAC enabled in config: current assets = total_nodes from dashboard_status SSE
-      if (products.includes("nac") && baseUrl && streamToken) {
-        const nacUrl = `${baseUrl.replace(/\/$/, "")}/v1/tbnac/dashboard_status?token=${encodeURIComponent(streamToken)}`;
-        const nacStream = new EventSource(nacUrl);
-        nacStream.onmessage = (event) => {
-          try {
-            const parsed = JSON.parse(event.data);
-            const total = parsed?.data?.total_nodes;
-            if (total != null) setNacTotalNodes(Number(total));
-          } catch (e) {
-            console.error("Bad NAC dashboard_status event", e);
-          }
-        };
-        nacStream.onerror = (err) => {
-          console.error("NAC dashboard_status SSE error", err);
-          nacStream.close();
-        };
-        streams.push(nacStream);
-      }
     };
     init();
     return () => {
@@ -200,6 +190,156 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       setSiemEps(null);
     };
   }, [products.length, setSiemEps]);
+
+  useEffect(() => {
+    let streams = [];
+    const baseUrl = localStorage.getItem("BACKEND_URL");
+    const streamToken = localStorage.getItem("access_token");
+    const licensedProductIds = getLicensedProductIds(licenses);
+
+    Object.entries(PRODUCT_LIVE_SSE).forEach(([productId, config]) => {
+      const productIdNum = Number(productId);
+
+      if (!licensedProductIds.has(productIdNum)) {
+        setLiveMetricsByProductId((prev) => {
+          if (prev[productId] == null) return prev;
+          const next = { ...prev };
+          delete next[productId];
+          return next;
+        });
+        return;
+      }
+
+      if (!baseUrl || !streamToken) return;
+
+      const streamUrl = `${baseUrl.replace(/\/$/, '')}${config.ssePath}?token=${encodeURIComponent(streamToken)}`;
+      const liveStream = new EventSource(streamUrl);
+      liveStream.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data);
+          const metrics = parseLiveSsePayload(productId, parsed);
+          if (metrics) {
+            setLiveMetricsByProductId((prev) => ({ ...prev, [productId]: metrics }));
+          }
+        } catch (e) {
+          console.error(`Live metrics SSE parse error (product ${productId})`, e);
+        }
+      };
+      liveStream.onerror = (err) => {
+        console.error(`Live metrics SSE error (product ${productId})`, err);
+        liveStream.close();
+      };
+      streams.push(liveStream);
+    });
+
+    return () => {
+      streams.forEach((stream) => stream?.close());
+    };
+  }, [licenses]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const intervals = [];
+    const baseUrl = localStorage.getItem("BACKEND_URL");
+    const restProductIds = getRestUtilizationProductIds(licenses);
+
+    if (!baseUrl || !token || restProductIds.length === 0) {
+      return undefined;
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+
+    const pollUtilization = async (productId) => {
+      try {
+        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), { headers });
+        if (!res.ok || cancelled) return;
+
+        const data = await res.json();
+        if (!data?.license_id || cancelled) return;
+
+        setUtilizationMap((prev) => ({
+          ...prev,
+          [data.license_id]: data,
+        }));
+      } catch (e) {
+        console.error(`License utilization REST poll failed (product ${productId})`, e);
+      }
+    };
+
+    restProductIds.forEach((productId) => {
+      pollUtilization(productId);
+      intervals.push(
+        setInterval(() => pollUtilization(productId), LIVE_UTILIZATION_REST_POLL_MS)
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      intervals.forEach((id) => clearInterval(id));
+    };
+  }, [licenses, token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const intervals = [];
+    const baseUrl = localStorage.getItem("BACKEND_URL");
+    const licensedProductIds = getLicensedProductIds(licenses);
+    const pollTargets = getToolLiveRestPollTargets(licenses);
+
+    Object.keys(PRODUCT_LIVE_REST).forEach((productId) => {
+      if (!licensedProductIds.has(Number(productId))) {
+        setLiveMetricsByProductId((prev) => {
+          if (prev[productId] == null) return prev;
+          const next = { ...prev };
+          delete next[productId];
+          return next;
+        });
+      }
+    });
+
+    if (!baseUrl || !token || pollTargets.length === 0) {
+      return undefined;
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+
+    pollTargets.forEach(({ productId, restPath, extract }) => {
+      const pollSource = async () => {
+        const url = buildToolLiveRestUrl(baseUrl, restPath);
+        if (!url) return;
+
+        try {
+          const res = await fetch(url, { headers });
+          if (!res.ok || cancelled) return;
+
+          const body = await res.json();
+          const partial = extract(body);
+          if (!partial || typeof partial !== 'object') return;
+
+          setLiveMetricsByProductId((prev) => ({
+            ...prev,
+            [productId]: mergeLiveCapacityOverrides(prev[productId], partial),
+          }));
+        } catch (e) {
+          console.error(`Tool live metrics REST poll failed (${restPath})`, e);
+        }
+      };
+
+      pollSource();
+      intervals.push(setInterval(pollSource, LIVE_UTILIZATION_REST_POLL_MS));
+    });
+
+    return () => {
+      cancelled = true;
+      intervals.forEach((id) => clearInterval(id));
+    };
+  }, [licenses, token]);
 
   const formatDate = (value) => {
     if (!value) return '-';
@@ -443,8 +583,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                   <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
                     <div className="text-gray-500 dark:text-gray-400">Current assets</div>
                     <div className="font-medium text-gray-900 dark:text-gray-100">
-                      {products.includes("nac")
-                        ? (nacTotalNodes != null ? nacTotalNodes : "-")
+                      {hasLicensedProduct(licenses, 7)
+                        ? (getLiveCapacityOverrides(7, liveMetricsByProductId[7])?.max_enterprise_entities ?? "-")
                         : (platformLicense.current_assets ?? "-")}
                     </div>
                   </div>
@@ -465,6 +605,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                   const { featureRows } = getLicenseDetailRows(lic, utilSnapshot);
                   const capacityItems = getCapacityDisplayItems(lic, utilSnapshot, {
                     skipEpsStorage: showEpsSection,
+                    liveMetrics: liveMetricsByProductId[lic.product_id] ?? null,
                   });
                   const licenseStatus = getLicenseStatus(eps);
                   const licenseMaxEPS = parseFloat(eps?.licenseMaxEPS || 0);

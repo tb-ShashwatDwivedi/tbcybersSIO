@@ -13,8 +13,6 @@ function getProductId(req) {
   const envVal = process.env.TBIAM_PRODUCT_ID;
   if (envVal) {
     const parsed = parseInt(envVal, 10);
-    console.log("-----------------parsed--------------------",parsed);
-    console.log("-----------------Number.isNaN(parsed)--------------------",Number.isNaN(parsed));
     if (!Number.isNaN(parsed)) return parsed;
   }
   // return null;
@@ -27,9 +25,7 @@ function getProductIdSIEM(req) {
   }
   const envVal = process.env.TBSIEM_PRODUCT_ID;
   if (envVal) {
-    const parsed = parseInt(envVal, 10);
-    console.log("-----------------parsed--------------------",parsed);
-    console.log("-----------------Number.isNaN(parsed)--------------------",Number.isNaN(parsed));
+    const parsed = parseInt(envVal, 10);;
     if (!Number.isNaN(parsed)) return parsed;
   }
   // return null;
@@ -39,10 +35,8 @@ async function getActiveLicenseByProduct(productId) {
   const id = Number(productId);
   if (productId == null || productId === '' || !Number.isFinite(id)) {
 
-    console.log("-----------------productId0--------------------",productId);
     return null;
   }
-  console.log("-----------------productId1--------------------",productId);
   const sql = `
     SELECT
       pl.*,
@@ -61,18 +55,15 @@ async function getActiveLicenseByProduct(productId) {
     LIMIT 1
   `;
   const { rows } = await query(sql, [id]);
-  console.log("-----------------rows--------------------",rows);
   return rows[0] || null;
 }
 
 async function countUsers(productId) {
-  console.log("-----------------productId--------------------",productId);
   const { rows } = await query(`SELECT current_users::int AS c FROM products WHERE product_id = $1`, [productId]);
   // const { rows } = await query(`SELECT COUNT(*)::int AS c FROM users WHERE is_deleted = false`);
   return rows[0]?.c || 0;
 }
 async function countUsersSIEM(productId) {
-  console.log("-----------------productId--------------------",productId);
 
   const { rows } = await query(`SELECT COUNT(*)::int AS c FROM users WHERE is_deleted = false`);
   return rows[0]?.c || 0;
@@ -125,8 +116,6 @@ async function ensureWithinLimit(req, { type, assetKind }) {
 
   if (type === 'user' && lic.max_users != null) {
     const used = await countUsers(productId);
-    console.log("-----------------used--------------------",used);
-    console.log("-----------------lic.max_users--------------------",lic.max_users);
     if (used >= lic.max_users) {
       const e = new Error('User limit reached');
       e.status = lic.enforcement_mode === 'soft' ? 429 : 403;
@@ -184,8 +173,6 @@ async function ensureWithinLimitSIEM(req, { type, assetKind }) {
 
 
   if (type === 'user' && lic.max_users != null) {
-    console.log("-----------------used--------------------",used);
-    console.log("-----------------lic.max_users--------------------",lic.max_users);
     if (used >= lic.max_users) {
       const e = new Error('User limit reached');
       e.status = lic.enforcement_mode === 'soft' ? 429 : 403;

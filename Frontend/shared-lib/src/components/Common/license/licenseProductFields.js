@@ -1,3 +1,5 @@
+import { getLiveCapacityOverrides } from './licenseLiveMetrics';
+
 const PRODUCT_ID_MAP = {
   1: 'TBSIEM',
   2: 'TBSYSLOG',
@@ -162,7 +164,31 @@ export function getLicenseDetailRows(license = {}, utilSnapshot = null) {
   return { capacityRows, featureRows, infoRows };
 }
 
-export function getCapacityDisplayItems(license = {}, utilSnapshot = null, { skipEpsStorage = false } = {}) {
+const applyLiveCapacityOverrides = (items, license, liveMetrics) => {
+  if (!liveMetrics || !items?.length) return items;
+
+  const overrides = getLiveCapacityOverrides(license.product_id, liveMetrics);
+  if (!Object.keys(overrides).length) return items;
+
+  return items.map((item) => {
+    const liveCurrent = overrides[item.key];
+    if (liveCurrent == null) return item;
+
+    const current = Number(liveCurrent) || 0;
+    const max = item.max;
+    return {
+      ...item,
+      current,
+      percent: max > 0 ? Math.round((current / max) * 1000) / 10 : 0,
+    };
+  });
+};
+
+export function getCapacityDisplayItems(
+  license = {},
+  utilSnapshot = null,
+  { skipEpsStorage = false, liveMetrics = null } = {}
+) {
   const productKey = getProductKey(license);
   if (PRODUCTS_WITHOUT_UTILIZATION_CARD.has(productKey)) {
     return [];
@@ -170,8 +196,9 @@ export function getCapacityDisplayItems(license = {}, utilSnapshot = null, { ski
 
   const { capacityRows } = getLicenseDetailRows(license, utilSnapshot);
 
+  let items;
   if (utilSnapshot?.utilization?.length > 0) {
-    return utilSnapshot.utilization.map((item) => ({
+    items = utilSnapshot.utilization.map((item) => ({
       key: item.attribute,
       label: item.label,
       currentLabel: item.currentLabel,
@@ -179,11 +206,11 @@ export function getCapacityDisplayItems(license = {}, utilSnapshot = null, { ski
       current: item.current ?? 0,
       percent: item.percent ?? (item.maximum > 0 ? Math.round(((item.current ?? 0) / item.maximum) * 1000) / 10 : 0),
     }));
+  } else if (skipEpsStorage) {
+    items = capacityRows.filter((row) => !['eps_value', 'storage_value'].includes(row.key));
+  } else {
+    items = capacityRows;
   }
 
-  if (skipEpsStorage) {
-    return capacityRows.filter((row) => !['eps_value', 'storage_value'].includes(row.key));
-  }
-
-  return capacityRows;
+  return applyLiveCapacityOverrides(items, license, liveMetrics);
 }
