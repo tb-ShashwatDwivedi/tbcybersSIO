@@ -47,13 +47,21 @@ const storePendingContext = (jti, payload) => {
   });
 };
 
-const consumePendingContext = (jti) => {
+const peekPendingContext = (jti) => {
   const entry = pendingLoginContext.get(jti);
-  pendingLoginContext.delete(jti);
-  if (!entry || Date.now() > entry.expiresAt) {
+  if (!entry) {
+    return null;
+  }
+  if (Date.now() > entry.expiresAt) {
+    pendingLoginContext.delete(jti);
     return null;
   }
   return entry;
+};
+
+/** Remove pending login context only after successful MFA verification. */
+const releasePendingContext = (jti) => {
+  pendingLoginContext.delete(jti);
 };
 
 const assertMfaLicensed = async () => {
@@ -212,7 +220,7 @@ const verifyEnrollmentOtp = async ({
   finalizeLogin,
   auditMeta = {},
 }) => {
-  const ctx = consumePendingContext(decodedChallenge.jti);
+  const ctx = peekPendingContext(decodedChallenge.jti);
   if (!ctx) {
     throw new ApiError(401, 'MFA challenge expired', true, '', 'MFA_CHALLENGE_EXPIRED');
   }
@@ -245,6 +253,8 @@ const verifyEnrollmentOtp = async ({
     throw new ApiError(401, 'Invalid authentication code', true, '', 'MFA_INVALID_OTP');
   }
 
+  releasePendingContext(decodedChallenge.jti);
+
   await markEnrollmentVerified(user.user_id, check.usedStep);
 
   await writeMfaAudit({
@@ -264,7 +274,7 @@ const verifyLoginOtp = async ({
   finalizeLogin,
   auditMeta = {},
 }) => {
-  const ctx = consumePendingContext(decodedChallenge.jti);
+  const ctx = peekPendingContext(decodedChallenge.jti);
   if (!ctx) {
     throw new ApiError(401, 'MFA challenge expired', true, '', 'MFA_CHALLENGE_EXPIRED');
   }
@@ -299,6 +309,8 @@ const verifyLoginOtp = async ({
     });
     throw new ApiError(401, 'Invalid authentication code', true, '', 'MFA_INVALID_OTP');
   }
+
+  releasePendingContext(decodedChallenge.jti);
 
   await updateLastUsedStep(user.user_id, check.usedStep);
 

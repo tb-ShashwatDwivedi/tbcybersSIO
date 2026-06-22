@@ -2105,6 +2105,12 @@ const registerUser = async (userData) => {
 
       await client.query('COMMIT');
 
+      await createTbpamUserSafe({
+        username,
+        password,
+        disabled: user_active_status === false
+      });
+
       user.roles = userRoles;
       user.groups = userGroups;
 
@@ -3271,6 +3277,255 @@ const normalizeForwardedFor = (forwardedFor) => {
   return first.replace(/^::ffff:/i, '') || null;
 };
 
+const resolveGatewayBaseUrl = () => {
+  const explicit = (process.env.TBPAM_GATEWAY_BASE_URL || '').trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+
+  const port = Number(process.env.PORT) || 9007;
+  const protocol = (process.env.HTTPS_KEY && process.env.HTTPS_CERT) ? 'https' : 'http';
+  return `${protocol}://127.0.0.1:${port}`;
+};
+
+const extractTbpamAuthToken = (response) => {
+  if (!response) return null;
+  if (typeof response === 'string') return response;
+  if (typeof response.authToken === 'string') return response.authToken;
+  if (response.data?.authToken) return response.data.authToken;
+  if (typeof response.data === 'string') return response.data;
+  return null;
+};
+
+const resolveTbpamAdminToken = async () => {
+  const staticToken = (process.env.TBPAM_ADMIN_TOKEN || '').trim();
+  if (staticToken) return staticToken;
+
+  const coreUsername = (process.env.TBPAM_CORE_USERNAME || '').trim();
+  const corePassword = process.env.TBPAM_CORE_PASSWORD;
+  if (!coreUsername || corePassword == null || corePassword === '') {
+    logger.warn('TBPAM user sync skipped: no TBPAM_ADMIN_TOKEN or TBPAM_CORE credentials configured');
+    return null;
+  }
+
+  const tokenResponse = await getTbpamToken(coreUsername, corePassword, {
+    forwardedFor: '127.0.0.1',
+    nonFatal: true
+  });
+  return extractTbpamAuthToken(tokenResponse);
+};
+
+/**
+ * Best-effort TBPAM user provisioning via gateway POST /v1/tbpam/users.
+ * Never throws — registration must succeed even when TBPAM is unavailable.
+ */
+const createTbpamUserSafe = async ({ username, password, disabled = false }) => {
+  if ((process.env.TBPAM_SYNC_ON_REGISTER || 'true').toLowerCase() === 'false') {
+    return { synced: false, reason: 'disabled' };
+  }
+
+  try {
+    const tbpamToken = await resolveTbpamAdminToken();
+    if (!tbpamToken) {
+      return { synced: false, reason: 'no_admin_token' };
+    }
+
+    const url = `${resolveGatewayBaseUrl()}/v1/tbpam/users`;
+    const requestOptions = {
+      method: 'POST',
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        tbpam_token: tbpamToken
+      },
+      data: {
+        username,
+        disabled: Boolean(disabled),
+        attributes: {},
+        password
+      },
+      timeout: 20000,
+      validateStatus: () => true
+    };
+
+    if (url.startsWith('https://')) {
+      requestOptions.httpsAgent = httpsAgent;
+    }
+
+    const response = await axios(requestOptions);
+
+    if (response.status >= 200 && response.status < 300) {
+      logger.info('TBPAM user created during registration', {
+        username,
+        status: response.status
+      });
+      return { synced: true, status: response.status, data: response.data };
+    }
+
+    logger.warn('TBPAM user creation returned non-success status', {
+      username,
+      status: response.status,
+      message: response.data?.message || response.statusText
+    });
+    return {
+      synced: false,
+      reason: 'api_error',
+      status: response.status,
+      data: response.data
+    };
+  } catch (error) {
+    logger.error('TBPAM user creation failed during registration (non-fatal)', {
+      username,
+      error: error.message
+    });
+    return { synced: false, reason: 'exception', error: error.message };
+  }
+};
+
+/**
+ * Best-effort TBPAM password sync via gateway PUT /v1/tbpam/users/:username.
+ * Never throws — user update must succeed even when TBPAM is unavailable.
+ */
+const updateTbpamUserPasswordSafe = async ({ username, password }) => {
+  if ((process.env.TBPAM_SYNC_ON_UPDATE || 'true').toLowerCase() === 'false') {
+    return { synced: false, reason: 'disabled' };
+  }
+
+  const tbpamUsername = String(username || '').trim();
+  if (!tbpamUsername || !password) {
+    return { synced: false, reason: 'missing_fields' };
+  }
+
+  try {
+    const tbpamToken = await resolveTbpamAdminToken();
+    if (!tbpamToken) {
+      return { synced: false, reason: 'no_admin_token' };
+    }
+
+    const url = `${resolveGatewayBaseUrl()}/v1/tbpam/users/${encodeURIComponent(tbpamUsername)}`;
+    const requestOptions = {
+      method: 'PUT',
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        tbpam_token: tbpamToken
+      },
+      data: {
+        username: tbpamUsername,
+        attributes: {},
+        password
+      },
+      timeout: 20000,
+      validateStatus: () => true
+    };
+
+    if (url.startsWith('https://')) {
+      requestOptions.httpsAgent = httpsAgent;
+    }
+
+    const response = await axios(requestOptions);
+
+    if (response.status >= 200 && response.status < 300) {
+      logger.info('TBPAM user password updated', {
+        username: tbpamUsername,
+        status: response.status
+      });
+      return { synced: true, status: response.status, data: response.data };
+    }
+
+    logger.warn('TBPAM password update returned non-success status', {
+      username: tbpamUsername,
+      status: response.status,
+      message: response.data?.message || response.statusText
+    });
+    return {
+      synced: false,
+      reason: 'api_error',
+      status: response.status,
+      data: response.data
+    };
+  } catch (error) {
+    logger.error('TBPAM password update failed (non-fatal)', {
+      username: tbpamUsername,
+      error: error.message
+    });
+    return { synced: false, reason: 'exception', error: error.message };
+  }
+};
+
+/**
+ * Best-effort TBPAM user removal via gateway DELETE /v1/tbpam/users/:username.
+ * Never throws — user deletion must succeed even when TBPAM is unavailable.
+ */
+const deleteTbpamUserSafe = async ({ username, jwtToken }) => {
+  if ((process.env.TBPAM_SYNC_ON_DELETE || 'true').toLowerCase() === 'false') {
+    return { synced: false, reason: 'disabled' };
+  }
+
+  const tbpamUsername = String(username || '').trim();
+  if (!tbpamUsername) {
+    return { synced: false, reason: 'missing_username' };
+  }
+
+  try {
+    const tbpamToken = await resolveTbpamAdminToken();
+    if (!tbpamToken) {
+      return { synced: false, reason: 'no_admin_token' };
+    }
+
+    const url = `${resolveGatewayBaseUrl()}/v1/tbpam/users/${encodeURIComponent(tbpamUsername)}`;
+    const headers = {
+      Accept: 'application/json',
+      tbpam_token: tbpamToken
+    };
+
+    const bearer = String(jwtToken || '').trim();
+    if (bearer) {
+      headers.Authorization = bearer.startsWith('Bearer ') ? bearer : `Bearer ${bearer}`;
+    }
+
+    const requestOptions = {
+      method: 'DELETE',
+      url,
+      headers,
+      timeout: 20000,
+      validateStatus: () => true
+    };
+
+    if (url.startsWith('https://')) {
+      requestOptions.httpsAgent = httpsAgent;
+    }
+
+    const response = await axios(requestOptions);
+
+    if (response.status >= 200 && response.status < 300) {
+      logger.info('TBPAM user deleted', {
+        username: tbpamUsername,
+        status: response.status
+      });
+      return { synced: true, status: response.status, data: response.data };
+    }
+
+    logger.warn('TBPAM user deletion returned non-success status', {
+      username: tbpamUsername,
+      status: response.status,
+      message: response.data?.message || response.statusText
+    });
+    return {
+      synced: false,
+      reason: 'api_error',
+      status: response.status,
+      data: response.data
+    };
+  } catch (error) {
+    logger.error('TBPAM user deletion failed (non-fatal)', {
+      username: tbpamUsername,
+      error: error.message
+    });
+    return { synced: false, reason: 'exception', error: error.message };
+  }
+};
+
 /**
  * GET /v1/tbpam/getAuthToken — Guacamole auth (public; X-Forwarded-For required).
  */
@@ -3519,6 +3774,13 @@ const updateUser = async (userId, userData, token) => {
 
     await query('COMMIT', [], { isWrite: true });
 
+    if (password) {
+      await updateTbpamUserPasswordSafe({
+        username: userResult.rows[0].user_name,
+        password
+      });
+    }
+
     logger.info('User updated successfully', {
       userId,
       username,
@@ -3578,6 +3840,11 @@ const deleteUser = async (userId, roles, token) => {
     );
 
     await query('COMMIT', [], { isWrite: true });
+
+    await deleteTbpamUserSafe({
+      username: result.rows[0].user_name,
+      jwtToken: token
+    });
 
     logger.info('User deleted successfully', {
       userId,
