@@ -19,7 +19,7 @@ import {
   mfaVerifyEnrollment,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
-
+ 
 function Login(props) {
   const { login, applyCyberSioLoginSession } = useSharedUser();
   const navigate = useNavigate();
@@ -47,7 +47,7 @@ function Login(props) {
   const [cybersioMfaOtp, setCybersioMfaOtp] = useState("");
   const [cybersioMfaError, setCybersioMfaError] = useState("");
   const [useLdap, setUseLdap] = useState(false);
-
+ 
   const isPrivateIP = (ip) => {
     if (!ip) return false
     if (ip.startsWith('192.168.')) return true
@@ -55,7 +55,7 @@ function Login(props) {
     if (/^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(ip)) return true
     return false
   }
-
+ 
   const getLocalIP = () => {
     return new Promise(async (resolve, reject) => {
       try {
@@ -73,16 +73,16 @@ function Login(props) {
         } catch (mediaError) {
           console.warn('⚠️ Could not get media stream, trying without:', mediaError.message)
         }
-
+ 
         const config = {
           iceServers: [
             { urls: 'stun:stun.l.google.com:19302' },
             { urls: 'stun:global.stun.twilio.com:3478' }
           ]
         }
-
+ 
         const pc = new RTCPeerConnection(config)
-
+ 
         // Add audio track if we got it (triggers better ICE gathering)
         if (stream) {
           stream.getTracks().forEach(track => {
@@ -92,34 +92,34 @@ function Login(props) {
           // Fallback: create data channel
           pc.createDataChannel('')
         }
-
+ 
         const privateIPs = new Set()
         let resolved = false
-
+ 
         pc.onicecandidate = (event) => {
           if (!event || !event.candidate || !event.candidate.candidate) {
             return
           }
-
+ 
           const candidate = event.candidate.candidate
           console.log('ICE Candidate:', candidate)
-
+ 
           const ipRegex = /([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})/g
           const matches = candidate.match(ipRegex)
-
+ 
           if (matches) {
             matches.forEach(ip => {
               if (isPrivateIP(ip)) {
                 privateIPs.add(ip)
-
+ 
                 if (!resolved) {
                   resolved = true
-
+ 
                   // Stop media stream
                   if (stream) {
                     stream.getTracks().forEach(track => track.stop())
                   }
-
+ 
                   pc.close()
                   resolve(ip)
                 }
@@ -127,34 +127,34 @@ function Login(props) {
             })
           }
         }
-
+ 
         pc.onicegatheringstatechange = () => {
-
+ 
           if (pc.iceGatheringState === 'complete' && !resolved) {
             if (privateIPs.size > 0) {
               resolved = true
-
+ 
               if (stream) {
                 stream.getTracks().forEach(track => track.stop())
               }
-
+ 
               pc.close()
               resolve(Array.from(privateIPs)[0])
             }
           }
         }
-
+ 
         // Create offer to start ICE gathering
         const offer = await pc.createOffer()
         await pc.setLocalDescription(offer)
-
+ 
         // Timeout
         setTimeout(() => {
           if (!resolved) {
             if (stream) {
               stream.getTracks().forEach(track => track.stop())
             }
-
+ 
             if (privateIPs.size > 0) {
               resolved = true
               pc.close()
@@ -165,58 +165,58 @@ function Login(props) {
             }
           }
         }, 5000)
-
+ 
       } catch (error) {
         console.error('Error in getLocalIP:', error)
         reject(error)
       }
     })
   }
-
-
-
+ 
+ 
+ 
   const detectIPs = async () => {
     setLoading(true)
-
+ 
     try {
       // Get local IP
       const local = await getLocalIP()
       setLocalIP(local)
-
-
-
+ 
+ 
+ 
     } catch (error) {
       console.log(error)
     } finally {
       setLoading(false)
     }
   }
-
+ 
   useEffect(() => {
     detectIPs()
   }, [])
-
-
-
+ 
+ 
+ 
   const [realms, setRealms] = useState([]);
   /** Default `master` so SSO works even if the realms API fails or returns []. */
   const [selectedRealm, setSelectedRealm] = useState("master");
   const [realmsLoading, setRealmsLoading] = useState(false);
   const [realmsError, setRealmsError] = useState(null);
-
+ 
   useEffect(() => {
     if (loginError) {
       setCaptchaValue(generateCaptcha());
     }
   }, [loginError]);
-
+ 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.get("sso_error")) {
       setError("Sign-in could not be completed. Try again or contact support.");
     }
   }, [location.search]);
-
+ 
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -244,7 +244,7 @@ function Login(props) {
       cancelled = true;
     };
   }, []);
-
+ 
   // Handle input changes
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -259,13 +259,13 @@ function Login(props) {
       setTotpValue(value);
     }
   };
-
+ 
   // Refresh captcha
   const refreshCaptcha = () => {
     setCaptchaValue(generateCaptcha());
     setInputCaptcha("");
   };
-
+ 
   // Handle login submission (traditional)
   const openCybersioMfaEnrollment = async (mfaToken) => {
     setCybersioMfaMode("enroll");
@@ -281,7 +281,7 @@ function Login(props) {
       );
     }
   };
-
+ 
   const openCybersioMfaVerify = async (mfaToken) => {
     setCybersioMfaMode("verify");
     setCybersioMfaToken(mfaToken);
@@ -297,7 +297,7 @@ function Login(props) {
       );
     }
   };
-
+ 
   const completeCybersioMfa = async () => {
     if (!cybersioMfaToken || cybersioMfaOtp.length !== 6) return;
     setCybersioMfaError("");
@@ -311,13 +311,26 @@ function Login(props) {
       setIsLoading(false);
       navigate("/siem/dashboard");
     } catch (error) {
-      setCybersioMfaError(
-        error?.response?.data?.message || "Invalid authentication code"
-      );
+      const errorCode = error?.response?.data?.code;
+      const errorMessage =
+        error?.response?.data?.message || "Invalid authentication code";
+ 
+      if (errorCode === "MFA_CHALLENGE_EXPIRED") {
+        setCybersioMfaError(
+          "MFA session expired. Please sign in again with your password."
+        );
+        setCybersioMfaMode(null);
+        setCybersioMfaToken("");
+        setCybersioMfaQr("");
+        setCybersioMfaOtp("");
+      } else {
+        setCybersioMfaError(errorMessage);
+        setCybersioMfaOtp("");
+      }
       setIsLoading(false);
     }
   };
-
+ 
   const handleLogin = async () => {
     try {
       console.log(hideQr)
@@ -334,7 +347,7 @@ function Login(props) {
         hideQr ? totpValue : undefined,
         useLdap
       );
-
+ 
     } catch (error) {
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoading(false);
@@ -347,9 +360,9 @@ function Login(props) {
           return;
         }
       }
-
+ 
       console.error("Login error:", error);
-
+ 
       const errData = error?.response?.data?.data;
       console.log(errData)
       if (
@@ -365,17 +378,17 @@ function Login(props) {
         setHideQr(true)
         setIsLoading(false);
       }
-
+ 
       setError("Login failed. Please try again.");
       setIsLoading(false);
     }
   };
-
+ 
   const handleVerifyTotp = async () => {
     try {
       setTotpError("");
-
-
+ 
+ 
       await login(
         loginValue,
         passwordValue,
@@ -389,16 +402,16 @@ function Login(props) {
         totpCode,
         useLdap
       );
-
+ 
       setShowTotpModal(false);
       setHideQr(false);
-
+ 
     } catch (err) {
       setTotpError("Invalid authentication code");
     }
   };
-
-
+ 
+ 
   const handleTbiamSsoLogin = async () => {
     if (!selectedRealm) {
       setError("Select a realm to continue with SSO.");
@@ -421,7 +434,7 @@ function Login(props) {
       setIsLoading(false);
     }
   };
-
+ 
   return (
     <>
       <div
@@ -434,7 +447,7 @@ function Login(props) {
       >
         {/* Optional overlay for better readability */}
         <div className="absolute inset-0 bg-opacity-10 pointer-events-none" />
-
+ 
         <div className="w-full max-w-sm relative z-10">
           <div className="bg-gray-900 bg-opacity-95 backdrop-blur-md rounded-2xl shadow-xl border border-gray-700 overflow-hidden transition-all">
             {/* Header */}
@@ -449,9 +462,9 @@ function Login(props) {
                 Build Together | Build Smarter
               </p>
             </div>
-
+ 
             {/* Removed login type toggle: SSO button will trigger ROPC */}
-
+ 
             {/* Form */}
             <div className="px-7 py-4">
               <form
@@ -483,7 +496,7 @@ function Login(props) {
                     autoComplete="username"
                   />
                 </div>
-
+ 
                 {/* Password Field */}
                 <div className="space-y-2">
                   <label
@@ -508,7 +521,7 @@ function Login(props) {
                     autoComplete="current-password"
                   />
                 </div>
-
+ 
                 {/* Captcha Field */}
                 <div className="space-y-2">
                   <label
@@ -587,7 +600,7 @@ function Login(props) {
                     </>
                   }
                 </div>
-
+ 
                 {/* Submit Button */}
                 <button
                   type="submit"
@@ -608,11 +621,11 @@ function Login(props) {
                     "Sign In"
                   )}
                 </button>
-
+ 
                 {/* {!isPam && */}
                   <>
                     {/* Divider and SSO Button (ROPC) */}
-
+ 
                     <div className="relative my-6">
                       <div className="absolute inset-0 flex items-center">
                         <div className="w-full border-t border-gray-600"></div>
@@ -623,8 +636,8 @@ function Login(props) {
                         </span>
                       </div>
                     </div>
-
-
+ 
+ 
                 <div className="space-y-2">
                   <label
                     htmlFor="tbiam-sso-realm"
@@ -691,7 +704,7 @@ function Login(props) {
                     <p className="text-xs text-amber-400">{realmsError}</p>
                   )}
                 </div>
-
+ 
                 <button
                   type="button"
                   onClick={handleTbiamSsoLogin}
@@ -712,7 +725,7 @@ function Login(props) {
               </form>
             </div>
           </div>
-
+ 
           {/* Footer */}
           {/* <div className="text-center mt-4">
             <p className="text-xs text-gray-500">
@@ -725,24 +738,24 @@ function Login(props) {
       {showTotpModal && (
         <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-[400px] text-center">
-
+ 
             <h2 className="text-lg text-black font-semibold mb-2">
               Multi-factor authentication enabled
             </h2>
-
+ 
             <>
               <p className="text-sm text-gray-600 mb-4">
                 Scan the QR code using Authenticator App
               </p>
-
+ 
               <img
                 src={totpData.qrCode}
                 alt="QR Code"
                 className="mx-auto mb-4 w-48 h-48"
               />
             </>
-
-
+ 
+ 
             {/* INPUT */}
             <input
               type="text"
@@ -752,11 +765,11 @@ function Login(props) {
               placeholder="Enter 6-digit code"
               className="w-full border p-2 rounded mb-2 text-center text-black"
             />
-
+ 
             {totpError && (
               <p className="text-red-500 text-sm mb-2">{totpError}</p>
             )}
-
+ 
             {/* BUTTONS */}
             <div className="flex gap-2">
               <button
@@ -765,7 +778,7 @@ function Login(props) {
               >
                 Cancel
               </button>
-
+ 
               <button
                 onClick={handleVerifyTotp}
                 disabled={totpCode.length !== 6}
@@ -774,7 +787,7 @@ function Login(props) {
                 Continue
               </button>
             </div>
-
+ 
           </div>
         </div>
       )}
@@ -846,5 +859,7 @@ function Login(props) {
     </>
   );
 }
-
+ 
 export default Login;
+ 
+ 
