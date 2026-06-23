@@ -74,6 +74,17 @@ export function PlatformLicenseForm({
 
       <FormSelect size="sm" label="Status" options={statusOptions} value={values.status} onChange={(e) => onChange('status', e.target.value)} />
       {/* <FormSelect label="Enforcement Mode" options={enforcementOptions} value={values.enforcement_mode} onChange={(e) => onChange('enforcement_mode', e.target.value)} /> */}
+      <label className="md:col-span-2 flex items-center gap-3 rounded border border-gray-200 dark:border-gray-700 px-3 py-2">
+        <input
+          type="checkbox"
+          checked={Boolean(values.mfa_capability)}
+          onChange={(e) => onChange('mfa_capability', e.target.checked)}
+          className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+        />
+        <span className="text-sm text-gray-700 dark:text-gray-200">
+          Enable MFA capability
+        </span>
+      </label>
       <div className="md:col-span-2">
         <button
           type="submit"

@@ -41,6 +41,9 @@ const mapLicenseToPlatformForm = (lic) => ({
   max_users: lic.max_users != null ? String(lic.max_users) : '',
   max_assets: lic.max_assets != null ? String(lic.max_assets) : '',
   status: lic.status || 'active',
+  mfa_capability:
+    lic?.metadata?.mfa_capability === true ||
+    lic?.metadata?.mfa_capability === 'true',
 })
 
 const toNonNegativeIntOrUndefined = (value) => {
@@ -59,7 +62,8 @@ const defaultPlatformForm = {
   max_assets: '',
   status: 'active',
   license_key: '',
-  max_admins: ''
+  max_admins: '',
+  mfa_capability: false,
 }
 
 const defaultProductForm = {
@@ -92,6 +96,10 @@ function Administrations() {
   const [selectedLicense, setSelectedLicense] = React.useState(null)
   const [alreadyAddedProductLicenseIds, setAlreadyAddedProductLicenseIds] = React.useState([])
   const currentProductForm = selectedLicense || productForm
+  const existingPlatformLicense = React.useMemo(
+    () => extractPlatformLicense(platformLicense),
+    [platformLicense]
+  )
 
   
   React.useEffect(() => {
@@ -136,8 +144,49 @@ function Administrations() {
     fetchProducts()
   }, [fetchProducts])
 
-  const handlePlatformChange = (key, value) => {
-    setPlatformForm((prev) => ({ ...prev, [key]: value }))
+  const buildPlatformPayload = (form) => ({
+    end_date: form.end_date,
+    max_users: toNonNegativeIntOrUndefined(form.max_users),
+    max_assets: toNonNegativeIntOrUndefined(form.max_assets),
+    max_admins: toNonNegativeIntOrUndefined(form.max_admins),
+    start_date: form.start_date,
+    status: form.status || undefined,
+    license_key: form.license_key.trim(),
+    metadata: {
+      mfa_capability: Boolean(form.mfa_capability),
+    },
+  })
+
+  const savePlatformLicense = async (form, successMessage) => {
+    const payload = buildPlatformPayload(form)
+    setSubmittingPlatform(true)
+    await postData(API.CREATE_PLATFORM_LICENSE, payload)
+    if (successMessage) {
+      toast.success(successMessage)
+    }
+    setRefreshPlatformLicense((v) => !v)
+  }
+
+  const handlePlatformChange = async (key, value) => {
+    const nextForm = { ...platformForm, [key]: value }
+    setPlatformForm(nextForm)
+
+    // For existing platform licenses, persist MFA toggle immediately.
+    if (
+      key === 'mfa_capability' &&
+      existingPlatformLicense?.license_key &&
+      nextForm.end_date &&
+      nextForm.max_users !== '' &&
+      nextForm.max_assets !== ''
+    ) {
+      try {
+        await savePlatformLicense(nextForm, 'MFA capability updated')
+      } catch (error) {
+        toast.error(error?.response?.data?.message || 'Failed to update MFA capability')
+      } finally {
+        setSubmittingPlatform(false)
+      }
+    }
   }
 
   const handleProductChange = (key, value) => {
@@ -153,23 +202,7 @@ function Administrations() {
     try {
       if (!platformForm.end_date) return toast.error('End date is required')
       if (platformForm.max_users === '' || platformForm.max_assets === '') return toast.error('Max users and max assets are required')
-
-      const payload = {
-        end_date: platformForm.end_date,
-        max_users: toNonNegativeIntOrUndefined(platformForm.max_users),
-        max_assets: toNonNegativeIntOrUndefined(platformForm.max_assets),
-        max_admins: toNonNegativeIntOrUndefined(platformForm.max_admins),
-        start_date: platformForm.start_date,
-        status: platformForm.status || undefined,
-        license_key: platformForm.license_key.trim(),
-
-      }
-      console.log("payload", payload);
-
-      setSubmittingPlatform(true)
-      await  postData(API.CREATE_PLATFORM_LICENSE, payload)
-      toast.success('Platform license saved')
-      setRefreshPlatformLicense((v) => !v)
+      await savePlatformLicense(platformForm, 'Platform license saved')
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Failed to create platform license')
     } finally {
