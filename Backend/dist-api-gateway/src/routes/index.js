@@ -614,7 +614,8 @@ registerProxyRoute({
   serviceName: 'TBCHATBOT',
   envVarName: 'TBCHATBOT_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.72:443',
-  healthPath: '/mcp/agent/health'
+  healthPath: '/mcp/agent/health',
+  productId: process.env.ASTRA_AI_PRODUCT_ID,
 });
 
 /**

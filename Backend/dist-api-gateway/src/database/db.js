@@ -405,7 +405,9 @@ const createTableQueries = [
 (6, 'tbIAM', 'Identity Access Management'),
 (7, 'tbNAC', 'Network Access Control'),
 (8, 'tbPATCH', 'Patch Management'),
-(9, 'tbPAM', 'Privileged Access Management')
+(9, 'tbPAM', 'Privileged Access Management'),
+(10, 'Astra AI', 'Astra AI Assistant'),
+(11,'AI SOC','AI SOC Dashboard')
 ON CONFLICT (product_id) DO NOTHING;`,
 
   // i18n translations
