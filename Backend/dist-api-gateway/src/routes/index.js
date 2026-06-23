@@ -550,6 +550,7 @@ registerProxyRoute({
   serviceName: 'TBIAM',
   envVarName: 'TBIAM_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.34:9001',
+  verifyAuth: true,
   productId: process.env.TBIAM_PRODUCT_ID,
   healthPath: '/health'
 });
@@ -612,7 +613,7 @@ registerProxyRoute({
   route: '/mcp',
   serviceName: 'TBCHATBOT',
   envVarName: 'TBCHATBOT_SERVICE_URL',
-  fallbackTarget: 'https://192.168.0.72:5005',
+  fallbackTarget: 'https://192.168.0.72:443',
   healthPath: '/mcp/agent/health'
 });
 
