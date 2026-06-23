@@ -47,6 +47,7 @@ const storePendingContext = (jti, payload) => {
   });
 };
 
+<<<<<<< HEAD
 const peekPendingContext = (jti) => {
   const entry = pendingLoginContext.get(jti);
   if (!entry) {
@@ -54,16 +55,25 @@ const peekPendingContext = (jti) => {
   }
   if (Date.now() > entry.expiresAt) {
     pendingLoginContext.delete(jti);
+=======
+const consumePendingContext = (jti) => {
+  const entry = pendingLoginContext.get(jti);
+  pendingLoginContext.delete(jti);
+  if (!entry || Date.now() > entry.expiresAt) {
+>>>>>>> totp
     return null;
   }
   return entry;
 };
 
+<<<<<<< HEAD
 /** Remove pending login context only after successful MFA verification. */
 const releasePendingContext = (jti) => {
   pendingLoginContext.delete(jti);
 };
 
+=======
+>>>>>>> totp
 const assertMfaLicensed = async () => {
   const result = await query(
     `SELECT metadata
@@ -220,7 +230,11 @@ const verifyEnrollmentOtp = async ({
   finalizeLogin,
   auditMeta = {},
 }) => {
+<<<<<<< HEAD
   const ctx = peekPendingContext(decodedChallenge.jti);
+=======
+  const ctx = consumePendingContext(decodedChallenge.jti);
+>>>>>>> totp
   if (!ctx) {
     throw new ApiError(401, 'MFA challenge expired', true, '', 'MFA_CHALLENGE_EXPIRED');
   }
@@ -253,8 +267,11 @@ const verifyEnrollmentOtp = async ({
     throw new ApiError(401, 'Invalid authentication code', true, '', 'MFA_INVALID_OTP');
   }
 
+<<<<<<< HEAD
   releasePendingContext(decodedChallenge.jti);
 
+=======
+>>>>>>> totp
   await markEnrollmentVerified(user.user_id, check.usedStep);
 
   await writeMfaAudit({
@@ -274,7 +291,11 @@ const verifyLoginOtp = async ({
   finalizeLogin,
   auditMeta = {},
 }) => {
+<<<<<<< HEAD
   const ctx = peekPendingContext(decodedChallenge.jti);
+=======
+  const ctx = consumePendingContext(decodedChallenge.jti);
+>>>>>>> totp
   if (!ctx) {
     throw new ApiError(401, 'MFA challenge expired', true, '', 'MFA_CHALLENGE_EXPIRED');
   }
@@ -310,8 +331,11 @@ const verifyLoginOtp = async ({
     throw new ApiError(401, 'Invalid authentication code', true, '', 'MFA_INVALID_OTP');
   }
 
+<<<<<<< HEAD
   releasePendingContext(decodedChallenge.jti);
 
+=======
+>>>>>>> totp
   await updateLastUsedStep(user.user_id, check.usedStep);
 
   return finalizeLogin(user, ctx.credentials || {}, ctx.loginOptions || {});
