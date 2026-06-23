@@ -7,13 +7,15 @@ const {
   isAccessTokenSessionValid,
   isRefreshTokenSessionValid,
   touchUserSession,
-  trimActiveSessionsForNewLogin
+  trimActiveSessionsForNewLogin,
+  getSessionRemainingSeconds
 } = require('./userSessionValidation');
 const {
   getSessionLifetimeSeconds,
   getAccessTokenExpiresIn,
   getRefreshTokenExpiresIn
 } = require('../utils/sessionTimeout');
+const { getRealmSessionLifetimeSeconds } = require('../utils/realmSessionTimeout');
 const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
 const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
 const { query } = require('../database/db');
@@ -584,13 +586,14 @@ const generateToken = (sessionData) => {
 
   const secret = process.env.JWT_SECRET || 'supersecretkey';
 
-  // const expiresIn =
-  //   (process.env.JWT_EXPIRY && String(process.env.JWT_EXPIRY).trim()) ||
-  //   getAccessTokenExpiresIn() ||
-  //   process.env.JWT_EXPIRES_IN ||
-  //   '15m';
+  const expiresIn =
+    sessionData.session_lifetime_seconds ??
+    ((process.env.JWT_EXPIRY && String(process.env.JWT_EXPIRY).trim()) ||
+      getAccessTokenExpiresIn() ||
+      process.env.JWT_EXPIRES_IN ||
+      '15m');
 
-  return jwt.sign(payload, secret, { expiresIn: '1m' });
+  return jwt.sign(payload, secret, { expiresIn });
 };
 // const generateRefreshToken = (user) => {
 //   const payload = { user_id: user.user_id };
@@ -613,9 +616,10 @@ const generateRefreshToken = (sessionData) => {
     'refreshsecretkey';
 
   const expiresIn =
-    getRefreshTokenExpiresIn() ||
-    process.env.JWT_REFRESH_EXPIRES_IN ||
-    '7d';
+    sessionData.session_lifetime_seconds ??
+    (getRefreshTokenExpiresIn() ||
+      process.env.JWT_REFRESH_EXPIRES_IN ||
+      '7d');
 
   return jwt.sign(payload, secret, { expiresIn });
 };
@@ -1331,7 +1335,10 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     }
   }
 
-  const { session } = await createUserSession(user, reqMeta);
+  const sessionTimeout = await getRealmSessionLifetimeSeconds({ ...user, realm }, { forceRefresh: true });
+  const { session } = await createUserSession(user, reqMeta, {
+    sessionLifetimeSeconds: sessionTimeout.seconds
+  });
   const sessionPayload = {
     ...user,
     session_id: session.session_id,
@@ -1343,7 +1350,8 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     keycloak_realm_roles: user.keycloak_realm_roles || [],
     keycloak_client_roles: user.keycloak_client_roles || {},
     iam_access_token: tokens.access_token,
-    iam_refresh_token: tokens.refresh_token || null
+    iam_refresh_token: tokens.refresh_token || null,
+    session_lifetime_seconds: sessionTimeout.seconds
   };
 
   let rbacCatalogExternalUserProfile = null;
@@ -1390,6 +1398,7 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     realm,
     token,
     refreshToken,
+    sessionTimeout,
     idToken: tokens.id_token || null,
     keycloakAccessToken: tokens.access_token,
     keycloakRefreshToken: tokens.refresh_token,
@@ -2098,14 +2107,20 @@ const registerUser = async (userData) => {
       user.roles = userRoles;
       user.groups = userGroups;
 
-      const { session } = await createUserSession(user, {
-        deviceInfo: userData.deviceInfo || null,
-        ipAddress: userData.ipAddress || null
-      });
+      const sessionTimeout = await getRealmSessionLifetimeSeconds(user, { forceRefresh: true });
+      const { session } = await createUserSession(
+        user,
+        {
+          deviceInfo: userData.deviceInfo || null,
+          ipAddress: userData.ipAddress || null
+        },
+        { sessionLifetimeSeconds: sessionTimeout.seconds }
+      );
       const sessionPayload = {
         ...user,
         session_id: session.session_id,
-        jwt_id: session.jwt_id
+        jwt_id: session.jwt_id,
+        session_lifetime_seconds: sessionTimeout.seconds
       };
 
       const token = generateToken(sessionPayload);
@@ -2115,6 +2130,7 @@ const registerUser = async (userData) => {
         message: 'User created successfully',
         token,
         refreshToken,
+        sessionTimeout,
         user: formatUser(user)
       };
     } catch (error) {
@@ -2357,9 +2373,10 @@ const registerUser = async (userData) => {
  * User login
  */
 
-const createUserSession = async (user, reqMeta = {}) => {
+const createUserSession = async (user, reqMeta = {}, sessionOptions = {}) => {
   const jwtId = crypto.randomUUID();
-  const sessionLifetimeSeconds = getSessionLifetimeSeconds();
+  const sessionLifetimeSeconds =
+    sessionOptions.sessionLifetimeSeconds ?? getSessionLifetimeSeconds();
   const sso = isSsoAccount(user);
 
   await query('BEGIN', [], { isWrite: true });
@@ -2438,11 +2455,21 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     deviceInfo: credentials.deviceInfo || null,
     ipAddress: credentials.ipAddress || null
   };
-  const { session } = await createUserSession(user, sessionMeta);
+  const sessionTimeout = await getRealmSessionLifetimeSeconds(
+    {
+      ...user,
+      realm: user.realm || credentials.realm || user.keycloak_realm
+    },
+    { forceRefresh: true }
+  );
+  const { session } = await createUserSession(user, sessionMeta, {
+    sessionLifetimeSeconds: sessionTimeout.seconds
+  });
   const sessionPayload = {
     ...user,
     session_id: session.session_id,
-    jwt_id: session.jwt_id
+    jwt_id: session.jwt_id,
+    session_lifetime_seconds: sessionTimeout.seconds
   };
 
   let rbacCatalogExternalUserProfile = null;
@@ -2475,6 +2502,7 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     email: user.user_email,
     username: user.user_name,
     useLdap,
+    sessionTimeout,
     tbpamTokenAvailable: !!tbpamToken,
     rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
   });
@@ -2493,6 +2521,7 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     message: 'Login successful',
     token,
     refreshToken,
+    sessionTimeout,
     tbpamToken,
     rbacCatalogExternalUserProfile,
     user: responseUser,
@@ -2554,6 +2583,7 @@ const loginUser = async (credentials) => {
             u.password,
             u.user_active_status,
             u.admin_id,
+            u.realm,
             COALESCE(
               array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
               '{}'::text[]
@@ -2568,7 +2598,7 @@ const loginUser = async (credentials) => {
          LEFT JOIN user_roles ur ON u.user_id = ur.user_id
          LEFT JOIN roles r ON ur.role_id = r.role_id
          WHERE u.user_name = $1 AND u.is_deleted = false
-         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id`,
+         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm`,
         [username]
       );
 
@@ -2695,6 +2725,17 @@ const refreshToken = async (refreshTokenStr, authToken) => {
 
     await touchUserSession(userId, sessionId, accountType);
 
+    const remainingSessionSeconds = await getSessionRemainingSeconds(
+      userId,
+      sessionId,
+      accountType
+    );
+    if (remainingSessionSeconds < 1) {
+      const err = new Error('Session has expired');
+      err.status = 401;
+      throw err;
+    }
+
     let accessDecoded = {};
     if (authToken) {
       try {
@@ -2762,7 +2803,8 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       keycloak_realm_roles:
         accessDecoded.keycloak_realm_roles || user.keycloak_realm_roles || [],
       keycloak_client_roles:
-        accessDecoded.keycloak_client_roles || user.keycloak_client_roles || {}
+        accessDecoded.keycloak_client_roles || user.keycloak_client_roles || {},
+      session_lifetime_seconds: remainingSessionSeconds
     };
 
     const newToken = generateToken(sessionPayload);

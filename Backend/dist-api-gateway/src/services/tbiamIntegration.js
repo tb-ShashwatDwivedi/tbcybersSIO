@@ -2,18 +2,25 @@ const axios = require('axios');
 const https = require('https');
 const config = require('../config/config');
 const logger = require('../utils/logger');
-const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
+const { getHealthyServiceTarget } = require('../utils/healthyServiceTarget');
 
 /**
- * Get TBIAM service URL
+ * Get TBIAM service URL (first healthy target from TBIAM_SERVICE_URL list).
  */
 const getTbiamServiceUrl = async () => {
   try {
-    const isHealthy = await isServiceHealthy('tbiam');
-    if (!isHealthy) {
+    const target = await getHealthyServiceTarget({
+      serviceName: 'tbiam',
+      envVarName: 'TBIAM_SERVICE_URL',
+      fallbackTarget: config.services?.tbiam?.url || 'https://192.168.0.49:9001',
+      healthPath: config.services?.tbiam?.healthEndpoint || '/health'
+    });
+
+    if (!target) {
       throw new Error('TBIAM service is not healthy');
     }
-    return getServiceUrl('tbiam');
+
+    return target;
   } catch (error) {
     logger.error('Failed to get TBIAM service URL', { error: error.message });
     throw error;

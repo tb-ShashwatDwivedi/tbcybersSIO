@@ -456,7 +456,7 @@ router.post('/login',
   validateRequest,
   platformLicenseMiddleware(),
   asyncHandler(async (req, res) => {
-    const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel } = req.body;
+    const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel, realm } = req.body;
     // Local login resolves by user_name; email is optional (username-only is supported).
     const loginUsername = useLdap
       ? username
@@ -479,6 +479,7 @@ router.post('/login',
       password,
       useLdap,
       ldapProviderId,
+      realm,
       guacTotp,
       tbpamForwardedFor,
       ...sessionMetaFromReq(req)
