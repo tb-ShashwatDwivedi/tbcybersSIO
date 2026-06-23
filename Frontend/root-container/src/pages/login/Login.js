@@ -23,7 +23,8 @@ function Login(props) {
   const location = useLocation();
   const [captchaValue, setCaptchaValue] = useState(generateCaptcha());
   const [inputCaptcha, setInputCaptcha] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoginLoading, setIsLoginLoading] = useState(false);
+  const [isSsoLoading, setIsSsoLoading] = useState(false);
   const [loginError, setError] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
   const [loginValue, setLoginValue] = useState("");
@@ -267,7 +268,7 @@ function Login(props) {
         loginValue,
         passwordValue,
         navigate,
-        setIsLoading,
+        setIsLoginLoading,
         setError,
         captchaValue.answer,
         inputCaptcha,
@@ -293,11 +294,11 @@ function Login(props) {
       }
       else if (errData?.translatableMessage?.key === "TOTP.INFO_CODE_REQUIRED") {
         setHideQr(true)
-        setIsLoading(false);
+        setIsLoginLoading(false);
       }
 
       setError("Login failed. Please try again.");
-      setIsLoading(false);
+      setIsLoginLoading(false);
     }
   };
 
@@ -310,7 +311,7 @@ function Login(props) {
         loginValue,
         passwordValue,
         props.history,
-        setIsLoading,
+        setIsLoginLoading,
         setError,
         captchaValue.answer,
         inputCaptcha,
@@ -335,7 +336,7 @@ function Login(props) {
       return;
     }
     try {
-      setIsLoading(true);
+      setIsSsoLoading(true);
       setError(null);
       try {
         localStorage.setItem("tbiam_realm", String(selectedRealm).trim());
@@ -348,9 +349,13 @@ function Login(props) {
     } catch (error) {
       console.error("TB IAM SSO redirect error:", error);
       setError("SSO login failed. Please try again.");
-      setIsLoading(false);
+      setIsSsoLoading(false);
     }
   };
+
+  const isFormDisabled = isLoginLoading || isSsoLoading;
+  const disabledFieldClass =
+    "disabled:cursor-not-allowed disabled:bg-gray-800/40 disabled:text-gray-500 disabled:border-gray-700";
 
   return (
     <>
@@ -411,6 +416,8 @@ function Login(props) {
                     icon={PersonIcon}
                     size="sm"
                     autoComplete="username"
+                    disabled={isFormDisabled}
+                    className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                   />
                 </div>
 
@@ -436,6 +443,8 @@ function Login(props) {
                     showPassword={showPassword}
                     onTogglePassword={() => setShowPassword(!showPassword)}
                     autoComplete="current-password"
+                    disabled={isFormDisabled}
+                    className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                   />
                 </div>
 
@@ -449,13 +458,20 @@ function Login(props) {
                     <span className="text-red-400 ml-1">*</span>
                   </label>
                   <div className="flex items-center gap-2 mb-2">
-                    <div className="flex-1 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 font-mono text-base font-bold text-gray-200 text-center">
+                    <div
+                      className={`flex-1 rounded-lg border px-3 py-2 font-mono text-base font-bold text-center ${
+                        isFormDisabled
+                          ? "bg-gray-800/40 border-gray-700 text-gray-500"
+                          : "bg-gray-800 border-gray-600 text-gray-200"
+                      }`}
+                    >
                       {captchaValue.question} = ?
                     </div>
                     <button
                       type="button"
                       onClick={refreshCaptcha}
-                      className="p-2 text-gray-400 hover:text-gray-200 hover:bg-gray-800 rounded-lg transition-colors"
+                      disabled={isFormDisabled}
+                      className="p-2 text-gray-400 hover:text-gray-200 hover:bg-gray-800 rounded-lg transition-colors disabled:cursor-not-allowed disabled:text-gray-600 disabled:hover:bg-transparent"
                       title="Refresh captcha"
                     >
                       <ReloadIcon className="w-5 h-5" />
@@ -470,31 +486,9 @@ function Login(props) {
                     onChange={handleInputChange}
                     required
                     size="sm"
+                    disabled={isFormDisabled}
+                    className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                   />
-                  <div className="flex items-center justify-between pt-1">
-                    {/* <label
-                      htmlFor="login-use-ldap"
-                      className="text-sm font-medium text-gray-200"
-                    >
-                      Use LDAP authentication
-                    </label> */}
-                    {/* <button
-                      id="login-use-ldap"
-                      type="button"
-                      role="switch"
-                      aria-checked={useLdap}
-                      onClick={() => setUseLdap((prev) => !prev)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-900 ${
-                        useLdap ? "bg-blue-600" : "bg-gray-600"
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition ${
-                          useLdap ? "translate-x-5" : "translate-x-0"
-                        }`}
-                      />
-                    </button> */}
-                  </div>
                   {
                     hideQr && <>
                       <label className="block text-sm font-medium text-gray-200">
@@ -513,6 +507,8 @@ function Login(props) {
                         onChange={handleInputChange}
                         required
                         size="sm"
+                        disabled={isFormDisabled}
+                        className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                       />
                     </>
                   }
@@ -522,14 +518,15 @@ function Login(props) {
                 <button
                   type="submit"
                   disabled={
-                    isLoading ||
+                    isLoginLoading ||
+                    isSsoLoading ||
                     loginValue.length === 0 ||
                     passwordValue.length === 0 ||
                     inputCaptcha.length === 0
                   }
                   className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium py-2 px-3 rounded-lg transition-colors focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed min-h-[40px] text-sm"
                 >
-                  {isLoading ? (
+                  {isLoginLoading ? (
                     <div className="flex items-center justify-center">
                       <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
                       Signing in...
@@ -554,7 +551,6 @@ function Login(props) {
                       </div>
                     </div>
 
-
                 <div className="space-y-2">
                   <label
                     htmlFor="tbiam-sso-realm"
@@ -573,8 +569,8 @@ function Login(props) {
                         name="realm"
                         value={selectedRealm}
                         onChange={(e) => setSelectedRealm(e.target.value)}
-                        disabled={isLoading}
-                        className="w-full rounded-lg border border-gray-600 bg-gray-800/80 px-3 py-2 text-sm text-gray-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={isFormDisabled}
+                        className={`w-full rounded-lg border border-gray-600 bg-gray-800/80 px-3 py-2 text-sm text-gray-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${disabledFieldClass}`}
                       >
                         {realms.map((r) => (
                           <option key={String(r)} value={String(r)}>
@@ -584,7 +580,8 @@ function Login(props) {
                       </select>
                       <button
                         type="button"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-600 bg-gray-800/80 text-blue-300 hover:text-blue-200 hover:border-blue-500 transition-colors"
+                        disabled={isFormDisabled}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-600 bg-gray-800/80 text-blue-300 hover:text-blue-200 hover:border-blue-500 transition-colors disabled:cursor-not-allowed disabled:text-gray-600 disabled:border-gray-700 disabled:hover:border-gray-700 disabled:hover:text-gray-600"
                         title="Select your organization/department before continuing with SSO."
                         aria-label="Help: Select your organization realm before continuing with SSO."
                       >
@@ -599,14 +596,15 @@ function Login(props) {
                         type="text"
                         value={selectedRealm}
                         onChange={(e) => setSelectedRealm(e.target.value)}
-                        disabled={isLoading}
+                        disabled={isFormDisabled}
                         placeholder="e.g. master"
                         autoComplete="off"
-                        className="w-full rounded-lg border border-gray-600 bg-gray-800/80 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60"
+                        className={`w-full rounded-lg border border-gray-600 bg-gray-800/80 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${disabledFieldClass}`}
                       />
                       <button
                         type="button"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-600 bg-gray-800/80 text-blue-300 hover:text-blue-200 hover:border-blue-500 transition-colors"
+                        disabled={isFormDisabled}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-600 bg-gray-800/80 text-blue-300 hover:text-blue-200 hover:border-blue-500 transition-colors disabled:cursor-not-allowed disabled:text-gray-600 disabled:border-gray-700 disabled:hover:border-gray-700 disabled:hover:text-gray-600"
                         title="Enter your organization realm before continuing with SSO."
                         aria-label="Help: Enter your organization realm before continuing with SSO."
                       >
@@ -625,10 +623,10 @@ function Login(props) {
                 <button
                   type="button"
                   onClick={handleTbiamSsoLogin}
-                  disabled={isLoading || !String(selectedRealm).trim()}
-                  className="w-full border border-blue-500/80 bg-transparent hover:bg-blue-600/20 text-blue-100 font-medium py-2 px-3 rounded-lg transition-colors focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-900 disabled:cursor-not-allowed disabled:opacity-50 min-h-[40px] text-sm relative z-20"
+                  disabled={isLoginLoading || isSsoLoading || !String(selectedRealm).trim()}
+                  className="w-full border border-blue-500/80 bg-transparent hover:bg-blue-600/20 text-blue-100 font-medium py-2 px-3 rounded-lg transition-colors focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-900 disabled:cursor-not-allowed disabled:border-gray-700 disabled:text-gray-500 disabled:hover:bg-transparent min-h-[40px] text-sm relative z-20"
                 >
-                  {isLoading ? (
+                  {isSsoLoading ? (
                     <span className="inline-flex items-center justify-center gap-2">
                       <span className="inline-block h-4 w-4 border-2 border-blue-300 border-t-transparent rounded-full animate-spin" />
                       Redirecting…
