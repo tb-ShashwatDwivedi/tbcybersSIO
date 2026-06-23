@@ -302,15 +302,15 @@ function Login(props) {
   const completeCybersioMfa = async () => {
     if (!cybersioMfaToken || cybersioMfaOtp.length !== 6) return;
     setCybersioMfaError("");
-    setIsLoading(true);
+    setIsLoginLoading(true);
     try {
       const res = await mfaVerifyEnrollment(cybersioMfaToken, cybersioMfaOtp);
       applyCyberSioLoginSession(res.data);
       setCybersioMfaMode(null);
       setCybersioMfaToken("");
       setCybersioMfaOtp("");
-      setIsLoading(false);
-      navigate("/siem/dashboard");
+      setIsLoginLoading(false);
+      // navigate("/siem/dashboard");
     } catch (error) {
       const errorCode = error?.response?.data?.code;
       const errorMessage =
@@ -328,10 +328,10 @@ function Login(props) {
         setCybersioMfaError(errorMessage);
         setCybersioMfaOtp("");
       }
-      setIsLoading(false);
+      setIsLoginLoading(false);
     }
   };
- 
+
   const handleLogin = async () => {
     try {
       console.log(hideQr)
@@ -351,7 +351,7 @@ function Login(props) {
  
     } catch (error) {
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
-        setIsLoading(false);
+        setIsLoginLoading(false);
         if (error.mfa.mfaEnrollmentRequired) {
           await openCybersioMfaEnrollment(error.mfa.mfaToken);
           return;
@@ -393,7 +393,7 @@ function Login(props) {
       await login(
         loginValue,
         passwordValue,
-        props.history,
+        navigate,
         setIsLoginLoading,
         setError,
         captchaValue.answer,
@@ -844,10 +844,10 @@ function Login(props) {
               <button
                 type="button"
                 onClick={completeCybersioMfa}
-                disabled={cybersioMfaOtp.length !== 6 || isLoading}
+                disabled={cybersioMfaOtp.length !== 6 || isLoginLoading}
                 className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
               >
-                {isLoading ? "Verifying..." : "Continue"}
+                {isLoginLoading ? "Verifying..." : "Continue"}
               </button>
             </div>
           </div>
