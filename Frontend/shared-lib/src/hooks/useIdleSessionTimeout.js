@@ -1,13 +1,14 @@
 import { useEffect, useRef, useCallback } from "react";
 import { fetchConfig } from "../config";
 import { getBackendAPI } from "../config/getBackendAPI";
+import api from "../helper/apiInterceptor";
 import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../config/Config";
 
 const DEFAULT_IDLE_MS = 30 * 60 * 1000;
 // setTimeout delay is a 32-bit signed int in browsers (~24.8 days max).
 const MAX_SET_TIMEOUT_MS = 2147483647;
-const TBIAM_REALM_STORAGE_KEYS = ["tbiam_realm", "tbiam_role"];
+const TBIAM_REALM_STORAGE_KEYS = ["tbiam_realm"];
 const SSO_SUMMARY_PATH = "/v1/tbiam/sessions/realm/settings/sso-summary";
 
 // scroll does not bubble — use capture on window/document for #scroll-container etc.
@@ -29,6 +30,30 @@ const CAPTURE_ACTIVITY_EVENTS = [
 ];
 
 const ACTIVITY_THROTTLE_MS = 250;
+
+/** Human-readable duration for console debugging. */
+export const formatIdleDuration = (ms) => {
+  const totalSec = Math.round(Number(ms) / 1000);
+  if (!Number.isFinite(totalSec) || totalSec <= 0) return "invalid";
+  if (totalSec < 60) return `${totalSec} second(s)`;
+  const minutes = Math.floor(totalSec / 60);
+  const seconds = totalSec % 60;
+  if (seconds === 0) return `${minutes} minute(s)`;
+  return `${minutes} minute(s) ${seconds} second(s)`;
+};
+
+const logIdleTimeout = ({ ms, source, realm, configMs }) => {
+  const parts = [
+    `[IdleSessionTimeout] User will be logged out after ${formatIdleDuration(ms)} of inactivity`,
+    `(${ms} ms)`,
+    `| source: ${source}`,
+  ];
+  if (realm) parts.push(`| realm: ${realm}`);
+  if (configMs != null && source !== "config.json") {
+    parts.push(`| config.json would be: ${formatIdleDuration(configMs)} (${configMs} ms)`);
+  }
+  console.log(parts.join(" "));
+};
 
 /**
  * Resolve idle timeout from config.json (decrypted via fetchConfig).
@@ -108,7 +133,24 @@ export const getTbiamRealmFromStorage = () => {
 const normalizeRealmName = (name) =>
   String(name ?? "").trim().toLowerCase();
 
-/** Parse `ssoSessionIdleTimeout` (seconds) from a realm entry in the SSO summary. */
+/** Extract realms array from SSO summary API payload shapes. */
+export const extractRealmsFromSsoSummary = (ssoSummary) => {
+  if (!ssoSummary || typeof ssoSummary !== "object") return null;
+
+  const nested = ssoSummary.data;
+  if (nested && typeof nested === "object" && Array.isArray(nested.realms)) {
+    return nested.realms;
+  }
+  if (Array.isArray(ssoSummary.realms)) {
+    return ssoSummary.realms;
+  }
+  if (Array.isArray(nested)) {
+    return nested;
+  }
+  return null;
+};
+
+/** Parse SSO idle timeout (seconds) from a realm entry in the SSO summary. */
 export const parseRealmSsoIdleTimeoutMs = (realmEntry) => {
   if (!realmEntry || typeof realmEntry !== "object") return null;
 
@@ -135,10 +177,7 @@ export const parseRealmSsoIdleTimeoutMs = (realmEntry) => {
 export const resolveRealmSsoIdleTimeoutMs = (ssoSummary, realmName) => {
   if (!realmName) return null;
 
-  const realms =
-    ssoSummary?.data?.realms ??
-    ssoSummary?.realms ??
-    (Array.isArray(ssoSummary?.data) ? ssoSummary.data : null);
+  const realms = extractRealmsFromSsoSummary(ssoSummary);
   if (!Array.isArray(realms)) return null;
 
   const target = normalizeRealmName(realmName);
@@ -148,31 +187,20 @@ export const resolveRealmSsoIdleTimeoutMs = (ssoSummary, realmName) => {
   return parseRealmSsoIdleTimeoutMs(match);
 };
 
-/** Fetch SSO summary without api interceptor 401 logout side-effects. */
+/** Fetch SSO summary without triggering global 401 logout side-effects. */
 const fetchSsoSessionSettingsSummary = async (backendUrl) => {
-  const token =
-    localStorage.getItem("access_token") ||
-    localStorage.getItem("userJWT");
-  const headers = { Accept: "application/json" };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${backendUrl}${SSO_SUMMARY_PATH}`, {
-    method: "GET",
-    headers,
-    credentials: "same-origin",
+  const response = await api.get(`${backendUrl}${SSO_SUMMARY_PATH}`, {
+    skipAuthRedirect: true,
+    skipSessionHydration: true,
+    showErrorMessage: false,
+    metadata: { startTime: new Date() },
   });
-
-  if (!response.ok) {
-    throw new Error(`SSO summary request failed (${response.status})`);
-  }
-
-  return response.json();
+  return response.data;
 };
 
 /**
- * Prefer realm SSO idle timeout from TB IAM; fall back to config.json.
+ * Prefer realm SSO idle timeout from TB IAM when a realm is known;
+ * fall back to config.json only when no realm is stored.
  */
 export const resolveIdleTimeoutMs = async () => {
   let config = {};
@@ -183,26 +211,43 @@ export const resolveIdleTimeoutMs = async () => {
   }
 
   const configMs = normalizeIdleTimeoutMs(parseIdleTimeoutMs(config));
+
   const realm = getTbiamRealmFromStorage();
-  if (!realm) {
-    return configMs;
+
+  if (realm) {
+    try {
+      const backendUrl = await getBackendAPI();
+      if (backendUrl) {
+        const summary = await fetchSsoSessionSettingsSummary(backendUrl);
+        const realmMs = resolveRealmSsoIdleTimeoutMs(summary, realm);
+        if (realmMs != null) {
+          const idleMs = normalizeIdleTimeoutMs(realmMs);
+          logIdleTimeout({
+            ms: idleMs,
+            source: "SSO summary API",
+            realm,
+            configMs,
+          });
+          return idleMs;
+        }
+      }
+    } catch (error) {
+      console.error("Failed to load SSO session idle timeout:", error);
+    }
+    logIdleTimeout({
+      ms: DEFAULT_IDLE_MS,
+      source: "default (SSO summary unavailable)",
+      realm,
+      configMs,
+    });
+    return DEFAULT_IDLE_MS;
   }
 
-  try {
-    const backendUrl = await getBackendAPI();
-    if (!backendUrl) {
-      return configMs;
-    }
-
-    const summary = await fetchSsoSessionSettingsSummary(backendUrl);
-    const realmMs = resolveRealmSsoIdleTimeoutMs(summary, realm);
-    if (realmMs != null) {
-      return normalizeIdleTimeoutMs(realmMs, configMs);
-    }
-  } catch (error) {
-    console.error("Failed to load SSO session idle timeout:", error);
-  }
-   console.log("configMs: ", configMs);
+  logIdleTimeout({
+    ms: configMs,
+    source: "config.json",
+    realm: null,
+  });
   return configMs;
 };
 
@@ -213,6 +258,7 @@ export const resolveIdleTimeoutMs = async () => {
 export function useIdleSessionTimeout({ enabled, onIdleLogout }) {
   const timeoutMsRef = useRef(DEFAULT_IDLE_MS);
   const timeoutReadyRef = useRef(false);
+  const resolveGenerationRef = useRef(0);
   const timerRef = useRef(null);
   const loggingOutRef = useRef(false);
   const onIdleLogoutRef = useRef(onIdleLogout);
@@ -270,21 +316,22 @@ export function useIdleSessionTimeout({ enabled, onIdleLogout }) {
 
     let cancelled = false;
     timeoutReadyRef.current = false;
+    const generation = ++resolveGenerationRef.current;
 
     (async () => {
       try {
         const idleMs = await resolveIdleTimeoutMs();
-        console.log("idleMs: ", idleMs);
-        if (!cancelled) {
-          timeoutMsRef.current = idleMs;
-        }
+        if (cancelled || resolveGenerationRef.current !== generation) return;
+        timeoutMsRef.current = idleMs;
+        console.log(
+          `[IdleSessionTimeout] Timer started — logout in ${formatIdleDuration(idleMs)} if no activity`
+        );
       } catch (error) {
         console.error("Failed to resolve idle timeout:", error);
       }
-      if (!cancelled) {
-        timeoutReadyRef.current = true;
-        resetIdleTimerRef.current();
-      }
+      if (cancelled || resolveGenerationRef.current !== generation) return;
+      timeoutReadyRef.current = true;
+      resetIdleTimerRef.current();
     })();
 
     let lastActivityAt = 0;
