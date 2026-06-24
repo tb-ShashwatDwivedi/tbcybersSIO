@@ -28,6 +28,7 @@ const { isLdapAuthConfigured } = require('../ldap/config');
 const { log } = require('console');
 const { ApiError } = require('../middleware/errorHandler');
 const mfaService = require('../modules/mfa/mfa.service');
+const tbiamIntegration = require('./tbiamIntegration');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -2453,6 +2454,116 @@ const revokeUserSession = async (userId, sessionId, accountType = 'local') => {
 };
 
 /**
+ * Revoke all active CyberSIO gateway sessions for a user (local or SSO).
+ * SSO users also trigger TBIAM logout-all when keycloak_id is available.
+ */
+const revokeAllUserSessions = async (userId) => {
+  const normalizedUserId = String(userId || '').trim();
+  if (!normalizedUserId) {
+    const err = new Error('User ID is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const localUser = await query(
+    `SELECT user_id
+     FROM users
+     WHERE user_id = $1::uuid
+       AND is_deleted = false
+     LIMIT 1`,
+    [normalizedUserId]
+  );
+
+  if (localUser.rowCount > 0) {
+    const revokeResult = await query(
+      `UPDATE user_sessions
+       SET is_active = false,
+           revoked = true,
+           last_seen = CURRENT_TIMESTAMP
+       WHERE user_id = $1::uuid
+         AND is_active = true
+         AND revoked = false`,
+      [normalizedUserId],
+      { isWrite: true }
+    );
+
+    logger.info('Revoked all local user sessions', {
+      userId: normalizedUserId,
+      revokedSessions: revokeResult.rowCount
+    });
+
+    return {
+      message: 'All sessions revoked successfully',
+      userId: normalizedUserId,
+      accountType: 'local',
+      revokedSessions: revokeResult.rowCount
+    };
+  }
+
+  const ssoUser = await query(
+    `SELECT sso_user_id, keycloak_id, realm
+     FROM sso_users
+     WHERE sso_user_id = $1::uuid
+       AND is_deleted = false
+     LIMIT 1`,
+    [normalizedUserId]
+  );
+
+  if (ssoUser.rowCount === 0) {
+    const err = new Error('User not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const { keycloak_id: keycloakId, realm } = ssoUser.rows[0];
+
+  const revokeResult = await query(
+    `UPDATE sso_user_sessions
+     SET is_active = false,
+         revoked = true,
+         last_seen = CURRENT_TIMESTAMP
+     WHERE sso_user_id = $1::uuid
+       AND is_active = true
+       AND revoked = false`,
+    [normalizedUserId],
+    { isWrite: true }
+  );
+
+  let keycloakLogout = null;
+  if (keycloakId) {
+    try {
+      keycloakLogout = await tbiamIntegration.logoutAllSessions(
+        keycloakId,
+        {},
+        realm ? { realm } : {}
+      );
+    } catch (error) {
+      logger.warn('TBIAM logout all sessions failed (gateway sessions still revoked)', {
+        userId: normalizedUserId,
+        keycloakId,
+        realm,
+        error: error.message
+      });
+      keycloakLogout = { ok: false, error: error.message };
+    }
+  }
+
+  logger.info('Revoked all SSO user sessions', {
+    userId: normalizedUserId,
+    revokedSessions: revokeResult.rowCount,
+    keycloakId: keycloakId || null
+  });
+
+  return {
+    message: 'All sessions revoked successfully',
+    userId: normalizedUserId,
+    accountType: 'sso',
+    revokedSessions: revokeResult.rowCount,
+    keycloakLogout
+  };
+};
+
+/**
  * After password validation, gate CyberSIO MFA (local/LDAP only).
  */
 const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
@@ -3969,6 +4080,7 @@ module.exports = {
   refreshToken,
   changePassword,
   revokeUserSession,
+  revokeAllUserSessions,
   getAllUsers,
   getUserBasicInfoByUsername,
   updateUserByUsername,

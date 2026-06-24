@@ -18,6 +18,7 @@ mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
 const { platformLicenseMiddleware } = require('../middleware/platformLicenseMiddleware');
+const { getUserTypeFromRoles } = require('../services/platformLicenseRoleValidation');
 
 const clientIpFromReq = (req) => {
   const forwardedForHeader = req.headers['x-forwarded-for'];
@@ -73,6 +74,39 @@ router.get('/users',
 
     logger.info('All users retrieved via gateway', {
       userCount: result.users?.length || 0
+    });
+
+    res.json(result);
+  })
+);
+
+// Revoke all sessions for a user (admin only)
+router.post('/users/:userId/sessions/revoke',
+  verifyToken,
+  [
+    param('userId').isUUID().withMessage('Valid user ID is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    const { isAdmin } = await getUserTypeFromRoles(req.user.roles || []);
+
+    if (!isAdmin) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        code: 'ADMIN_REQUIRED',
+        message: 'Admin role required to revoke user sessions'
+      });
+    }
+
+    const result = await authIntegration.revokeAllUserSessions(userId);
+
+    logger.info('User sessions revoked via gateway', {
+      targetUserId: userId,
+      revokedBy: req.user.userId,
+      accountType: result.accountType,
+      revokedSessions: result.revokedSessions
     });
 
     res.json(result);

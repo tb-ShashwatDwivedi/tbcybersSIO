@@ -1,7 +1,6 @@
 const path = require('path');
 const webpack = require('webpack');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
-const nodeExternals = require('webpack-node-externals');
 
 module.exports = {
   target: 'node',
@@ -10,17 +9,12 @@ module.exports = {
 
   output: {
     filename: 'bundle.js',
-    path: path.resolve(__dirname, 'dist'),
+    path: path.resolve(__dirname, 'dist-shashwat'),
     clean: true,
     libraryTarget: 'commonjs2',
   },
 
   externalsPresets: { node: true },
-  externals: [
-    nodeExternals({
-      allowlist: [/\.node$/],
-    }),
-  ],
 
   ignoreWarnings: [
     /Critical dependency: the request of a dependency is an expression/,

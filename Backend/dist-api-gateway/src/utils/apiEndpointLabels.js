@@ -83,6 +83,7 @@ const ENDPOINT_LABELS = {
   'POST /api/auth/register': 'User Create',
   'POST /api/auth/sso/tbiam/ropc': 'User Login',
   'POST /api/auth/logout': 'User Logout',
+  'POST /api/auth/users/:userId/sessions/revoke': 'Revoke User Sessions',
   "DELETE /api/auth": "Delete User",
   "PUT /api/auth": "Update User",
   "PUT /api/auth/users/by-username/:username": "Update User",

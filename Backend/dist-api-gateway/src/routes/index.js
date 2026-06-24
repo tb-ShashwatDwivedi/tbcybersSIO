@@ -603,6 +603,7 @@ registerProxyRoute({
   envVarName: 'TBNAC_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.61:9005',
   productId: process.env.TBNAC_PRODUCT_ID,
+  
   healthPath: '/'
 });
 
