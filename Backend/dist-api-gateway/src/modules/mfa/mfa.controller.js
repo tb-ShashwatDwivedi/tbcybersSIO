@@ -1,5 +1,4 @@
 const mfaService = require('./mfa.service');
-const { MFA_PURPOSE } = require('./mfa.constants');
 
 let finalizeUserLoginRef = null;
 
@@ -50,17 +49,12 @@ const postEnrollmentVerify = async (req, res) => {
     });
   }
 
-  const verifyOpts = {
+  const result = await mfaService.verifyEnrollmentOtp({
     decodedChallenge: req.mfaChallenge,
     otp,
     finalizeLogin: finalizeUserLoginRef,
     auditMeta: auditMetaFromReq(req),
-  };
-
-  const result =
-    req.mfaChallenge.purpose === MFA_PURPOSE.LOGIN
-      ? await mfaService.verifyLoginOtp(verifyOpts)
-      : await mfaService.verifyEnrollmentOtp(verifyOpts);
+  });
 
   return res.json(result);
 };

@@ -46,14 +46,14 @@ router.post(
 
 router.post(
   '/qr',
-  requireMfaChallengeAny,
+  requireMfaChallengeEnroll,
   asyncHandler(mfaController.postQr)
 );
 
 router.post(
   '/enrollment/verify',
   mfaVerifyRateLimit,
-  requireMfaChallengeAny,
+  requireMfaChallengeEnroll,
   [
     body('otp').optional().isString(),
     body('code').optional().isString(),

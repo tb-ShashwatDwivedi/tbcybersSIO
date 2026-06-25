@@ -124,6 +124,8 @@ const evaluatePostPasswordAuth = async ({
     return {
       required: true,
       enrollmentRequired: true,
+      mfaRequired: false,
+      mfaPurpose: MFA_PURPOSE.ENROLL,
       mfaToken: challenge.token,
     };
   }
@@ -132,6 +134,7 @@ const evaluatePostPasswordAuth = async ({
     required: true,
     enrollmentRequired: false,
     mfaRequired: true,
+    mfaPurpose: MFA_PURPOSE.LOGIN,
     mfaToken: challenge.token,
   };
 };
@@ -190,7 +193,7 @@ const buildQrPayloadFromUser = async (user) => {
 };
 
 /**
- * QR payload for enroll or login MFA challenge (same stored secret every time).
+ * QR payload for pending enrollment only (no QR after user is enrolled).
  */
 const getQrCodePayload = async (decodedChallenge) => {
   const userId = decodedChallenge.user_id || decodedChallenge.sub;
@@ -201,15 +204,18 @@ const getQrCodePayload = async (decodedChallenge) => {
   if (!user.totp_enabled) {
     throw new ApiError(400, 'MFA is not enabled for this user', true, '', 'MFA_NOT_ENABLED');
   }
+  if (user.totp_verified_at) {
+    throw new ApiError(400, 'MFA is already enrolled', true, '', 'MFA_ALREADY_ENROLLED');
+  }
 
   const qr = await buildQrPayloadFromUser(user);
   return {
     ...qr,
-    enrollmentRequired: !qr.enrolled,
+    enrollmentRequired: true,
   };
 };
 
-/** Standard first-time enrollment: returns QR + flags (same secret once created). */
+/** First-time enrollment: returns QR while pending enrollment only. */
 const getEnrollmentPayload = async (decodedChallenge) => {
   return getQrCodePayload(decodedChallenge);
 };

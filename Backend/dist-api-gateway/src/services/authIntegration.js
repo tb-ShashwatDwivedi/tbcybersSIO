@@ -2587,6 +2587,8 @@ const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
     return {
       message: 'MFA enrollment required',
       mfaEnrollmentRequired: true,
+      mfaRequired: false,
+      mfaPurpose: decision.mfaPurpose,
       mfaToken: decision.mfaToken,
     };
   }
@@ -2594,6 +2596,8 @@ const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
   return {
     message: 'MFA verification required',
     mfaRequired: true,
+    mfaEnrollmentRequired: false,
+    mfaPurpose: decision.mfaPurpose,
     mfaToken: decision.mfaToken,
   };
 };
