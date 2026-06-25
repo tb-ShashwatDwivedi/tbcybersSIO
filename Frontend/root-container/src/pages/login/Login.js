@@ -15,8 +15,8 @@ import {
   getTbiamRealms,
   getTbiamAuthUrl,
   mfaFetchEnrollment,
-  mfaFetchQr,
   mfaVerifyEnrollment,
+  mfaVerifyLogin,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
  
@@ -283,20 +283,12 @@ function Login(props) {
     }
   };
  
-  const openCybersioMfaVerify = async (mfaToken) => {
+  const openCybersioMfaVerify = (mfaToken) => {
     setCybersioMfaMode("verify");
     setCybersioMfaToken(mfaToken);
     setCybersioMfaError("");
     setCybersioMfaOtp("");
     setCybersioMfaQr("");
-    try {
-      const res = await mfaFetchQr(mfaToken);
-      setCybersioMfaQr(res.data?.qrCode || "");
-    } catch (error) {
-      setCybersioMfaError(
-        error?.response?.data?.message || "Failed to load MFA QR code"
-      );
-    }
   };
  
   const completeCybersioMfa = async () => {
@@ -304,7 +296,9 @@ function Login(props) {
     setCybersioMfaError("");
     setIsLoginLoading(true);
     try {
-      const res = await mfaVerifyEnrollment(cybersioMfaToken, cybersioMfaOtp);
+      const verifyMfa =
+        cybersioMfaMode === "enroll" ? mfaVerifyEnrollment : mfaVerifyLogin;
+      const res = await verifyMfa(cybersioMfaToken, cybersioMfaOtp);
       applyCyberSioLoginSession(res.data);
       setCybersioMfaMode(null);
       setCybersioMfaToken("");
@@ -797,12 +791,10 @@ function Login(props) {
                 ? "Set up CyberSIO MFA"
                 : "CyberSIO MFA verification"}
             </h2>
-            {cybersioMfaQr && (
+            {cybersioMfaQr && cybersioMfaMode === "enroll" && (
               <>
                 <p className="text-sm text-gray-600 mb-4">
-                  {cybersioMfaMode === "enroll"
-                    ? "Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator."
-                    : "Scan the QR code or enter the 6-digit code from your authenticator app."}
+                  Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator.
                 </p>
                 <img
                   src={cybersioMfaQr}
