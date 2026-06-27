@@ -2,10 +2,10 @@ export const getLicenseStatus = (eps) => {
     if (!eps) return null;
 
     const licenseMaxEPS = parseFloat(eps.licenseMaxEPS || 0);
-    const licenseMaxStorage = parseFloat(eps.licenseMaxStorageMB || 0);
+    const licenseMaxStorage = parseFloat(eps.licenseMaxStorageGB || eps.licenseMaxStorageMB || 0);
 
     const maxEPS = parseFloat(eps.maxEPS || 0);
-    const maxStorage = parseFloat(eps.maxStorageMB || 0);
+    const maxStorage = parseFloat(eps.maxStorageGB || eps.maxStorageMB || 0);
 
     const epsPercent = licenseMaxEPS ? (maxEPS / licenseMaxEPS) * 100 : 0;
     const storagePercent = licenseMaxStorage ? (maxStorage / licenseMaxStorage) * 100 : 0;

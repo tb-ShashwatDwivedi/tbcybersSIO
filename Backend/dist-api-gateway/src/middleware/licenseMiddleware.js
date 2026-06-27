@@ -290,6 +290,31 @@ console.log("licenseResult:::::::::", licenseResult.rows);
 
 
 
-module.exports = { enforceLicense, enforceLicenseSIEM, licenseMiddleware, enforcePlatformProductLicense };
+function enforceLicensedFeature(featureKey) {
+  return async (req, res, next) => {
+    try {
+      const productId = req.license?.product_id;
+      if (!productId) {
+        return res.status(500).json({ message: 'License context missing for feature check' });
+      }
+      const { ensureFeatureEnabled } = require('../services/licenseService');
+      await ensureFeatureEnabled(productId, featureKey);
+      return next();
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        error: error.code || 'LICENSE_FEATURE_DISABLED',
+        message: error.message,
+      });
+    }
+  };
+}
+
+module.exports = {
+  enforceLicense,
+  enforceLicenseSIEM,
+  licenseMiddleware,
+  enforcePlatformProductLicense,
+  enforceLicensedFeature,
+};
 
 

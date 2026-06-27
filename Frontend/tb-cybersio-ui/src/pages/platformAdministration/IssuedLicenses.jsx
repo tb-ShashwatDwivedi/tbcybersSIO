@@ -1,44 +1,31 @@
 import React from 'react'
 import { Table, useFetchData } from '@tb/cybersio-platform-shared'
-import toast from 'react-hot-toast'
 import { API } from '../../components/api/main'
 import { licenseHeaderCells } from '../../components/headerCells/LicenseHeaderCells'
-import { toDateTimeLocalValue } from './Administrations'
+import { mapLicenseRowToProductForm } from './ProductLicenseView'
 
-
-
-const mapLicenseRowToProductForm = (row) => ({
-  product_id: row?.product_id != null ? String(row.product_id) : '',
-  license_key: row?.license_key != null ? String(row.license_key) : '',
-  end_date: toDateTimeLocalValue(row?.end_date),
-  start_date: toDateTimeLocalValue(row?.start_date),
-  status: row?.status || 'active',
-  eps_value: row?.eps_value != null ? String(row.eps_value) : '0',
-  storage_value: row?.storage_value != null ? String(row.storage_value) : '',
-  support_start_date: toDateTimeLocalValue(row?.support_start_date),
-  support_end_date: toDateTimeLocalValue(row?.support_end_date),
-  id: row?.license_id,
-})
-
-function IssuedLicenses({ refresh , setIsEditLicenseModalOpen , setSelectedLicense , setProductLicenseIds =() => {} }) {
-  const { data, loading, error } = useFetchData(API.GET_MY_LICENSES, [refresh])
+function IssuedLicenses({
+  refresh,
+  setIsEditLicenseModalOpen,
+  setSelectedLicense,
+  setProductLicenseIds = () => {},
+  onViewLicense,
+  onActivateLicense,
+  onDeactivateLicense,
+}) {
+  const { data, loading, error } = useFetchData(API.GET_ALL_LICENSES, [refresh])
   const licenses = React.useMemo(
     () => (Array.isArray(data?.licenses) ? data.licenses : []),
     [data]
   )
-  
+
   React.useEffect(() => {
-    setProductLicenseIds(licenses.map(license => license.product_id))
-  }, [licenses])
+    setProductLicenseIds(licenses.map((license) => license.product_id))
+  }, [licenses, setProductLicenseIds])
 
   const handleEditLicense = (row) => {
     setIsEditLicenseModalOpen(true)
     setSelectedLicense(mapLicenseRowToProductForm(row))
-  }
-
-  const handleDeleteLicense = (row) => {
-    
-    
   }
 
   return (
@@ -48,7 +35,7 @@ function IssuedLicenses({ refresh , setIsEditLicenseModalOpen , setSelectedLicen
       ) : null}
       <Table
         data={licenses}
-        columns={licenseHeaderCells(handleEditLicense, handleDeleteLicense)}
+        columns={licenseHeaderCells(onViewLicense, handleEditLicense, onActivateLicense, onDeactivateLicense)}
         pagination
         max={50}
         total={licenses.length}

@@ -3,6 +3,21 @@ import { X, RefreshCw, AlertTriangle, CheckCircle2, Clock, Ban, Shield } from 'l
 import { fetchConfig } from '../../../config';
 import { useUser } from '../contexts/UserContext';
 import { getLicenseStatus } from './getLicenseStatus';
+import { getLicenseDetailRows, getCapacityDisplayItems } from './licenseProductFields';
+import {
+  PRODUCT_LIVE_SSE,
+  PRODUCT_LIVE_REST,
+  parseLiveSsePayload,
+  mergeLiveCapacityOverrides,
+  getLicensedProductIds,
+  getRestUtilizationProductIds,
+  getToolLiveRestPollTargets,
+  hasLicensedProduct,
+  getLiveCapacityOverrides,
+  buildUtilizationRestUrl,
+  buildToolLiveRestUrl,
+  LIVE_UTILIZATION_REST_POLL_MS,
+} from './licenseLiveMetrics';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -20,7 +35,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   const token = useMemo(() => localStorage.getItem('access_token') || '', []);
   const [epsMap, setEpsMap] = useState({});
   const [products, setProducts] = useState([]);
-  const [nacTotalNodes, setNacTotalNodes] = useState(null);
+  const [liveMetricsByProductId, setLiveMetricsByProductId] = useState({});
+  const [utilizationMap, setUtilizationMap] = useState({});
   const fetchConfigData = async () => {
     try {
       const configData = await fetchConfig();
@@ -53,8 +69,16 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   };
   useEffect(() => {
     fetchConfigData();
-    loadLicenses()
-  }, [])
+  }, []);
+
+  // useEffect(() => {
+  //   if (isOpen) {
+  //     loadLicenses();
+  //   }
+  // }, [isOpen]);
+  useEffect(() => {
+    loadLicenses();
+  }, []);
   const normalizeKey = (key) =>
     key?.toString().trim().toLowerCase();
 
@@ -143,10 +167,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       const streamToken = localStorage.getItem("access_token");
       if (!products || products.length === 0) return;
 
-      if (!products.includes("nac")) {
-        setNacTotalNodes(null);
-      }
-
       // If SIEM exists
       if (products.includes("dashboard")) {
         const siemStream = startEpsStream(
@@ -163,26 +183,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         );
         streams.push(syslogStream);
       }
-
-      // NAC enabled in config: current assets = total_nodes from dashboard_status SSE
-      if (products.includes("nac") && baseUrl && streamToken) {
-        const nacUrl = `${baseUrl.replace(/\/$/, "")}/v1/tbnac/dashboard_status?token=${encodeURIComponent(streamToken)}`;
-        const nacStream = new EventSource(nacUrl);
-        nacStream.onmessage = (event) => {
-          try {
-            const parsed = JSON.parse(event.data);
-            const total = parsed?.data?.total_nodes;
-            if (total != null) setNacTotalNodes(Number(total));
-          } catch (e) {
-            console.error("Bad NAC dashboard_status event", e);
-          }
-        };
-        nacStream.onerror = (err) => {
-          console.error("NAC dashboard_status SSE error", err);
-          nacStream.close();
-        };
-        streams.push(nacStream);
-      }
     };
     init();
     return () => {
@@ -190,6 +190,156 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       setSiemEps(null);
     };
   }, [products.length, setSiemEps]);
+
+  useEffect(() => {
+    let streams = [];
+    const baseUrl = localStorage.getItem("BACKEND_URL");
+    const streamToken = localStorage.getItem("access_token");
+    const licensedProductIds = getLicensedProductIds(licenses);
+
+    Object.entries(PRODUCT_LIVE_SSE).forEach(([productId, config]) => {
+      const productIdNum = Number(productId);
+
+      if (!licensedProductIds.has(productIdNum)) {
+        setLiveMetricsByProductId((prev) => {
+          if (prev[productId] == null) return prev;
+          const next = { ...prev };
+          delete next[productId];
+          return next;
+        });
+        return;
+      }
+
+      if (!baseUrl || !streamToken) return;
+
+      const streamUrl = `${baseUrl.replace(/\/$/, '')}${config.ssePath}?token=${encodeURIComponent(streamToken)}`;
+      const liveStream = new EventSource(streamUrl);
+      liveStream.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data);
+          const metrics = parseLiveSsePayload(productId, parsed);
+          if (metrics) {
+            setLiveMetricsByProductId((prev) => ({ ...prev, [productId]: metrics }));
+          }
+        } catch (e) {
+          console.error(`Live metrics SSE parse error (product ${productId})`, e);
+        }
+      };
+      liveStream.onerror = (err) => {
+        console.error(`Live metrics SSE error (product ${productId})`, err);
+        liveStream.close();
+      };
+      streams.push(liveStream);
+    });
+
+    return () => {
+      streams.forEach((stream) => stream?.close());
+    };
+  }, [licenses]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const intervals = [];
+    const baseUrl = localStorage.getItem("BACKEND_URL");
+    const restProductIds = getRestUtilizationProductIds(licenses);
+
+    if (!baseUrl || !token || restProductIds.length === 0) {
+      return undefined;
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+
+    const pollUtilization = async (productId) => {
+      try {
+        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), { headers });
+        if (!res.ok || cancelled) return;
+
+        const data = await res.json();
+        if (!data?.license_id || cancelled) return;
+
+        setUtilizationMap((prev) => ({
+          ...prev,
+          [data.license_id]: data,
+        }));
+      } catch (e) {
+        console.error(`License utilization REST poll failed (product ${productId})`, e);
+      }
+    };
+
+    restProductIds.forEach((productId) => {
+      pollUtilization(productId);
+      intervals.push(
+        setInterval(() => pollUtilization(productId), LIVE_UTILIZATION_REST_POLL_MS)
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      intervals.forEach((id) => clearInterval(id));
+    };
+  }, [licenses, token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const intervals = [];
+    const baseUrl = localStorage.getItem("BACKEND_URL");
+    const licensedProductIds = getLicensedProductIds(licenses);
+    const pollTargets = getToolLiveRestPollTargets(licenses);
+
+    Object.keys(PRODUCT_LIVE_REST).forEach((productId) => {
+      if (!licensedProductIds.has(Number(productId))) {
+        setLiveMetricsByProductId((prev) => {
+          if (prev[productId] == null) return prev;
+          const next = { ...prev };
+          delete next[productId];
+          return next;
+        });
+      }
+    });
+
+    if (!baseUrl || !token || pollTargets.length === 0) {
+      return undefined;
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+
+    pollTargets.forEach(({ productId, restPath, extract }) => {
+      const pollSource = async () => {
+        const url = buildToolLiveRestUrl(baseUrl, restPath);
+        if (!url) return;
+
+        try {
+          const res = await fetch(url, { headers });
+          if (!res.ok || cancelled) return;
+
+          const body = await res.json();
+          const partial = extract(body);
+          if (!partial || typeof partial !== 'object') return;
+
+          setLiveMetricsByProductId((prev) => ({
+            ...prev,
+            [productId]: mergeLiveCapacityOverrides(prev[productId], partial),
+          }));
+        } catch (e) {
+          console.error(`Tool live metrics REST poll failed (${restPath})`, e);
+        }
+      };
+
+      pollSource();
+      intervals.push(setInterval(pollSource, LIVE_UTILIZATION_REST_POLL_MS));
+    });
+
+    return () => {
+      cancelled = true;
+      intervals.forEach((id) => clearInterval(id));
+    };
+  }, [licenses, token]);
 
   const formatDate = (value) => {
     if (!value) return '-';
@@ -216,7 +366,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       case 'validated':
         return <span className={`${base} bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300`}>Active</span>;
       case 'issued':
-        return <span className={`${base} bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300`}>Issued</span>;
+      case 'inactive':
+        return <span className={`${base} bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300`}>Inactive</span>;
       case 'expired':
         return <span className={`${base} bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300`}>Expired</span>;
       case 'revoked':
@@ -232,9 +383,9 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     try {
       const cfg = await fetchConfig();
       const baseUrl = cfg?.BACKEND_URL?.replace(/\/$/, '') || '';
-      const endpoint = isAdmin ? '/api/v1/license/' : '/api/v1/license/my/licenses';
-      const url = `${baseUrl}${endpoint}`;
+      const licensesUrl = `${baseUrl}/api/v1/license${isAdmin ? '' : '/my/licenses'}`;
       const platformUrl = `${baseUrl}/api/v1/license/platform-license`;
+      const utilizationUrl = `${baseUrl}/api/v1/license/utilization`;
 
       const possibleProductId = (typeof window !== 'undefined' && window?.config?.PRODUCT_ID) || cfg?.PRODUCT_ID || localStorage.getItem('PRODUCT_ID');
 
@@ -244,12 +395,14 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       if (token) headers['Authorization'] = `Bearer ${token}`;
       if (possibleProductId) headers['x-product-id'] = `${possibleProductId}`;
 
-      const [licensesResult, platformResult] = await Promise.allSettled([
-        fetch(url, { headers }),
-        fetch(platformUrl, { headers })
+      const [licensesResult, platformResult, utilizationResult] = await Promise.allSettled([
+        fetch(licensesUrl, { headers }),
+        fetch(platformUrl, { headers }),
+        fetch(utilizationUrl, { headers }),
       ]);
       const res = licensesResult.status === 'fulfilled' ? licensesResult.value : null;
       const platformRes = platformResult.status === 'fulfilled' ? platformResult.value : null;
+      const utilizationRes = utilizationResult.status === 'fulfilled' ? utilizationResult.value : null;
 
       if (!res || !res.ok) {
         const text = res ? await res.text() : '';
@@ -257,6 +410,17 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       }
       const data = await res.json();
       setLicenses(Array.isArray(data?.licenses) ? data.licenses : []);
+
+      if (utilizationRes?.ok) {
+        const utilData = await utilizationRes.json();
+        const map = {};
+        (utilData?.utilization || []).forEach((item) => {
+          map[item.license_id] = item;
+        });
+        setUtilizationMap(map);
+      } else {
+        setUtilizationMap({});
+      }
 
       if (platformRes?.ok) {
         const platformData = await platformRes.json();
@@ -271,6 +435,9 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       setLoading(false);
     }
   };
+
+
+  
 
 
 
@@ -416,8 +583,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                   <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
                     <div className="text-gray-500 dark:text-gray-400">Current assets</div>
                     <div className="font-medium text-gray-900 dark:text-gray-100">
-                      {products.includes("nac")
-                        ? (nacTotalNodes != null ? nacTotalNodes : "-")
+                      {hasLicensedProduct(licenses, 7)
+                        ? (getLiveCapacityOverrides(7, liveMetricsByProductId[7])?.max_enterprise_entities ?? "-")
                         : (platformLicense.current_assets ?? "-")}
                     </div>
                   </div>
@@ -430,7 +597,16 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
             ) : (
               <ul className="divide-y divide-gray-200 dark:divide-gray-800">
                 {licenses.map((lic) => {
+                  const utilSnapshot = utilizationMap[lic.license_id];
                   const eps = epsMap[lic.license_key.toLowerCase()] || {};
+                  const productName = (lic.product_name || '').toUpperCase();
+                  const isSiemOrSyslog = productName === 'TBSIEM' || productName === 'TBSYSLOG';
+                  const showEpsSection = isSiemOrSyslog && Object.keys(eps).length > 0;
+                  const { featureRows } = getLicenseDetailRows(lic, utilSnapshot);
+                  const capacityItems = getCapacityDisplayItems(lic, utilSnapshot, {
+                    skipEpsStorage: showEpsSection,
+                    liveMetrics: liveMetricsByProductId[lic.product_id] ?? null,
+                  });
                   const licenseStatus = getLicenseStatus(eps);
                   const licenseMaxEPS = parseFloat(eps?.licenseMaxEPS || 0);
                   const licenseMaxStorage = parseFloat(eps?.licenseMaxStorageGB || 0);
@@ -453,9 +629,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
                   const isExpired = diffDays <= 0;
                   const isExpiringSoon = diffDays > 0 && diffDays <= 7;
-                  const productName = (lic.product_name || '').toUpperCase();
-                  const showConfiguredLimits = productName === 'TBSIEM' || productName === 'TBSYSLOG';
-
 
                   const getBarColor = (percent) => {
                     if (percent < 75) return "bg-green-500";
@@ -506,6 +679,63 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
                           <div className="mt-1">
                             Expires in {diffDays} day{diffDays !== 1 && "s"}.
                             Renew now to avoid service interruption.
+                          </div>
+                        </div>
+                      )}
+
+                      {capacityItems.length > 0 && (
+                        <div className="mt-3 rounded border border-gray-200 dark:border-gray-800 p-3">
+                          <div className="text-xs font-semibold text-gray-900 dark:text-gray-100 mb-2">License Utilization</div>
+                          <div className="space-y-3">
+                            {capacityItems.map((item) => {
+                              const percent = item.percent ?? (item.max > 0 ? (item.current / item.max) * 100 : 0);
+                              return (
+                                <div key={item.key}>
+                                  <div className="flex justify-between text-xs mb-1">
+                                    <span className="text-gray-500 dark:text-gray-400">{item.label}</span>
+                                    <span className={`font-medium ${getUsageTextColor(percent)}`}>
+                                      {percent.toFixed(1)}%
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-2 bg-gray-200 dark:bg-gray-800 rounded overflow-hidden mb-2">
+                                    <div
+                                      className={`h-full transition-all duration-500 ease-in-out ${getBarColor(percent)}`}
+                                      style={{ width: `${Math.min(percent, 100)}%` }}
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2 text-xs">
+                                    <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                      <div className="text-gray-500 dark:text-gray-400">Maximum Value</div>
+                                      <div className="font-medium text-gray-900 dark:text-gray-100">{item.max}</div>
+                                    </div>
+                                    <div className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                      <div className="text-gray-500 dark:text-gray-400">{item.currentLabel || 'Current Value'}</div>
+                                      <div className="font-medium text-gray-900 dark:text-gray-100">{item.current}</div>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {featureRows.length > 0 && (
+                        <div className="mt-3 rounded border border-gray-200 dark:border-gray-800 p-3">
+                          <div className="text-xs font-semibold text-gray-900 dark:text-gray-100 mb-2">Licensed Features</div>
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            {featureRows.map((row) => (
+                              <div key={row.key} className="rounded border border-gray-200 dark:border-gray-800 p-2">
+                                <div className="text-gray-500">{row.label}</div>
+                                <div className={`font-medium ${
+                                  row.enabled
+                                    ? 'text-green-600 dark:text-green-400'
+                                    : 'text-gray-900 dark:text-gray-100'
+                                }`}>
+                                  {row.value}
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
                       )}

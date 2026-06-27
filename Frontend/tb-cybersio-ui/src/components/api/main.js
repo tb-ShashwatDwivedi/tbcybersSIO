@@ -32,8 +32,15 @@ export const API = {
     CREATE_PLATFORM_LICENSE: '/api/v1/license/platform-license',
     CREATE_PRODUCT_LICENSES: '/api/v1/license/product-licenses',
     GET_PLATFORM_LICENSE: '/api/v1/license/platform-license',
-    GET_MY_LICENSES: '/api/v1/license/my/licenses',
+    // GET_MY_LICENSES: '/api/v1/license/my/licenses',
+    GET_MY_LICENSES: '/api/v1/license/',
+    GET_ALL_LICENSES: '/api/v1/license/',
+    GET_LICENSE_UTILIZATION: '/api/v1/license/utilization',
+    GET_LICENSE_AUDIT: '/api/v1/license/audit',
+    GET_PRODUCT_LICENSE: (licenseId) => `/api/v1/license/${licenseId}`,
     UPDATE_PRODUCT_LICENSES: (licenseId) => `/api/v1/license/${licenseId}/renew`,
+    ACTIVATE_PRODUCT_LICENSE: (licenseId) => `/api/v1/license/${licenseId}/activate`,
+    DEACTIVATE_PRODUCT_LICENSE: (licenseId) => `/api/v1/license/${licenseId}/deactivate`,
 
     // siem dashboard api
     THREAT_HUNTING_DASHBOARD: "/tbsiem/threatDetection/threatHuntingDashboard",

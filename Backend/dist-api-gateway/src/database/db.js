@@ -623,16 +623,51 @@ ON CONFLICT (product_id) DO NOTHING;`,
   -- ✅ prevent daily email spam
   last_grace_email_sent DATE,
 
-  support_start_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  support_end_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  support_start_date TIMESTAMP,
+  support_end_date TIMESTAMP,
 
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );`,
 `ALTER TABLE product_licenses
 ADD COLUMN IF NOT EXISTS max_assets INT NOT NULL DEFAULT 0,
-ADD COLUMN IF NOT EXISTS current_assets INT NOT NULL DEFAULT 0;`
-,
+ADD COLUMN IF NOT EXISTS current_assets INT NOT NULL DEFAULT 0;`,
+
+`ALTER TABLE product_licenses
+ ADD COLUMN IF NOT EXISTS support_start_date TIMESTAMP,
+ ADD COLUMN IF NOT EXISTS support_end_date TIMESTAMP;`,
+
+`ALTER TABLE product_licenses
+  ALTER COLUMN support_start_date DROP DEFAULT,
+  ALTER COLUMN support_start_date DROP NOT NULL,
+  ALTER COLUMN support_end_date DROP DEFAULT,
+  ALTER COLUMN support_end_date DROP NOT NULL;`,
+
+`DO $$
+ BEGIN
+   ALTER TABLE product_licenses DROP CONSTRAINT IF EXISTS product_licenses_status_check;
+ EXCEPTION
+   WHEN undefined_object THEN NULL;
+ END $$;`,
+
+`ALTER TABLE product_licenses
+ ADD CONSTRAINT product_licenses_status_check
+ CHECK (status IN ('issued','active','inactive','validated','expired','revoked'));`,
+
+`CREATE TABLE IF NOT EXISTS license_audit_log (
+  audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  license_id INT REFERENCES product_licenses(license_id) ON DELETE SET NULL,
+  product_id INT REFERENCES products(product_id) ON DELETE SET NULL,
+  action VARCHAR(64) NOT NULL,
+  performed_by UUID,
+  username TEXT,
+  details JSONB DEFAULT '{}'::jsonb,
+  ip_address TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);`,
+
+`CREATE INDEX IF NOT EXISTS idx_license_audit_log_license_id ON license_audit_log(license_id);`,
+`CREATE INDEX IF NOT EXISTS idx_license_audit_log_created_at ON license_audit_log(created_at DESC);`,
 `CREATE TABLE IF NOT EXISTS  platform_license (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     license_key VARCHAR(150) UNIQUE NOT NULL,

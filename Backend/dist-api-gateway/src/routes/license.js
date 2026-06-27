@@ -1,427 +1,320 @@
 const express = require('express');
-const { body, param, query } = require('express-validator');
-const { asyncHandler } = require('../middleware/errorHandler');
-const licenseIntegration = require('../services/licenseIntegration');
+const { body, param } = require('express-validator');
 const { validationResult } = require('express-validator');
+const { asyncHandler } = require('../middleware/errorHandler');
+// const { requireSuperAdmin } = require('../middleware/licenseAdminMiddleware');
+const licenseIntegration = require('../services/licenseIntegration');
+const licenseUtilization = require('../services/licenseUtilization');
+const { logLicenseAudit, auditFromRequest, getLicenseAuditLogs } = require('../services/licenseAuditService');
 const logger = require('../utils/logger');
+
+async function auditLicenseAction(req, action, license, extra = {}) {
+  await logLicenseAudit(
+    auditFromRequest(req, {
+      licenseId: license?.license_id ?? extra.licenseId ?? null,
+      productId: license?.product_id ?? extra.productId ?? null,
+      action,
+      details: {
+        license_key: license?.license_key,
+        status: license?.status,
+        ...extra,
+      },
+    })
+  );
+}
 
 const router = express.Router();
 
-// Add JSON parsing middleware specifically for license routes
 router.use(express.json({ limit: '10mb' }));
 
-/**
- * License Routes
- */
-
-// Create / update platform license (single row in platform_license table)
-router.post('/platform-license',
-  [
-    body('license_key')
-      .notEmpty()
-      .withMessage('license_key is required')
-      .matches(/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{16}$/)
-      .withMessage('license_key must be 16 uppercase alphanumeric chars with at least one letter and one digit'),
-    body('start_date').optional().isISO8601().withMessage('Start date must be a valid ISO 8601 date'),
-    body('end_date')
-      .isISO8601()
-      .withMessage('end_date is required and must be ISO 8601')
-      .custom((value, { req }) => {
-        if (!req.body.start_date) return true;
-        if (new Date(value) <= new Date(req.body.start_date)) {
-          throw new Error('end_date must be greater than start_date');
-        }
-        return true;
-      }),
-    body('max_users').isInt({ min: 0 }).withMessage('max_users must be a non-negative integer'),
-    body('max_admins').isInt({ min: 0 }).withMessage('max_admins must be a non-negative integer'),
-    body('current_users').optional().isInt({ min: 0 }).withMessage('current_users must be a non-negative integer'),
-    body('max_assets').isInt({ min: 0 }).withMessage('max_assets must be a non-negative integer'),
-    body('current_assets').optional().isInt({ min: 0 }).withMessage('current_assets must be a non-negative integer'),
-    body('current_admins').optional().isInt({ min: 0 }).withMessage('current_admins must be a non-negative integer'),
-    body('grace_days').optional().isInt({ min: 0 }).withMessage('grace_days must be a non-negative integer'),
-    body('status').optional().isIn(['issued', 'active', 'validated', 'expired', 'revoked']).withMessage('invalid status'),
-    body('enforcement_mode').optional().isIn(['hard', 'soft']).withMessage('enforcement_mode must be hard or soft'),
-    body('metadata').optional().isObject().withMessage('metadata must be an object')
-  ],
-  asyncHandler(async (req, res) => {
-    const result = await licenseIntegration.createPlatformLicense(req.body);
-    logger.info('Platform license saved via gateway', {
-      licenseKey: req.body.license_key
+const handleValidation = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({
+      message: errors.array()[0]?.msg || 'Validation failed',
+      errors: errors.array(),
     });
-    res.status(201).json(result);
-  })
-);
+  }
+  return next();
+};
 
-// Get platform license (single row in platform_license table)
-router.get('/platform-license',
-  asyncHandler(async (req, res) => {
-    const result = await licenseIntegration.getPlatformLicense();
+const productMetadataValidators = [
+  body('max_soc_analyst_users').optional().isInt({ min: 1 }),
+  body('max_enterprise_users').optional().isInt({ min: 1 }),
+  body('max_enterprise_entities').optional().isInt({ min: 1 }),
+  body('max_enterprise_applications').optional().isInt({ min: 1 }),
+  body('max_devices').optional().isInt({ min: 1 }),
+  body('max_scans').optional().isInt({ min: 1 }),
+  body('itdr_capability').optional().isIn(['Yes', 'No', 'yes', 'no']),
+  body('password_vault_capability').optional().isIn(['Yes', 'No', 'yes', 'no']),
+  body('mfa_capability').optional().isIn(['Yes', 'No', 'yes', 'no']),
+  body('aaa_capability').optional().isIn(['Yes', 'No', 'yes', 'no']),
+  body('captive_portal_capability').optional().isIn(['Yes', 'No', 'yes', 'no']),
+  body('va_capability').optional().isIn(['Yes', 'No', 'yes', 'no']),
+];
 
-    logger.info('Platform license retrieved via gateway', {
-      licenseKey: result.license?.license_key
-    });
+const licenseKeyValidator = body('license_key')
+  .notEmpty()
+  .withMessage('license_key is required')
+  .matches(/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{16}$/)
+  .withMessage('license_key must be 16 uppercase alphanumeric chars with at least one letter and one digit');
 
-    res.json(result);
-  })
-);
-
-// Create product license (stored in product_licenses table)
-router.post('/product-licenses',
-  [
-    body('product_id').isInt().withMessage('Valid product ID is required'),
-    body('license_key')
-      .notEmpty()
-      .withMessage('license_key is required')
-      .matches(/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{16}$/)
-      .withMessage('license_key must be 16 uppercase alphanumeric chars with at least one letter and one digit'),
-    body('start_date').optional().isISO8601().withMessage('Start date must be a valid ISO 8601 date'),
-    body('end_date')
-      .isISO8601()
-      .withMessage('end_date is required and must be ISO 8601')
-      .custom((value, { req }) => {
-        if (!req.body.start_date) return true;
-        if (new Date(value) <= new Date(req.body.start_date)) {
-          throw new Error('end_date must be greater than start_date');
-        }
-        return true;
-      }),
-    body('grace_days').optional().isInt({ min: 0 }).withMessage('grace_days must be a non-negative integer'),
-    body('status').optional().isIn(['issued', 'active', 'validated', 'expired', 'revoked']).withMessage('invalid status'),
-    body('enforcement_mode').optional().isIn(['hard', 'soft']).withMessage('enforcement_mode must be hard or soft'),
-    body('eps_value').optional().isInt({ min: 0 }).withMessage('eps_value must be a non-negative integer'),
-    body('storage_value').optional().isString().withMessage('storage_value must be a string like 500GB/2048MB'),
-    body('max_users').optional().isInt({ min: 0 }).withMessage('max_users must be a non-negative integer'),
-    body('max_assets').optional().isInt({ min: 0 }).withMessage('max_assets must be a non-negative integer'),
-    body('asset_scope').optional().isString().withMessage('asset_scope must be a string'),
-    body('metadata').optional().isObject().withMessage('metadata must be an object'),
-    body('support_start_date').optional().isISO8601().withMessage('support_start_date must be a valid ISO 8601 date'),
-    body('support_end_date').optional().isISO8601().withMessage('support_end_date must be a valid ISO 8601 date'),
-  ],
-  asyncHandler(async (req, res) => {
-    const result = await licenseIntegration.createProductLicense(req.body);
-    logger.info('Product license created via gateway', {
-      productId: req.body.product_id,
-      licenseKey: req.body.license_key
-    });
-    res.status(201).json(result);
-  })
-);
-
-// Create product
-router.post('/products',
-  [
-    body('name').notEmpty().withMessage('Product name is required'),
-    body('description').optional().isString().withMessage('Description must be a string'),
-    body('price').optional().isNumeric().withMessage('Price must be a number'),
-    body('supports_user_limits').optional().isBoolean().withMessage('supports_user_limits must be a boolean'),
-    body('supports_asset_limits').optional().isBoolean().withMessage('supports_asset_limits must be a boolean'),
-    body('current_users').optional().isInt().withMessage('current_users must be an integer'),
-    body('current_assets').optional().isInt().withMessage('current_assets must be an integer')
-  ],
-  asyncHandler(async (req, res) => {
-    const { name, description, price, supports_user_limits, supports_asset_limits, current_users, current_assets } = req.body;
-    
-    const result = await licenseIntegration.createProduct({
-      name,
-      description,
-      price,
-      supports_user_limits,
-      supports_asset_limits,
-      current_users: current_users || 0,
-      current_assets: current_assets || 0
-    });
-    
-    logger.info('Product created via gateway', {
-      productId: result.product?.product_id,
-      productName: name
-    });
-    
-    res.status(201).json(result);
-  })
-);
-
-// Get all products
-router.get('/products',
-  asyncHandler(async (req, res) => {
-    const result = await licenseIntegration.getAllProducts();
-
-    logger.info('All products retrieved via gateway', {
-      productCount: result.products?.length || 0
-    });
-
-    res.json(result);
-  })
-);
-
-// Get all licenses
-router.get('/',
-  asyncHandler(async (req, res) => {
-    const result = await licenseIntegration.getAllLicenses();
-    
-    logger.info('All licenses retrieved via gateway', {
-      licenseCount: result.licenses?.length || 0
-    });
-    
-    res.json(result);                                                       
-  })
-);
-
-// Get all product licenses (must be before /:licenseId)
-router.get('/my/licenses',
-  asyncHandler(async (req, res) => {
-    const result = await licenseIntegration.getAllLicenses();
-    logger.info('All product licenses retrieved via gateway', {
-      licenseCount: result.licenses?.length || 0
-    });
-    
-    res.json(result);
-  })
-);
-
-// Get license by ID (product_license_id UUID)
-router.get('/:licenseId',
-  [
-    param('licenseId').isUUID().withMessage('Valid product license UUID is required')
-  ],
-  asyncHandler(async (req, res) => {
-    const { licenseId } = req.params;
-    
-    const result = await licenseIntegration.getLicenseById(licenseId);
-    
-    logger.info('License retrieved by ID via gateway', {
-      licenseId
-    });
-    
-    res.json(result);
-  })
-);
-
-// Create license
-router.post('/create',
-  [
-    body('product_id').isInt().withMessage('Valid product ID is required'),
-    body('start_date').optional().isISO8601().withMessage('Start date must be a valid ISO 8601 date'),
-    body('end_date').optional().isISO8601().withMessage('End date must be a valid ISO 8601 date'),
-    body('max_users').optional().isInt({ min: 0 }).withMessage('max_users must be a non-negative integer'),
-    body('max_assets').optional().isInt({ min: 0 }).withMessage('max_assets must be a non-negative integer'),
-    body('asset_scope').optional().isString().withMessage('asset_scope must be a string'),
-    body('enforcement_mode').optional().isIn(['hard','soft']).withMessage('enforcement_mode must be hard or soft'),
-    body('eps_value').optional().isInt({ min: 0 }).withMessage('eps_value must be a non-negative integer'),
-    body('storage_value').optional().isString().withMessage('storage_value must be a string like 500GB/2048MB'),
-    body('metadata').optional().isObject().withMessage('metadata must be an object')
-  ],
-  asyncHandler(async (req, res) => {
-    const { product_id, start_date, end_date, max_users, max_assets, asset_scope, enforcement_mode, eps_value, storage_value, metadata } = req.body;
-    const result = await licenseIntegration.createLicense({
-      product_id,
-      start_date,
-      end_date,
-      max_users,
-      max_assets,
-      asset_scope,
-      enforcement_mode,
-      eps_value,
-      storage_value,
-      metadata
-    });
-    logger.info('License created via gateway', {
-      productLicenseId: result.license?.product_license_id,
-      productId: product_id
-    });
-    
-    res.status(201).json(result);
-  })
-);
-
-// Activate license
-router.patch('/:licenseId/activate',
-  [
-    param('licenseId').isUUID().withMessage('Valid product license UUID is required'),
-  ],
-  asyncHandler(async (req, res) => {
-    const { licenseId } = req.params;
-
-    
-    const result = await licenseIntegration.activateLicense(licenseId);
-    
-    logger.info('License activated via gateway', {
-      licenseId,
-    });
-    
-    res.json(result);
-  })
-);
-
-// Validate license (open route)
-router.post('/validate',
-  [
-    body('license_key').notEmpty().withMessage('License key is required'),
-    body('product_id').isInt().withMessage('Valid product ID is required')
-  ],
-  asyncHandler(async (req, res) => {
-    const { license_key, product_id } = req.body;
-    
-    const result = await licenseIntegration.validateLicense({
-      license_key,
-      product_id
-    });
-    
-    logger.info('License validated via gateway', {
-      licenseKey: license_key,
-      productId: product_id,
-      valid: result.valid
-    });
-    
-    res.json(result);
-  })
-);
-
-// Renew license
-// router.patch('/:licenseId/renew',
-//   [
-//     param('licenseId').isInt().withMessage('Valid license ID is required'),
-//     body('new_end_date').isISO8601().withMessage('New end date must be a valid ISO 8601 date')
-//   ],
-//   asyncHandler(async (req, res) => {
-//     const { licenseId } = req.params;
-//     const { new_end_date } = req.body;
-    
-//     const result = await licenseIntegration.renewLicense(licenseId, new_end_date);
-    
-//     logger.info('License renewed via gateway', {
-//       licenseId,
-//       newEndDate: new_end_date
-//     });
-    
-//     res.json(result);
-//   })
-// );
-
-router.patch(
-  '/:licenseId/renew',
-  [
-    param('licenseId')
-      .isInt({ min: 1 })
-      .withMessage('Valid numeric license ID is required'),
-
-    body('end_date')
-      .optional()
-      .isISO8601()
-      .withMessage('new_end_date must be a valid ISO 8601 date'),
-
-    body('eps_value')
-      .optional()
-      .isFloat({ min: 0 })
-      .withMessage('eps_value must be a positive number'),
-
-    body('storage_value')
-      .optional()
-      .isFloat({ min: 0 })
-      .withMessage('storage_value must be a positive number'),
-    body('status')
-      .optional()
-      .isIn(['issued', 'active', 'validated', 'expired', 'revoked'])
-      .withMessage('invalid status'),
-    body('support_start_date')
-      .optional()
-      .isISO8601()
-      .withMessage('support_start_date must be a valid ISO 8601 date'),
-    body('support_end_date')
-      .optional()
-      .isISO8601()
-      .withMessage('support_end_date must be a valid ISO 8601 date'),
-    // body('max_users')
-    //   .optional()
-    //   .isInt({ min: 0 })
-    //   .withMessage('max_users must be a non-negative integer'),
-    body('max_assets')
-      .optional()
-      .isInt({ min: 0 })
-      .withMessage('max_assets must be a non-negative integer'),
-    // body('asset_scope')
-    //   .optional()
-    //   .isString()
-    //   .withMessage('asset_scope must be a string'),
-    body().custom((value) => {
-      const hasUpdatableField =
-        value?.end_date !== undefined ||
-        value?.eps_value !== undefined ||
-        value?.storage_value !== undefined ||
-        value?.status !== undefined ||
-        value?.support_start_date !== undefined ||
-        value?.support_end_date !== undefined ||
-        value?.max_users !== undefined ||
-        value?.max_assets !== undefined ||
-        value?.asset_scope !== undefined;
-
-      if (!hasUpdatableField) {
-        throw new Error('At least one field is required for renewal update');
+const dateValidators = [
+  body('start_date')
+    .isISO8601()
+    .withMessage('start_date is required and must be ISO 8601')
+    .custom((value) => {
+      const start = new Date(value);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (start < today) throw new Error('start_date must not be a past date');
+      return true;
+    }),
+  body('end_date')
+    .isISO8601()
+    .withMessage('end_date is required and must be ISO 8601')
+    .custom((value, { req }) => {
+      if (!req.body.start_date) return true;
+      if (new Date(value) <= new Date(req.body.start_date)) {
+        throw new Error('end_date must be greater than start_date');
       }
       return true;
-    })
-  ],
+    }),
+  body('support_start_date')
+    .optional({ values: 'falsy' })
+    .isISO8601()
+    .withMessage('support_start_date must be ISO 8601 when provided')
+    .custom((value) => {
+      if (!value) return true;
+      const start = new Date(value);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (start < today) throw new Error('support_start_date must not be a past date');
+      return true;
+    }),
+  body('support_end_date')
+    .optional({ values: 'falsy' })
+    .isISO8601()
+    .withMessage('support_end_date must be ISO 8601 when provided')
+    .custom((value, { req }) => {
+      if (!value) return true;
+      if (!req.body.support_start_date) return true;
+      if (new Date(value) <= new Date(req.body.support_start_date)) {
+        throw new Error('support_end_date must be greater than support_start_date');
+      }
+      return true;
+    }),
+];
 
+// --- Read routes (authenticated via index.js) ---
+
+router.get('/products', asyncHandler(async (req, res) => {
+  const result = await licenseIntegration.getAllProducts();
+  res.json(result);
+}));
+
+router.get('/platform-license', asyncHandler(async (req, res) => {
+  const result = await licenseIntegration.getPlatformLicense();
+  res.json(result);
+}));
+
+router.get('/utilization', asyncHandler(async (req, res) => {
+  const result = await licenseUtilization.getAllActiveUtilization();
+  res.json(result);
+}));
+
+router.get('/utilization/:productId',
+  [param('productId').isInt({ min: 1 })],
+  handleValidation,
   asyncHandler(async (req, res) => {
+    const result = await licenseUtilization.getUtilizationByProductId(Number(req.params.productId));
+    res.json(result);
+  })
+);
 
-    // Validate request
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        errors: errors.array()
-      });
-    }
-    const { licenseId } = req.params;
+router.get('/my/licenses', asyncHandler(async (req, res) => {
+  const result = await licenseIntegration.getAllLicenses();
+  res.json(result);
+}));
 
+router.get('/audit',
+  // requireSuperAdmin,
+  asyncHandler(async (req, res) => {
+    const result = await getLicenseAuditLogs({
+      limit: req.query.limit,
+      offset: req.query.offset,
+      licenseId: req.query.license_id,
+    });
+    res.json(result);
+  })
+);
+
+router.get('/',  // requireSuperAdmin, 
+  asyncHandler(async (req, res) => {
+  const result = await licenseIntegration.getAllLicenses();
+  res.json(result);
+}));
+
+router.get('/:licenseId',
+  [param('licenseId').isInt({ min: 1 })],
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const result = await licenseIntegration.getLicenseById(Number(req.params.licenseId));
+    res.json(result);
+  })
+);
+
+// --- Write routes (super admin) ---
+
+router.post('/platform-license',
+  // requireSuperAdmin,
+  [
+    licenseKeyValidator,
+    body('end_date').isISO8601().withMessage('end_date is required'),
+    body('max_users').isInt({ min: 0 }),
+    body('max_admins').isInt({ min: 0 }),
+    body('max_assets').isInt({ min: 0 }),
+    body('status').optional().isIn(['issued', 'active', 'validated', 'expired', 'revoked']),
+  ],
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const result = await licenseIntegration.createPlatformLicense(req.body);
+    logger.info('Platform license saved', { licenseKey: req.body.license_key });
+    res.status(201).json(result);
+  })
+);
+
+router.post('/product-licenses',
+  // requireSuperAdmin,
+  [
+    body('product_id').isInt({ min: 1 }),
+    licenseKeyValidator,
+    ...dateValidators,
+    body('eps_value').optional().isInt({ min: 1 }),
+    body('storage_value').optional(),
+    ...productMetadataValidators,
+  ],
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const result = await licenseIntegration.createProductLicense(req.body);
+    await auditLicenseAction(req, 'CREATE_PRODUCT_LICENSE', result.license);
+    logger.info('Product license created', { productId: req.body.product_id });
+    res.status(201).json(result);
+  })
+);
+
+router.patch('/:licenseId/activate',
+  // requireSuperAdmin,
+  [param('licenseId').isInt({ min: 1 })],
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const result = await licenseIntegration.activateLicense(Number(req.params.licenseId));
+    await auditLicenseAction(req, 'ACTIVATE_PRODUCT_LICENSE', result.license);
+    res.json(result);
+  })
+);
+
+router.patch('/:licenseId/deactivate',
+  // requireSuperAdmin,
+  [param('licenseId').isInt({ min: 1 })],
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const result = await licenseIntegration.deactivateLicense(Number(req.params.licenseId));
+    await auditLicenseAction(req, 'DEACTIVATE_PRODUCT_LICENSE', result.license);
+    res.json(result);
+  })
+);
+
+router.patch('/:licenseId/renew',
+  // requireSuperAdmin,
+  [
+    param('licenseId').isInt({ min: 1 }),
+    body('end_date').optional().isISO8601(),
+    body('start_date').optional().isISO8601(),
+    body('eps_value').optional().isInt({ min: 1 }),
+    body('storage_value').optional(),
+    body('support_start_date')
+      .optional({ values: 'falsy' })
+      .isISO8601()
+      .withMessage('support_start_date must be ISO 8601 when provided'),
+    body('support_end_date')
+      .optional({ values: 'falsy' })
+      .isISO8601()
+      .withMessage('support_end_date must be ISO 8601 when provided')
+      .custom((value, { req }) => {
+        if (!value || !req.body.support_start_date) return true;
+        if (new Date(value) <= new Date(req.body.support_start_date)) {
+          throw new Error('support_end_date must be greater than support_start_date');
+        }
+        return true;
+      }),
+    ...productMetadataValidators,
+    body().custom((value) => {
+      const keys = [
+        'end_date', 'start_date', 'eps_value', 'storage_value', 'status',
+        'support_start_date', 'support_end_date', 'max_users', 'max_assets',
+        'max_soc_analyst_users', 'max_enterprise_users', 'max_enterprise_entities',
+        'max_enterprise_applications', 'max_devices', 'max_scans',
+        'itdr_capability', 'password_vault_capability', 'mfa_capability',
+        'aaa_capability', 'captive_portal_capability', 'va_capability',
+      ];
+      if (!keys.some((k) => value?.[k] !== undefined)) {
+        throw new Error('At least one field is required for update');
+      }
+      return true;
+    }),
+  ],
+  handleValidation,
+  asyncHandler(async (req, res) => {
     const result = await licenseIntegration.renewLicense(
-      licenseId,
+      Number(req.params.licenseId),
       req.body
     );
-
-    logger.info('License renewed via gateway', {
-      licenseId,
-      updatedFields: req.body
+    await auditLicenseAction(req, 'UPDATE_PRODUCT_LICENSE', result.license, {
+      updatedFields: req.body,
     });
-
     res.json(result);
   })
 );
 
-// Revoke license
 router.patch('/:licenseId/revoke',
+  // requireSuperAdmin,
   [
-    param('licenseId').isUUID().withMessage('Valid product license UUID is required'),
-    body('reason').optional().isString().withMessage('Reason must be a string')
+    param('licenseId').isInt({ min: 1 }),
+    body('reason').optional().isString(),
   ],
+  handleValidation,
   asyncHandler(async (req, res) => {
-    const { licenseId } = req.params;
-    const { reason } = req.body;
-    
-    const result = await licenseIntegration.revokeLicense(licenseId, reason);
-    
-    logger.info('License revoked via gateway', {
-      licenseId,
-      reason: reason || 'No reason provided'
+    const result = await licenseIntegration.revokeLicense(
+      Number(req.params.licenseId),
+      req.body.reason
+    );
+    await auditLicenseAction(req, 'REVOKE_PRODUCT_LICENSE', result.license, {
+      reason: req.body.reason,
     });
-    
     res.json(result);
   })
 );
 
-// Expire license
 router.patch('/:licenseId/expire',
-  [
-    param('licenseId').isUUID().withMessage('Valid product license UUID is required')
-  ],
+  // requireSuperAdmin,
+  [param('licenseId').isInt({ min: 1 })],
+  handleValidation,
   asyncHandler(async (req, res) => {
-    const { licenseId } = req.params;
-    
-    const result = await licenseIntegration.expireLicense(licenseId);
-    
-    logger.info('License expired via gateway', {
-      licenseId
-    });
-    
+    const result = await licenseIntegration.expireLicense(Number(req.params.licenseId));
+    await auditLicenseAction(req, 'EXPIRE_PRODUCT_LICENSE', result.license);
+    res.json(result);
+  })
+);
+
+router.post('/validate',
+  [
+    body('license_key').notEmpty(),
+    body('product_id').isInt({ min: 1 }),
+  ],
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const result = await licenseIntegration.validateLicense(req.body);
     res.json(result);
   })
 );
