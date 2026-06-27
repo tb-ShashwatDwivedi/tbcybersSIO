@@ -21,7 +21,7 @@ const SidebarItem = ({
   currentPath,
   userRole = [],
 }) => {
-  console.log("this is the item ", item.name)
+ 
   const hasChildren =
     Array.isArray(item.childList) && item.childList.length > 0;
   const [open, setOpen] = useState(false);
@@ -281,7 +281,7 @@ export default function Sidebar({
   const toggleSidebar = () => setIsCollapsed(!isCollapsed);
   const showBackButton = window.location.pathname !== "/cybersio";
 
-  console.log("this is the end ", toolName, navigation)
+  
 
   useEffect(() => {
     if (!addTeamOpen) return;
@@ -440,15 +440,6 @@ export default function Sidebar({
             !item.roles ||
             item.roles.length === 0 ||
             item?.roles?.some((role) => userRole.includes(role));
-
-          console.log("[Sidebar] navigation item check", {
-            itemId: item.id || item.keyparameter,
-            itemLabel: item.label,
-            itemRoles: item.roles,
-            item,
-            userRole,
-            hasAccess,
-          });
 
           return (
             hasAccess && (

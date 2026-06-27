@@ -492,7 +492,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
 
   const isSuperAdmin = hasCatalogPermission || hasRole;
 
-  console.log("isSuperAdmin", isSuperAdmin, userProfile?.catalog_permissions, user, user?.roles?.includes("super_admin"));
+ 
 
   return (
     <>

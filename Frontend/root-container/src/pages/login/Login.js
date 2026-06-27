@@ -14,6 +14,7 @@ import {
   Footer,
   getTbiamRealms,
   getTbiamAuthUrl,
+  getLdapProviders,
   mfaFetchEnrollment,
   mfaVerifyEnrollment,
   mfaVerifyLogin,
@@ -48,6 +49,10 @@ function Login(props) {
   const [cybersioMfaOtp, setCybersioMfaOtp] = useState("");
   const [cybersioMfaError, setCybersioMfaError] = useState("");
   const [useLdap, setUseLdap] = useState(false);
+  const [ldapProviders, setLdapProviders] = useState([]);
+  const [selectedLdapProvider, setSelectedLdapProvider] = useState("");
+  const [ldapProvidersLoading, setLdapProvidersLoading] = useState(false);
+  const [ldapProvidersError, setLdapProvidersError] = useState(null);
  
   const isPrivateIP = (ip) => {
     if (!ip) return false
@@ -245,7 +250,46 @@ function Login(props) {
       cancelled = true;
     };
   }, []);
- 
+
+  useEffect(() => {
+    if (!useLdap) {
+      setLdapProviders([]);
+      setSelectedLdapProvider("");
+      setLdapProvidersError(null);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        setLdapProvidersLoading(true);
+        setLdapProvidersError(null);
+        const data = await getLdapProviders();
+        if (cancelled) return;
+        const providers = Array.isArray(data?.providers) ? data.providers : [];
+        setLdapProviders(providers);
+        if (providers.length > 0) {
+          setSelectedLdapProvider(String(providers[0].id || providers[0].value || ""));
+        } else {
+          setSelectedLdapProvider("");
+          setLdapProvidersError("No Active Directory providers are configured.");
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setLdapProviders([]);
+          setSelectedLdapProvider("");
+          setLdapProvidersError("Could not load Active Directory providers.");
+        }
+      } finally {
+        if (!cancelled) setLdapProvidersLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [useLdap]);
+
   // Handle input changes
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -327,6 +371,10 @@ function Login(props) {
   };
 
   const handleLogin = async () => {
+    if (useLdap && !selectedLdapProvider) {
+      setError("Select an Active Directory provider to continue.");
+      return;
+    }
     try {
       console.log(hideQr)
       await login(
@@ -340,7 +388,8 @@ function Login(props) {
         localIP,
         setErrorMessage,
         hideQr ? totpValue : undefined,
-        useLdap
+        useLdap,
+        useLdap ? selectedLdapProvider : undefined
       );
  
     } catch (error) {
@@ -395,7 +444,8 @@ function Login(props) {
         localIP,
         setErrorMessage,
         totpCode,
-        useLdap
+        useLdap,
+        useLdap ? selectedLdapProvider : undefined
       );
  
       setShowTotpModal(false);
@@ -473,6 +523,77 @@ function Login(props) {
                   handleLogin();
                 }}
               >
+                {/* Login with AD toggle */}
+                <div className="flex items-center justify-between rounded-lg border border-gray-700 bg-gray-800/50 px-3 py-2">
+                  <label
+                    htmlFor="login-with-ad"
+                    className="text-sm font-medium text-gray-200 cursor-pointer select-none"
+                  >
+                    Login with Active Directory
+                  </label>
+                  <button
+                    id="login-with-ad"
+                    type="button"
+                    role="switch"
+                    aria-checked={useLdap}
+                    disabled={isFormDisabled}
+                    onClick={() => setUseLdap((prev) => !prev)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-900 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      useLdap ? "bg-blue-600" : "bg-gray-600"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition ${
+                        useLdap ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {useLdap && (
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="ldap-provider"
+                      className="block text-sm font-medium text-gray-200 dark:text-gray-300"
+                    >
+                      AD Provider
+                      <span className="text-red-400 ml-1">*</span>
+                    </label>
+                    {ldapProvidersLoading ? (
+                      <div className="w-full rounded-lg border border-gray-600 bg-gray-800/50 px-3 py-2 text-sm text-gray-400">
+                        Loading providers…
+                      </div>
+                    ) : ldapProviders.length > 0 ? (
+                      <select
+                        id="ldap-provider"
+                        name="ldapProvider"
+                        value={selectedLdapProvider}
+                        onChange={(e) => setSelectedLdapProvider(e.target.value)}
+                        disabled={isFormDisabled}
+                        required
+                        className={`w-full rounded-lg border border-gray-600 bg-gray-800/80 px-3 py-2 text-sm text-gray-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${disabledFieldClass}`}
+                      >
+                        {ldapProviders.map((provider) => {
+                          const providerId = String(provider.id || provider.value);
+                          const providerLabel = provider.label || provider.name || providerId;
+                          return (
+                            <option key={providerId} value={providerId}>
+                              {providerLabel}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ) : (
+                      <div className="w-full rounded-lg border border-gray-600 bg-gray-800/50 px-3 py-2 text-sm text-gray-400">
+                        No providers available
+                      </div>
+                    )}
+                    {ldapProvidersError && (
+                      <p className="text-xs text-amber-400">{ldapProvidersError}</p>
+                    )}
+                  </div>
+                )}
+
                 {/* Username Field */}
                 <div className="space-y-2">
                   <label
@@ -599,7 +720,8 @@ function Login(props) {
                     isSsoLoading ||
                     loginValue.length === 0 ||
                     passwordValue.length === 0 ||
-                    inputCaptcha.length === 0
+                    inputCaptcha.length === 0 ||
+                    (useLdap && !selectedLdapProvider)
                   }
                   className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium py-2 px-3 rounded-lg transition-colors focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed min-h-[40px] text-sm"
                 >

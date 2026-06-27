@@ -240,6 +240,8 @@ export default function DataTable({
     return visibleColumns[columnKey];
   });
 
+  const showActions = Boolean(actions) && displayColumns.length > 0;
+
   // Filter data based on search (only for client-side search)
   const filteredData =
     searchable && searchKey && debouncedSearchTerm && !onSearch
@@ -471,15 +473,51 @@ export default function DataTable({
                   </div>
                 </th>
               ))}
-              {actions && (
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+              {showActions && (
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider whitespace-nowrap min-w-[11rem]">
                   Actions
                 </th>
               )}
             </tr>
           </thead>
           <tbody className="bg-white/30 dark:bg-gray-950/50 divide-y divide-gray-200 dark:divide-gray-800">
-            {displayData.length > 0 ? (
+            {displayData.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={Math.max(
+                    displayColumns.length +
+                      (showActions ? 1 : 0) +
+                      (selectable ? 1 : 0),
+                    1
+                  )}
+                  className="px-6 py-12 text-center text-gray-500 dark:text-gray-400"
+                >
+                  <div className="flex flex-col items-center space-y-2">
+                    <div className="text-lg">📄</div>
+                    <div>No data available</div>
+                    {searchTerm && (
+                      <div className="text-sm">
+                        Try adjusting your search: "{searchTerm}"
+                      </div>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ) : displayColumns.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={Math.max((selectable ? 1 : 0), 1)}
+                  className="px-6 py-12 text-center text-gray-500 dark:text-gray-400"
+                >
+                  <div className="flex flex-col items-center space-y-2">
+                    <div>No columns visible</div>
+                    <div className="text-sm">
+                      Use the Columns menu to show table columns.
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            ) : (
               displayData.map((item, index) => (
                 <tr
                   key={item.id || index}
@@ -541,47 +579,22 @@ export default function DataTable({
                       </td>
                     );
                   })}
-                  {actions && (
-                    <td
-                      className={`px-6 py-4 ${
-                        wrapCells
-                          ? "whitespace-normal break-words"
-                          : "whitespace-nowrap"
-                      } text-right text-sm font-medium flex items-center justify-end`}
-                    >
-                      {actions(item)}
+                  {showActions && (
+                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium align-middle">
+                      <div className="inline-flex shrink-0 items-center justify-end gap-2">
+                        {actions(item)}
+                      </div>
                     </td>
                   )}
                 </tr>
               ))
-            ) : (
-              <tr>
-                <td
-                  colSpan={
-                    displayColumns.length +
-                    (actions ? 1 : 0) +
-                    (selectable ? 1 : 0)
-                  }
-                  className="px-6 py-12 text-center text-gray-500 dark:text-gray-400"
-                >
-                  <div className="flex flex-col items-center space-y-2">
-                    <div className="text-lg">📄</div>
-                    <div>No data available</div>
-                    {searchTerm && (
-                      <div className="text-sm">
-                        Try adjusting your search: "{searchTerm}"
-                      </div>
-                    )}
-                  </div>
-                </td>
-              </tr>
             )}
           </tbody>
         </table>
       </div>
 
       {/* Pagination */}
-      {paginated && totalRows > 0 && (
+      {paginated && totalRows > 0 && displayColumns.length > 0 && (
         <Pagination
           {...pagination}
           pageSizeOptions={pageSizeOptions}

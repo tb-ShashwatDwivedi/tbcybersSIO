@@ -1266,7 +1266,9 @@ export const UserProvider = ({ children }) => {
     inputCaptcha,
     localIP,
     setErrorMessage,
-    totpCode
+    totpCode,
+    useLdap,
+    ldapProviderId
   ) => {
     setError(false);
     setIsLoading(true);
@@ -1293,11 +1295,16 @@ export const UserProvider = ({ children }) => {
     }
     let res;
     try {
+      const loginPayload = {
+        username: login,
+        password,
+        ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
+      };
       if (totpCode) {
-        res = enabled ? await pamUserLogin({ username: login, password, totpCode }, localIP) : await userLogin({ username: login, password });
+        res = enabled ? await pamUserLogin({ username: login, password, totpCode }, localIP) : await userLogin(loginPayload);
       }
       else {
-        res = enabled ? await pamUserLogin({ username: login, password }, localIP) : await userLogin({ username: login, password });
+        res = enabled ? await pamUserLogin({ username: login, password }, localIP) : await userLogin(loginPayload);
       }
       setErrorMessage(res);
       if ((!enabled && res.status !== 200) || (enabled && !res.data.authToken)) {

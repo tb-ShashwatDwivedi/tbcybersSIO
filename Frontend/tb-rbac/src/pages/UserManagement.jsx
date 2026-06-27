@@ -242,11 +242,12 @@ function fetchDropdownRoles() {
 }
 
 function createUser(data) {
+  const username = String(data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username: data.name,
+      username,
       email: data.email,
       password: data.password,
       user_active_status: data.status === "active",
@@ -278,11 +279,12 @@ function createUser(data) {
 }
 
 function updateUser(id, data) {
+  const username = String(data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username: data.name,
+      username,
       email: data.email,
       password: data.password || undefined,
       roles: Array.isArray(data.roles) ? data.roles : [data.role],
@@ -382,6 +384,7 @@ export default function UserManagement() {
   const [togglingUsers, setTogglingUsers] = useState(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [searchTerm, setSearchTerm] = useState("");
   const [dropdownRoles, setDropdownRoles] = useState([]);
   const { user_info, userProfile } = useSharedUser();
 
@@ -412,7 +415,7 @@ export default function UserManagement() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, users]);
+  }, [statusFilter, users, searchTerm]);
 
   useEffect(() => {
     loadUsers();
@@ -599,11 +602,13 @@ export default function UserManagement() {
       const roleIds = normalizeRoleIds(
         Array.isArray(formData.roles) ? formData.roles : formData.role,
       );
+      const trimmedName = String(formData.name ?? "").trim();
+      const payload = { ...formData, name: trimmedName, roles: roleIds };
 
       if (editUser) {
-        await updateUser(editUser.id, { ...formData, roles: roleIds });
+        await updateUser(editUser.id, payload);
         await syncExternalRoleMappings({
-          externalUserId: formData.name,
+          externalUserId: trimmedName,
           previousExternalUserId: editUser.name,
           previousRoleIds: editUser.roles,
           nextRoleIds: roleIds,
@@ -611,15 +616,14 @@ export default function UserManagement() {
         Swal.fire("Success!", "User updated successfully.", "success");
       } else {
         const apiData = {
-          ...formData,
+          ...payload,
           password: formData.password,
           status: formData.status === "active" ? "active" : "inactive",
-          roles: roleIds,
           groups: Array.isArray(formData.groups) ? formData.groups : [],
         };
 
         await createUser(apiData);
-        await createExternalRoleMappings(formData.name, roleIds);
+        await createExternalRoleMappings(trimmedName, roleIds);
         Swal.fire("Success!", "User created successfully.", "success");
       }
       setModalOpen(false);
@@ -630,6 +634,7 @@ export default function UserManagement() {
         getBackendErrorMessage(e),
         "error"
       );
+      throw e;
     } finally {
       setSaving(false);
     }
@@ -753,6 +758,26 @@ export default function UserManagement() {
         (user) => user.loginstatus === statusFilter && !user.is_deleted
       );
 
+  const searchedUsers = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return filteredUsers;
+    return filteredUsers.filter((user) => {
+      const haystack = [user.name, user.email]
+        .map((value) => String(value || "").toLowerCase())
+        .join(" ");
+      return haystack.includes(term);
+    });
+  }, [filteredUsers, searchTerm]);
+
+  const totalRows = searchedUsers.length;
+  const totalPages = Math.ceil(totalRows / pageSize) || 1;
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   // Calculate user statistics
   const userStats = {
     total: users.filter((user) => !user.is_deleted).length,
@@ -761,10 +786,8 @@ export default function UserManagement() {
   };
 
   // Pagination derived data
-  const totalRows = filteredUsers.length;
-  const totalPages = Math.ceil(totalRows / pageSize) || 1;
   const startIndex = (currentPage - 1) * pageSize;
-  const paginatedUsers = filteredUsers.slice(startIndex, startIndex + pageSize);
+  const paginatedUsers = searchedUsers.slice(startIndex, startIndex + pageSize);
 
   return (
     <div className="space-y-7">
@@ -875,7 +898,7 @@ export default function UserManagement() {
 
       {loading ? (
         <Loader />
-      ) : paginatedUsers.length === 0 ? (
+      ) : !filteredUsers || filteredUsers.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12">
           <div className="text-gray-400 dark:text-gray-500 mb-4">
             <svg
@@ -908,6 +931,7 @@ export default function UserManagement() {
           columns={columns}
           searchable
           searchKey={["name", "email"]}
+          onSearch={setSearchTerm}
           tableId="user-management-table"
           paginated={true}
           pageSize={pageSize}
@@ -921,17 +945,17 @@ export default function UserManagement() {
             setCurrentPage(newCurrentPage);
           }}
           actions={(user) => (
-            <div className="flex space-x-2 items-center justify-center">
+            <div className="inline-flex shrink-0 items-center justify-center gap-2">
               {user.mfa_status === "off" && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     handleMfaAction(user, "enable");
                   }}
-                  className="text-emerald-600 hover:text-emerald-800 transition-colors"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-emerald-600 hover:text-emerald-800 transition-colors"
                   title="Enable MFA"
                 >
-                  <Shield className="h-4 w-4" />
+                  <Shield className="h-4 w-4 shrink-0" />
                 </button>
               )}
               {user.mfa_status !== "off" && (
@@ -941,20 +965,20 @@ export default function UserManagement() {
                       e.stopPropagation();
                       handleMfaAction(user, "reset");
                     }}
-                    className="text-amber-600 hover:text-amber-800 transition-colors"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-amber-600 hover:text-amber-800 transition-colors"
                     title="Reset MFA enrollment"
                   >
-                    <RotateCcw className="h-4 w-4" />
+                    <RotateCcw className="h-4 w-4 shrink-0" />
                   </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleMfaAction(user, "disable");
                     }}
-                    className="text-gray-600 hover:text-gray-800 transition-colors"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-gray-600 hover:text-gray-800 transition-colors"
                     title="Disable MFA"
                   >
-                    <ShieldOff className="h-4 w-4" />
+                    <ShieldOff className="h-4 w-4 shrink-0" />
                   </button>
                 </>
               )}
@@ -964,7 +988,7 @@ export default function UserManagement() {
                   handleToggleStatus(user);
                 }}
                 disabled={togglingUsers.has(user.id)}
-                className={`transition-colors ${togglingUsers.has(user.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : user.loginstatus === "True"
                     ? "text-orange-600 hover:text-orange-800"
@@ -977,11 +1001,11 @@ export default function UserManagement() {
                 }
               >
                 {togglingUsers.has(user.id) ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
                 ) : user.loginstatus === "True" ? (
-                  <UserX className="h-4 w-4" />
+                  <UserX className="h-4 w-4 shrink-0" />
                 ) : (
-                  <UserCheck className="h-4 w-4" />
+                  <UserCheck className="h-4 w-4 shrink-0" />
                 )}
               </button>
               <button
@@ -992,13 +1016,13 @@ export default function UserManagement() {
                 disabled={
                   togglingUsers.has(user.id) || deletingUsers.has(user.id)
                 }
-                className={`transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : "text-blue-600 hover:text-blue-800"
                   }`}
                 title="Edit user"
               >
-                <Edit className="h-4 w-4" />
+                <Edit className="h-4 w-4 shrink-0" />
               </button>
               <button
                 onClick={(e) => {
@@ -1008,16 +1032,16 @@ export default function UserManagement() {
                 disabled={
                   togglingUsers.has(user.id) || deletingUsers.has(user.id)
                 }
-                className={`transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : "text-red-600 hover:text-red-800"
                   }`}
                 title="Delete user"
               >
                 {deletingUsers.has(user.id) ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
                 ) : (
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4 shrink-0" />
                 )}
               </button>
             </div>

@@ -245,17 +245,20 @@ export default function RoleModal({
       return;
     }
 
-    await onSubmit(form);
-    // Reset form to initial state after submit
-    setForm({
-      name: '',
-      product: [],
-      permission_ids: [],
-      inheritedRole: '',
-      status: 'active',
-      description: ''
-    });
-    setValidationErrors({});
+    try {
+      await onSubmit(form);
+      setForm({
+        name: '',
+        product: [],
+        permission_ids: [],
+        inheritedRole: '',
+        status: 'active',
+        description: ''
+      });
+      setValidationErrors({});
+    } catch {
+      // Keep form data on API failure; parent shows the error message.
+    }
   }
 
   // No-op
@@ -287,7 +290,7 @@ export default function RoleModal({
             value={form.name}
             onChange={handleChange}
             disabled={!!editRole}
-            className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] placeholder-gray-500 dark:placeholder-gray-400 ${validationErrors.name
+            className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] placeholder-gray-500 dark:placeholder-gray-400 ${editRole ? 'cursor-not-allowed opacity-70' : ''} ${validationErrors.name
               ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
               : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
               } text-gray-900 dark:text-white`}

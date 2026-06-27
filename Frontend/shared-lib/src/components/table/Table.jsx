@@ -301,7 +301,7 @@ const Table = forwardRef(({
         // timeout: 10000,
         headers: headers,
       });
-      console.log(response)
+    
       // Handle different response formats (support both response.data.logs and response.data.data.logs)
       let fetchedData = responseDataKey
         ? (response.data?.[responseDataKey] ?? response.data?.data?.[responseDataKey] ?? [])

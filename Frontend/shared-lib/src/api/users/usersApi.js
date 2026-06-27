@@ -54,6 +54,16 @@ const userLogin = async (user_data) => {
   return axios.post(`${backendUrl}/api/auth/login`, user_data);
   // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
 };
+
+const getLdapProviders = async () => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  const res = await axios.get(`${backendUrl}/api/auth/ldap-providers`);
+  return res.data;
+};
 const userSignup = async (user_data) => {
   return axios.post(`${URL}/v2/users/register/`, user_data);
   // return axios.post(`http://192.168.0.84:5000/api/auth/register`, user_data);
@@ -165,6 +175,7 @@ const ssoLogout = async (refreshToken) => {
 export {
   pamUserLogin,
   userLogin,
+  getLdapProviders,
   userSignup,
   userROPC,
   ssoLogout,

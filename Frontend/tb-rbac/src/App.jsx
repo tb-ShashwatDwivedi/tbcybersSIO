@@ -10,13 +10,27 @@ const navigation = [
   { id: 1, name: 'Settings', href: '/settings', icon: ShieldAlert, roles: ["admin", "super_admin"] }
 ];
 
+const SETTINGS_ACCESS_ROLES = ["admin", "super_admin"];
+
+const getEffectiveRoles = (userProfile, user_info) => {
+  const catalogRoles =
+    userProfile?.catalog_permissions
+      ?.map((itm) => itm?.permission_name?.replace(/^cyb\./, ""))
+      .filter(Boolean) ?? [];
+  const legacyRoles = Array.isArray(user_info?.roles) ? user_info.roles : [];
+  return [...new Set([...catalogRoles, ...legacyRoles])];
+};
+
+const hasSettingsAccess = (userProfile, user_info) =>
+  getEffectiveRoles(userProfile, user_info).some((role) =>
+    SETTINGS_ACCESS_ROLES.includes(role)
+  );
+
 function LayoutWithContext({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user_info , userProfile } = useUser();
-  const roles = userProfile?.catalog_permissions?.map(
-    (itm) => itm?.permission_name?.replace("cyb.", "")
-  );
+  const roles = getEffectiveRoles(userProfile, user_info);
   const handleNavigate = (path) => {
     navigate(path);
   };
@@ -27,7 +41,7 @@ function LayoutWithContext({ children }) {
       navigation={navigation}
       onNavigate={handleNavigate}
       currentPath={location.pathname}
-      userRole={roles ??user_info?.roles ?? []}
+      userRole={roles}
     >
       {children}
     </CommonLayout>
@@ -35,11 +49,8 @@ function LayoutWithContext({ children }) {
 }
 
 function AppRoutes() {
-  const { user_info } = useUser();
-  // const roles = user_info?.roles || [];
-  // const isAdminUser =
-  //   Array.isArray(roles) &&
-  //   (roles.includes("admin") || roles.includes("super_admin"));
+  const { user_info, userProfile } = useUser();
+  const isAdminUser = hasSettingsAccess(userProfile, user_info);
 
   return (
     // wrap the app with theme provider
@@ -52,8 +63,8 @@ function AppRoutes() {
         <Routes>
           <Route
             path="/settings"
-            // element={isAdminUser ? <Settings /> : <Navigate to="/cybersio" replace />}
-            element={<Settings/>}
+            element={isAdminUser ? <Settings /> : <Navigate to="/cybersio" replace />}
+            // element={<Settings/>}
           />
         </Routes>
       </Suspense>
@@ -76,5 +87,5 @@ function App() {
     </>
   )
 }
-
+  
 export default App
