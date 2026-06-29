@@ -28,6 +28,11 @@ const formatLicenseKey = (value = '') =>
 const isValidLicenseKey = (value = '') =>
   value.length === LICENSE_KEY_LENGTH && /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{16}$/.test(value)
 
+const statusOptions = [
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+]
+
 export function PlatformLicenseForm({
   values,
   onChange,
