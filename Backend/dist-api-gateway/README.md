@@ -14,6 +14,7 @@ A comprehensive API Gateway for the Cybersio microservices architecture built wi
 - 📝 **Logging**: Structured logging with Winston
 - 🐳 **Docker Ready**: Complete containerization with docker-compose
 - 📚 **API Documentation**: Built-in API documentation and health endpoints
+- 🔑 **IAM Realm Settings**: Database-backed Keycloak realm config — see [docs/IAM_REALM_SETTINGS.md](docs/IAM_REALM_SETTINGS.md)
 
 ## Architecture
 
@@ -388,6 +389,7 @@ A comprehensive API Gateway for the Cybersio microservices architecture built wi
 - 📝 **Logging**: Structured logging with Winston
 - 🐳 **Docker Ready**: Complete containerization with docker-compose
 - 📚 **API Documentation**: Built-in API documentation and health endpoints
+- 🔑 **IAM Realm Settings**: Database-backed Keycloak realm config — see [docs/IAM_REALM_SETTINGS.md](docs/IAM_REALM_SETTINGS.md)
 
 ## Architecture
 
@@ -760,6 +762,7 @@ A comprehensive API Gateway for the Cybersio microservices architecture built wi
 - 📝 **Logging**: Structured logging with Winston
 - 🐳 **Docker Ready**: Complete containerization with docker-compose
 - 📚 **API Documentation**: Built-in API documentation and health endpoints
+- 🔑 **IAM Realm Settings**: Database-backed Keycloak realm config — see [docs/IAM_REALM_SETTINGS.md](docs/IAM_REALM_SETTINGS.md)
 
 ## Architecture
 

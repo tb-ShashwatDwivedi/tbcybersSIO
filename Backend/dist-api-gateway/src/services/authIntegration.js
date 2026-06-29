@@ -822,21 +822,11 @@ const parseJsonEnvObject = (raw, fallback = {}) => {
   }
 };
 
-let cachedIamRealmClients = null;
+const iamRealmSettingsService = require('./iamRealmSettingsService');
 
-const getIamRealmClientsMap = () => {
-  if (cachedIamRealmClients) return cachedIamRealmClients;
-  cachedIamRealmClients = parseJsonEnvObject(process.env.IAM_REALM_CLIENTS, {});
-  return cachedIamRealmClients;
-};
+const getIamRealmClientsMap = () => iamRealmSettingsService.getIamRealmClientsMap();
 
-const getDefaultIamRealm = () => {
-  const fromList = String(process.env.IAM_REALMS || '')
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean)[0];
-  return fromList || process.env.IAM_REALM || 'master';
-};
+const getDefaultIamRealm = () => iamRealmSettingsService.getDefaultIamRealm();
 
 const parseRedirectUriAllowlist = () => {
   const raw =
@@ -873,29 +863,10 @@ const resolveIamRedirectUri = (requestedUri, realmKey) => {
 };
 
 /**
- * Realm list for login dropdown (from IAM_REALMS env; never throws).
+ * Realm list for login dropdown (from iam_realm_settings DB; env fallback; never throws).
  */
-const listKeycloakRealmsForSelection = () => {
-  const labels = parseJsonEnvObject(process.env.IAM_REALM_LABELS, {});
-  const realmsRaw = process.env.IAM_REALMS || process.env.IAM_REALM || 'master';
-  const realmNames = String(realmsRaw)
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean);
-
-  const realms = realmNames.map((realm) => ({
-    realm,
-    name: realm,
-    id: realm,
-    label: labels[realm] || realm
-  }));
-
-  return {
-    success: true,
-    realms,
-    data: { realms }
-  };
-};
+const listKeycloakRealmsForSelection = (options) =>
+  iamRealmSettingsService.listKeycloakRealmsForSelection(options);
 
 const getKeycloakConfig = (options = {}) => {
   const realmKey = String(options.realm || getDefaultIamRealm()).trim();
@@ -965,7 +936,8 @@ const getKeycloakAuthUrl = (options = {}) => {
   return `${kc.baseUrl}/realms/${kc.realm}/protocol/openid-connect/auth?${params.toString()}`;
 };
 
-const getKeycloakSsoLoginRedirect = (options = {}) => {
+const getKeycloakSsoLoginRedirect = async (options = {}) => {
+  await iamRealmSettingsService.ensureIamRealmCacheFresh();
   const authUrl = getKeycloakAuthUrl(options);
   const kc = getKeycloakConfig(options);
   return {
@@ -982,6 +954,7 @@ const getKeycloakSsoLoginRedirect = (options = {}) => {
  */
 const exchangeCodeForTokens = async (code, options = {}) => {
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const config = getKeycloakConfig(options);
     const tokenUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/token`;
 
@@ -1442,6 +1415,7 @@ const consumePendingSsoResult = (pendingId) => {
  */
 const keycloakLogin = async (code, reqMeta = {}, options = {}) => {
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const kcOpts = { ...options };
     if (options.state) {
       const decoded = decodeSsoState(options.state);
@@ -1477,6 +1451,7 @@ const keycloakLogin = async (code, reqMeta = {}, options = {}) => {
  */
 const refreshKeycloakToken = async (refreshToken) => {
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const config = getKeycloakConfig();
     const tokenUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/token`;
 
@@ -1546,7 +1521,8 @@ const resolveKeycloakLogoutOptions = (options = {}) => {
 /**
  * Browser OIDC logout URL (RP-initiated logout).
  */
-const getKeycloakLogoutRedirectUrl = (options = {}) => {
+const getKeycloakLogoutRedirectUrl = async (options = {}) => {
+  await iamRealmSettingsService.ensureIamRealmCacheFresh();
   const postLogoutRedirectUri =
     options.postLogoutRedirectUri ||
     options.post_logout_redirect_uri ||
@@ -1584,6 +1560,7 @@ const keycloakLogout = async (refreshToken, options = {}) => {
   }
 
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const config = resolveKeycloakLogoutOptions(options);
     const logoutUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/logout`;
 

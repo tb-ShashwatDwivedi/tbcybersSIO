@@ -394,7 +394,7 @@ router.use(
 router.get(
   '/api/v1/sso/tbiam/realms',
   asyncHandler(async (req, res) => {
-    const result = authIntegration.listKeycloakRealmsForSelection();
+    const result = await authIntegration.listKeycloakRealmsForSelection();
     res.json(result);
   })
 );
@@ -402,7 +402,7 @@ router.get(
 router.get(
   '/api/v1/sso/tbiam/logout-url',
   asyncHandler(async (req, res) => {
-    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+    const payload = await authIntegration.getKeycloakLogoutRedirectUrl({
       postLogoutRedirectUri:
         req.query.post_logout_redirect_uri || req.query.postLogoutRedirectUri,
       idTokenHint: req.query.id_token_hint || req.query.idTokenHint,

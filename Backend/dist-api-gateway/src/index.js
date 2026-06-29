@@ -11,6 +11,7 @@ const https = require('https');
 const http = require('http');
 const fs = require('fs');
 const { initializeDatabase } = require('./database/db');
+const iamRealmSettingsService = require('./services/iamRealmSettingsService');
 const { startUserCountUpdate } = require('./services/tbiamIntegration');
 const { getAgentRulesSpecificOrAbove } = require('./utils/backgroundJobs');
 
@@ -173,6 +174,57 @@ app.use('', routes);
 //   app.use(route, proxy);
 // });
 
+// API documentation endpoint
+app.get('/api/docs', (req, res) => {
+  const gatewayName = process.env.GATEWAY_NAME || 'cybersio-api-gateway';
+  const gatewayVersion = process.env.GATEWAY_VERSION || '1.0.0';
+  
+  res.json({
+    service: `${gatewayName} API Documentation`,
+    version: gatewayVersion,
+    description: 'API Gateway for Cybersio Microservices Architecture',
+    timestamp: new Date().toISOString(),
+    endpoints: {
+      'GET /api/v1/health': 'Gateway health check',
+      'GET /api/v1/stats': 'Gateway statistics',
+      'GET /api/v1/health/:service': 'Individual service health check',
+      'POST /api/v1/cache/clear': 'Clear service health cache',
+      'GET /api/v1/circuit-breakers': 'Get circuit breaker status',
+      'GET /api/v1/docs': 'This documentation'
+    },
+    services: {
+      rbac: {
+        name: 'rbac-service',
+        url: process.env.RBAC_SERVICE_URL || 'https://192.168.0.19:8081'
+      },
+      tbsiem: {
+        name: 'tbsiem-service', 
+        url: process.env.TBSIEM_SERVICE_URL || 'https://192.168.1.88:5001'
+      },
+      tbpam: {
+        name: 'tbpam-service',
+        url: process.env.TBPAM_SERVICE_URL || 'http://192.168.0.81:9001'
+      },
+      syslog: {
+        name: 'syslog-service',
+        url: process.env.SYSLOG_SERVICE_URL || 'https://192.168.1.88:5104'
+      },
+      tbiam: {
+        name: 'tbiam-service',
+        url: process.env.TBIAM_SERVICE_URL || 'https://192.168.0.49:9001'
+      },
+      tbueba: {
+        name: 'tbueba-service',
+        url: process.env.TBUEBA_SERVICE_URL || 'https://192.168.0.34:443'
+      },
+      tbva: {
+        name: 'tbva-service',
+        url: process.env.TBVA_SERVICE_URL || 'https://localhost:8085'
+      }
+    }
+  });
+});
+
 // Root endpoint
 app.get('/', (req, res) => {
   const gatewayName = process.env.GATEWAY_NAME || 'cybersio-api-gateway';
@@ -224,22 +276,14 @@ async function startServer() {
     logger.info('🔐 IAM SSO env', {
       envFile: loadedEnvPath,
       iamBaseUrl: process.env.IAM_BASE_URL || '(unset)',
-      iamRealms: process.env.IAM_REALMS || process.env.IAM_REALM || '(unset)',
       iamPostLoginRedirect: process.env.IAM_POST_LOGIN_REDIRECT || '(unset)',
       iamRedirectUri: process.env.IAM_REDIRECT_URI || '(unset)',
-      realmClientsConfigured: Object.keys(
-        (() => {
-          try {
-            return JSON.parse(process.env.IAM_REALM_CLIENTS || '{}');
-          } catch {
-            return {};
-          }
-        })()
-      )
+      iamRealmSettingsSource: 'database (iam_realm_settings; env used only for first-time seed)'
     });
 
     await initializeDatabase();
-    logger.info('Database schema ready (users, SSO tables, roles)');
+    await iamRealmSettingsService.initializeIamRealmSettings();
+    logger.info('Database schema ready (users, SSO tables, roles, IAM realm settings)');
 
     // Create HTTPS or HTTP server
     let server;

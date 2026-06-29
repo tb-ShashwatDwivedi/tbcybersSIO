@@ -2,6 +2,7 @@ const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
 const { asyncHandler } = require('../middleware/errorHandler');
 const authIntegration = require('../services/authIntegration');
+const iamRealmSettingsService = require('../services/iamRealmSettingsService');
 const logger = require('../utils/logger');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
 const { requireLdapConfigured } = require('../middleware/ldapMiddleware');
@@ -161,14 +162,104 @@ router.put('/users/by-username/:username',
 // Realm picker for login UI (public)
 router.get('/sso/tbiam/realms',
   asyncHandler(async (req, res) => {
-    const result = authIntegration.listKeycloakRealmsForSelection();
+    const result = await authIntegration.listKeycloakRealmsForSelection();
     res.json(result);
+  })
+);
+
+// IAM realm settings management (authenticated)
+router.get('/sso/tbiam/realm-settings',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.listAllRealmSettings({
+      includeInactive: req.query.includeInactive === 'true'
+    });
+    res.json(result);
+  })
+);
+
+router.get('/sso/tbiam/realm-settings/:realm',
+  verifyToken,
+  [
+    param('realm').notEmpty().withMessage('Realm is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.getRealmSettingByName(req.params.realm);
+    res.json(result);
+  })
+);
+
+router.post('/sso/tbiam/realm-settings',
+  verifyToken,
+  [
+    body('realm').optional().trim(),
+    body('realmName').optional().trim(),
+    body('label').notEmpty().withMessage('label is required'),
+    body('clientId').notEmpty().withMessage('clientId is required'),
+    body('clientSecret').notEmpty().withMessage('clientSecret is required'),
+    body('redirectUri').notEmpty().withMessage('redirectUri is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const realmName = req.body.realm || req.body.realmName;
+    if (!realmName) {
+      return res.status(400).json({
+        success: false,
+        error: 'Validation failed',
+        details: [{ msg: 'realm is required', path: 'realm' }]
+      });
+    }
+    const result = await iamRealmSettingsService.createRealmSetting({
+      ...req.body,
+      realm: realmName
+    });
+    res.status(201).json(result);
+  })
+);
+
+router.put('/sso/tbiam/realm-settings/:realm',
+  verifyToken,
+  [
+    param('realm').notEmpty().withMessage('Realm is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.updateRealmSetting(req.params.realm, req.body);
+    res.json(result);
+  })
+);
+
+router.delete('/sso/tbiam/realm-settings/:realm',
+  verifyToken,
+  [
+    param('realm').notEmpty().withMessage('Realm is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.deleteRealmSetting(req.params.realm);
+    res.json(result);
+  })
+);
+
+router.post('/sso/tbiam/realm-settings/refresh-cache',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    await iamRealmSettingsService.refreshIamRealmCache();
+    const result = await authIntegration.listKeycloakRealmsForSelection();
+    res.json({
+      success: true,
+      message: 'IAM realm cache refreshed',
+      realms: result.realms,
+      data: result.data
+    });
   })
 );
 
 // Get Keycloak SSO authorization URL (legacy)
 router.get('/sso/tbiam/url',
   asyncHandler(async (req, res) => {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const authUrl = authIntegration.getKeycloakAuthUrl();
     logger.info('Keycloak SSO URL generated');
     res.json({ authUrl, message: 'Keycloak SSO URL generated successfully' });
@@ -180,7 +271,7 @@ router.get('/sso/tbiam/login-url',
   asyncHandler(async (req, res) => {
     const realm = req.query.realm;
     const redirectUri = req.query.redirect_uri || req.query.redirectUri;
-    const payload = authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
+    const payload = await authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
     res.json(payload);
   })
 );
@@ -189,7 +280,7 @@ router.post('/sso/tbiam/login-url',
   asyncHandler(async (req, res) => {
     const realm = req.body.realm;
     const redirectUri = req.body.redirect_uri || req.body.redirectUri;
-    const payload = authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
+    const payload = await authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
     res.json(payload);
   })
 );
@@ -280,7 +371,7 @@ router.get('/sso/tbiam/logout-url',
       req.query.post_logout_redirect_uri || req.query.postLogoutRedirectUri;
     const idTokenHint = req.query.id_token_hint || req.query.idTokenHint;
     const realm = req.query.realm;
-    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+    const payload = await authIntegration.getKeycloakLogoutRedirectUrl({
       postLogoutRedirectUri,
       idTokenHint,
       realm
@@ -295,7 +386,7 @@ router.post('/sso/tbiam/logout-url',
       req.body.post_logout_redirect_uri || req.body.postLogoutRedirectUri;
     const idTokenHint = req.body.id_token_hint || req.body.idTokenHint;
     const realm = req.body.realm;
-    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+    const payload = await authIntegration.getKeycloakLogoutRedirectUrl({
       postLogoutRedirectUri,
       idTokenHint,
       realm

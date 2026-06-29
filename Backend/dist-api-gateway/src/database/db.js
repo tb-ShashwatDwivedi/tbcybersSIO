@@ -527,6 +527,21 @@ ON CONFLICT (product_id) DO NOTHING;`,
  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );`,
 
+  `CREATE TABLE IF NOT EXISTS iam_realm_settings (
+   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   realm_name VARCHAR(255) UNIQUE NOT NULL,
+   label VARCHAR(255) NOT NULL,
+   client_id VARCHAR(255) NOT NULL,
+   client_secret VARCHAR(512) NOT NULL,
+   redirect_uri VARCHAR(1024) NOT NULL,
+   is_active BOOLEAN DEFAULT TRUE,
+   sort_order INT DEFAULT 0,
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+ );`,
+  `CREATE INDEX IF NOT EXISTS idx_iam_realm_settings_active_sort
+   ON iam_realm_settings (is_active, sort_order, realm_name);`,
+
   `CREATE TABLE IF NOT EXISTS  cybersio_audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID,
