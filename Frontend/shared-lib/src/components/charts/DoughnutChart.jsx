@@ -63,7 +63,7 @@ const renderLegend = ({ payload }) => {
         </ul>
     );
 };
-const DoughnutChart = ({ title, data = [], colors = COLORS, nested = false, outerData = [], innerData = [], dataKey = "doc_count", height = 250, onPieClick = () => { } , showPopover=false , popoverContent=''}) => {
+const DoughnutChart = ({ styles={}, title, data = [], colors = COLORS, nested = false, outerData = [], innerData = [], dataKey = "doc_count", height = 250, onPieClick = () => { } , showPopover=false , popoverContent=''}) => {
     // console.log("DoughnutChart data: ", data);
 
     // Check if data is empty - handle both regular and nested cases
@@ -111,6 +111,7 @@ const DoughnutChart = ({ title, data = [], colors = COLORS, nested = false, oute
                         {nested ? (
                             <>
                                 <Pie
+                                    cornerRadius={styles?.cornerRadius || "0%"}
                                     data={innerData}
                                     dataKey={dataKey}
 
@@ -118,7 +119,7 @@ const DoughnutChart = ({ title, data = [], colors = COLORS, nested = false, oute
                                     cy="50%"
                                     outerRadius={'60%'}
                                     innerRadius={'40%'}
-                                    paddingAngle={2}
+                                    paddingAngle={styles?.paddingAngle || 2}
                                     stroke="none"
                                 >
                                     {innerData.map((entry, index) => (
@@ -126,6 +127,7 @@ const DoughnutChart = ({ title, data = [], colors = COLORS, nested = false, oute
                                     ))}
                                 </Pie>
                                 <Pie
+                                    cornerRadius={styles?.cornerRadius || "0%"}
                                     data={outerData}
                                     dataKey={dataKey}
 
@@ -133,7 +135,7 @@ const DoughnutChart = ({ title, data = [], colors = COLORS, nested = false, oute
                                     cy="50%"
                                     innerRadius={'70%'}
                                     outerRadius={'90%'}
-                                    paddingAngle={2}
+                                    paddingAngle={styles?.paddingAngle || 2}
                                     stroke="none"
                                 >
                                     {outerData.map((entry, index) => (
@@ -143,14 +145,15 @@ const DoughnutChart = ({ title, data = [], colors = COLORS, nested = false, oute
                             </>
                         ) : (
                             <Pie
+                                cornerRadius={styles?.cornerRadius || "0%"}
                                 data={data}
                                 dataKey={dataKey}
 
                                 cx="50%"
                                 cy="50%"
-                                innerRadius={'60%'}
+                                innerRadius={styles?.innerRadius || '60%'}
                                 outerRadius={'80%'}
-                                paddingAngle={2}
+                                paddingAngle={styles?.paddingAngle || 2}
                                 stroke="none"
                                 onClick={onPieClick}
                             >
