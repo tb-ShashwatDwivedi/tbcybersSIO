@@ -30,6 +30,7 @@ const { log } = require('console');
 const { ApiError } = require('../middleware/errorHandler');
 const mfaService = require('../modules/mfa/mfa.service');
 const tbiamIntegration = require('./tbiamIntegration');
+const profileService = require('./profileService');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -571,6 +572,23 @@ const syncSsoRolesToRbacCatalog = async ({ ssoUserId, realm, keycloakId, usernam
 //   return jwt.sign(payload, secret, { expiresIn });
 // };
 
+const loadUserProfilesForAuth = async (user, accountType = 'local') => {
+  if (accountType === 'sso') {
+    return [];
+  }
+
+  try {
+    return await profileService.getUserProfilesSummary(user.user_id);
+  } catch (error) {
+    logger.warn('Failed to fetch user profiles for auth', {
+      userId: user.user_id,
+      accountType,
+      error: error.message,
+    });
+    return [];
+  }
+};
+
 const generateToken = (sessionData) => {
   const payload = {
     user_id: sessionData.user_id,
@@ -593,6 +611,7 @@ const generateToken = (sessionData) => {
         ? sessionData.keycloak_client_roles
         : {},
     auth_provider: sessionData.auth_provider || null,
+    user_profiles: Array.isArray(sessionData.user_profiles) ? sessionData.user_profiles : [],
 
     // IMPORTANT
     session_id: sessionData.session_id,
@@ -1361,6 +1380,7 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   sessionPayload.rbac_permissions = rbacClaims.permissions;
   sessionPayload.roles = mergedRoles;
   sessionPayload.iam_roles = tbiamRoles;
+  sessionPayload.user_profiles = await loadUserProfilesForAuth(user, 'sso');
 
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);
@@ -1396,7 +1416,8 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     role_name: sessionPayload.rbac_role_names,
     rbacCatalogExternalUserProfile,
     user: formattedUser,
-    data: formattedUser
+    data: formattedUser,
+    user_profiles: sessionPayload.user_profiles,
   };
 };
 
@@ -2639,6 +2660,7 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
   sessionPayload.rbac_permissions = rbacClaims.permissions;
   sessionPayload.roles = mergedRoles;
   sessionPayload.iam_roles = expandEquivalentRoles(mergeRoleNames(user.iam_roles, mergedRoles));
+  sessionPayload.user_profiles = await loadUserProfilesForAuth(user, 'local');
 
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);
@@ -2672,7 +2694,8 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     tbpamToken,
     rbacCatalogExternalUserProfile,
     user: responseUser,
-    tbpamresponse
+    tbpamresponse,
+    user_profiles: sessionPayload.user_profiles,
   };
 };
 
@@ -2968,6 +2991,14 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       session_lifetime_seconds: remainingSessionSeconds
     };
 
+    if (accountType === 'sso') {
+      sessionPayload.user_profiles = Array.isArray(accessDecoded.user_profiles)
+        ? accessDecoded.user_profiles
+        : [];
+    } else {
+      sessionPayload.user_profiles = await loadUserProfilesForAuth(user, accountType);
+    }
+
     const newToken = generateToken(sessionPayload);
     const newRefreshToken = generateRefreshToken(sessionPayload);
 
@@ -2987,7 +3018,8 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       message: 'Token refreshed successfully',
       token: newToken,
       refreshToken: newRefreshToken,
-      user: responseUser
+      user: responseUser,
+      user_profiles: sessionPayload.user_profiles,
     };
   } catch (error) {
     console.log("errror in refreshToken:::::", error);
@@ -3234,10 +3266,15 @@ const getAllUsers = async () => {
       ORDER BY u.created_at DESC;
     `;
     const result = await query(sql);
-    const users = (result.rows || []).map(mfaService.mapUserMfaStatusField);
+    const userIds = (result.rows || []).map((row) => row.user_id);
+    const profilesByUserId = await profileService.getProfilesSummaryByUserIds(userIds);
+    const users = (result.rows || []).map((row) => ({
+      ...mfaService.mapUserMfaStatusField(row),
+      user_profiles: profilesByUserId.get(row.user_id) || [],
+    }));
     
     logger.info('All users retrieved successfully', {
-      userCount: result.rows?.length || 0
+      userCount: users.length
     });
     return { users };
   } catch (error) {

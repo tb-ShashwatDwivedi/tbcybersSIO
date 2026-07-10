@@ -83,6 +83,57 @@ async function unmapUsersFromProfile(userIds, profileId) {
   };
 }
 
+function formatUserProfilesSummary(profiles) {
+  return (profiles || []).map((profile) => ({
+    profile_name: profile.profile_name,
+    product_name: profile.product_name,
+  }));
+}
+
+async function getUserProfilesSummary(userId) {
+  if (!userId) {
+    return [];
+  }
+
+  const profiles = await getProfilesByUserId(userId);
+  return formatUserProfilesSummary(profiles);
+}
+
+async function getProfilesSummaryByUserIds(userIds) {
+  const uniqueUserIds = [...new Set((userIds || []).filter(Boolean))];
+  if (!uniqueUserIds.length) {
+    return new Map();
+  }
+
+  const sql = `
+    SELECT
+      pum.user_id,
+      p.profile_name,
+      p.product_name
+    FROM profile_user_mapping pum
+    INNER JOIN profile p
+      ON p.profile_id = pum.profile_id
+    WHERE pum.user_id = ANY($1::uuid[])
+    ORDER BY pum.user_id ASC, p.profile_id ASC
+  `;
+
+  const result = await query(sql, [uniqueUserIds]);
+  const profilesByUserId = new Map();
+
+  for (const row of result.rows) {
+    if (!profilesByUserId.has(row.user_id)) {
+      profilesByUserId.set(row.user_id, []);
+    }
+
+    profilesByUserId.get(row.user_id).push({
+      profile_name: row.profile_name,
+      product_name: row.product_name,
+    });
+  }
+
+  return profilesByUserId;
+}
+
 async function getProfilesByUserId(userId) {
   const sql = `
     SELECT
@@ -107,4 +158,7 @@ module.exports = {
   mapUsersToProfile,
   unmapUsersFromProfile,
   getProfilesByUserId,
+  getUserProfilesSummary,
+  getProfilesSummaryByUserIds,
+  formatUserProfilesSummary,
 };

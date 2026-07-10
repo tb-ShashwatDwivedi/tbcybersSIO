@@ -3,7 +3,6 @@ const { body, param, query, validationResult } = require('express-validator');
 const { asyncHandler } = require('../middleware/errorHandler');
 const authIntegration = require('../services/authIntegration');
 const iamRealmSettingsService = require('../services/iamRealmSettingsService');
-const profileService = require('../services/profileService');
 const logger = require('../utils/logger');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
 const { requireLdapConfigured } = require('../middleware/ldapMiddleware');
@@ -617,32 +616,13 @@ router.post('/login',
       ...sessionMetaFromReq(req)
     });
 
-    let userProfiles = [];
-    if (result?.user?.user_id) {
-      try {
-        const mappedProfiles = await profileService.getProfilesByUserId(result.user.user_id);
-        userProfiles = mappedProfiles.map((profile) => ({
-          profile_name: profile.profile_name,
-          product_name: profile.product_name,
-        }));
-      } catch (error) {
-        logger.warn('Failed to fetch user profiles during login', {
-          userId: result.user.user_id,
-          error: error.message,
-        });
-      }
-    }
-
     logger.info('User logged in via gateway', {
       email,
       userId: result.user?.user_id,
       tbpamTokenAvailable: !!result.tbpamToken
     });
 
-    res.json({
-      ...result,
-      user_profiles: userProfiles,
-    });
+    res.json(result);
   })
 );
 
