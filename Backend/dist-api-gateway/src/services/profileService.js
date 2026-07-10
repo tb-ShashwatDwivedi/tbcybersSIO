@@ -35,9 +35,52 @@ async function getProfiles(profileName, productName) {
   return result.rows;
 }
 
-async function mapUsersToProfile(userIds, profileId) {
-  const deduplicatedUserIds = [...new Set(userIds)];
+async function getProfileByIdAndProduct(profileId, productName) {
   const sql = `
+    SELECT
+      profile_id,
+      profile_name,
+      profile_description,
+      product_name
+    FROM profile
+    WHERE profile_id = $1
+      AND product_name = $2
+    LIMIT 1
+  `;
+
+  const result = await query(sql, [profileId, productName]);
+  return result.rows[0] || null;
+}
+
+async function mapUsersToProfile(userIds, profileId, productName) {
+  const deduplicatedUserIds = [...new Set(userIds)];
+  const profile = await getProfileByIdAndProduct(profileId, productName);
+
+  if (!profile) {
+    const err = new Error('Profile not found for the given profile_id and product_name');
+    err.status = 404;
+    throw err;
+  }
+
+  const deleteSql = `
+    DELETE FROM profile_user_mapping pum
+    USING profile p
+    WHERE pum.profile_id = p.profile_id
+      AND p.product_name = $1
+      AND pum.user_id IN (
+        SELECT uid::uuid
+        FROM unnest($2::text[]) AS uid
+      )
+    RETURNING pum.user_id, pum.profile_id
+  `;
+
+  const deletedResult = await query(
+    deleteSql,
+    [productName, deduplicatedUserIds],
+    { isWrite: true }
+  );
+
+  const insertSql = `
     INSERT INTO profile_user_mapping (
       user_id,
       profile_id
@@ -50,14 +93,16 @@ async function mapUsersToProfile(userIds, profileId) {
     RETURNING user_id, profile_id, created_at, updated_at
   `;
 
-  const insertedResult = await query(sql, [deduplicatedUserIds, profileId], { isWrite: true });
-  const insertedUserIdSet = new Set(insertedResult.rows.map((row) => row.user_id));
-
-  const alreadyMapped = deduplicatedUserIds.filter((userId) => !insertedUserIdSet.has(userId));
+  const insertedResult = await query(
+    insertSql,
+    [deduplicatedUserIds, profileId],
+    { isWrite: true }
+  );
 
   return {
+    profile,
+    removed: deletedResult.rows,
     inserted: insertedResult.rows,
-    alreadyMapped,
   };
 }
 
@@ -155,6 +200,7 @@ async function getProfilesByUserId(userId) {
 
 module.exports = {
   getProfiles,
+  getProfileByIdAndProduct,
   mapUsersToProfile,
   unmapUsersFromProfile,
   getProfilesByUserId,

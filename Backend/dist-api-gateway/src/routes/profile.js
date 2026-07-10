@@ -16,6 +16,63 @@ const validateRequest = (req, res, next) => {
   return next();
 };
 
+const normalizeUserIdsFromBody = ({ user_id: userId, user_ids: userIds }) => {
+  const userIdArray = Array.isArray(userId)
+    ? userId.map((id) => id.trim())
+    : [];
+
+  return [
+    ...new Set([
+      ...(Array.isArray(userIds) ? userIds.map((id) => id.trim()) : []),
+      ...userIdArray,
+      ...(typeof userId === 'string' ? [userId.trim()] : []),
+    ]),
+  ];
+};
+
+const userIdBodyValidators = [
+  body().custom((value) => {
+    const hasSingle = typeof value?.user_id === 'string' && value.user_id.trim() !== '';
+    const hasSingleAsArray = Array.isArray(value?.user_id) && value.user_id.length > 0;
+    const hasMultiple = Array.isArray(value?.user_ids) && value.user_ids.length > 0;
+    if (!hasSingle && !hasSingleAsArray && !hasMultiple) {
+      throw new Error('Provide user_id or user_ids');
+    }
+    return true;
+  }),
+  body('user_id')
+    .optional()
+    .custom((value) => {
+      if (typeof value === 'string') {
+        return true;
+      }
+      if (Array.isArray(value)) {
+        return value.length > 0;
+      }
+      throw new Error('user_id must be a UUID string or a non-empty array');
+    }),
+  body('user_id')
+    .optional()
+    .if(body('user_id').isString())
+    .trim()
+    .isUUID()
+    .withMessage('user_id must be a valid UUID'),
+  body('user_id.*')
+    .optional()
+    .trim()
+    .isUUID()
+    .withMessage('Each user_id in user_id array must be a valid UUID'),
+  body('user_ids')
+    .optional()
+    .isArray({ min: 1 })
+    .withMessage('user_ids must be a non-empty array'),
+  body('user_ids.*')
+    .optional()
+    .trim()
+    .isUUID()
+    .withMessage('Each user_id in user_ids must be a valid UUID'),
+];
+
 router.get(
   '/',
   [
@@ -54,72 +111,44 @@ router.get(
 router.post(
   '/map',
   [
-    body().custom((value) => {
-      const hasSingle = typeof value?.user_id === 'string' && value.user_id.trim() !== '';
-      const hasSingleAsArray = Array.isArray(value?.user_id) && value.user_id.length > 0;
-      const hasMultiple = Array.isArray(value?.user_ids) && value.user_ids.length > 0;
-      if (!hasSingle && !hasSingleAsArray && !hasMultiple) {
-        throw new Error('Provide user_id or user_ids');
-      }
-      return true;
-    }),
-    body('user_id')
-      .optional()
-      .custom((value) => {
-        if (typeof value === 'string') {
-          return true;
-        }
-        if (Array.isArray(value)) {
-          return value.length > 0;
-        }
-        throw new Error('user_id must be a UUID string or a non-empty array');
-      }),
-    body('user_id')
-      .optional()
-      .if(body('user_id').isString())
+    ...userIdBodyValidators,
+    body('product_name')
       .trim()
-      .isUUID()
-      .withMessage('user_id must be a valid UUID'),
-    body('user_id.*')
-      .optional()
-      .trim()
-      .isUUID()
-      .withMessage('Each user_id in user_id array must be a valid UUID'),
-    body('user_ids')
-      .optional()
-      .isArray({ min: 1 })
-      .withMessage('user_ids must be a non-empty array'),
-    body('user_ids.*')
-      .optional()
-      .trim()
-      .isUUID()
-      .withMessage('Each user_id in user_ids must be a valid UUID'),
+      .notEmpty()
+      .withMessage('product_name is required'),
     body('profile_id')
-      .isInt({ min: 1 })
-      .withMessage('profile_id must be a positive integer'),
+      .custom((value) => {
+        const parsed = Number(value);
+        if (!Number.isInteger(parsed) || parsed < 1) {
+          throw new Error('profile_id must be a positive integer');
+        }
+        return true;
+      }),
   ],
   validateRequest,
   asyncHandler(async (req, res) => {
-    const { user_id: userId, user_ids: userIds, profile_id: profileId } = req.body;
-    const userIdArray = Array.isArray(userId)
-      ? userId.map((id) => id.trim())
-      : [];
-    const normalizedUserIds = [
-      ...(Array.isArray(userIds) ? userIds.map((id) => id.trim()) : []),
-      ...userIdArray,
-      ...(typeof userId === 'string' ? [userId.trim()] : []),
-    ];
-    const result = await profileService.mapUsersToProfile(normalizedUserIds, Number(profileId));
-    const allAlreadyMapped = result.inserted.length === 0 && result.alreadyMapped.length > 0;
+    const {
+      user_id: userId,
+      user_ids: userIds,
+      profile_id: profileId,
+      product_name: productName,
+    } = req.body;
+    const normalizedUserIds = normalizeUserIdsFromBody({ user_id: userId, user_ids: userIds });
+    const result = await profileService.mapUsersToProfile(
+      normalizedUserIds,
+      Number(profileId),
+      productName.trim()
+    );
 
-    return res.status(allAlreadyMapped ? 200 : 201).json({
+    return res.status(201).json({
       success: true,
-      message: allAlreadyMapped
-        ? 'User is already mapped to given profile'
-        : 'Users mapped to profile successfully',
+      message: 'Users mapped to profile successfully',
       data: {
+        product_name: productName.trim(),
+        profile_id: Number(profileId),
+        profile_name: result.profile.profile_name,
+        removed_mappings: result.removed,
         mapped: result.inserted,
-        already_mapped_user_ids: result.alreadyMapped,
       },
     });
   })
@@ -128,61 +157,20 @@ router.post(
 router.delete(
   '/map',
   [
-    body().custom((value) => {
-      const hasSingle = typeof value?.user_id === 'string' && value.user_id.trim() !== '';
-      const hasSingleAsArray = Array.isArray(value?.user_id) && value.user_id.length > 0;
-      const hasMultiple = Array.isArray(value?.user_ids) && value.user_ids.length > 0;
-      if (!hasSingle && !hasSingleAsArray && !hasMultiple) {
-        throw new Error('Provide user_id or user_ids');
-      }
-      return true;
-    }),
-    body('user_id')
-      .optional()
-      .custom((value) => {
-        if (typeof value === 'string') {
-          return true;
-        }
-        if (Array.isArray(value)) {
-          return value.length > 0;
-        }
-        throw new Error('user_id must be a UUID string or a non-empty array');
-      }),
-    body('user_id')
-      .optional()
-      .if(body('user_id').isString())
-      .trim()
-      .isUUID()
-      .withMessage('user_id must be a valid UUID'),
-    body('user_id.*')
-      .optional()
-      .trim()
-      .isUUID()
-      .withMessage('Each user_id in user_id array must be a valid UUID'),
-    body('user_ids')
-      .optional()
-      .isArray({ min: 1 })
-      .withMessage('user_ids must be a non-empty array'),
-    body('user_ids.*')
-      .optional()
-      .trim()
-      .isUUID()
-      .withMessage('Each user_id in user_ids must be a valid UUID'),
+    ...userIdBodyValidators,
     body('profile_id')
-      .isInt({ min: 1 })
-      .withMessage('profile_id must be a positive integer'),
+      .custom((value) => {
+        const parsed = Number(value);
+        if (!Number.isInteger(parsed) || parsed < 1) {
+          throw new Error('profile_id must be a positive integer');
+        }
+        return true;
+      }),
   ],
   validateRequest,
   asyncHandler(async (req, res) => {
     const { user_id: userId, user_ids: userIds, profile_id: profileId } = req.body;
-    const userIdArray = Array.isArray(userId)
-      ? userId.map((id) => id.trim())
-      : [];
-    const normalizedUserIds = [
-      ...(Array.isArray(userIds) ? userIds.map((id) => id.trim()) : []),
-      ...userIdArray,
-      ...(typeof userId === 'string' ? [userId.trim()] : []),
-    ];
+    const normalizedUserIds = normalizeUserIdsFromBody({ user_id: userId, user_ids: userIds });
 
     const result = await profileService.unmapUsersFromProfile(
       normalizedUserIds,
