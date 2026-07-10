@@ -27,6 +27,7 @@ const auditMiddleware = ({
 } = {}) => {
     console.log("auditMiddleware:::::::tt",productId, serviceName);
     return (req, res, next) => {
+        console.log("req.ip:::::::",req.ip);
        
 
         const start = Date.now();

@@ -18,6 +18,7 @@ const {
 const { getRealmSessionLifetimeSeconds } = require('../utils/realmSessionTimeout');
 const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
 const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
+const { getHealthyServiceTarget } = require('../utils/healthyServiceTarget');
 const { query } = require('../database/db');
 const { getPrimaryDatabase } = require('../config/ha_config');
 const { getUserTypeFromRoles } = require('./platformLicenseRoleValidation');
@@ -495,6 +496,18 @@ const tbiamRoleListsEqual = (storedRoles, tokenRoles) => {
 const httpsAgent = new (require('https').Agent)({ rejectUnauthorized: false });
 
 const getRbacServiceBaseUrl = async () => {
+  const target = await getHealthyServiceTarget({
+    serviceName: 'RBAC',
+    envVarName: 'RBAC_SERVICE_URL',
+    fallbackTarget: 'https://localhost:5003',
+    healthPath: '/health',
+    targetSuffixToStrip: '/api/v1/rbac'
+  });
+
+  if (target) {
+    return target;
+  }
+
   try {
     if (await isServiceHealthy('rbac')) return getServiceUrl('rbac');
   } catch (e) {
@@ -3886,6 +3899,36 @@ const deleteUser = async (userId, roles, token) => {
   }
 };
 
+
+const getMfaDetails = async (username) => {
+  try {
+    let result = null
+    if (!username) {
+    result = await query(
+      `SELECT count(totp_enabled) FROM users WHERE totp_enabled = true`,
+     []
+    );
+    }
+
+    result = await query(
+      `SELECT count(totp_enabled) FROM users WHERE totp_enabled = true`,
+      [username]
+    );
+
+    return {
+      message: 'mfa details fetched successfully',
+      user: result.rows[0]
+    };
+  } catch (error) {
+    console.log(error);
+    return {
+      message: 'mfa details not found',
+    };
+
+
+  }
+};
+
 const getCurrentUser = async (authHeader) => {
   try {
     const token = authHeader.split(' ')[1];
@@ -4015,4 +4058,5 @@ module.exports = {
   keycloakLogout,
   keycloakRopcLogin,
   finalizeUserLogin,
+  getMfaDetails,
 };

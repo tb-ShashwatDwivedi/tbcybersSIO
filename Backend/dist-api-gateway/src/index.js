@@ -111,6 +111,7 @@ const LOCAL_BODY_PARSER_PREFIXES = [
   '/api/auditlogs',
   '/api/assets',
   '/api/v1/license',
+  '/api/v1/profile',
   '/third-party',
   '/cache'
 ];

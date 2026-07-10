@@ -747,8 +747,34 @@ ADD COLUMN IF NOT EXISTS current_assets INT NOT NULL DEFAULT 0;`,
 
 `CREATE INDEX IF NOT EXISTS  idx_user_sessions_jwt_id ON user_sessions(jwt_id);`,
 
-`CREATE INDEX IF NOT EXISTS idx_user_sessions_active ON user_sessions(user_id, is_active, revoked);`
+`CREATE INDEX IF NOT EXISTS idx_user_sessions_active ON user_sessions(user_id, is_active, revoked);` ,
+
+
+// SCHEMA FOR PROFILE MANAGEMENT
+ `CREATE TABLE IF NOT EXISTS profile (
+  profile_id SERIAL PRIMARY KEY,
+  profile_name VARCHAR(255) NOT NULL ,
+  profile_description TEXT,
+  product_name VARCHAR(255) NOT NULL ,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (profile_name , product_name)
+)`,
+
+`CREATE TABLE IF NOT EXISTS profile_user_mapping (
+user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+profile_id SERIAL NOT NULL REFERENCES profile(profile_id) ON DELETE CASCADE,
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+UNIQUE (user_id , profile_id)
+
+)`,
+
 ];
+
+const InsertTableQueries = [
+  `INSERT INTO profile (profile_name , profile_description , product_name) VALUES ('l1_user' , 'l1_user profile' , 'tbsoar') , ('l2_user' , 'l2_user profile' , 'tbsoar') , ('soc_manager' , 'soc manger profile' , 'tbsoar') ON CONFLICT (profile_name , product_name)  DO NOTHING `
+]
 
 
 
@@ -849,7 +875,8 @@ const ensureSsoSchemaQueries = [
    expires_at TIMESTAMP
  );`,
   `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_sso_user_id ON sso_user_sessions(sso_user_id);`,
-  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);`
+  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);` ,
+
 ];
 
 const ensureSsoSchema = async (pool) => {
@@ -880,6 +907,18 @@ const runSchemaMigrations = async () => {
         error: error.message,
       });
       console.error(`Error creating table at index ${index}:`, error.message);
+    }
+  }
+    for (const [index, sql] of InsertTableQueries.entries()) {
+    try {
+      await pool.query(sql);
+      console.log(`Row inserted successfully :  ${index}`);
+    } catch (error) {
+      failedStatements.push({
+        index,
+        error: error.message,
+      });
+      console.error(`Error inserting row at index ${index}:`, error.message);
     }
   }
 

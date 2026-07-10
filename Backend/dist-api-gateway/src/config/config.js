@@ -41,10 +41,9 @@ const config = {
 
   // Service Discovery - Microservices Configuration
   services: {
-   
     rbac: {
       name: 'rbac-service',
-      url: parseServiceBaseUrl(process.env.RBAC_SERVICE_URL, 'https://localhost:5003'),
+      url: parseServiceBaseUrl(process.env.RBAC_SERVICE_URL, 'https://192.168.0.178:9006'),
       healthEndpoint: '/health',
       timeout: 5000,
       retries: 3,
@@ -52,7 +51,7 @@ const config = {
     },
     tbsiem: {
       name: 'tbsiem-service',
-      url: process.env.TBSIEM_SERVICE_URL || 'https://192.168.1.88:5001',
+      url: parseServiceBaseUrl(process.env.TBSIEM_SERVICE_URL, 'https://192.168.0.20:5001'),
       healthEndpoint: '/health',
       timeout: 30000,
       retries: 3,
@@ -60,7 +59,7 @@ const config = {
     },
     tbpam: {
       name: 'tbpam-service',
-      url: process.env.TBPAM_SERVICE_URL || 'http://192.168.0.81:9001',
+      url: parseServiceBaseUrl(process.env.TBPAM_SERVICE_URL, 'https://192.168.0.81:9003'),
       healthEndpoint: '/health',
       timeout: 30000,
       retries: 3,
@@ -68,7 +67,7 @@ const config = {
     },
     syslog: {
       name: 'syslog-service',
-      url: process.env.SYSLOG_SERVICE_URL || 'https://192.168.1.88:5104',
+      url: parseServiceBaseUrl(process.env.SYSLOG_SERVICE_URL, 'https://192.168.0.20:5204'),
       healthEndpoint: '/health',
       timeout: 30000,
       retries: 3,
@@ -76,7 +75,7 @@ const config = {
     },
     tbiam: {
       name: 'tbiam',
-      url: process.env.TBIAM_SERVICE_URL || 'https://192.168.0.49:9001',
+      url: parseServiceBaseUrl(process.env.TBIAM_SERVICE_URL, 'https://192.168.0.34:9001'),
       healthEndpoint: '/health',
       timeout: 30000,
       retries: 3,
@@ -84,15 +83,15 @@ const config = {
     },
     tbueba: {
       name: 'tbueba-service',
-      url: process.env.TBUEBA_SERVICE_URL || 'https://192.168.0.34:443',
+      url: parseServiceBaseUrl(process.env.TBUEBA_SERVICE_URL, 'https://192.168.0.20:1443'),
       healthEndpoint: '/health',
       timeout: 30000,
       retries: 3,
       secure: true
     },
     tbpatch: {
-      name: 'tbPatch-service',
-      url: process.env.TBUEBA_SERVICE_URL || 'https://192.168.0.19:8084',
+      name: 'tbpatch-service',
+      url: parseServiceBaseUrl(process.env.TBPATCH_SERVICE_URL, 'https://192.168.0.19:8084'),
       healthEndpoint: '/health',
       timeout: 30000,
       retries: 3,
@@ -100,13 +99,68 @@ const config = {
     },
     tbva: {
       name: 'tbva-service',
-      url: process.env.TBVA_SERVICE_URL || 'https://localhost:8085',
+      url: parseServiceBaseUrl(process.env.TBVA_SERVICE_URL, 'https://192.168.0.33:3001/api/v1'),
+      healthEndpoint: '/api/v1/health',
+      timeout: 30000,
+      retries: 3,
+      secure: true
+    },
+    tbnac: {
+      name: 'tbnac-service',
+      url: parseServiceBaseUrl(process.env.TBNAC_SERVICE_URL, 'https://192.168.0.61:9005'),
+      healthEndpoint: '/',
+      timeout: 30000,
+      retries: 3,
+      secure: true
+    },
+    tbchatbot: {
+      name: 'tbchatbot-service',
+      url: parseServiceBaseUrl(process.env.TBCHATBOT_SERVICE_URL, 'https://192.168.0.72:443'),
+      healthEndpoint: '/mcp/agent/health',
+      timeout: 30000,
+      retries: 3,
+      secure: true
+    },
+    tba: {
+      name: 'tba-service',
+      url: parseServiceBaseUrl(process.env.TBA_SERVICE_URL, 'https://192.168.0.72:8443'),
+      healthEndpoint: '/auto/health',
+      timeout: 30000,
+      retries: 3,
+      secure: true
+    },
+    tbsoar: {
+      name: 'tbsoar-service',
+      url: parseServiceBaseUrl(process.env.TBSOAR_SERVICE_URL, 'https://192.168.0.34:8001'),
       healthEndpoint: '/health',
       timeout: 30000,
       retries: 3,
       secure: true
     },
-    
+    tbconnector: {
+      name: 'tbconnector-service',
+      url: parseServiceBaseUrl(process.env.TBCONNECTOR_SERVICE_URL, 'https://192.168.0.188:8080'),
+      healthEndpoint: '/health',
+      timeout: 30000,
+      retries: 3,
+      secure: true
+    },
+    log_forwarding: {
+      name: 'log-forwarding-service',
+      url: parseServiceBaseUrl(process.env.LOG_FORWARDING_SERVICE_URL, 'https://192.168.0.62:8080'),
+      healthEndpoint: '/api/logforwarder/status',
+      timeout: 30000,
+      retries: 3,
+      secure: true
+    },
+    aisoc: {
+      name: 'aisoc-service',
+      url: parseServiceBaseUrl(process.env.AISOC_SERVICE_URL, 'https://192.168.0.20:3001'),
+      healthEndpoint: '/ai-soc/health',
+      timeout: 30000,
+      retries: 3,
+      secure: true
+    },
   },
 
   // Health Check Configuration

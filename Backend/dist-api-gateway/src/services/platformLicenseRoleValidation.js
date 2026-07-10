@@ -1,6 +1,7 @@
 const axios = require('axios');
 const logger = require('../utils/logger');
 const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
+const { getHealthyServiceTarget } = require('../utils/healthyServiceTarget');
 const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
 
 const ADMIN_LICENSE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -16,6 +17,18 @@ const isLegacyAdminRoleName = (role) => {
 };
 
 const resolveRbacServiceBaseUrl = async () => {
+  const target = await getHealthyServiceTarget({
+    serviceName: 'RBAC',
+    envVarName: 'RBAC_SERVICE_URL',
+    fallbackTarget: 'https://localhost:5003',
+    healthPath: '/health',
+    targetSuffixToStrip: '/api/v1/rbac'
+  });
+
+  if (target) {
+    return target;
+  }
+
   try {
     if (await isServiceHealthy('rbac')) {
       return getServiceUrl('rbac');

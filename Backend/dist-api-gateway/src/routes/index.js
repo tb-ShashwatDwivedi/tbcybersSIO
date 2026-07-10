@@ -4,7 +4,6 @@ const router = express.Router();
 const logger = require('../utils/logger');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const https = require('https');
-const axios = require('axios');
 
 const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
@@ -14,6 +13,7 @@ const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
 const auditLogRoutes = require('./auditLog');
 const assetsRoutes = require('./assets');
+const profileRoutes = require('./profile');
 
 const requestContext = require('../utils/requestContext');
 
@@ -32,183 +32,148 @@ const proxyAgent = new https.Agent({
   rejectUnauthorized: false
 });
 
-const SERVICE_TARGET_CACHE_TTL_MS =
-  parseInt(process.env.SERVICE_TARGET_CACHE_TTL_MS, 10) || 10000;
+const {
+  parseServiceTargets,
+  stripTargetSuffix,
+  getHealthyServiceTarget,
+  markServiceTargetFailed,
+  isConnectionError
+} = require('../utils/healthyServiceTarget');
 
-const SERVICE_HEALTH_TIMEOUT_MS =
-  parseInt(process.env.SERVICE_HEALTH_TIMEOUT_MS, 10) || 30000;
+const PROXY_FAILOVER_ATTEMPTS =
+  parseInt(process.env.PROXY_FAILOVER_ATTEMPTS, 10) || 0;
 
-const HEALTHY_TARGET_CACHE = new Map();
+const runProxyAttempt = (req, res, proxyOptions) =>
+  new Promise((resolve) => {
+    let settled = false;
 
-/**
- * Parse service targets from env
- */
-const parseServiceTargets = (rawValue, fallbackValue) => {
-  if (!rawValue && !fallbackValue) return [];
-
-  const value = (rawValue || fallbackValue || '').trim();
-
-  if (!value) return [];
-
-  // JSON array support
-  if (value.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(value);
-
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((item) => String(item).trim())
-          .filter(Boolean);
-      }
-    } catch (error) {
-      logger.warn('Failed to parse service target JSON array', {
-        value,
-        error: error.message
-      });
-    }
-  }
-
-  // CSV support
-  if (value.includes(',')) {
-    return value
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-  }
-
-  return [value];
-};
-
-/**
- * Remove trailing slash and optional suffix
- */
-const stripTargetSuffix = (target, suffixToStrip) => {
-  let normalized = target.trim().replace(/\/+$/, '');
-
-  if (suffixToStrip && normalized.endsWith(suffixToStrip)) {
-    normalized = normalized.slice(
-      0,
-      normalized.length - suffixToStrip.length
-    );
-  }
-
-  return normalized;
-};
-
-/**
- * Get healthy backend target
- */
-const getHealthyTargetForService = async (
-  serviceName,
-  options = {}
-) => {
-  const {
-    envVarName,
-    fallbackTarget,
-    healthPath = '/health',
-    targetSuffixToStrip
-  } = options;
-
-  const now = Date.now();
-
-  const cachedTarget = HEALTHY_TARGET_CACHE.get(serviceName);
-
-  if (
-    cachedTarget &&
-    now - cachedTarget.checkedAt < SERVICE_TARGET_CACHE_TTL_MS
-  ) {
-    return cachedTarget.target;
-  }
-
-  const candidates = parseServiceTargets(
-    process.env[envVarName],
-    fallbackTarget
-  ).map((target) => ({
-    original: target,
-    proxyTarget: stripTargetSuffix(target, targetSuffixToStrip)
-  }));
-
-  for (const candidate of candidates) {
-    const healthUrl =
-      `${candidate.original.replace(/\/+$/, '')}${healthPath}`;
-
-    const requestOptions = {
-      timeout: SERVICE_HEALTH_TIMEOUT_MS
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
     };
 
-    if (candidate.original.startsWith('https://')) {
-      requestOptions.httpsAgent = proxyAgent;
-    }
-
-    try {
-      const response = await axios.get(
-        healthUrl,
-        requestOptions
-      );
-
-      if (response.status >= 200 && response.status < 300) {
-        HEALTHY_TARGET_CACHE.set(serviceName, {
-          target: candidate.proxyTarget,
-          checkedAt: Date.now()
+    const proxy = createProxyMiddleware({
+      ...proxyOptions,
+      onProxyRes: (proxyRes, req, res) => {
+        if (proxyOptions.onProxyRes) {
+          proxyOptions.onProxyRes(proxyRes, req, res);
+        }
+        finish({ ok: true });
+      },
+      onError: (err, req, res) => {
+        if (proxyOptions.onError) {
+          proxyOptions.onError(err, req, res);
+        }
+        finish({
+          ok: false,
+          err,
+          headersSent: res.headersSent,
+          retryable: isConnectionError(err)
         });
-
-        logger.info('Healthy service discovered', {
-          service: serviceName,
-          target: candidate.proxyTarget
-        });
-
-        return candidate.proxyTarget;
       }
-    } catch (error) {
-      logger.warn('Service target health check failed', {
-        service: serviceName,
-        target: candidate.original,
-        healthUrl,
-        error: error.message
-      });
-    }
-  }
+    });
 
-  HEALTHY_TARGET_CACHE.delete(serviceName);
+    proxy(req, res, (err) => {
+      if (err) {
+        finish({
+          ok: false,
+          err,
+          headersSent: res.headersSent,
+          retryable: isConnectionError(err)
+        });
+      }
+    });
+  });
 
-  return null;
-};
-
-/**
- * Resolve dynamic healthy proxy target
- */
-const resolveHealthyProxyTarget = (
+const createFailoverProxyMiddleware = ({
   serviceName,
-  options = {}
-) => {
-  return async (req, res, next) => {
-    try {
-      const target = await getHealthyTargetForService(
+  envVarName,
+  fallbackTarget,
+  routePrefix,
+  healthPath = '/health',
+  targetSuffixToStrip,
+  extraOnProxyReq
+}) => {
+  const candidateCount = Math.max(
+    parseServiceTargets(process.env[envVarName], fallbackTarget).length,
+    1
+  );
+  const maxAttempts =
+    PROXY_FAILOVER_ATTEMPTS > 0
+      ? Math.min(PROXY_FAILOVER_ATTEMPTS, candidateCount)
+      : candidateCount;
+
+  return async (req, res) => {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const target = await getHealthyServiceTarget({
         serviceName,
-        options
-      );
+        envVarName,
+        fallbackTarget,
+        healthPath,
+        targetSuffixToStrip,
+        skipCache: attempt > 0
+      });
 
       if (!target) {
-        return res.status(503).json({
-          error: 'Service unavailable',
-          code: `${serviceName}_ALL_TARGETS_UNHEALTHY`,
-          service: serviceName,
-          message: `No healthy ${serviceName} target available`
-        });
+        if (!res.headersSent) {
+          return res.status(503).json({
+            error: 'Service unavailable',
+            code: `${serviceName}_ALL_TARGETS_UNHEALTHY`,
+            service: serviceName,
+            message: `No healthy ${serviceName} target available`
+          });
+        }
+        return;
       }
 
       req.dynamicProxyTarget = target;
 
-      return next();
-    } catch (error) {
-      logger.error('Dynamic proxy target resolution failed', {
-        service: serviceName,
-        error: error.message
+      const proxyOptions = createProxyConfig({
+        serviceName,
+        envVarName,
+        fallbackTarget,
+        routePrefix,
+        healthPath,
+        targetSuffixToStrip,
+        extraOnProxyReq
       });
 
-      return res.status(500).json({
-        error: 'Internal server error',
-        service: serviceName
+      const result = await runProxyAttempt(req, res, proxyOptions);
+
+      if (result.ok) {
+        return;
+      }
+
+      markServiceTargetFailed(serviceName, target);
+
+      if (result.headersSent || !result.retryable) {
+        if (!res.headersSent) {
+          return res.status(502).json({
+            error: 'Bad Gateway',
+            code: 'PROXY_ERROR',
+            service: serviceName,
+            message: 'Service temporarily unavailable'
+          });
+        }
+        return;
+      }
+
+      logger.warn('Proxy connection failed, trying next HA target', {
+        service: serviceName,
+        target,
+        attempt: attempt + 1,
+        maxAttempts,
+        error: result.err?.message
+      });
+    }
+
+    if (!res.headersSent) {
+      return res.status(503).json({
+        error: 'Service unavailable',
+        code: `${serviceName}_ALL_TARGETS_UNHEALTHY`,
+        service: serviceName,
+        message: `No healthy ${serviceName} target available`
       });
     }
   };
@@ -291,17 +256,9 @@ const createProxyConfig = ({
     logger.error('Proxy error', {
       service: serviceName,
       url: req.originalUrl,
-      error: err.message
+      error: err.message,
+      code: err.code
     });
-
-    if (!res.headersSent) {
-      return res.status(502).json({
-        error: 'Bad Gateway',
-        code: 'PROXY_ERROR',
-        service: serviceName,
-        message: 'Service temporarily unavailable'
-      });
-    }
   }
 });
 
@@ -347,26 +304,15 @@ const registerProxyRoute = ({
   }
 
   middlewares.push(
-    resolveHealthyProxyTarget(serviceName, {
+    createFailoverProxyMiddleware({
+      serviceName,
       envVarName,
       fallbackTarget,
+      routePrefix: route,
       healthPath,
-      targetSuffixToStrip
+      targetSuffixToStrip,
+      extraOnProxyReq
     })
-  );
-
-  middlewares.push(
-    createProxyMiddleware(
-      createProxyConfig({
-        serviceName,
-        envVarName,
-        fallbackTarget,
-        routePrefix: route,
-        healthPath,
-        targetSuffixToStrip,
-        extraOnProxyReq
-      })
-    )
   );
 
   router.use(route, ...middlewares);
@@ -439,6 +385,13 @@ router.use(
   licenseRoutes
 );
 
+router.use(
+  '/api/v1/profile',
+  authMiddleware,
+  auditMiddleware({ serviceName: 'cybersio-profile' }),
+  profileRoutes
+);
+
 router.use('/third-party', thirdPartyRoutes);
 
 /**
@@ -487,8 +440,18 @@ registerProxyRoute({
   enableAudit: true,
   auditServiceName: 'aisoc',
   fallbackTarget: 'https://192.168.0.20:3001',
-  healthPath: '/health',
+  healthPath: '/ai-soc/health',
   targetSuffixToStrip: '/ai-soc'
+});
+registerProxyRoute({
+  route: '/api/logforwarder',
+  serviceName: 'LOG_FORWARDING',
+  envVarName: 'LOG_FORWARDING_SERVICE_URL',
+  enableAudit: true,
+  auditServiceName: 'log-forwarding',
+  fallbackTarget: 'https://192.168.0.62:8080',
+  healthPath: '/api/logforwarder/status',
+  targetSuffixToStrip: '/log-forwarding'
 });
 
 /**
@@ -613,6 +576,16 @@ registerProxyRoute({
 });
 
 /**
+ * TBA — no product license check
+ */
+registerProxyRoute({
+  route: '/auto',
+  serviceName: 'TBA',
+  envVarName: 'TBA_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.72:8443',
+  healthPath: '/auto/health',
+});
+/**
  * CHATBOT
  */
 registerProxyRoute({
@@ -635,6 +608,15 @@ registerProxyRoute({
   productId: process.env.TBPATCH_PRODUCT_ID,
   healthPath: '/health'
 });
+
+// registerProxyRoute({
+//   route: '/aisoc',
+//   serviceName: 'AISOC',
+//   envVarName: 'AISOC_SERVICE_URL',
+//   fallbackTarget: 'https://192.168.0.19:8084',
+//   productId: process.env.AISOC_PRODUCT_ID,
+//   healthPath: '/health'
+// });
 
 /**
  * Gateway health
