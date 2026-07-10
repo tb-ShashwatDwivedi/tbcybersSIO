@@ -112,6 +112,19 @@ const mfaFetchQr = async (mfaToken) => {
   );
 };
 
+const parseMfaChallengePurpose = (mfaToken) => {
+  if (!mfaToken) return null;
+  try {
+    const base64 = mfaToken.split('.')[1];
+    if (!base64) return null;
+    const normalized = base64.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(normalized));
+    return payload?.purpose || null;
+  } catch {
+    return null;
+  }
+};
+
 const mfaVerifyEnrollment = async (mfaToken, otp) => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
@@ -130,6 +143,16 @@ const mfaVerifyLogin = async (mfaToken, otp) => {
     { otp },
     { headers: mfaAuthHeaders(mfaToken) }
   );
+};
+
+/** Route OTP verify to enroll or login endpoint based on MFA challenge token purpose. */
+const mfaVerifyOtp = async (mfaToken, otp) => {
+  const purpose = parseMfaChallengePurpose(mfaToken);
+  if (purpose === 'enroll') {
+    console.log("mfaVerifyOtp: enroll");
+    return mfaVerifyEnrollment(mfaToken, otp);
+  }
+  return mfaVerifyLogin(mfaToken, otp);
 };
 
 const mfaAdminEnable = async (userId, accessToken) => {
@@ -184,6 +207,7 @@ export {
   mfaFetchQr,
   mfaVerifyEnrollment,
   mfaVerifyLogin,
+  mfaVerifyOtp,
   mfaAdminEnable,
   mfaAdminDisable,
   mfaAdminReset,

@@ -44,6 +44,7 @@ function Login(props) {
   const [totpError, setTotpError] = useState("");
   const [hideQr, setHideQr] = useState(false);
   const [cybersioMfaMode, setCybersioMfaMode] = useState(null);
+  const [cybersioMfaPurpose, setCybersioMfaPurpose] = useState(null);
   const [cybersioMfaToken, setCybersioMfaToken] = useState("");
   const [cybersioMfaQr, setCybersioMfaQr] = useState("");
   const [cybersioMfaOtp, setCybersioMfaOtp] = useState("");
@@ -311,9 +312,9 @@ function Login(props) {
     setInputCaptcha("");
   };
  
-  // Handle login submission (traditional)
-  const openCybersioMfaEnrollment = async (mfaToken) => {
+  const openCybersioMfaEnrollment = async (mfaToken, mfaPurpose = "enroll") => {
     setCybersioMfaMode("enroll");
+    setCybersioMfaPurpose(mfaPurpose || "enroll");
     setCybersioMfaToken(mfaToken);
     setCybersioMfaError("");
     setCybersioMfaOtp("");
@@ -329,12 +330,13 @@ function Login(props) {
  
   const openCybersioMfaVerify = (mfaToken) => {
     setCybersioMfaMode("verify");
+    setCybersioMfaPurpose(mfaPurpose || "login");
     setCybersioMfaToken(mfaToken);
     setCybersioMfaError("");
     setCybersioMfaOtp("");
     setCybersioMfaQr("");
   };
- 
+
   const completeCybersioMfa = async () => {
     if (!cybersioMfaToken || cybersioMfaOtp.length !== 6) return;
     setCybersioMfaError("");
@@ -345,6 +347,7 @@ function Login(props) {
       const res = await verifyMfa(cybersioMfaToken, cybersioMfaOtp);
       applyCyberSioLoginSession(res.data);
       setCybersioMfaMode(null);
+      setCybersioMfaPurpose(null);
       setCybersioMfaToken("");
       setCybersioMfaOtp("");
       setIsLoginLoading(false);
@@ -353,12 +356,13 @@ function Login(props) {
       const errorCode = error?.response?.data?.code;
       const errorMessage =
         error?.response?.data?.message || "Invalid authentication code";
- 
+
       if (errorCode === "MFA_CHALLENGE_EXPIRED") {
         setCybersioMfaError(
           "MFA session expired. Please sign in again with your password."
         );
         setCybersioMfaMode(null);
+        setCybersioMfaPurpose(null);
         setCybersioMfaToken("");
         setCybersioMfaQr("");
         setCybersioMfaOtp("");
@@ -396,11 +400,17 @@ function Login(props) {
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoginLoading(false);
         if (error.mfa.mfaEnrollmentRequired) {
-          await openCybersioMfaEnrollment(error.mfa.mfaToken);
+          await openCybersioMfaEnrollment(
+            error.mfa.mfaToken,
+            error.mfa.mfaPurpose || "enroll"
+          );
           return;
         }
         if (error.mfa.mfaRequired) {
-          await openCybersioMfaVerify(error.mfa.mfaToken);
+          openCybersioMfaVerify(
+            error.mfa.mfaToken,
+            error.mfa.mfaPurpose || "login"
+          );
           return;
         }
       }
@@ -917,6 +927,7 @@ function Login(props) {
               <>
                 <p className="text-sm text-gray-600 mb-4">
                   Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator.
+                  Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator.
                 </p>
                 <img
                   src={cybersioMfaQr}
@@ -925,7 +936,7 @@ function Login(props) {
                 />
               </>
             )}
-            {!cybersioMfaQr && cybersioMfaMode === "verify" && (
+            {cybersioMfaMode === "verify" && (
               <p className="text-sm text-gray-600 mb-4">
                 Enter the 6-digit code from your authenticator app.
               </p>
@@ -947,6 +958,7 @@ function Login(props) {
                 type="button"
                 onClick={() => {
                   setCybersioMfaMode(null);
+                  setCybersioMfaPurpose(null);
                   setCybersioMfaToken("");
                   setCybersioMfaOtp("");
                   setCybersioMfaQr("");
