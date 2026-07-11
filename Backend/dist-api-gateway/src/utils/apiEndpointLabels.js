@@ -121,6 +121,11 @@ const ENDPOINT_LABELS = {
   "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
   "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
 
+
+  "POST /api/logforwarder/connections": "Create Log Forwarder Connection",
+  "PUT /api/logforwarder/connections/:id": "Update Log Forwarder Connection",
+  "DELETE /api/logforwarder/connections/:id": "Delete Log Forwarder Connection", 
+
   // 'GET /api/': 'API Get',
   // 'POST /api/': 'API Create',
   // 'PUT /api/': 'API Update',

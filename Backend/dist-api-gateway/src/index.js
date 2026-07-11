@@ -111,7 +111,7 @@ const LOCAL_BODY_PARSER_PREFIXES = [
   '/api/auditlogs',
   '/api/assets',
   '/api/v1/license',
-  '/api/v1/profile',
+  '/api/profile',
   '/third-party',
   '/cache'
 ];
@@ -196,7 +196,7 @@ app.get('/api/docs', (req, res) => {
     services: {
       rbac: {
         name: 'rbac-service',
-        url: process.env.RBAC_SERVICE_URL || 'https://192.168.0.19:8081'
+        url: process.env.RBAC_SERVICE_URL || 'https://192.168.0.20:5003'
       },
       tbsiem: {
         name: 'tbsiem-service', 

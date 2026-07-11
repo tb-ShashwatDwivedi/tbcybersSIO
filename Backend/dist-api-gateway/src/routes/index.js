@@ -398,7 +398,7 @@ router.use(
 );
 
 router.use(
-  '/api/v1/profile',
+  '/api/profile',
   authMiddleware,
   auditMiddleware({ serviceName: 'cybersio-profile' }),
   profileRoutes

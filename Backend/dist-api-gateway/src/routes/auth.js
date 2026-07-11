@@ -468,7 +468,6 @@ router.post('/register',
       roles,
       admin_id
     } = req.body;
-    console.log('req.body in register> ', req.body);
 
     try {
       const result = await authIntegration.registerUser({
