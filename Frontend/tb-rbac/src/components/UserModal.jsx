@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, StatusBadge, FormMultiSelect } from '@tb/cybersio-platform-shared';
+import { Modal, StatusBadge, FormMultiSelect, FormInput } from '@tb/cybersio-platform-shared';
 import { Eye, EyeOff } from 'lucide-react';
 import Swal from 'sweetalert2';
 
@@ -89,6 +89,8 @@ export default function UserModal({
       errors.name = 'Name is required';
     } else if (form.name.trim().length < 3) {
       errors.name = 'Name must be at least 3 characters long';
+    } else if (form.name.trim().length > 100) {
+      errors.name = 'Name must not exceed 100 characters';
     }
 
     // Email validation
@@ -155,28 +157,17 @@ export default function UserModal({
       title={editUser ? 'Edit User' : 'Add User'}
     >
       <form className="space-y-6" onSubmit={handleSubmit}>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-            Name <span className="text-red-500">*</span>
-          </label>
-          <input
-            name="name"
-            value={form.name}
-            onChange={handleChange}
-            disabled={!!editUser}
-            className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] placeholder-gray-500 dark:placeholder-gray-400 ${editUser ? 'cursor-not-allowed opacity-70' : ''} ${validationErrors.name
-              ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
-              : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
-              } text-gray-900 dark:text-white`}
-            placeholder="Enter full name"
-          />
-          {validationErrors.name && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-start">
-              <span className="mr-1">⚠</span>
-              {validationErrors.name}
-            </p>
-          )}
-        </div>
+        <FormInput
+          label="Name"
+          name="name"
+          value={form.name}
+          onChange={handleChange}
+          disabled={!!editUser}
+          maxLength={100}
+          required
+          error={validationErrors.name}
+          placeholder="Enter full name"
+        />
 
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">

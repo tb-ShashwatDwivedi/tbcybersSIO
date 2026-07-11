@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Modal, StatusBadge, FormMultiSelect, useSharedUser as useUser } from '@tb/cybersio-platform-shared';
+import { Modal, StatusBadge, FormMultiSelect, FormInput, useSharedUser as useUser } from '@tb/cybersio-platform-shared';
 import Swal from 'sweetalert2';
 import { rbacAPI } from '../services/api';
 import {
   MAX_DESCRIPTION_CHARS,
+  MAX_NAME_CHARS,
   limitToMaxChars,
 } from '../utils/textUtils';
 
@@ -209,6 +210,8 @@ export default function RoleModal({
     // Name validation
     if (!form.name.trim()) {
       errors.name = 'Name is required';
+    } else if (form.name.trim().length > MAX_NAME_CHARS) {
+      errors.name = `Name must not exceed ${MAX_NAME_CHARS} characters`;
     }
 
     // Product validation (multi-select must have at least one)
@@ -280,29 +283,17 @@ export default function RoleModal({
       title={editRole ? 'Edit Role' : 'Add Role'}
     >
       <form className="space-y-6" onSubmit={handleSubmit}>
-        {/* Name Field */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-            Name <span className="text-red-500">*</span>
-          </label>
-          <input
-            name="name"
-            value={form.name}
-            onChange={handleChange}
-            disabled={!!editRole}
-            className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] placeholder-gray-500 dark:placeholder-gray-400 ${editRole ? 'cursor-not-allowed opacity-70' : ''} ${validationErrors.name
-              ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
-              : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
-              } text-gray-900 dark:text-white`}
-            placeholder="Enter role name"
-          />
-          {validationErrors.name && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-start">
-              <span className="mr-1">⚠</span>
-              {validationErrors.name}
-            </p>
-          )}
-        </div>
+        <FormInput
+          label="Name"
+          name="name"
+          value={form.name}
+          onChange={handleChange}
+          disabled={!!editRole}
+          maxLength={MAX_NAME_CHARS}
+          required
+          error={validationErrors.name}
+          placeholder="Enter role name"
+        />
 
         {/* Product Field (multi-select) */}
         <FormMultiSelect
@@ -343,7 +334,7 @@ export default function RoleModal({
         />
 
         {/* Description Field */}
-        <div>
+        {/* <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Description
           </label>
@@ -371,7 +362,7 @@ export default function RoleModal({
               {validationErrors.description}
             </p>
           )}
-        </div>
+        </div> */}
 
         {/* Inherited Role Field (single select from API) */}
         {/* <FormSelect
@@ -388,7 +379,7 @@ export default function RoleModal({
         /> */}
 
         {/* Status Field */}
-        <div>
+        {/* <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Status <span className="text-red-500">*</span>
           </label>
@@ -428,7 +419,7 @@ export default function RoleModal({
               </p>
             </div>
           </div>
-        </div>
+        </div> */}
 
         {/* Form Actions */}
         <div className="flex justify-end space-x-4 pt-6 border-t border-gray-200 dark:border-gray-600">

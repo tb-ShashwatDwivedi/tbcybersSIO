@@ -857,6 +857,14 @@ export const UserProvider = ({ children }) => {
       return null;
     }
   });
+  const [userMappedProfile, setUserMappedProfile] = useState(() => {
+    try {
+      const raw = localStorage.getItem("mapped_profile");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [userProfile, setUserProfile] = useState(() => {
     try {
       const raw = localStorage.getItem("user_profile");
@@ -871,6 +879,7 @@ export const UserProvider = ({ children }) => {
     setIsAdmin(false);
     setUserInfo(null);
     setUserProfile(null);
+    setUserMappedProfile(null);
     setUser(null);
     setSiemEps(null);
   };
@@ -884,6 +893,7 @@ export const UserProvider = ({ children }) => {
       "BACKEND_URL",
       "PAM_LUNA_URL",
       "isAdmin",
+      "mapped_profile",
       "user_info",
       "user_profile",
       "board",
@@ -904,9 +914,7 @@ export const UserProvider = ({ children }) => {
       try {
         const res = await fetchConfig();
         const arr = parseConfiguration(res, []);
-        console.log(arr, 'arrprashant');
         const isPamEnabled = Array.isArray(arr) && arr.some((item) => {
-          console.log(item.pam, 'item');
           item.pam === '1'
 
         }
@@ -1248,12 +1256,17 @@ export const UserProvider = ({ children }) => {
       'user_profile',
       JSON.stringify(data.rbacCatalogExternalUserProfile || null)
     );
+    localStorage.setItem(
+      'mapped_profile',
+      JSON.stringify(data.user_profiles ?? null)
+    );
 
     setIsAuthenticated(true);
     setIsAdmin(data.user.roles?.includes('admin'));
     setUserInfo(data.user);
     setUserProfile(data.rbacCatalogExternalUserProfile ?? null);
     setUser(data.user);
+    setUserMappedProfile(data.user_profiles ?? null);
   };
 
   const login = async (
@@ -1330,6 +1343,7 @@ export const UserProvider = ({ children }) => {
         localStorage.setItem("user_info", JSON.stringify(pamUser));
         localStorage.setItem("isAdmin", true);
         localStorage.setItem("user_role", "tbpamadmin");
+        localStorage.setItem("mapped_profile", JSON.stringify(null));
 
         // --- STATE UPDATES ---
         setUser(pamUser);
@@ -1670,6 +1684,8 @@ export const UserProvider = ({ children }) => {
         signUp,
         signOut,
         setUserProfile,
+        userMappedProfile,
+        setUserMappedProfile,
         applyCyberSioLoginSession,
       }}
     >
