@@ -8,6 +8,7 @@ const https = require('https');
 const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
 const ldapRoutes = require('./ldap');
+const iamRealmSettingsService = require('../services/iamRealmSettingsService');
 const authIntegration = require('../services/authIntegration');
 const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
@@ -331,6 +332,17 @@ router.use(
   '/api/v1/ldap',
   auditMiddleware({ serviceName: 'ldap' }),
   ldapRoutes
+);
+
+/**
+ * Public IAM realm list (sort order only — no clientId/clientSecret).
+ */
+router.get(
+  '/api/v1/iam-realm-settings/realms',
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.listPublicRealmSettings();
+    res.json(result);
+  })
 );
 
 /**

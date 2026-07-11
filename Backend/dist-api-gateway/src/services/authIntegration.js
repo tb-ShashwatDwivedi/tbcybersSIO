@@ -1006,7 +1006,7 @@ const exchangeCodeForTokens = async (code, options = {}) => {
       })
     });
 
-    logger.info('Keycloak tokens exchanged successfully');
+    logger.info('tbiam tokens exchanged successfully');
     return response.data;
   } catch (error) {
     logger.error('Failed to exchange code for tokens', { error: error.message });
@@ -1108,7 +1108,7 @@ const getKeycloakUserInfo = async (accessToken, options = {}) => {
     return response.data;
   } catch (error) {
     const status = error.response?.status;
-    logger.warn('Keycloak userinfo request failed; falling back to JWT claims', {
+    logger.warn('tbiam userinfo request failed; falling back to JWT claims', {
       realm: config.realm,
       baseUrl: config.baseUrl,
       status,
@@ -1118,7 +1118,7 @@ const getKeycloakUserInfo = async (accessToken, options = {}) => {
     const fromToken = keycloakUserFromAccessToken(accessToken, config.clientId);
     if (fromToken) return fromToken;
 
-    logger.error('Failed to get Keycloak user info', { error: error.message, status });
+    logger.error('Failed to get tbiam user info', { error: error.message, status });
     const err = new Error(
       status === 401
         ? 'Keycloak userinfo unauthorized — check IAM_REALM_CLIENTS secret and IAM_BASE_URL (issuer port)'

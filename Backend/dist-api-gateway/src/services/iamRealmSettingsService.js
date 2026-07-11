@@ -109,6 +109,15 @@ const formatRealmRow = (row) => ({
   updatedAt: row.updated_at
 });
 
+const formatPublicRealmRow = (row) => ({
+  id: row.id,
+  realm: row.realm_name,
+  realmName: row.realm_name,
+  label: row.label,
+  sortOrder: row.sort_order ?? 0,
+  isActive: row.is_active !== false
+});
+
 const rebuildCacheFromRows = (rows) => {
   const activeRows = rows.filter((row) => row.is_active !== false);
   cache.rows = activeRows;
@@ -305,6 +314,42 @@ const listAllRealmSettings = async ({ includeInactive = false } = {}) => {
   };
 };
 
+const listPublicRealmSettings = async () => {
+  await ensureIamRealmCacheFresh();
+
+  if (cache.loaded && cache.rows.length > 0) {
+    const realms = [...cache.rows]
+      .sort(
+        (a, b) =>
+          (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+          a.realm_name.localeCompare(b.realm_name)
+      )
+      .map(formatPublicRealmRow);
+
+    return {
+      success: true,
+      realms,
+      data: { realms }
+    };
+  }
+
+  const fallback = getEnvFallbackRealmList();
+  const realms = fallback.realms.map((realm, index) => ({
+    id: realm.realm,
+    realm: realm.realm,
+    realmName: realm.realm,
+    label: realm.label,
+    sortOrder: index,
+    isActive: true
+  }));
+
+  return {
+    success: true,
+    realms,
+    data: { realms }
+  };
+};
+
 const getRealmSettingByName = async (realmName) => {
   const normalized = String(realmName || '').trim();
   if (!normalized) {
@@ -469,6 +514,7 @@ module.exports = {
   getDefaultIamRealm,
   listKeycloakRealmsForSelection,
   listAllRealmSettings,
+  listPublicRealmSettings,
   getRealmSettingByName,
   createRealmSetting,
   updateRealmSetting,
