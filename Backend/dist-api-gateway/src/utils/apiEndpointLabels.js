@@ -93,6 +93,9 @@ const ENDPOINT_LABELS = {
   "PUT /api/v1/rbac/roles": "Update Role",
   "PATCH /api/v1/rbac/roles/:role/deactivate": "Deactivate Role",
   "PATCH /api/auth/:userId/status": "Update User Status",
+
+  
+  "POST /api/profile/map": "Assign Profile",
   // "POST /api/v1/rbac/users": "Create User",
   // "DELETE /api/v1/rbac/users": "Delete User",
   // "PUT /api/v1/rbac/users": "Update User",
@@ -105,26 +108,26 @@ const ENDPOINT_LABELS = {
   //assets
   "POST /api/assets/create": "Create Asset",
 
-  "POST /api/v1/license/product-licenses": "Create Product License",
-  "POST /api/v1/license/platform-license": "Save Platform License",
-  "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
-  "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
-  "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
-  "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
-  "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
+  // "POST /api/v1/license/product-licenses": "Create Product License",
+  // "POST /api/v1/license/platform-license": "Save Platform License",
+  // "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
+  // "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
+  // "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
+  // "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
+  // "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
 
-  "POST /api/v1/license/product-licenses": "Create Product License",
-  "POST /api/v1/license/platform-license": "Save Platform License",
-  "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
-  "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
-  "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
-  "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
-  "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
+  // "POST /api/v1/license/product-licenses": "Create Product License",
+  // "POST /api/v1/license/platform-license": "Save Platform License",
+  // "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
+  // "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
+  // "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
+  // "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
+  // "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
 
 
   "POST /api/logforwarder/connections": "Create Log Forwarder Connection",
-  "PUT /api/logforwarder/connections/:id": "Update Log Forwarder Connection",
-  "DELETE /api/logforwarder/connections/:id": "Delete Log Forwarder Connection", 
+  "PUT /api/logforwarder/connections": "Update Log Forwarder Connection",
+  "DELETE /api/logforwarder/connections": "Delete Log Forwarder Connection", 
 
   // 'GET /api/': 'API Get',
   // 'POST /api/': 'API Create',

@@ -1,4 +1,5 @@
 const { query } = require('../../database/db');
+const logger = require('../../utils/logger');
 const {
   withLdapClient,
   bindServiceAccount,
@@ -21,7 +22,10 @@ const {
 const {
   provisionUserFromLdap,
   deactivateUser,
-  findUserByLdapDn
+  findUserByLdapDn,
+  beginLdapRbacSyncContext,
+  endLdapRbacSyncContext,
+  assertActivePlatformLicense
 } = require('./ldapProvisioningService');
 
 const USER_SYNC_ATTRS = [
@@ -38,6 +42,34 @@ const USER_SYNC_ATTRS = [
 ];
 
 const GROUP_SYNC_ATTRS = ['dn', 'cn', 'description'];
+
+const formatLicenseSkipLogMessage = ({
+  username,
+  email,
+  ldapProviderId,
+  code,
+  error,
+  licenseDetails
+}) => {
+  const parts = [
+    `username=${username || 'unknown'}`,
+    email ? `email=${email}` : null,
+    ldapProviderId ? `provider=${ldapProviderId}` : null,
+    code ? `code=${code}` : null,
+    error ? `reason=${error}` : null
+  ].filter(Boolean);
+
+  if (licenseDetails) {
+    if (licenseDetails.current_users != null && licenseDetails.max_users != null) {
+      parts.push(`users=${licenseDetails.current_users}/${licenseDetails.max_users}`);
+    }
+    if (licenseDetails.current_admins != null && licenseDetails.max_admins != null) {
+      parts.push(`admins=${licenseDetails.current_admins}/${licenseDetails.max_admins}`);
+    }
+  }
+
+  return `LDAP user skipped due to platform license (${parts.join(', ')})`;
+};
 
 const resolveSyncProviderId = (ldapProviderId) => {
   const providerId = resolveLdapProviderId({ providerId: ldapProviderId });
@@ -76,12 +108,16 @@ const syncUsersForProvider = async (ldapProviderId, triggeredBy = 'api') => {
     recordsProcessed: 0,
     recordsCreated: 0,
     recordsUpdated: 0,
-    recordsDeactivated: 0
+    recordsDeactivated: 0,
+    recordsSkippedLicense: 0
   };
 
   const seenDns = new Set();
+  const licenseSkippedUsers = [];
 
   try {
+    await assertActivePlatformLicense();
+
     const entries = await withLdapClient(async (client) => {
       await bindServiceAccount(client, config);
       return searchEntries(
@@ -94,34 +130,79 @@ const syncUsersForProvider = async (ldapProviderId, triggeredBy = 'api') => {
 
     const { emailDomain } = getLdapConfig(ldapProviderId);
 
-    for (const entry of entries) {
-      summary.recordsProcessed += 1;
-      const ldapUser = mapLdapEntryToUser(entry, { emailDomain });
-      if (!ldapUser.username || !ldapUser.email) continue;
+    await beginLdapRbacSyncContext();
 
-      seenDns.add(ldapUser.ldap_dn);
+    try {
+      for (const entry of entries) {
+        summary.recordsProcessed += 1;
+        const ldapUser = mapLdapEntryToUser(entry, { emailDomain });
+        if (!ldapUser.username || !ldapUser.email) continue;
 
-      if (ldapUser.disabled) {
-        const existing = ldapUser.ldap_dn
+        seenDns.add(ldapUser.ldap_dn);
+
+        if (ldapUser.disabled) {
+          const existing = ldapUser.ldap_dn
+            ? await findUserByLdapDn(ldapUser.ldap_dn, ldapProviderId)
+            : null;
+          if (existing) {
+            await deactivateUser(existing.user_id, 'ldap_account_disabled');
+            summary.recordsDeactivated += 1;
+          }
+          continue;
+        }
+
+        const before = ldapUser.ldap_dn
           ? await findUserByLdapDn(ldapUser.ldap_dn, ldapProviderId)
           : null;
-        if (existing) {
-          await deactivateUser(existing.user_id, 'ldap_account_disabled');
-          summary.recordsDeactivated += 1;
+
+        try {
+          await provisionUserFromLdap(ldapUser, ldapProviderId);
+        } catch (provisionError) {
+          const licenseCodes = new Set([
+            'ADMIN_LICENSE_LIMIT_EXCEEDED',
+            'USER_LICENSE_LIMIT_EXCEEDED',
+            'PLATFORM_LICENSE_NOT_ACTIVE'
+          ]);
+          if (licenseCodes.has(provisionError.code) || provisionError.status === 403) {
+            summary.recordsSkippedLicense += 1;
+            const skipMeta = {
+              username: ldapUser.username,
+              email: ldapUser.email,
+              ldapProviderId,
+              ldapDn: ldapUser.ldap_dn,
+              code: provisionError.code,
+              error: provisionError.message,
+              licenseDetails: provisionError.details || null
+            };
+            licenseSkippedUsers.push(skipMeta);
+            const skipMessage = formatLicenseSkipLogMessage(skipMeta);
+            logger.warn(skipMessage, skipMeta);
+            logLdapEvent('warn', skipMessage, skipMeta);
+            continue;
+          }
+          throw provisionError;
         }
-        continue;
+
+        if (!before) summary.recordsCreated += 1;
+        else summary.recordsUpdated += 1;
       }
-
-      const before = ldapUser.ldap_dn
-        ? await findUserByLdapDn(ldapUser.ldap_dn, ldapProviderId)
-        : null;
-      await provisionUserFromLdap(ldapUser, ldapProviderId);
-
-      if (!before) summary.recordsCreated += 1;
-      else summary.recordsUpdated += 1;
+    } finally {
+      endLdapRbacSyncContext();
     }
 
     await deprovisionMissingLdapUsers(seenDns, summary, ldapProviderId);
+
+    if (summary.recordsSkippedLicense > 0) {
+      const skippedUsernames = licenseSkippedUsers.map((u) => u.username).join(', ');
+      logger.warn(
+        `LDAP sync completed with ${summary.recordsSkippedLicense} user(s) skipped due to platform license: ${skippedUsernames}`,
+        {
+          ldapProviderId,
+          recordsSkippedLicense: summary.recordsSkippedLicense,
+          skippedUsers: licenseSkippedUsers.map((u) => u.username)
+        }
+      );
+    }
 
     await completeSyncAudit(auditId, summary);
     logLdapEvent('info', 'LDAP user sync finished', summary);

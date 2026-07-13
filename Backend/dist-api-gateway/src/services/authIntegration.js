@@ -3219,6 +3219,56 @@ const updateUserByUsername = async (username, userData = {}) => {
 };
 
 /**
+ * User Management UI expects roles as RBAC catalog role ids (e.g. "124").
+ * Merge catalog mappings when gateway user_roles is empty or holds legacy role names.
+ */
+const enrichUsersWithRbacCatalogRoleIds = async (users) => {
+  if (!Array.isArray(users) || users.length === 0) return users;
+
+  try {
+    const rbacUrl = await getRbacServiceBaseUrl();
+    const response = await axios.get(
+      `${rbacUrl}/api/v1/rbac/catalog/external-user-role-mappings`,
+      {
+        params: { limit: 500 },
+        timeout: 15000,
+        headers: { Accept: 'application/json' },
+        httpsAgent
+      }
+    );
+
+    const mappings = response.data?.data?.mappings ?? response.data?.mappings ?? [];
+    const rolesByUsername = new Map();
+
+    for (const mapping of mappings) {
+      const username = String(mapping?.external_user_id || '').trim();
+      const roleId = mapping?.role_id;
+      if (!username || roleId == null || Number.isNaN(Number(roleId))) continue;
+      if (!rolesByUsername.has(username)) rolesByUsername.set(username, []);
+      rolesByUsername.get(username).push(String(roleId));
+    }
+
+    return users.map((user) => {
+      const gatewayRoles = Array.isArray(user.roles) ? user.roles.filter(Boolean) : [];
+      const hasCatalogRoleIds = gatewayRoles.some(
+        (role) => !Number.isNaN(Number(role)) && Number(role) > 0
+      );
+      if (hasCatalogRoleIds) return user;
+
+      const catalogRoles = rolesByUsername.get(user.user_name);
+      if (!catalogRoles?.length) return user;
+
+      return { ...user, roles: catalogRoles };
+    });
+  } catch (error) {
+    logger.warn('Failed to enrich users with RBAC catalog role ids', {
+      error: error.message
+    });
+    return users;
+  }
+};
+
+/**
  * Get all users
  */
 const getAllUsers = async () => {
@@ -3268,11 +3318,13 @@ const getAllUsers = async () => {
     const result = await query(sql);
     const userIds = (result.rows || []).map((row) => row.user_id);
     const profilesByUserId = await profileService.getProfilesSummaryByUserIds(userIds);
-    const users = (result.rows || []).map((row) => ({
+    let users = (result.rows || []).map((row) => ({
       ...mfaService.mapUserMfaStatusField(row),
       user_profiles: profilesByUserId.get(row.user_id) || [],
     }));
-    
+
+    users = await enrichUsersWithRbacCatalogRoleIds(users);
+
     logger.info('All users retrieved successfully', {
       userCount: users.length
     });

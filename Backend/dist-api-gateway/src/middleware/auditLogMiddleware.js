@@ -189,23 +189,22 @@ const auditMiddleware = ({
                         : `Deactivate Role - ${outcome}`;
                 }
                 if (isLicenseMutatingApi) {
-                    if (requestPath.endsWith('/product-licenses')) {
-                        summary = `Product License Create - ${outcome}`;
-                    } else if (requestPath.endsWith('/platform-license')) {
-                        summary = `Platform License Save - ${outcome}`;
-                    } else if (licenseActionMatch) {
-                        const [, licenseId, action] = licenseActionMatch;
-                        const label = action
-                            ? action.charAt(0).toUpperCase() + action.slice(1)
-                            : 'Update';
-                        summary = licenseId
-                            ? `Product License ${label} (${licenseId}) - ${outcome}`
-                            : `Product License ${label} - ${outcome}`;
-                    } else {
-                        summary = `License Configuration - ${outcome}`;
+                    let licenseProductName = null;
+                    if (licenseActionMatch) {
+                        const [, licenseId] = licenseActionMatch;
+                        if (licenseId) {
+                            const licenseResult = await query(
+                                `SELECT p.name AS product_name
+                                 FROM product_licenses l
+                                 LEFT JOIN products p ON p.product_id = l.product_id
+                                 WHERE l.license_id = $1
+                                 LIMIT 1`,
+                                [licenseId]
+                            );
+                            licenseProductName = licenseResult.rows?.[0]?.product_name || null;
+                        }
                     }
-                }
-                if (isLicenseMutatingApi) {
+
                     if (requestPath.endsWith('/product-licenses')) {
                         summary = `Product License Create - ${outcome}`;
                     } else if (requestPath.endsWith('/platform-license')) {
@@ -215,8 +214,9 @@ const auditMiddleware = ({
                         const label = action
                             ? action.charAt(0).toUpperCase() + action.slice(1)
                             : 'Update';
-                        summary = licenseId
-                            ? `Product License ${label} (${licenseId}) - ${outcome}`
+                        const licenseIdentifier = licenseProductName || licenseId;
+                        summary = licenseIdentifier
+                            ? `Product License ${label} (${licenseIdentifier}) - ${outcome}`
                             : `Product License ${label} - ${outcome}`;
                     } else {
                         summary = `License Configuration - ${outcome}`;

@@ -28,6 +28,22 @@ const formatLicenseKey = (value = '') =>
 const isValidLicenseKey = (value = '') =>
   value.length === LICENSE_KEY_LENGTH && /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{16}$/.test(value)
 
+const REQUIRED_FIELD_MESSAGE = 'This field is required.'
+const POSITIVE_VALUE_MESSAGE = 'Value must be greater than 0.'
+
+const getRequiredDateError = (value) => (value ? null : REQUIRED_FIELD_MESSAGE)
+
+const getNumberFieldError = (value, required = true) => {
+  if (value === '' || value == null) {
+    return required ? REQUIRED_FIELD_MESSAGE : null
+  }
+  const num = Number(value)
+  if (!Number.isFinite(num) || num <= 0) {
+    return POSITIVE_VALUE_MESSAGE
+  }
+  return null
+}
+
 const statusOptions = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
@@ -139,12 +155,14 @@ export function ProductLicenseForm({
   const normalizedLicenseKey = sanitizeLicenseKey(values.license_key || '')
   const hasInvalidLicenseKey = !isEdit && !isValidLicenseKey(normalizedLicenseKey)
 
-  const missingRequiredCapacity = capacity
-    .filter((field) => field.required)
-    .some((field) => {
-      const val = values[field.key]
-      return val === '' || val == null || Number(val) <= 0
-    })
+  const startDateError = getRequiredDateError(values.start_date)
+  const endDateError = getRequiredDateError(values.end_date)
+  const missingRequiredDates = Boolean(startDateError || endDateError)
+
+  const capacityFieldErrors = Object.fromEntries(
+    capacity.map((field) => [field.key, getNumberFieldError(values[field.key], field.required)])
+  )
+  const hasInvalidCapacity = capacity.some((field) => Boolean(capacityFieldErrors[field.key]))
 
   const handleProductChange = (productId) => {
     const product = products.find((item) => item.value === productId)
@@ -160,7 +178,8 @@ export function ProductLicenseForm({
       hasInvalidLicenseKey ||
       startIsPast ||
       supportStartIsPast ||
-      missingRequiredCapacity
+      missingRequiredDates ||
+      hasInvalidCapacity
     ) {
       e.preventDefault()
       return
@@ -186,16 +205,26 @@ export function ProductLicenseForm({
       </div>
 
       <div>
-        <FormInput size="sm" disabled={isEdit} type="datetime-local" label="Start Date *" value={values.start_date} onChange={(e) => onChange('start_date', e.target.value)} />
-        {startIsPast && (
-          <p className="mt-1 text-xs text-rose-500">Start Date must not be a past date.</p>
-        )}
+        <FormInput
+          size="sm"
+          disabled={isEdit}
+          type="datetime-local"
+          label="Start Date *"
+          value={values.start_date}
+          onChange={(e) => onChange('start_date', e.target.value)}
+          error={startDateError || (startIsPast ? 'Start Date must not be a past date.' : undefined)}
+        />
       </div>
       <div>
-        <FormInput size="sm" type="datetime-local" label="End Date *" min={values.start_date || undefined} value={values.end_date} onChange={(e) => onChange('end_date', e.target.value)} />
-        {hasInvalidDateRange && (
-          <p className="mt-1 text-xs text-rose-500">End Date must be greater than Start Date.</p>
-        )}
+        <FormInput
+          size="sm"
+          type="datetime-local"
+          label="End Date *"
+          min={values.start_date || undefined}
+          value={values.end_date}
+          onChange={(e) => onChange('end_date', e.target.value)}
+          error={endDateError || (hasInvalidDateRange ? 'End Date must be greater than Start Date.' : undefined)}
+        />
       </div>
 
       {/* <div>
@@ -261,6 +290,7 @@ export function ProductLicenseForm({
                     label={`${field.label}${field.required ? ' *' : ''}`}
                     value={values[field.key] ?? ''}
                     onChange={(e) => onChange(field.key, e.target.value)}
+                    error={capacityFieldErrors[field.key] || undefined}
                   />
                   {field.description && (
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{field.description}</p>
@@ -297,7 +327,8 @@ export function ProductLicenseForm({
             hasInvalidLicenseKey ||
             startIsPast ||
             supportStartIsPast ||
-            missingRequiredCapacity
+            missingRequiredDates ||
+            hasInvalidCapacity
           }
           className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
         >
