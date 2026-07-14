@@ -492,93 +492,78 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
 
   const isSuperAdmin = hasCatalogPermission || hasRole;
 
- 
+  const hasProducts = categoryOptions.length > 0;
+  const showProductSelection = !isSuperAdmin && hasProducts;
+
+  console.log("isSuperAdmin", isSuperAdmin, userProfile?.catalog_permissions, user, user?.roles?.includes("super_admin"));
 
   return (
     <>
       <header className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center justify-between px-6 py-4">
+        <div className="flex items-center px-6 py-4">
 
-          <div className="flex items-center gap-2">
-            {/* {!isPam &&  */}
-            <>
-              {/* Category Select */}
-              <div className="w-[17vw]">
-                {
-                  !isSuperAdmin && (
-                    <FormSelect
-                      value={selectedCategory}
-                      onChange={(e) => {
-                        const newCategory = e.target.value;
-                        setSelectedCategory(newCategory);
-                      }}
-                      options={categoryOptions}
-                      size="sm"
-                      className="font-semibold italic"
-                      placeholder="Select category"
-                    />
-                  )
-                }
-
+          {showProductSelection ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-[17vw] shrink-0">
+                <FormSelect
+                  value={selectedCategory}
+                  onChange={(e) => {
+                    const newCategory = e.target.value;
+                    setSelectedCategory(newCategory);
+                  }}
+                  options={categoryOptions}
+                  size="sm"
+                  className="font-semibold italic"
+                  placeholder="Select category"
+                />
               </div>
               <div className="flex items-center gap-3 max-w-[40vw] overflow-x-auto">
-                {!isSuperAdmin && (
-                  <>
-                    {(products?.[selectedCategory] || []).length === 0 && (
-                      <span className="text-xs text-gray-400 dark:text-gray-500">
-                        No products
+                {(products?.[selectedCategory] || []).map((product, index) => {
+                  const route = getRouteForProduct(product);
+                  const isDisabled = !route;
+                  const isActive = !isDisabled && currentPath.startsWith(route);
+                  const baseClasses =
+                    "px-3 py-1 text-xs rounded-full transition-colors whitespace-nowrap border";
+                  const activeClasses =
+                    "font-semibold text-white bg-indigo-600 dark:bg-indigo-500 border-indigo-600 dark:border-indigo-500";
+                  const inactiveClasses =
+                    "font-medium text-indigo-700 bg-indigo-100 dark:bg-indigo-900/20 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-200 dark:hover:bg-indigo-900/40";
+                  const disabledClasses =
+                    "font-medium text-gray-400 bg-gray-100 dark:bg-gray-800/40 border-gray-200 dark:border-gray-700 cursor-not-allowed pointer-events-none";
+                  const finalClasses = `${baseClasses} ${isDisabled
+                    ? disabledClasses
+                    : isActive
+                      ? activeClasses
+                      : inactiveClasses
+                    }`;
+
+                  return (
+                    <button
+                      key={`${selectedCategory}-${index}`}
+                      onClick={() => {
+                        if (!isDisabled && route && onNavigate) onNavigate(route);
+                      }}
+                      className={finalClasses}
+                      disabled={isDisabled}
+                      title={
+                        isDisabled ? "Unavailable" : isActive ? "Current" : "Open"
+                      }
+                      aria-disabled={isDisabled}
+                      aria-current={isActive ? "page" : undefined}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span>{getProductMeta(product).label}</span>
                       </span>
-                    )}
-                    {(products?.[selectedCategory] || []).map((product, index) => {
-                      const route = getRouteForProduct(product);
-                      const isDisabled = !route;
-                      const isActive = !isDisabled && currentPath.startsWith(route);
-                      const baseClasses =
-                        "px-3 py-1 text-xs rounded-full transition-colors whitespace-nowrap border";
-                      const activeClasses =
-                        "font-semibold text-white bg-indigo-600 dark:bg-indigo-500 border-indigo-600 dark:border-indigo-500";
-                      const inactiveClasses =
-                        "font-medium text-indigo-700 bg-indigo-100 dark:bg-indigo-900/20 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-200 dark:hover:bg-indigo-900/40";
-                      const disabledClasses =
-                        "font-medium text-gray-400 bg-gray-100 dark:bg-gray-800/40 border-gray-200 dark:border-gray-700 cursor-not-allowed pointer-events-none";
-                      const finalClasses = `${baseClasses} ${isDisabled
-                        ? disabledClasses
-                        : isActive
-                          ? activeClasses
-                          : inactiveClasses
-                        }`;
-
-                      return (
-                        <button
-                          key={`${selectedCategory}-${index}`}
-                          onClick={() => {
-                            if (!isDisabled && route && onNavigate) onNavigate(route);
-                          }}
-                          className={finalClasses}
-                          disabled={isDisabled}
-                          title={
-                            isDisabled ? "Unavailable" : isActive ? "Current" : "Open"
-                          }
-                          aria-disabled={isDisabled}
-                          aria-current={isActive ? "page" : undefined}
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <span>{getProductMeta(product).label}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
+                    </button>
+                  );
+                })}
               </div>
-            </>
-            {/* } */}
-
-          </div>
+            </div>
+          ) : null}
 
 
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 ml-auto shrink-0">
             {/* Selected category products row */}
 
             <ThemeToggle />
