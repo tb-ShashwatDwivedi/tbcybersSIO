@@ -6,6 +6,7 @@ const ANOMALY_DETAIL_KEYS = {
   'top-anomalous-users': 'topAnomalousUsers',
   'top-anomalous-hosts': 'topAnomalousHosts',
   'top-anomalous-processes': 'topAnomalousProcesses',
+  'unusual-login-attempt': 'loginAttempts',
 };
 
 function buildDetailFromKpi(kpi, baselineAnomalyMetrics) {

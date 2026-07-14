@@ -413,6 +413,37 @@ export const fetchSocAiTopAnomalousProcesses = (date_from, date_to) =>
     date_to,
   );
 
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiLoginAttempts = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_LOGIN_ATTEMPTS, { date_from, date_to });
+  if (!raw || typeof raw !== 'object') return null;
+  const items = Array.isArray(raw.data) ? raw.data : (Array.isArray(raw) ? raw : null);
+  if (!items) return null;
+
+  const buckets = items.map((item) => {
+    const occurrences = Number(item.doc_count) || 0;
+    const hours = (item.hours?.buckets || []).map((hour) => {
+      const hourCount = Number(hour.doc_count) || 0;
+      return {
+        key: hour.key,
+        docCount: hourCount,
+        occurrences: hourCount,
+      };
+    });
+    return {
+      key: item.key,
+      docCount: occurrences,
+      occurrences,
+      hours,
+    };
+  });
+
+  return {
+    count: buckets.length,
+    buckets,
+  };
+};
+
 export const fetchUebaHighRiskUsersCount = (date_from, date_to) =>
   getData(API.UEBA_HIGH_RISK_USERS_COUNT, { date_from, date_to });
 

@@ -296,6 +296,13 @@ export function buildBaselineAnomalyKpis(metrics = {}, loading = false) {
       'process breakdown',
       'process',
     ),
+    clickableBucketCard(
+      'unusual-login-attempt',
+      'Unusual Login Attempt',
+      metrics.loginAttempts,
+      'login breakdown',
+      'login',
+    ),
   ];
 }
 
@@ -379,6 +386,7 @@ export const KPI_DEFINITIONS = [
   { id: 'top-anomalous-users', title: 'Top Anomalous Users', source: 'tbUEBA', formula: 'TOP N users by anomaly score' },
   { id: 'top-anomalous-hosts', title: 'Top Anomalous Hosts', source: 'tbUEBA', formula: 'TOP N hosts by anomaly score' },
   { id: 'top-anomalous-processes', title: 'Top Anomalous Processes', source: 'tbUEBA', formula: 'TOP N processes by anomaly score' },
+  { id: 'unusual-login-attempt', title: 'Unusual Login Attempt', source: 'tbUEBA', formula: 'COUNT(users with unusual login attempts)' },
   { id: 'risk-distribution', title: 'Risk Distribution', source: 'Astra AI', formula: 'Distribution of entities by risk tier' },
   { id: 'top-risk-users', title: 'Top Risk Users', source: 'tbUEBA + Astra AI', formula: 'TOP N users by risk score' },
   { id: 'top-risk-hosts', title: 'Top Risk Hosts', source: 'tbUEBA + Astra AI', formula: 'TOP N hosts by risk score' },

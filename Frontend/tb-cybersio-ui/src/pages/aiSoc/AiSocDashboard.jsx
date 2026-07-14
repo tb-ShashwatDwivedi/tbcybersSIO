@@ -35,6 +35,7 @@ import {
   fetchSocAiTopAnomalousUsers,
   fetchSocAiTopAnomalousHosts,
   fetchSocAiTopAnomalousProcesses,
+  fetchSocAiLoginAttempts,
   fetchSiemMitreDashboard,
   fetchSiemFreqRules,
 } from '../../components/api/apiHelpers';
@@ -94,6 +95,7 @@ export default function AiSocDashboard() {
   const [topAnomalousUsers, setTopAnomalousUsers] = useState(null);
   const [topAnomalousHosts, setTopAnomalousHosts] = useState(null);
   const [topAnomalousProcesses, setTopAnomalousProcesses] = useState(null);
+  const [loginAttempts, setLoginAttempts] = useState(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
 
   const summaryCards = useMemo(
@@ -174,6 +176,7 @@ export default function AiSocDashboard() {
           topAnomalousUsers,
           topAnomalousHosts,
           topAnomalousProcesses,
+          loginAttempts,
         },
         metricsLoading,
       ),
@@ -187,6 +190,7 @@ export default function AiSocDashboard() {
       topAnomalousUsers,
       topAnomalousHosts,
       topAnomalousProcesses,
+      loginAttempts,
       metricsLoading,
     ],
   );
@@ -233,6 +237,7 @@ export default function AiSocDashboard() {
         topAnomalousUsersResult,
         topAnomalousHostsResult,
         topAnomalousProcessesResult,
+        loginAttemptsResult,
       ] = await Promise.allSettled([
         fetchSocAiEfficiencyMetrics(startDate, endDate),
         fetchSocAiIncidentsMetrics(startDate, endDate),
@@ -263,6 +268,7 @@ export default function AiSocDashboard() {
         fetchSocAiTopAnomalousUsers(date_from, date_to),
         fetchSocAiTopAnomalousHosts(date_from, date_to),
         fetchSocAiTopAnomalousProcesses(date_from, date_to),
+        fetchSocAiLoginAttempts(date_from, date_to),
       ]);
 
       setEfficiencyMetrics(getSettledValue(efficiencyResult, 'efficiency'));
@@ -298,6 +304,7 @@ export default function AiSocDashboard() {
       setTopAnomalousProcesses(
         getSettledValue(topAnomalousProcessesResult, 'top anomalous processes'),
       );
+      setLoginAttempts(getSettledValue(loginAttemptsResult, 'login attempts'));
       setLastUpdated(formatTime(new Date()));
     } finally {
       setMetricsLoading(false);
@@ -363,6 +370,7 @@ export default function AiSocDashboard() {
               topAnomalousUsers,
               topAnomalousHosts,
               topAnomalousProcesses,
+              loginAttempts,
             }}
           />
 
