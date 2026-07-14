@@ -1,11 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
 import logoImage from "../../../../public/images/logo.png";
-import { ChevronsUpDown, Command, Plus } from "lucide-react";
-import api from "../../../helper/apiInterceptor";
-import FormSelect from "../../Common/FormSelect";
+import { ArrowLeft, ChevronsUpDown, Command } from "lucide-react";
 import { useRealm } from "../../../context/RealmContext";
-import { ArrowLeft } from "lucide-react";
-
+import RealmSelector from "../RealmSelector";
 
 const Indent = ({ depth }) => {
   const depthToPadding = ["pl-2", "pl-4", "pl-6", "pl-8", "pl-10", "pl-12"];
@@ -126,140 +123,6 @@ const SidebarItem = ({
     </button>
   );
 };
-
-function FormRealmSelector({ realm, setRealm, onNavigate }) {
-  const [options, setOptions] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  // Safely get realmName from URL params using window.location
-  // This works regardless of Router context
-  const getRealmNameFromUrl = () => {
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      return urlParams.get("realm");
-    } catch {
-      return null;
-    }
-  };
-
-  const TBiam_REALM_KEY = "tbiam_realm";
-
-  const getStoredRealm = (opts) => {
-    try {
-      const stored = localStorage.getItem(TBiam_REALM_KEY);
-      return stored && opts?.some((r) => r.value === stored) ? stored : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const [realmName, setRealmName] = useState(() => getRealmNameFromUrl());
-
-  // Listen to URL changes (browser back/forward)
-  useEffect(() => {
-    const handleLocationChange = () => {
-      const newRealmName = getRealmNameFromUrl();
-      if (newRealmName !== realmName) {
-        setRealmName(newRealmName);
-      }
-    };
-
-    window.addEventListener("popstate", handleLocationChange);
-    return () => {
-      window.removeEventListener("popstate", handleLocationChange);
-    };
-  }, [realmName]);
-
-  async function fetchRealms({ realm = "master", first = 0, max = 11 } = {}) {
-    const backendUrl = localStorage.getItem("BACKEND_URL");
-    if (!backendUrl) throw new Error("BACKEND_URL not configured");
-    const url = `${backendUrl}/v1/tbiam/realms`;
-    const res = await api.get(url, { params: { realm, first, max } });
-    return Array.isArray(res?.data?.data) ? res.data.data : [];
-  }
-
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const list = await fetchRealms();
-        const opts = list.map((r) => ({ label: r.name, value: r.name }));
-        setOptions(opts);
-        const fromUrl = realmName || getRealmNameFromUrl();
-        const stored = getStoredRealm(opts);
-        const initialRealm =
-          fromUrl ||
-          stored ||
-          opts.find((r) => r.value === "demo")?.value ||
-          "master";
-        if (initialRealm) {
-          setRealm(initialRealm);
-          try {
-            localStorage.setItem(TBiam_REALM_KEY, initialRealm);
-          } catch { }
-        }
-      } catch {
-        setOptions([{ label: "demo", value: "demo" }]);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
-
-  // Sync realmName from URL to realm state
-  useEffect(() => {
-    if (realmName && realmName !== realm) {
-      setRealm(realmName);
-      try {
-        localStorage.setItem(TBiam_REALM_KEY, realmName);
-      } catch { }
-    }
-  }, [realmName, realm, setRealm]);
-
-  const handleCreateRealm = () => {
-    if (onNavigate) {
-      onNavigate("/iam/realm-settings/create-realm");
-    } else {
-      window.location.href = "/iam/realm-settings/create-realm";
-    }
-  };
-
-  return (
-    <div className="space-y-2">
-      <FormSelect
-        hideLabel
-        value={realm}
-        onChange={(e) => {
-          const newRealm = e.target.value;
-          setRealm(newRealm);
-          try {
-            localStorage.setItem(TBiam_REALM_KEY, newRealm);
-          } catch { }
-          window.location.href = `/iam/dashboard?realm=${encodeURIComponent(newRealm)}`;
-        }}
-        options={options}
-        placeholder={loading ? "Loading realms..." : "Select realm"}
-        size="sm"
-        className="py-2"
-        disabled={loading}
-      />
-      <button
-        type="button"
-        onClick={handleCreateRealm}
-        className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-all duration-200
-          text-gray-700 dark:text-gray-300
-          hover:bg-gray-200 dark:hover:bg-gray-800
-          hover:text-gray-900 dark:hover:text-white
-          border border-gray-200 dark:border-gray-600
-          hover:border-gray-300 dark:hover:border-gray-500"
-      >
-        <Plus className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-        <span>Create Realm</span>
-      </button>
-    </div>
-  );
-}
 
 export default function Sidebar({
   toolName = null,
@@ -431,7 +294,11 @@ export default function Sidebar({
       <nav className="flex-1 min-h-0 px-2 py-4 space-y-1 overflow-y-auto pr-2 pb-8">
         {currentPath?.includes("/iam") && !isCollapsed && (
           <div className="mb-4">
-            <FormRealmSelector realm={realm} setRealm={setRealm} onNavigate={onNavigate} />
+            <RealmSelector
+              realm={realm}
+              setRealm={setRealm}
+              onNavigate={onNavigate}
+            />
           </div>
         )}
 

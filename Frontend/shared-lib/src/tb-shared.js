@@ -88,6 +88,7 @@ export {
   Header as CommonHeader,
   Sidebar as CommonSidebar,
 } from "./components/Common/layout";
+export { default as RealmSelector } from "./components/Common/RealmSelector";
 export { default as DebouncedSearchBox } from "./components/Common/DebouncedSearchBox";
 export {
   CustomThemeProvider as SharedThemeProvider,
