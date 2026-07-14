@@ -34,6 +34,13 @@ const PRODUCT_KEY_ALIASES = {
   tbpatchmanager: 'tbpatchmanager',
 };
 
+/** Module ids that accept multiple RBAC product keys (same dashboard). */
+const DASHBOARD_MODULE_ACCEPTED_KEYS = {
+  siem: ['tbsiem', 'tbsyslog'],
+  patchmanager: ['tbpatchmanager', 'tbpatch'],
+  va: ['tbva'],
+};
+
 function normalizeProductKey(raw) {
   if (raw == null) return null;
   if (typeof raw === 'object') return null;
