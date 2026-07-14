@@ -47,6 +47,22 @@ export const fetchPatchDeployKpi = async (queryParams = {}) => {
   return response;
 };
 
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaScannerDashboardSummary = (queryParams = {}) =>
+  getData(API.GET_VA_DASHBOARD_STATS, queryParams);
+
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaScannerTimeline = (queryParams = {}) =>
+  getData(API.VA_DASHBOARD_TOTAL_SCANS, queryParams);
+
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaCybersioScannerSummary = (queryParams = {}) =>
+  getData(API.VA_CYBERSIO_SCANNER_SUMMARY, queryParams);
+
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaTopVulnerableAssets = (queryParams = {}) =>
+  getData(API.VA_TOP_VULNERABLE_ASSETS, queryParams);
+
 
 
 export const fetchPatchDeployChart = async (date_from, date_to, chart = 'failed_deploy') => {

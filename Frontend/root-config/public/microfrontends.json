@@ -6,9 +6,9 @@
   "TB_CHATBOT_UI_URL": "https://192.168.0.23:8091/tb-chatBot-ui.js",
   "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.23:9000/cybersio",
 
-  "BACKEND_URL": "https://192.168.0.20:5006",
+  "BACKEND_URL": "https://192.168.0.20:5002",
   "BACKEND_URLS": [
-    "https://192.168.0.20:5006"
+    "https://192.168.0.20:5002"
   ],
   "SSO_BACKEND_URL": "https://192.168.0.182:9007",
   "SSO_BACKEND_URLS": [

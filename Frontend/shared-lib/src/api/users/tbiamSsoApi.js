@@ -358,6 +358,9 @@ export function persistTbiamLoginResponse(payload) {
       JSON.stringify(d.rbacCatalogExternalUserProfile)
     );
   }
+  if (d.user_profiles != null) {
+    localStorage.setItem("mappedProfile", JSON.stringify(d.user_profiles));
+  }
   if (d.user?.keycloak_realm) {
     localStorage.setItem("tbiam_realm", String(d.user.keycloak_realm));
   }

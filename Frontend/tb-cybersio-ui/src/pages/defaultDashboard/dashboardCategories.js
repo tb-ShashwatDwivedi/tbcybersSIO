@@ -87,7 +87,7 @@ export const DASHBOARD_MODULES_BY_CATEGORY = {
     { id: 'pam', Component: TbPamDashboard },
   ],
   Risk: [
-    // { id: 'va', Component: TbVaDashboard },
+    { id: 'va', Component: TbVaDashboard },
     { id: 'patchmanager', Component: TbPatchManagerDashboard },
   ],
 };
@@ -102,10 +102,12 @@ export function filterDashboardModulesByUserProfile(userProfile) {
 
   CATEGORY_ORDER.forEach((category) => {
     const modules = DASHBOARD_MODULES_BY_CATEGORY[category] ?? [];
+    
     const visible = modules.filter(({ id }) => {
       const productKey = DASHBOARD_MODULE_PRODUCT[id];
       return productKey && allowed.has(productKey);
     });
+   
     if (visible.length > 0) {
       filtered[category] = visible;
     }

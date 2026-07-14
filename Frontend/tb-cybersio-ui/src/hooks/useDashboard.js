@@ -30,6 +30,10 @@ import {
   fetchPamKpiGraphs,
   fetchPamKpis,
   fetchNacDashboardData,
+  fetchVaScannerDashboardSummary,
+  fetchVaScannerTimeline,
+  fetchVaCybersioScannerSummary,
+  fetchVaTopVulnerableAssets,
 } from '../components/api/apiHelpers';
 import {
   DASHBOARD_TIMEFRAMES,
@@ -110,6 +114,10 @@ export function DashboardProvider({ children, defaultTimeframeId = '24h' }) {
       ['pamKpiGraphs', () => fetchPamKpiGraphs()],
       ['pamKpis', () => fetchPamKpis()],
       ['nacDashboard', () => fetchNacDashboardData()],
+      ['vaScannerSummary', () => fetchVaScannerDashboardSummary(intervalParams)],
+      ['vaScannerTimeline', () => fetchVaScannerTimeline(intervalParams)],
+      ['vaSeveritySummary', () => fetchVaCybersioScannerSummary(intervalParams)],
+      ['vaTopVulnerableAssets', () => fetchVaTopVulnerableAssets(intervalParams)],
     ];
 
     const settled = await Promise.allSettled(entries.map(([, fn]) => fn()));

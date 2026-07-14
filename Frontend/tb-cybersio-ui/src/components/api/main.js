@@ -9,6 +9,8 @@ export const API = {
     SIEM_MITRE_ATTACK: "/tbsiem/threatDetection/mitreDashboard",
     GET_VA_DASHBOARD_STATS: '/api/v1/scannerdashboardsummary',
     VA_DASHBOARD_TOTAL_SCANS: '/api/v1/scannertimeline',
+    VA_CYBERSIO_SCANNER_SUMMARY: '/api/v1/cybersioscannersummary',
+    VA_TOP_VULNERABLE_ASSETS: '/api/v1/topvulnerableassetsbyscanner',
     VA_CWE: "/api/v1/webscannercommonweakness",
     VA_CVE: "/api/v1/topcriticalcvesandcpes",
     NAC_CHART_DATA: '/v1/tbnac/chart_data',
