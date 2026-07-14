@@ -18,5 +18,9 @@
   "PROBE_TIMEOUT_MS": "2500",
   "BACKEND_CACHE_TTL_MS": "60000",
   "MFE_CACHE_PREFIX": "tb_ha_mfe_",
-  "Products": "XDa9CZQb4TtoJTUlhN04SZcysi6piHbIAFZRj9cNm9M="
+  "Products": "XDa9CZQb4TtoJTUlhN04SZcysi6piHbIAFZRj9cNm9M=",
+  "PATCH_API_TIMEOUT": {
+    "SYNC": 1800000,
+    "PACKAGE_TRANSFER": 900000
+  }
 }
