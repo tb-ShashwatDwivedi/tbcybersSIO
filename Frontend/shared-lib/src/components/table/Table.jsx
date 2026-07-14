@@ -293,7 +293,6 @@ const Table = forwardRef(({
       }
 
       if (pamToken) {
-        console.log(pamToken)
         headers['access_token'] = localStorage.getItem('access_token');
       }
 
@@ -360,7 +359,6 @@ const Table = forwardRef(({
   
 
     useEffect(() => {
-      console.log("extraParams",extraParams)
       if (dateBasedSearch && !startDate && !endDate) {
         return;
       }

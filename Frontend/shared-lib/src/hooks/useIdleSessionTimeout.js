@@ -52,7 +52,7 @@ const logIdleTimeout = ({ ms, source, realm, configMs }) => {
   if (configMs != null && source !== "config.json") {
     parts.push(`| config.json would be: ${formatIdleDuration(configMs)} (${configMs} ms)`);
   }
-  console.log(parts.join(" "));
+  
 };
 
 /**
@@ -323,9 +323,6 @@ export function useIdleSessionTimeout({ enabled, onIdleLogout }) {
         const idleMs = await resolveIdleTimeoutMs();
         if (cancelled || resolveGenerationRef.current !== generation) return;
         timeoutMsRef.current = idleMs;
-        console.log(
-          `[IdleSessionTimeout] Timer started — logout in ${formatIdleDuration(idleMs)} if no activity`
-        );
       } catch (error) {
         console.error("Failed to resolve idle timeout:", error);
       }

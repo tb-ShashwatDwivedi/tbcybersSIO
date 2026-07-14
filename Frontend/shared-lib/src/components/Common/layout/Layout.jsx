@@ -26,7 +26,7 @@ export default function Layout({
   version,
   isOverlay = false
 }) {
-  console.log("navigation", navigation);
+
   const [isChatBot, setIsChatBot] = React.useState(false);
   const parsedConfigData = async () => {
     try {
