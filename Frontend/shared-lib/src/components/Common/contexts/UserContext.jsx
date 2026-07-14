@@ -930,7 +930,6 @@ export const UserProvider = ({ children }) => {
     enablePam();
   }, []);
 
-  console.log("isPamEnabled____________________", enabled)
 
   // useEffect(() => {
   //   const checkAuth = async () => {
@@ -1325,7 +1324,7 @@ export const UserProvider = ({ children }) => {
         error.response = res; // 🔥 keep backend response
         throw error;
       }
-      console.log(enabled, "enabled");
+
       const { data } = res;
 
       if (enabled) {
