@@ -29,7 +29,7 @@ const parseOpenSearchNodes = (rawValue) => {
 
     return fallbackNodes;
 };
-const x = parseOpenSearchNodes(process.env.AI_SOC_OPENSEARCH_URL);
+const x = parseOpenSearchNodes(process.env.OPENSEARCH_URL);
 const aiSocOpenSearchClient = new Client({
     // Multiple nodes for load balancing and high availability
     // OpenSearch client automatically handles:
@@ -43,8 +43,8 @@ const aiSocOpenSearchClient = new Client({
     // Authentication credentials from environment variables
     // These should be set in your .env file
     auth: {
-        username: process.env.AI_SOC_OPENSEARCH_USERNAME,
-        password: process.env.AI_SOC_OPENSEARCH_PASSWORD
+        username: process.env.OPENSEARCH_USERNAME,
+        password: process.env.OPENSEARCH_PASSWORD
     },
     
     // SSL Configuration

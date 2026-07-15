@@ -101,6 +101,7 @@ const swaggerDefinition = {
 const resolveSwaggerApiPaths = () => {
   const candidateDirs = [
     path.join(__dirname, '../docs/swagger'),
+    path.join(__dirname, 'docs/swagger'),
     path.join(process.cwd(), 'docs/swagger'),
   ];
 

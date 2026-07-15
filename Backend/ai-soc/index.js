@@ -44,6 +44,21 @@ app.use((err, req, res, next) => {
     });
 });
 
+function listen(server, protocol) {
+    server.on('error', (err) => {
+        if (err.code === 'EADDRINUSE') {
+            console.error(
+                `Port ${port} already in use. Stop the other ai-soc instance, or run: npm run dev:clean`
+            );
+            process.exit(1);
+        }
+        throw err;
+    });
+    server.listen(port, () => {
+        console.log(`${protocol} Server running at ${protocol.toLowerCase()}://localhost:${port}`);
+    });
+}
+
 if (isHttpsEnabled) {
     const sslOptions = {
         key: fs.readFileSync(sslKeyPath),
@@ -52,16 +67,12 @@ if (isHttpsEnabled) {
         maxVersion: 'TLSv1.3'
     };
 
-    https.createServer(sslOptions, app).listen(port, () => {
-        console.log(`HTTPS Server running at https://localhost:${port}`);
-    });
+    listen(https.createServer(sslOptions, app), 'HTTPS');
 } else {
     if (sslKeyPath || sslCertPath) {
         console.warn('SSL certs not found; starting HTTP server');
     }
-    http.createServer(app).listen(port, () => {
-        console.log(`HTTP Server running at http://localhost:${port}`);
-    });
+    listen(http.createServer(app), 'HTTP');
 }
 
 module.exports = app;
