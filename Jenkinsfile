@@ -3,7 +3,7 @@ def FRONTEND_SERVICES = ["shared-lib", "root-config", "root-container", "tb-cybe
 def BACKEND_SERVICES = [
     [name: "dist-api-gateway", needExtraPackages: false],
     [name: "tb-rbac-backend", needExtraPackages: true],
-    [name: "ai-soc", needExtraPackages: false]  // Added ai-soc with same build as dist-api-gateway
+    [name: "ai-soc", needExtraPackages: false]  
 ]
 
 /* =========================
