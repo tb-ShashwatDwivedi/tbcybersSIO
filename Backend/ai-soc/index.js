@@ -5,6 +5,7 @@ const dotenv = require('dotenv');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
+const { buildHttpsOptions } = require('./Utils/tlsOptions');
 
 dotenv.config();
 
@@ -25,6 +26,13 @@ const app = express();
 app.use(cors());
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
+
+// Clickjacking protection
+app.use((req, res, next) => {
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+    next();
+});
 
 app.use((req, res, next) => {
     req.setTimeout(300000);
@@ -60,14 +68,7 @@ function listen(server, protocol) {
 }
 
 if (isHttpsEnabled) {
-    const sslOptions = {
-        key: fs.readFileSync(sslKeyPath),
-        cert: fs.readFileSync(sslCertPath),
-        minVersion: 'TLSv1.3',
-        maxVersion: 'TLSv1.3'
-    };
-
-    listen(https.createServer(sslOptions, app), 'HTTPS');
+    listen(https.createServer(buildHttpsOptions(sslKeyPath, sslCertPath), app), 'HTTPS');
 } else {
     if (sslKeyPath || sslCertPath) {
         console.warn('SSL certs not found; starting HTTP server');
