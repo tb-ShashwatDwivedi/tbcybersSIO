@@ -2,8 +2,26 @@ import React, { useMemo } from 'react';
 import KpiCard from './KpiCard';
 import BarMetricRows from './BarMetricRows';
 
+const DETECTOR_DISPLAY = {
+  ueba_user_activity_v2: 'Unusual User Activity',
+  ueba_auth_failures_v2: 'Failed Login Surge',
+  ueba_host_activity_v2: 'Unusual Host Activity',
+  ueba_process_execution_v1: 'Suspicious Process Execution',
+  network_traffic_spike_v1: 'Network Traffic Spike',
+  auth_activity_spike_v1: 'Authentication Spike',
+  file_integrity_anomaly_v1: 'File Integrity Anomaly',
+  ueba_process_activity_v2 : 'Unusual Process Activity',
+  ueba_source_ip_activity_v2 : 'Unusual Source IP Activity',
+};
+
+function getDetectorBaseKey(key) {
+  return String(key || '').split(' ')[0].trim();
+}
+
 function formatDetectorLabel(key) {
-  return String(key || '').replace(/_v\d+$/, '').replace(/_/g, ' ');
+  const baseKey = getDetectorBaseKey(key);
+  if (DETECTOR_DISPLAY[baseKey]) return DETECTOR_DISPLAY[baseKey];
+  return baseKey.replace(/_v\d+$/, '').replace(/_/g, ' ');
 }
 
 export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoading }) {

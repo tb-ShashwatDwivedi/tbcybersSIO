@@ -59,6 +59,8 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
     });
   };
 
+  console.log("isPam", isPam);
+
 
   // TODO: change this to your actual target URL
   const handleOpenExternalTool = () => {
@@ -585,11 +587,11 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
             </button>
 
             <div className="flex  justify-center">
-              {!isPam &&
+            
                 <button className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-300 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors">
                   <Bell className="h-5 w-5" />
                 </button>
-              }
+              
 
               {/* External Tool Icon - opens in new tab */}
               {

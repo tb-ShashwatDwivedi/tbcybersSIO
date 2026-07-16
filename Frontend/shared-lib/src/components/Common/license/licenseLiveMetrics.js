@@ -13,7 +13,7 @@
 
 export const LICENSE_UTILIZATION_REST_PATH = '/api/v1/license/utilization';
 
-export const LIVE_UTILIZATION_REST_POLL_MS = 30000;
+export const LIVE_UTILIZATION_REST_POLL_MS = 180000;
 
 /** Products monitored via dedicated EPS SSE streams. */
 export const PRODUCTS_USING_EPS_SSE = new Set([1, 2]);
