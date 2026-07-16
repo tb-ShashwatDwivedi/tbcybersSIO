@@ -42,7 +42,6 @@ import {
 import {
   buildDateRangeParams,
   buildIntervalParams,
-  buildPatchChartDateRange,
 } from '../../hooks/dashboardTimeframe';
 import {
   buildEfficiencySummaryCards,
@@ -203,7 +202,6 @@ export default function AiSocDashboard() {
   const loadMetrics = useCallback(async () => {
     setMetricsLoading(true);
     try {
-      const { date_from: startDate, date_to: endDate } = buildPatchChartDateRange(timeframeId);
       const { date_from, date_to } = buildDateRangeParams(timeframeId);
       const { interval } = buildIntervalParams(timeframeId);
 
@@ -239,8 +237,8 @@ export default function AiSocDashboard() {
         topAnomalousProcessesResult,
         loginAttemptsResult,
       ] = await Promise.allSettled([
-        fetchSocAiEfficiencyMetrics(startDate, endDate),
-        fetchSocAiIncidentsMetrics(startDate, endDate),
+        fetchSocAiEfficiencyMetrics(date_from, date_to),
+        fetchSocAiIncidentsMetrics(date_from, date_to),
         fetchSiemMitreDashboard(date_from, date_to),
         fetchSiemFreqRules(interval),
         fetchSocAiAverageRarityScore(date_from, date_to),

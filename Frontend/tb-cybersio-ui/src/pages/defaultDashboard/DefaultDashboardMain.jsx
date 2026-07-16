@@ -60,7 +60,6 @@ function DefaultDashboardInner() {
 
       {visibleCategories.map((category) => {
         const modules = modulesByCategory[category] ?? [];
-        console.log('modules', modules);
         if (modules.length === 0) return null;
 
         return (

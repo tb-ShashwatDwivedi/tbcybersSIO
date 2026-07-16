@@ -71,8 +71,7 @@ export const fetchPatchDeployChart = async (date_from, date_to, chart = 'failed_
   return response;
 };
 
-/** @param {string} startDate YYYY-MM-DD
- *  @param {string} endDate YYYY-MM-DD */
+/** @param {string} startDate ISO datetime (UTC) @param {string} endDate ISO datetime (UTC) */
 export const fetchSoarDashboardMttr = (startDate, endDate) =>
   getData(API.SOAR_DASHBOARD_MTTR, { startDate, endDate });
 
@@ -111,7 +110,7 @@ function unwrapSocApiPayload(raw) {
   return raw;
 }
 
-/** @param {string} startDate YYYY-MM-DD @param {string} endDate YYYY-MM-DD */
+/** @param {string} startDate ISO datetime (UTC) @param {string} endDate ISO datetime (UTC) */
 export const fetchSocAiEfficiencyMetrics = async (startDate, endDate) => {
   const raw = await getData(API.AI_SOC_EFFICIENCY_METRICS, { startDate, endDate });
   const data = unwrapSocApiPayload(raw);
@@ -123,7 +122,7 @@ export const fetchSocAiEfficiencyMetrics = async (startDate, endDate) => {
   };
 };
 
-/** @param {string} startDate YYYY-MM-DD @param {string} endDate YYYY-MM-DD */
+/** @param {string} startDate ISO datetime (UTC) @param {string} endDate ISO datetime (UTC) */
 export const fetchSocAiIncidentsMetrics = async (startDate, endDate) => {
   const raw = await getData(API.AI_SOC_INCIDENTS_METRICS, { startDate, endDate });
   return unwrapSocApiPayload(raw);
