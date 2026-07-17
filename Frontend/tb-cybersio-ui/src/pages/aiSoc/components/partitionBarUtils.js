@@ -3,6 +3,7 @@ export function getBarDenominator(counts, barScale = 'total') {
   const values = counts.map((n) => Number(n) || 0);
   const total = values.reduce((sum, n) => sum + n, 0);
   const max = Math.max(...values, 1);
+  if (barScale === 'percent') return 100;
   return barScale === 'max' ? max : Math.max(total, 1);
 }
 

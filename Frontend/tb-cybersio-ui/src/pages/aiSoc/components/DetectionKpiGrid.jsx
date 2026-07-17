@@ -32,7 +32,7 @@ export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoa
         return {
           key: item.key,
           label: formatDetectorLabel(item.key),
-          count: Number(item.docCount) || 0,
+          count: avgScore,
           displayValue: avgScore.toFixed(2),
         };
       }),
@@ -59,6 +59,7 @@ export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoa
           labelWidth="w-[100px]"
           valueWidth="w-12"
           maxHeight="max-h-[180px]"
+          barScale="percent"
         />
       </div>
     </section>
