@@ -8,8 +8,8 @@
 
   "BACKEND_URL": "https://192.168.0.20:5002",
   "BACKEND_URLS": [
-    "https://192.168.0.20:5002",
-    "https://192.168.0.20:5002"
+    "https://192.168.0.20:5006",
+    "https://192.168.0.20:5006"
   ],
   "SSO_BACKEND_URL": "https://192.168.0.20:5002",
   "SSO_BACKEND_URLS": [

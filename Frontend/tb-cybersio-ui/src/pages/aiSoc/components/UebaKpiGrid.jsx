@@ -1,35 +1,100 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import KpiCard from './KpiCard';
 import RarityDetailPanel from './RarityDetailPanel';
+import useAiSocPagedDetail from '../hooks/useAiSocPagedDetail';
+import {
+  AI_SOC_PAGE_LIMIT,
+  fetchSocAiExtremelyRareEvents,
+  fetchSocAiRareUsers,
+  fetchSocAiRareHosts,
+  fetchSocAiRareProcesses,
+  fetchSocAiRareIPs,
+} from '../../../components/api/apiHelpers';
 
-const RARITY_DETAIL_KEYS = {
-  'extremely-rare-events': 'extremelyRare',
-  'rare-users': 'rareUsers',
-  'rare-hosts': 'rareHosts',
-  'rare-processes': 'rareProcesses',
-  'rare-ips': 'rareIPs',
+const RARITY_DETAIL_CONFIG = {
+  'extremely-rare-events': {
+    dataKey: 'extremelyRare',
+    metricKey: 'extremelyRare',
+    fetchPage: fetchSocAiExtremelyRareEvents,
+  },
+  'rare-users': {
+    dataKey: 'rareUsers',
+    metricKey: 'rareUsers',
+    fetchPage: fetchSocAiRareUsers,
+  },
+  'rare-hosts': {
+    dataKey: 'rareHosts',
+    metricKey: 'rareHosts',
+    fetchPage: fetchSocAiRareHosts,
+  },
+  'rare-processes': {
+    dataKey: 'rareProcesses',
+    metricKey: 'rareProcesses',
+    fetchPage: fetchSocAiRareProcesses,
+  },
+  'rare-ips': {
+    dataKey: 'rareIPs',
+    metricKey: 'rareIPs',
+    fetchPage: fetchSocAiRareIPs,
+  },
 };
 
-function buildDetailFromKpi(kpi, uebaMetrics) {
-  if (!kpi?.clickable) return null;
-  const dataKey = RARITY_DETAIL_KEYS[kpi.id];
-  const data = uebaMetrics?.[dataKey];
-  if (!data) return null;
-
-  return {
-    title: kpi.title,
-    total: data.count ?? data.items?.length ?? 0,
-    rows: data.items ?? [],
-  };
-}
-
-export default function UebaKpiGrid({ kpis, uebaMetrics }) {
+export default function UebaKpiGrid({
+  kpis,
+  uebaMetrics,
+  dateFrom,
+  dateTo,
+  onDetailSessionChange,
+  silentRefreshTick = 0,
+  hardRefreshTick = 0,
+}) {
   const [selectedKpi, setSelectedKpi] = useState(null);
 
-  const detail = useMemo(
-    () => buildDetailFromKpi(selectedKpi, uebaMetrics),
-    [selectedKpi, uebaMetrics],
+  const config = selectedKpi ? RARITY_DETAIL_CONFIG[selectedKpi.id] : null;
+  const seedData = config ? uebaMetrics?.[config.dataKey] : null;
+
+  const seedRows = useMemo(() => seedData?.items ?? [], [seedData]);
+  const seedPagination = seedData?.pagination ?? null;
+  const seedTotal = seedData?.count;
+
+  const fetchPage = useCallback(
+    async (page) => {
+      if (!config?.fetchPage || !dateFrom || !dateTo) return null;
+      const result = await config.fetchPage(dateFrom, dateTo, {
+        page,
+        limit: AI_SOC_PAGE_LIMIT,
+      });
+      if (!result) return null;
+      return {
+        rows: result.items ?? [],
+        pagination: result.pagination,
+      };
+    },
+    [config, dateFrom, dateTo],
   );
+
+  const { rows, total, hasMore, loadingMore, handleListScroll, listRef, sentinelRef } =
+    useAiSocPagedDetail({
+      open: Boolean(selectedKpi && config),
+      seedKey: selectedKpi?.id ?? null,
+      metricKey: config?.metricKey ?? null,
+      seedRows,
+      seedTotal,
+      seedPagination,
+      fetchPage: config ? fetchPage : undefined,
+      onSessionChange: onDetailSessionChange,
+      silentRefreshTick,
+      hardRefreshTick,
+    });
+
+  const detail = useMemo(() => {
+    if (!selectedKpi?.clickable || !config) return null;
+    return {
+      title: selectedKpi.title,
+      total,
+      rows,
+    };
+  }, [selectedKpi, config, total, rows]);
 
   const handleKpiClick = useCallback((kpi) => {
     if (kpi.clickable) setSelectedKpi(kpi);
@@ -55,7 +120,17 @@ export default function UebaKpiGrid({ kpis, uebaMetrics }) {
         </div>
       </section>
 
-      {detail && <RarityDetailPanel detail={detail} onClose={handleCloseDetail} />}
+      {detail && (
+        <RarityDetailPanel
+          detail={detail}
+          onClose={handleCloseDetail}
+          onListScroll={handleListScroll}
+          loadingMore={loadingMore}
+          hasMore={hasMore}
+          listRef={listRef}
+          sentinelRef={sentinelRef}
+        />
+      )}
     </>
   );
 }

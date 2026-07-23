@@ -45,7 +45,13 @@ export const getNacNodeData = async (ip, apiPath, params = {}) => {
 export const getData = async (apiUrl, params = {}) => {
     const backend = await getBackendAPI();
     const response = await api.get(`${backend}${apiUrl}`, { params });
-    return response?.data?.data || response?.data || null;
+    const body = response?.data;
+    if (!body) return null;
+    // Keep full envelope when pagination meta is present: { success, data, pagination }
+    if (body.pagination != null) {
+      return body;
+    }
+    return body.data ?? body;
 }
 
 export const postData = async (apiUrl, payload = {}, headers = {}) => {

@@ -128,12 +128,43 @@ export const fetchSocAiIncidentsMetrics = async (startDate, endDate) => {
   return unwrapSocApiPayload(raw);
 };
 
+export const AI_SOC_PAGE_LIMIT = 20;
+
 function unwrapElasticsearchAggPayload(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.aggregations) return raw;
-  if (raw.data?.aggregations) return raw.data;
+  if (raw.hits) return raw;
+  if (raw.data?.aggregations || raw.data?.hits) return raw.data;
   if (raw.data && typeof raw.data === 'object') return unwrapElasticsearchAggPayload(raw.data);
   return raw;
+}
+
+function extractPagination(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.pagination && typeof raw.pagination === 'object') return raw.pagination;
+  if (raw.data?.pagination && typeof raw.data.pagination === 'object') return raw.data.pagination;
+  // Some gateways flatten pagination onto the envelope
+  if (raw.total != null && (raw.page != null || raw.totalPages != null)) {
+    return {
+      page: raw.page,
+      limit: raw.limit,
+      total: raw.total,
+      totalPages: raw.totalPages,
+    };
+  }
+  return null;
+}
+
+function normalizePagination(pagination, fallbackTotal = 0) {
+  const page = Number(pagination?.page) || 1;
+  const limit = Number(pagination?.limit) || AI_SOC_PAGE_LIMIT;
+  const total =
+    pagination?.total != null ? Number(pagination.total) || 0 : Number(fallbackTotal) || 0;
+  const totalPages =
+    pagination?.totalPages != null
+      ? Number(pagination.totalPages) || 1
+      : Math.max(1, Math.ceil(total / Math.max(limit, 1)));
+  return { page, limit, total, totalPages };
 }
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
@@ -158,8 +189,13 @@ export const fetchSocAiRareEventsCount = async (date_from, date_to) => {
   };
 };
 
-async function fetchSocAiRarityHits(apiPath, date_from, date_to) {
-  const raw = await getData(apiPath, { date_from, date_to });
+async function fetchSocAiRarityHits(
+  apiPath,
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) {
+  const raw = await getData(apiPath, { date_from, date_to, page, limit });
   const data = unwrapElasticsearchAggPayload(raw);
   if (!data) return null;
   const items = (data.hits?.hits || []).map((hit) => ({
@@ -170,26 +206,28 @@ async function fetchSocAiRarityHits(apiPath, date_from, date_to) {
     occurrences: hit._source?.occurrences ?? null,
     historicalAverage: hit._source?.historical_average ?? null,
   }));
+  const pagination = normalizePagination(extractPagination(raw), items.length);
   return {
-    count: items.length,
+    count: pagination.total,
     items,
+    pagination,
   };
 }
 
-export const fetchSocAiExtremelyRareEvents = (date_from, date_to) =>
-  fetchSocAiRarityHits(API.AI_SOC_EXTREMELY_RARE_EVENTS, date_from, date_to);
+export const fetchSocAiExtremelyRareEvents = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_EXTREMELY_RARE_EVENTS, date_from, date_to, options);
 
-export const fetchSocAiRareUsers = (date_from, date_to) =>
-  fetchSocAiRarityHits(API.AI_SOC_RARE_USERS, date_from, date_to);
+export const fetchSocAiRareUsers = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_USERS, date_from, date_to, options);
 
-export const fetchSocAiRareHosts = (date_from, date_to) =>
-  fetchSocAiRarityHits(API.AI_SOC_RARE_HOSTS, date_from, date_to);
+export const fetchSocAiRareHosts = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_HOSTS, date_from, date_to, options);
 
-export const fetchSocAiRareProcesses = (date_from, date_to) =>
-  fetchSocAiRarityHits(API.AI_SOC_RARE_PROCESSES, date_from, date_to);
+export const fetchSocAiRareProcesses = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_PROCESSES, date_from, date_to, options);
 
-export const fetchSocAiRareIPs = (date_from, date_to) =>
-  fetchSocAiRarityHits(API.AI_SOC_RARE_IPS, date_from, date_to);
+export const fetchSocAiRareIPs = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_IPS, date_from, date_to, options);
 
 function unwrapAiSocDataPayload(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -269,8 +307,12 @@ function mapAggBuckets(buckets = []) {
 }
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiTopRiskEntities = async (date_from, date_to) => {
-  const raw = await getData(API.AI_SOC_TOP_RISK_ENTITIES, { date_from, date_to });
+export const fetchSocAiTopRiskEntities = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_ENTITIES, { date_from, date_to, page, limit });
   const data = unwrapElasticsearchAggPayload(raw);
   if (!data) return null;
   const entities = (data.hits?.hits || []).map((hit) => ({
@@ -279,45 +321,65 @@ export const fetchSocAiTopRiskEntities = async (date_from, date_to) => {
     riskLevel: hit._source?.risk_level ?? '',
     riskScore: hit._source?.risk_score ?? null,
   }));
+  const pagination = normalizePagination(extractPagination(raw), entities.length);
   return {
-    count: entities.length,
+    count: pagination.total,
     entities,
+    pagination,
   };
 };
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiTopRiskHosts = async (date_from, date_to) => {
-  const raw = await getData(API.AI_SOC_TOP_RISK_HOSTS, { date_from, date_to });
+export const fetchSocAiTopRiskHosts = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_HOSTS, { date_from, date_to, page, limit });
   const data = unwrapElasticsearchAggPayload(raw);
   if (!data) return null;
   const buckets = mapAggBuckets(data.aggregations?.hosts?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
   return {
-    count: buckets.length,
+    count: pagination.total,
     buckets,
+    pagination,
   };
 };
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiTopRiskUsers = async (date_from, date_to) => {
-  const raw = await getData(API.AI_SOC_TOP_RISK_USERS, { date_from, date_to });
+export const fetchSocAiTopRiskUsers = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_USERS, { date_from, date_to, page, limit });
   const data = unwrapElasticsearchAggPayload(raw);
   if (!data) return null;
   const buckets = mapAggBuckets(data.aggregations?.users?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
   return {
-    count: buckets.length,
+    count: pagination.total,
     buckets,
+    pagination,
   };
 };
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiTopRiskProcesses = async (date_from, date_to) => {
-  const raw = await getData(API.AI_SOC_TOP_RISK_PROCESSES, { date_from, date_to });
+export const fetchSocAiTopRiskProcesses = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_PROCESSES, { date_from, date_to, page, limit });
   const data = unwrapElasticsearchAggPayload(raw);
   if (!data) return null;
   const buckets = mapAggBuckets(data.aggregations?.processes?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
   return {
-    count: buckets.length,
+    count: pagination.total,
     buckets,
+    pagination,
   };
 };
 
@@ -354,28 +416,36 @@ function mapSimpleAggBuckets(buckets = []) {
   });
 }
 
-async function fetchSocAiTopAnomalyBuckets(apiPath, bucketsKey, date_from, date_to) {
-  const raw = await getData(apiPath, { date_from, date_to });
+async function fetchSocAiTopAnomalyBuckets(
+  apiPath,
+  bucketsKey,
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) {
+  const raw = await getData(apiPath, { date_from, date_to, page, limit });
   const data = unwrapElasticsearchAggPayload(raw);
   if (!data) return null;
   const buckets = mapSimpleAggBuckets(data.aggregations?.[bucketsKey]?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
   return {
-    count: buckets.length,
+    count: pagination.total,
     buckets,
+    pagination,
   };
 }
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiHostBaselines = () =>
-  fetchSocAiCountMetric(API.AI_SOC_HOST_BASELINES);
+export const fetchSocAiHostBaselines = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_HOST_BASELINES, date_from, date_to);
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiIPBaselines = () =>
-  fetchSocAiCountMetric(API.AI_SOC_IP_BASELINES);
+export const fetchSocAiIPBaselines = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_IP_BASELINES, date_from, date_to);
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiProcessBaselines = () =>
-  fetchSocAiCountMetric(API.AI_SOC_PROCESS_BASELINES);
+export const fetchSocAiProcessBaselines = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_PROCESS_BASELINES, date_from, date_to);
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
 export const fetchSocAiTotalAnomaliesDetected = (date_from, date_to) =>
@@ -396,51 +466,111 @@ export const fetchSocAiHighConfidenceAnomalies = (date_from, date_to) =>
   fetchSocAiCountMetric(API.AI_SOC_HIGH_CONFIDENCE_ANOMALIES, date_from, date_to);
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiTopAnomalousUsers = (date_from, date_to) =>
-  fetchSocAiTopAnomalyBuckets(API.AI_SOC_TOP_ANOMALOUS_USERS, 'top_users', date_from, date_to);
+export const fetchSocAiTopAnomalousUsers = (date_from, date_to, options) =>
+  fetchSocAiTopAnomalyBuckets(
+    API.AI_SOC_TOP_ANOMALOUS_USERS,
+    'top_users',
+    date_from,
+    date_to,
+    options,
+  );
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiTopAnomalousHosts = (date_from, date_to) =>
-  fetchSocAiTopAnomalyBuckets(API.AI_SOC_TOP_ANOMALOUS_HOSTS, 'top_hosts', date_from, date_to);
+export const fetchSocAiTopAnomalousHosts = (date_from, date_to, options) =>
+  fetchSocAiTopAnomalyBuckets(
+    API.AI_SOC_TOP_ANOMALOUS_HOSTS,
+    'top_hosts',
+    date_from,
+    date_to,
+    options,
+  );
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiTopAnomalousProcesses = (date_from, date_to) =>
+export const fetchSocAiTopAnomalousProcesses = (date_from, date_to, options) =>
   fetchSocAiTopAnomalyBuckets(
     API.AI_SOC_TOP_ANOMALOUS_PROCESSES,
     'top_processes',
     date_from,
     date_to,
+    options,
   );
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSocAiLoginAttempts = async (date_from, date_to) => {
-  const raw = await getData(API.AI_SOC_LOGIN_ATTEMPTS, { date_from, date_to });
+export const fetchSocAiLoginAttempts = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_LOGIN_ATTEMPTS, { date_from, date_to, page, limit });
   if (!raw || typeof raw !== 'object') return null;
-  const items = Array.isArray(raw.data) ? raw.data : (Array.isArray(raw) ? raw : null);
-  if (!items) return null;
 
-  const buckets = items.map((item) => {
-    const occurrences = Number(item.doc_count) || 0;
-    const hours = (item.hours?.buckets || []).map((hour) => {
-      const hourCount = Number(hour.doc_count) || 0;
+  // Current shape: { success, data: { users, unique_users, total_attempts }, pagination }
+  // getData may return the full envelope (when pagination exists) or just data.
+  const payload = raw.data && Array.isArray(raw.data.users) ? raw.data : raw;
+  const users = Array.isArray(payload?.users) ? payload.users : null;
+
+  if (users) {
+    const buckets = users.map((user) => {
+      const occurrences = Number(user.total_attempts) || 0;
       return {
-        key: hour.key,
-        docCount: hourCount,
-        occurrences: hourCount,
+        key: user.username ?? '',
+        docCount: occurrences,
+        occurrences,
+        failedAttempts: Number(user.failed_attempts) || 0,
+        successfulAttempts: Number(user.successful_attempts) || 0,
+        latestLogin: user.last_seen || null,
       };
     });
+    const uniqueUsers = payload.unique_users;
+    const totalAttempts =
+      payload.total_attempts != null ? Number(payload.total_attempts) || 0 : null;
+    const pagination = normalizePagination(
+      extractPagination(raw),
+      uniqueUsers != null ? uniqueUsers : buckets.length,
+    );
     return {
-      key: item.key,
-      docCount: occurrences,
-      occurrences,
-      hours,
+      // Card value: total login attempts (not unique user count).
+      count: totalAttempts ?? pagination.total,
+      buckets,
+      pagination,
+      totalAttempts,
+      uniqueUsers: uniqueUsers ?? null,
     };
-  });
+  }
 
-  return {
-    count: buckets.length,
-    buckets,
-  };
+  // Legacy ES aggregation shape: aggregations.users.buckets
+  const data = unwrapElasticsearchAggPayload(raw);
+  const aggBuckets = data?.aggregations?.users?.buckets;
+  if (Array.isArray(aggBuckets)) {
+    const buckets = aggBuckets.map((bucket) => {
+      const occurrences = Number(bucket.doc_count) || 0;
+      return {
+        key: bucket.key,
+        docCount: occurrences,
+        occurrences,
+        failedAttempts: Number(bucket.failed_attempts?.doc_count) || 0,
+        successfulAttempts: Number(bucket.successful_attempts?.doc_count) || 0,
+        latestLogin: bucket.latest_login?.value_as_string || null,
+      };
+    });
+    const uniqueUsers = data.aggregations?.unique_users?.value;
+    const totalAttemptsRaw = data.aggregations?.total_attempts?.value;
+    const totalAttempts =
+      totalAttemptsRaw != null ? Number(totalAttemptsRaw) || 0 : null;
+    const pagination = normalizePagination(
+      extractPagination(raw),
+      uniqueUsers != null ? uniqueUsers : buckets.length,
+    );
+    return {
+      count: totalAttempts ?? pagination.total,
+      buckets,
+      pagination,
+      totalAttempts,
+      uniqueUsers: uniqueUsers ?? null,
+    };
+  }
+
+  return null;
 };
 
 export const fetchUebaHighRiskUsersCount = (date_from, date_to) =>

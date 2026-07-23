@@ -1,35 +1,109 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import KpiCard from './KpiCard';
 import AnomalyDetailPanel from './AnomalyDetailPanel';
+import useAiSocPagedDetail from '../hooks/useAiSocPagedDetail';
+import {
+  AI_SOC_PAGE_LIMIT,
+  fetchSocAiTopAnomalousUsers,
+  fetchSocAiTopAnomalousHosts,
+  fetchSocAiTopAnomalousProcesses,
+  fetchSocAiLoginAttempts,
+} from '../../../components/api/apiHelpers';
 
-const ANOMALY_DETAIL_KEYS = {
-  'top-anomalous-users': 'topAnomalousUsers',
-  'top-anomalous-hosts': 'topAnomalousHosts',
-  'top-anomalous-processes': 'topAnomalousProcesses',
-  'unusual-login-attempt': 'loginAttempts',
+const ANOMALY_DETAIL_CONFIG = {
+  'top-anomalous-users': {
+    dataKey: 'topAnomalousUsers',
+    metricKey: 'topAnomalousUsers',
+    fetchPage: fetchSocAiTopAnomalousUsers,
+    paginated: true,
+  },
+  'top-anomalous-hosts': {
+    dataKey: 'topAnomalousHosts',
+    metricKey: 'topAnomalousHosts',
+    fetchPage: fetchSocAiTopAnomalousHosts,
+    paginated: true,
+  },
+  'top-anomalous-processes': {
+    dataKey: 'topAnomalousProcesses',
+    metricKey: 'topAnomalousProcesses',
+    fetchPage: fetchSocAiTopAnomalousProcesses,
+    paginated: true,
+  },
+  'unusual-login-attempt': {
+    dataKey: 'loginAttempts',
+    metricKey: 'loginAttempts',
+    fetchPage: fetchSocAiLoginAttempts,
+    paginated: true,
+  },
 };
 
-function buildDetailFromKpi(kpi, baselineAnomalyMetrics) {
-  if (!kpi?.clickable) return null;
-  const dataKey = ANOMALY_DETAIL_KEYS[kpi.id];
-  const data = baselineAnomalyMetrics?.[dataKey];
-  if (!data) return null;
-
-  return {
-    title: kpi.title,
-    total: data.count ?? data.buckets?.length ?? 0,
-    bucketLabel: kpi.bucketLabel,
-    rows: data.buckets ?? [],
-  };
-}
-
-export default function BaselineAnomalyKpiGrid({ kpis, baselineAnomalyMetrics }) {
+export default function BaselineAnomalyKpiGrid({
+  kpis,
+  baselineAnomalyMetrics,
+  dateFrom,
+  dateTo,
+  onDetailSessionChange,
+  silentRefreshTick = 0,
+  hardRefreshTick = 0,
+}) {
   const [selectedKpi, setSelectedKpi] = useState(null);
 
-  const detail = useMemo(
-    () => buildDetailFromKpi(selectedKpi, baselineAnomalyMetrics),
-    [selectedKpi, baselineAnomalyMetrics],
+  const config = selectedKpi ? ANOMALY_DETAIL_CONFIG[selectedKpi.id] : null;
+  const seedData = config ? baselineAnomalyMetrics?.[config.dataKey] : null;
+  const seedRows = useMemo(() => seedData?.buckets ?? [], [seedData]);
+  const seedTotal = useMemo(() => {
+    if (!seedData) return undefined;
+    // Login card uses total_attempts; modal list total should stay unique users.
+    if (config?.metricKey === 'loginAttempts') {
+      return seedData.uniqueUsers ?? seedData.pagination?.total ?? seedData.count;
+    }
+    return seedData.count;
+  }, [config?.metricKey, seedData]);
+
+  const seedPagination = useMemo(() => {
+    if (!config) return null;
+    return seedData?.pagination ?? null;
+  }, [config, seedData?.pagination]);
+
+  const fetchPage = useCallback(
+    async (page) => {
+      if (!config?.paginated || !config.fetchPage || !dateFrom || !dateTo) return null;
+      const result = await config.fetchPage(dateFrom, dateTo, {
+        page,
+        limit: AI_SOC_PAGE_LIMIT,
+      });
+      if (!result) return null;
+      return {
+        rows: result.buckets ?? [],
+        pagination: result.pagination,
+      };
+    },
+    [config, dateFrom, dateTo],
   );
+
+  const { rows, total, hasMore, loadingMore, handleListScroll, listRef, sentinelRef } =
+    useAiSocPagedDetail({
+      open: Boolean(selectedKpi && config),
+      seedKey: selectedKpi?.id ?? null,
+      metricKey: config?.metricKey ?? null,
+      seedRows,
+      seedTotal,
+      seedPagination,
+      fetchPage: config?.paginated ? fetchPage : undefined,
+      onSessionChange: onDetailSessionChange,
+      silentRefreshTick,
+      hardRefreshTick,
+    });
+
+  const detail = useMemo(() => {
+    if (!selectedKpi?.clickable || !config) return null;
+    return {
+      title: selectedKpi.title,
+      total,
+      bucketLabel: selectedKpi.bucketLabel,
+      rows,
+    };
+  }, [selectedKpi, config, total, rows]);
 
   const handleKpiClick = useCallback((kpi) => {
     if (kpi.clickable) setSelectedKpi(kpi);
@@ -55,7 +129,17 @@ export default function BaselineAnomalyKpiGrid({ kpis, baselineAnomalyMetrics })
         </div>
       </section>
 
-      {detail && <AnomalyDetailPanel detail={detail} onClose={handleCloseDetail} />}
+      {detail && (
+        <AnomalyDetailPanel
+          detail={detail}
+          onClose={handleCloseDetail}
+          onListScroll={handleListScroll}
+          loadingMore={loadingMore}
+          hasMore={hasMore}
+          listRef={listRef}
+          sentinelRef={sentinelRef}
+        />
+      )}
     </>
   );
 }

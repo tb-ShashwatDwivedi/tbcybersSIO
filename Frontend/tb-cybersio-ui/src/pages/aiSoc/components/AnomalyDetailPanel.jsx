@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { panelCard } from './themeClasses';
 import DetailMetricColumn from './DetailMetricColumn';
+import DetailPanelListFooter from './DetailPanelListFooter';
 
 function formatProcessLabel(key) {
   const normalized = String(key || '').replace(/\\/g, '/');
@@ -20,7 +21,27 @@ function formatRowLabel(key, bucketLabel) {
   return key;
 }
 
-export default function AnomalyDetailPanel({ detail, onClose }) {
+function formatLatestLogin(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export default function AnomalyDetailPanel({
+  detail,
+  onClose,
+  onListScroll,
+  loadingMore = false,
+  hasMore = false,
+  listRef,
+  sentinelRef,
+}) {
   useEffect(() => {
     const handleEscape = (e) => {
       if (e.key === 'Escape') onClose();
@@ -32,7 +53,7 @@ export default function AnomalyDetailPanel({ detail, onClose }) {
   if (!detail) return null;
 
   const rows = detail.rows || [];
-  const showHours = detail.bucketLabel === 'login';
+  const isLogin = detail.bucketLabel === 'login';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -56,46 +77,67 @@ export default function AnomalyDetailPanel({ detail, onClose }) {
             </button>
           </div>
 
-          <ul className="max-h-[360px] overflow-y-auto overflow-x-hidden space-y-2 border-t theme-border-primary pt-3">
-            {rows.length === 0 && (
+          <ul
+            ref={listRef}
+            className="max-h-[360px] overflow-y-auto overflow-x-hidden space-y-2 border-t theme-border-primary pt-3"
+            onScroll={onListScroll}
+          >
+            {rows.length === 0 && !loadingMore && (
               <li className="text-[11px] theme-text-secondary py-2">No details available</li>
             )}
-            {rows.map((row) => (
-              <li
-                key={row.key}
-                className="rounded-lg border theme-border-primary theme-bg-primary px-2.5 py-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <p
-                    className="text-[11px] font-semibold theme-text-primary truncate min-w-0"
-                    title={row.key}
-                  >
-                    {formatRowLabel(row.key, detail.bucketLabel)}
-                  </p>
-                  <DetailMetricColumn
-                    label="Occurrences"
-                    value={row.occurrences ?? row.docCount ?? '—'}
-                  />
-                </div>
-                {showHours && row.hours?.length > 0 && (
-                  <ul className="mt-2 space-y-1 border-t theme-border-primary pt-2">
-                    {row.hours.map((hour) => (
-                      <li
-                        key={`${row.key}-${hour.key}`}
-                        className="flex items-center justify-between gap-2"
+            {rows.map((row) => {
+              const latestLogin = formatLatestLogin(row.latestLogin);
+              const showLoginStats =
+                isLogin
+                && (row.failedAttempts != null || row.successfulAttempts != null || latestLogin);
+
+              return (
+                <li
+                  key={row.key}
+                  className="rounded-lg border theme-border-primary theme-bg-primary px-2.5 py-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p
+                        className="text-[11px] font-semibold theme-text-primary truncate"
+                        title={row.key}
                       >
-                        <span className="text-[10px] theme-text-secondary">
-                          {formatHourLabel(hour.key)}
-                        </span>
-                        <span className="text-[10px] font-semibold tabular-nums theme-text-primary">
-                          {hour.occurrences ?? hour.docCount ?? '—'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
+                        {formatRowLabel(row.key, detail.bucketLabel)}
+                      </p>
+                      {showLoginStats && (
+                        <p className="text-[10px] theme-text-secondary mt-1 tabular-nums">
+                          {row.successfulAttempts ?? 0} ok / {row.failedAttempts ?? 0} failed
+                          {latestLogin ? ` · ${latestLogin}` : ''}
+                        </p>
+                      )}
+                    </div>
+                    <DetailMetricColumn
+                      label={isLogin ? 'Attempts' : 'Occurrences'}
+                      value={row.occurrences ?? row.docCount ?? '—'}
+                    />
+                  </div>
+                  {isLogin && row.hours?.length > 0 && (
+                    <ul className="mt-2 space-y-1 border-t theme-border-primary pt-2">
+                      {row.hours.map((hour) => (
+                        <li
+                          key={`${row.key}-${hour.key}`}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <span className="text-[10px] theme-text-secondary">
+                            {formatHourLabel(hour.key)}
+                          </span>
+                          <span className="text-[10px] font-semibold tabular-nums theme-text-primary">
+                            {hour.occurrences ?? hour.docCount ?? '—'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+            {hasMore && <li ref={sentinelRef} className="h-1 list-none" aria-hidden />}
+            <DetailPanelListFooter loadingMore={loadingMore} />
           </ul>
         </div>
       </div>
