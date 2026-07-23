@@ -48,6 +48,22 @@ const swaggerDefinition = {
         description: 'Inclusive end of the `@timestamp` range filter (ISO 8601)',
         example: '2026-07-15T23:59:59.999Z',
       },
+      Page: {
+        name: 'page',
+        in: 'query',
+        required: false,
+        schema: { type: 'integer', minimum: 1, default: 1 },
+        description: '1-based page number for list endpoints',
+        example: 1,
+      },
+      Limit: {
+        name: 'limit',
+        in: 'query',
+        required: false,
+        schema: { type: 'integer', minimum: 1, maximum: 100, default: 15 },
+        description: 'Page size for list endpoints (max 100)',
+        example: 15,
+      },
     },
     schemas: {
       ErrorResponse: {
@@ -56,6 +72,15 @@ const swaggerDefinition = {
           success: { type: 'boolean', example: false },
           message: { type: 'string' },
           error: {},
+        },
+      },
+      PaginationMeta: {
+        type: 'object',
+        properties: {
+          page: { type: 'integer', example: 1 },
+          limit: { type: 'integer', example: 15 },
+          total: { type: 'integer', example: 120 },
+          totalPages: { type: 'integer', example: 8 },
         },
       },
       SuccessResponse: {
@@ -67,6 +92,18 @@ const swaggerDefinition = {
             type: 'object',
             additionalProperties: true,
           },
+        },
+      },
+      PaginatedSuccessResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          data: {
+            description: 'OpenSearch search response body for the current page',
+            type: 'object',
+            additionalProperties: true,
+          },
+          pagination: { $ref: '#/components/schemas/PaginationMeta' },
         },
       },
       HealthResponse: {
@@ -83,6 +120,14 @@ const swaggerDefinition = {
         content: {
           'application/json': {
             schema: { $ref: '#/components/schemas/SuccessResponse' },
+          },
+        },
+      },
+      PaginatedSuccess: {
+        description: 'Successful paginated analytics response',
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/PaginatedSuccessResponse' },
           },
         },
       },

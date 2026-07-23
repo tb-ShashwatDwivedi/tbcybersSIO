@@ -1,7 +1,9 @@
 const aiSocOpenSearchClient = require("../Utils/opensearch");
+const { buildPaginationMeta } = require("../Utils/pagination");
 const logger = console;
 const RARE_SCORE_THRESHOLD = 80;
 const EXTREME_RARE_SCORE_THRESHOLD = 95;
+const MAX_TERMS_FETCH = 10000;
 
 // Prefer detector-catalog (correct names) over stale tbsiem-detectors-v8.
 function getDetectorCatalogIndex() {
@@ -57,75 +59,156 @@ function withDateFilter(query, date_from, date_to, dateField = '@timestamp') {
     };
 }
 
+function withPagination(body, pagination) {
+    const total = Number(pagination?.total) || 0;
+    return {
+        data: body,
+        pagination: buildPaginationMeta(
+            pagination.page,
+            pagination.limit,
+            total
+        )
+    };
+}
+
 // Rarity entity cards: apply dashboard date range to @timestamp, collapse to
 // one hit per entity, and return distinct count via cardinality agg.
-async function searchRareEntities(entityType, date_from, date_to) {
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.RARITY_INDEX_NAME,
-            body: {
-                size: 20,
-                track_total_hits: true,
-                _source: [
-                    '@timestamp',
-                    'entity_value',
-                    'occurrences',
-                    'historical_average',
-                    'rarity_score'
-                ],
-                query: withDateFilter({
-                    bool: {
-                        must: [
-                            { term: { entity_type: entityType } },
-                            {
-                                range: {
-                                    rarity_score: { gte: RARE_SCORE_THRESHOLD }
-                                }
+async function searchRareEntities(entityType, date_from, date_to, { page, limit, from } = {}) {
+    const response = await aiSocOpenSearchClient.search({
+        index: process.env.RARITY_INDEX_NAME,
+        body: {
+            from,
+            size: limit,
+            track_total_hits: true,
+            _source: [
+                '@timestamp',
+                'entity_value',
+                'occurrences',
+                'historical_average',
+                'rarity_score'
+            ],
+            query: withDateFilter({
+                bool: {
+                    must: [
+                        { term: { entity_type: entityType } },
+                        {
+                            range: {
+                                rarity_score: { gte: RARE_SCORE_THRESHOLD }
                             }
-                        ]
-                    }
-                }, date_from, date_to),
-                sort: [{ rarity_score: { order: 'desc' } }],
-                collapse: { field: 'entity_value' },
-                aggs: {
-                    distinct_entities: {
-                        cardinality: { field: 'entity_value' }
+                        }
+                    ]
+                }
+            }, date_from, date_to),
+            sort: [{ rarity_score: { order: 'desc' } }],
+            collapse: { field: 'entity_value' },
+            aggs: {
+                distinct_entities: {
+                    cardinality: { field: 'entity_value' }
+                }
+            }
+        }
+    });
+
+    const total = response.body.aggregations?.distinct_entities?.value
+        ?? response.body.hits?.total?.value
+        ?? 0;
+
+    return withPagination(response.body, { page, limit, total });
+}
+
+async function searchTopAnomalousEntities(
+    entityType,
+    bucketsKey,
+    date_from,
+    date_to,
+    { page, limit, from } = {}
+) {
+    const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
+    const response = await aiSocOpenSearchClient.search({
+        index: process.env.ENTITY_RISK_INDEX_NAME,
+        body: {
+            size: 0,
+            track_total_hits: true,
+            query: withDateFilter({
+                term: { entity_type: entityType }
+            }, date_from, date_to),
+            aggs: {
+                unique_entities: {
+                    cardinality: { field: 'entity_value' }
+                },
+                [bucketsKey]: {
+                    terms: {
+                        field: 'entity_value',
+                        size: termsSize,
+                        order: { max_risk: 'desc' }
+                    },
+                    aggs: {
+                        max_risk: { max: { field: 'risk_score' } },
+                        max_anomalies: { max: { field: 'anomaly_count' } }
                     }
                 }
             }
-        })
-    ).body;
+        }
+    });
+
+    const body = response.body;
+    const allBuckets = body.aggregations?.[bucketsKey]?.buckets || [];
+    const total = body.aggregations?.unique_entities?.value ?? allBuckets.length;
+    const pageBuckets = allBuckets.slice(from, from + limit);
+
+    if (body.aggregations?.[bucketsKey]) {
+        body.aggregations[bucketsKey].buckets = pageBuckets;
+    }
+
+    return withPagination(body, { page, limit, total });
 }
 
-async function searchTopAnomalousEntities(entityType, bucketsKey, date_from, date_to) {
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.ENTITY_RISK_INDEX_NAME,
-            body: {
-                size: 0,
-                track_total_hits: true,
-                query: withDateFilter({
-                    term: { entity_type: entityType }
-                }, date_from, date_to),
-                aggs: {
-                    unique_entities: {
-                        cardinality: { field: 'entity_value' }
+async function searchTopRiskEntitiesByType(
+    entityType,
+    bucketsKey,
+    date_from,
+    date_to,
+    { page, limit, from } = {}
+) {
+    const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
+    const response = await aiSocOpenSearchClient.search({
+        index: process.env.RISK_INDEX_NAME,
+        body: {
+            size: 0,
+            track_total_hits: true,
+            query: withDateFilter({
+                term: { entity_type: entityType }
+            }, date_from, date_to),
+            aggs: {
+                unique_entities: {
+                    cardinality: { field: 'entity_value' }
+                },
+                [bucketsKey]: {
+                    terms: {
+                        field: 'entity_value',
+                        size: termsSize,
+                        order: { max_risk: 'desc' }
                     },
-                    [bucketsKey]: {
-                        terms: {
-                            field: 'entity_value',
-                            size: 10,
-                            order: { max_risk: 'desc' }
-                        },
-                        aggs: {
-                            max_risk: { max: { field: 'risk_score' } },
-                            max_anomalies: { max: { field: 'anomaly_count' } }
+                    aggs: {
+                        max_risk: {
+                            max: { field: 'risk_score' }
                         }
                     }
                 }
             }
-        })
-    ).body;
+        }
+    });
+
+    const body = response.body;
+    const allBuckets = body.aggregations?.[bucketsKey]?.buckets || [];
+    const total = body.aggregations?.unique_entities?.value ?? allBuckets.length;
+    const pageBuckets = allBuckets.slice(from, from + limit);
+
+    if (body.aggregations?.[bucketsKey]) {
+        body.aggregations[bucketsKey].buckets = pageBuckets;
+    }
+
+    return withPagination(body, { page, limit, total });
 }
 
 const aisocService = {};
@@ -176,52 +259,63 @@ aisocService.RareEventsCount = async (date_from, date_to) => {
         throw error;
     }
 };
-aisocService.ExtremelyRareEvents = async (date_from, date_to) => {
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.RARITY_INDEX_NAME,
-            body: {
-                size: 20,
-                track_total_hits: true,
-                _source: [
-                    '@timestamp',
-                    'entity_type',
-                    'entity_value',
-                    'occurrences',
-                    'historical_average',
-                    'rarity_score'
-                ],
-                query: withDateFilter({
-                    range: {
-                        rarity_score: {
-                            gte: EXTREME_RARE_SCORE_THRESHOLD
-                        }
+aisocService.ExtremelyRareEvents = async (date_from, date_to, pagination = {}) => {
+    const { page, limit, from } = pagination;
+    const response = await aiSocOpenSearchClient.search({
+        index: process.env.RARITY_INDEX_NAME,
+        body: {
+            from,
+            size: limit,
+            track_total_hits: true,
+            _source: [
+                '@timestamp',
+                'entity_type',
+                'entity_value',
+                'occurrences',
+                'historical_average',
+                'rarity_score'
+            ],
+            query: withDateFilter({
+                range: {
+                    rarity_score: {
+                        gte: EXTREME_RARE_SCORE_THRESHOLD
                     }
-                }, date_from, date_to),
-                sort: [
-                    {
-                        rarity_score: {
-                            order: "desc"
-                        }
+                }
+            }, date_from, date_to),
+            sort: [
+                {
+                    rarity_score: {
+                        order: "desc"
                     }
-                ],
-                collapse: { field: 'entity_value' }
+                }
+            ],
+            collapse: { field: 'entity_value' },
+            aggs: {
+                distinct_entities: {
+                    cardinality: { field: 'entity_value' }
+                }
             }
-        })
-    ).body;
+        }
+    });
+
+    const total = response.body.aggregations?.distinct_entities?.value
+        ?? response.body.hits?.total?.value
+        ?? 0;
+
+    return withPagination(response.body, { page, limit, total });
 };
 
-aisocService.RareUsers = async (date_from, date_to) =>
-    searchRareEntities('user', date_from, date_to);
+aisocService.RareUsers = async (date_from, date_to, pagination) =>
+    searchRareEntities('user', date_from, date_to, pagination);
 
-aisocService.RareHosts = async (date_from, date_to) =>
-    searchRareEntities('host', date_from, date_to);
+aisocService.RareHosts = async (date_from, date_to, pagination) =>
+    searchRareEntities('host', date_from, date_to, pagination);
 
-aisocService.RareProcesses = async (date_from, date_to) =>
-    searchRareEntities('process', date_from, date_to);
+aisocService.RareProcesses = async (date_from, date_to, pagination) =>
+    searchRareEntities('process', date_from, date_to, pagination);
 
-aisocService.RareIPs = async (date_from, date_to) =>
-    searchRareEntities('source_ip', date_from, date_to);
+aisocService.RareIPs = async (date_from, date_to, pagination) =>
+    searchRareEntities('source_ip', date_from, date_to, pagination);
 
 aisocService.HostBaselines = async (date_from, date_to) => {
     const query = withDateFilter(null, date_from, date_to, 'last_seen');
@@ -285,30 +379,34 @@ aisocService.AverageAnomalyScore = async (date_from, date_to) => {
 };
 
 aisocService.HighConfidenceAnomalies = async (date_from, date_to) => {
-    return (
-        await aiSocOpenSearchClient.count({
-            index: process.env.ANOMALIES_INDEX_NAME,
-            body: {
-                query: withDateFilter({
+    const response = await aiSocOpenSearchClient.count({
+        index: process.env.ANOMALIES_INDEX_NAME,
+        body: {
+            query: withDateFilter(
+                {
                     range: {
-                        confidence: {
+                        confidence_score: {
                             gte: 80
                         }
                     }
-                }, date_from, date_to)
-            }
-        })
-    ).body;
+                },
+                date_from,
+                date_to
+            )
+        }
+    });
+
+    return response.body;
 };
 
-aisocService.TopAnomalousUsers = async (date_from, date_to) =>
-    searchTopAnomalousEntities('user', 'top_users', date_from, date_to);
+aisocService.TopAnomalousUsers = async (date_from, date_to, pagination) =>
+    searchTopAnomalousEntities('user', 'top_users', date_from, date_to, pagination);
 
-aisocService.TopAnomalousHosts = async (date_from, date_to) =>
-    searchTopAnomalousEntities('host', 'top_hosts', date_from, date_to);
+aisocService.TopAnomalousHosts = async (date_from, date_to, pagination) =>
+    searchTopAnomalousEntities('host', 'top_hosts', date_from, date_to, pagination);
 
-aisocService.TopAnomalousProcesses = async (date_from, date_to) =>
-    searchTopAnomalousEntities('process', 'top_processes', date_from, date_to);
+aisocService.TopAnomalousProcesses = async (date_from, date_to, pagination) =>
+    searchTopAnomalousEntities('process', 'top_processes', date_from, date_to, pagination);
 
 aisocService.RiskDistribution = async (date_from, date_to) => {
     const query = withDateFilter(null, date_from, date_to);
@@ -332,147 +430,56 @@ aisocService.RiskDistribution = async (date_from, date_to) => {
     ).body;
 };
 
-aisocService.TopRiskUsers = async (date_from, date_to) => {
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.RISK_INDEX_NAME,
-            body: {
-                size: 0,
-                track_total_hits: true,
-                query: withDateFilter({
-                    term: {
-                        entity_type: "user"
-                    }
-                }, date_from, date_to),
-                aggs: {
-                    unique_entities: {
-                        cardinality: { field: "entity_value" }
-                    },
-                    users: {
-                        terms: {
-                            field: "entity_value",
-                            size: 10,
-                            order: {
-                                max_risk: "desc"
-                            }
-                        },
-                        aggs: {
-                            max_risk: {
-                                max: {
-                                    field: "risk_score"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        })
-    ).body;
-};
+aisocService.TopRiskUsers = async (date_from, date_to, pagination) =>
+    searchTopRiskEntitiesByType('user', 'users', date_from, date_to, pagination);
 
-aisocService.TopRiskHosts = async (date_from, date_to) => {
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.RISK_INDEX_NAME,
-            body: {
-                track_total_hits: true,
-                size: 0,
-                query: withDateFilter({
-                    term: { entity_type: "host" }
-                }, date_from, date_to),
-                aggs: {
-                    unique_entities: {
-                        cardinality: { field: "entity_value" }
-                    },
-                    hosts: {
-                        terms: {
-                            field: "entity_value",
-                            size: 10,
-                            order: { max_risk: "desc" }
-                        },
-                        aggs: {
-                            max_risk: {
-                                max: {
-                                    field: "risk_score"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        })
-    ).body;
-};
+aisocService.TopRiskHosts = async (date_from, date_to, pagination) =>
+    searchTopRiskEntitiesByType('host', 'hosts', date_from, date_to, pagination);
 
-aisocService.TopRiskProcesses = async (date_from, date_to) => {
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.RISK_INDEX_NAME,
-            body: {
-                size: 0,
-                track_total_hits: true,
-                query: withDateFilter({
-                    term: { entity_type: "process" }
-                }, date_from, date_to),
-                aggs: {
-                    unique_entities: {
-                        cardinality: { field: "entity_value" }
-                    },
-                    processes: {
-                        terms: {
-                            field: "entity_value",
-                            size: 10,
-                            order: { max_risk: "desc" }
-                        },
-                        aggs: {
-                            max_risk: {
-                                max: {
-                                    field: "risk_score"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        })
-    ).body;
-};
+aisocService.TopRiskProcesses = async (date_from, date_to, pagination) =>
+    searchTopRiskEntitiesByType('process', 'processes', date_from, date_to, pagination);
 
-aisocService.TopRiskEntities = async (date_from, date_to) => {
+aisocService.TopRiskEntities = async (date_from, date_to, pagination = {}) => {
+    const { page, limit, from } = pagination;
     const query = withDateFilter(null, date_from, date_to);
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.ENTITY_RISK_INDEX_NAME,
-            body: {
-                size: 10,
-                track_total_hits: true,
-                ...(query && { query }),
-                _source: [
-                    "entity_type",
-                    "entity_value",
-                    "risk_score",
-                    "risk_level",
-                    "anomaly_count",
-                    "rarity_score"
-                ],
-                sort: [
-                    {
-                        risk_score: {
-                            order: "desc"
-                        }
+    const response = await aiSocOpenSearchClient.search({
+        index: process.env.ENTITY_RISK_INDEX_NAME,
+        body: {
+            from,
+            size: limit,
+            track_total_hits: true,
+            ...(query && { query }),
+            _source: [
+                "entity_type",
+                "entity_value",
+                "risk_score",
+                "risk_level",
+                "anomaly_count",
+                "rarity_score"
+            ],
+            sort: [
+                {
+                    risk_score: {
+                        order: "desc"
                     }
-                ],
-                collapse: { field: "entity_value" },
-                aggs: {
-                    unique_entities: {
-                        cardinality: {
-                            field: "entity_value"
-                        }
+                }
+            ],
+            collapse: { field: "entity_value" },
+            aggs: {
+                unique_entities: {
+                    cardinality: {
+                        field: "entity_value"
                     }
                 }
             }
-        })
-    ).body;
+        }
+    });
+
+    const total = response.body.aggregations?.unique_entities?.value
+        ?? response.body.hits?.total?.value
+        ?? 0;
+
+    return withPagination(response.body, { page, limit, total });
 };
 
 aisocService.DetectorPerformance = async (date_from, date_to) => {
@@ -704,17 +711,90 @@ aisocService.DetectionEfficiency = async (date_from, date_to) => {
     };
 };
 
-aisocService.LoginAttempts = async (date_from, date_to) => {
+// aisocService.LoginAttempts =async (date_from, date_to) => {
+//     const query = withDateFilter(null, date_from, date_to);
+
+//     const response = await aiSocOpenSearchClient.search({
+//         index: process.env.AFTER_HOURS_LOGINS_INDEX_NAME,
+//         body: {
+//             size: 0,
+//             track_total_hits: true,
+//             ...(query && { query }),
+//             aggs: {
+//                 total_attempts: {
+//                     value_count: {
+//                         field: "@timestamp"
+//                     }
+//                 },
+//                 unique_users: {
+//                     cardinality: {
+//                         field: "user.name"
+//                     }
+//                 },
+//                 users: {
+//                     terms: {
+//                         field: "user.name",
+//                         size: 10000,
+//                         order: {
+//                             _count: "desc"
+//                         }
+//                     },
+//                     aggs: {
+//                         failed_attempts: {
+//                             filter: {
+//                                 term: {
+//                                     "authentication.status": "Failed"
+//                                 }
+//                             }
+//                         },
+//                         successful_attempts: {
+//                             filter: {
+//                                 term: {
+//                                     "authentication.status": "Success"
+//                                 }
+//                             }
+//                         },
+//                         latest_login: {
+//                             max: {
+//                                 field: "@timestamp"
+//                             }
+//                         }
+//                     }
+//                 }
+//             }
+//         }
+//     });
+
+//     return {
+//         total_attempts:
+//             response.body.aggregations.total_attempts.value,
+
+//         unique_users:
+//             response.body.aggregations.unique_users.value,
+
+//         users: response.body.aggregations.users.buckets.map(user => ({
+//             username: user.key,
+//             total_attempts: user.doc_count,
+//             failed_attempts: user.failed_attempts.doc_count,
+//             successful_attempts: user.successful_attempts.doc_count,
+//             last_seen: user.latest_login.value_as_string
+//         }))
+//     };
+// };
+
+aisocService.LoginAttempts = async (date_from, date_to, pagination = {}) => {
+    const { page, limit, from } = pagination;
     const query = withDateFilter(null, date_from, date_to);
+    const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
 
     const response = await aiSocOpenSearchClient.search({
-        index: process.env.LOGIN_ATTEMPTS_INDEX_NAME,
+        index: process.env.AFTER_HOURS_LOGINS_INDEX_NAME,
         body: {
             size: 0,
             track_total_hits: true,
             ...(query && { query }),
             aggs: {
-                total_logins: {
+                total_attempts: {
                     value_count: {
                         field: '@timestamp'
                     }
@@ -726,20 +806,31 @@ aisocService.LoginAttempts = async (date_from, date_to) => {
                     }
                 },
                 users: {
-                    // Must cover all users in-window; size:100 truncated 7d/30d to 100
-                    // and made the KPI look like 100 instead of unique_users.
                     terms: {
                         field: 'user.name',
-                        size: 10000
+                        size: termsSize,
+                        order: {
+                            _count: 'desc'
+                        }
                     },
                     aggs: {
-                        hours: {
-                            terms: {
-                                field: 'feature.hour',
-                                size: 24,
-                                order: {
-                                    _key: 'asc'
+                        failed_attempts: {
+                            filter: {
+                                term: {
+                                    'authentication.status': 'Failed'
                                 }
+                            }
+                        },
+                        successful_attempts: {
+                            filter: {
+                                term: {
+                                    'authentication.status': 'Success'
+                                }
+                            }
+                        },
+                        last_seen: {
+                            max: {
+                                field: '@timestamp'
                             }
                         }
                     }
@@ -748,25 +839,24 @@ aisocService.LoginAttempts = async (date_from, date_to) => {
         }
     });
 
-    const buckets = response.body.aggregations?.users?.buckets || [];
-    const sumOther = response.body.aggregations?.users?.sum_other_doc_count || 0;
-    const cardinalityUsers = response.body.aggregations?.unique_users?.value || 0;
-    // Prefer exact bucket count when the terms agg is complete.
-    const uniqueUsers = sumOther === 0 ? buckets.length : cardinalityUsers;
-    const totalEvents =
-        response.body.aggregations?.total_logins?.value ||
-        response.body.hits?.total?.value ||
-        0;
+    const aggregations = response.body.aggregations;
+    const allBuckets = aggregations?.users?.buckets || [];
+    const total = aggregations?.unique_users?.value ?? allBuckets.length;
+    const users = allBuckets.slice(from, from + limit).map((user) => ({
+        username: user.key,
+        total_attempts: user.doc_count,
+        successful_attempts: user.successful_attempts.doc_count,
+        failed_attempts: user.failed_attempts.doc_count,
+        last_seen: user.last_seen.value_as_string
+    }));
 
-    return {
-        // Compat alias for older UI mappers (Array.isArray(raw.data))
-        data: buckets,
-        buckets,
-        unique_users: uniqueUsers,
-        total_events: totalEvents,
-        hits: response.body.hits,
-        aggregations: response.body.aggregations
-    };
+    return withPagination(
+        {
+            total_attempts: aggregations?.total_attempts?.value || 0,
+            unique_users: total,
+            users
+        },
+        { page, limit, total }
+    );
 };
-
 module.exports = aisocService;
