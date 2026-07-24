@@ -56,9 +56,9 @@ export default function IncidentSeverityPieChart({ data, loading = false }) {
           </div>
           <div className="min-w-0">
             <h3 className="text-xs font-semibold theme-text-primary">Incident Severity</h3>
-            <p className="text-[10px] theme-text-secondary mt-0.5">
+            {/* <p className="text-[10px] theme-text-secondary mt-0.5">
               {loading ? 'Loading…' : `${total} total in selected range`}
-            </p>
+            </p> */}
           </div>
         </div>
       </div>

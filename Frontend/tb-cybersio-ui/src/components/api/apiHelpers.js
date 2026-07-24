@@ -25,8 +25,18 @@ export const fetchSiemFimEvents = (interval = '24h') => {
 };
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
-export const fetchSiemMitreDashboard = (date_from, date_to) =>
-  getData(API.SIEM_MITRE_ATTACK, { search: '', date_from, date_to });
+export const fetchSiemMitreDashboard = async (date_from, date_to) => {
+  const raw = await getData(API.SIEM_MITRE_ATTACK, { search: '', date_from, date_to });
+  // getData keeps the full envelope when pagination is present ({ data, pagination }).
+  // UI consumers expect the inner MITRE payload (Top_tactics, etc.).
+  if (raw?.Top_tactics || raw?.Attacks_by_technique || raw?.Alert_evolution_over_time) {
+    return raw;
+  }
+  if (raw?.data && typeof raw.data === 'object') {
+    return raw.data;
+  }
+  return raw;
+};
 
 /** @param {'24h'|'7d'|'30d'|string} interval */
 export const fetchSiemFreqRules = async (interval = '24h') => {

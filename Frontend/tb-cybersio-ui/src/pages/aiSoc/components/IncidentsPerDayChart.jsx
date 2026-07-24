@@ -60,10 +60,10 @@ export default function IncidentsPerDayChart({ data, loading = false }) {
             <Activity className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs font-semibold theme-text-primary">Incidents Per Day</h3>
-            <p className="text-[10px] theme-text-secondary mt-0.5">
+            <h3 className="text-xs font-semibold theme-text-primary">Incidents Trend</h3>
+            {/* <p className="text-[10px] theme-text-secondary mt-0.5">
               {loading ? 'Loading…' : `${total} total in selected range`}
-            </p>
+            </p> */}
           </div>
         </div>
       </div>

@@ -343,7 +343,7 @@ export default function AiSocDashboard() {
       apply(topAnomalousHostsResult, 'top anomalous hosts', setTopAnomalousHosts);
       apply(topAnomalousProcessesResult, 'top anomalous processes', setTopAnomalousProcesses);
       apply(loginAttemptsResult, 'login attempts', setLoginAttempts);
-      apply(incidentsPerDayResult, 'incidents per day', (value) => {
+      apply(incidentsPerDayResult, 'incidents trend', (value) => {
         if (Array.isArray(value)) {
           setIncidentsPerDay(value);
           return;

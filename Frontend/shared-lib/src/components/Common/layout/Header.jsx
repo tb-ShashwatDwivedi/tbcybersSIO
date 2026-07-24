@@ -3,6 +3,7 @@ import {
   Bell,
   User,
   LogOut,
+  Loader2,
   Search,
   Command,
   Shield,
@@ -449,6 +450,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
 
     logoutInProgressRef.current = true;
     setIsLoggingOut(true);
+    setIsUserDropdownOpen(false);
 
     try {
       if (onLogout) {
@@ -684,67 +686,84 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
               </div>
 
               {/* User Dropdown Menu */}
-              {(isAdmin || isSuperAdmin) && isUserDropdownOpen && (
+              {isUserDropdownOpen && (
                 <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
                   <div className="py-2">
+                    {(isAdmin || isSuperAdmin) && (
+                      <>
+                        <button
+                          onClick={() => {
+                            setIsUserDropdownOpen(false);
+                            if (onNavigate) onNavigate("/settings");
+                          }}
+                          className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-2"
+                        >
+                          <Users className="h-4 w-4" />
+                          <span>User Settings</span>
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleTbWiki();
+                          }}
+                          title="tbWiki requires internet access"
+                          className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center justify-between"
+                        >
+                          <div className="flex items-center space-x-2">
+                            <BadgeQuestionMark className="h-4 w-4" />
+                            <span>tbWiki Config</span>
+                          </div>
+                          <span
+                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                              showTbWiki
+                                ? "bg-indigo-600"
+                                : "bg-gray-300 dark:bg-gray-600"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                showTbWiki ? "translate-x-5" : "translate-x-1"
+                              }`}
+                            />
+                          </span>
+                        </button>
+                        <div className="my-1 border-t border-gray-200 dark:border-gray-700" />
+                      </>
+                    )}
                     <button
-                      onClick={() => {
-                        setIsUserDropdownOpen(false);
-                        if (onNavigate) onNavigate("/settings");
-                      }}
-                      className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-2"
+                      onClick={handleLogout}
+                      disabled={isLoggingOut}
+                      className="w-full px-4 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-2 disabled:opacity-60 disabled:cursor-wait"
                     >
-                      <Users className="h-4 w-4" />
-                      <span>User Settings</span>
-                      <></>
+                      {isLoggingOut ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <LogOut className="h-4 w-4" />
+                      )}
+                      <span>{isLoggingOut ? "Logging out…" : "Logout"}</span>
                     </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTbWiki();
-                      }}
-                      title="tbWiki requires internet access"
-                      className="w-full px-4 py-2 text-left text-sm
-             text-gray-700 dark:text-gray-200
-             hover:bg-gray-100 dark:hover:bg-gray-700
-             flex items-center justify-between"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <BadgeQuestionMark className="h-4 w-4" />
-                        <span>tbWiki Config</span>
-                      </div>
-
-                      {/* Switch */}
-                      <span
-                        className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors
-      ${showTbWiki ? "bg-indigo-600" : "bg-gray-300 dark:bg-gray-600"}
-    `}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform
-        ${showTbWiki ? "translate-x-5" : "translate-x-1"}
-      `}
-                        />
-                      </span>
-                    </button>
-
-
                   </div>
                 </div>
               )}
-
-              <button
-                onClick={handleLogout}
-                disabled={isLoggingOut}
-                className="p-2 text-gray-400 hover:text-red-600 dark:text-gray-300 dark:hover:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors"
-                title="Logout"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
             </div>
           </div>
         </div>
       </header>
+
+      {isLoggingOut && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 dark:bg-black/60 backdrop-blur-[1px]"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <div className="flex items-center gap-3 rounded-lg bg-white dark:bg-gray-800 px-5 py-4 shadow-lg border border-gray-200 dark:border-gray-700">
+            <Loader2 className="h-5 w-5 animate-spin text-red-600 dark:text-red-400" />
+            <span className="text-sm font-medium text-gray-800 dark:text-gray-100">
+              Logging out…
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Command Palette */}
       <CommandPalette

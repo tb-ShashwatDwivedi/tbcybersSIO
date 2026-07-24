@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import KpiCard from './KpiCard';
+import KpiSectionHeader, { countKpiWarnings } from './KpiSectionHeader';
 import BarMetricRows from './BarMetricRows';
 
 const DETECTOR_DISPLAY = {
@@ -43,6 +44,11 @@ export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoa
 
   return (
     <section className="rounded-xl p-4 border theme-border-primary theme-bg-secondary overflow-hidden">
+      <KpiSectionHeader
+        title="AI Detection Performance"
+        kpiCount={kpis.length}
+        warningCount={countKpiWarnings(kpis)}
+      />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {kpis.map((kpi) => (
           <KpiCard key={kpi.id} kpi={kpi} />

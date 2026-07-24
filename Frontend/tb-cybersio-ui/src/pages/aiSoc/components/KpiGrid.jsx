@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import KpiCard from './KpiCard';
+import KpiSectionHeader, { countKpiWarnings } from './KpiSectionHeader';
 import BarMetricRows from './BarMetricRows';
 
 export default function KpiGrid({
@@ -18,15 +19,14 @@ export default function KpiGrid({
       )
     : kpis;
 
-  const tacticRows = useMemo(
-    () =>
-      (mitreMetrics?.Top_tactics || []).map((item) => ({
-        key: item.key,
-        label: item.key,
-        count: Number(item.doc_count) || 0,
-      })),
-    [mitreMetrics],
-  );
+  const tacticRows = useMemo(() => {
+    const tactics = mitreMetrics?.Top_tactics || mitreMetrics?.data?.Top_tactics || [];
+    return tactics.map((item) => ({
+      key: item.key,
+      label: item.key,
+      count: Number(item.doc_count) || 0,
+    }));
+  }, [mitreMetrics]);
 
   const ruleRows = useMemo(
     () =>
@@ -44,6 +44,11 @@ export default function KpiGrid({
 
   return (
     <section className="rounded-xl p-4 border theme-border-primary theme-bg-secondary">
+      <KpiSectionHeader
+        title="Incident Analytics"
+        kpiCount={filteredKpis.length}
+        warningCount={countKpiWarnings(filteredKpis)}
+      />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {filteredKpis.map((kpi) => (
           <KpiCard key={kpi.id} kpi={kpi} onClick={onKpiClick} />
