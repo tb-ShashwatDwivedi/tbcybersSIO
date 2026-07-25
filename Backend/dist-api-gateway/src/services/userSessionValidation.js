@@ -147,10 +147,33 @@ async function revokeExpiredSessions() {
   return total;
 }
 
+/** Seconds until session expires_at; 0 when missing or already expired. */
+async function getSessionRemainingSeconds(userId, sessionId, accountType = 'local') {
+  const table = sessionTableForAccount(accountType);
+  const userCol = userIdColumnForAccount(accountType);
+
+  const result = await query(
+    `SELECT GREATEST(
+       0,
+       FLOOR(EXTRACT(EPOCH FROM (expires_at - CURRENT_TIMESTAMP)))
+     )::int AS remaining_seconds
+     FROM ${table}
+     WHERE ${userCol} = $1::uuid
+       AND session_id = $2::uuid
+       AND is_active = true
+       AND revoked = false
+     LIMIT 1`,
+    [userId, sessionId]
+  );
+
+  return result.rows[0]?.remaining_seconds ?? 0;
+}
+
 module.exports = {
   isAccessTokenSessionValid,
   isRefreshTokenSessionValid,
   touchUserSession,
   trimActiveSessionsForNewLogin,
-  revokeExpiredSessions
+  revokeExpiredSessions,
+  getSessionRemainingSeconds
 };

@@ -1,21 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { Modal, StatusBadge, FormMultiSelect, FormSelect , useSharedUser as useUser } from '@tb/cybersio-platform-shared';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Modal, StatusBadge, FormMultiSelect, FormInput, useSharedUser as useUser } from '@tb/cybersio-platform-shared';
 import Swal from 'sweetalert2';
 import { rbacAPI } from '../services/api';
-
-// Static data for products and roles
-const PRODUCTS = [
-  { value: 'tbpatch', label: 'tbpatch' },
-  { value: 'tbva', label: 'tbva' },
-  // { value: 'cybersio', label: 'cybersio' },
-  { value: 'tbpam', label: 'tbpam' },
-  { value: 'tbsiem', label: 'tbsiem' },
-  { value: 'tbsyslog', label: 'tbsyslog' },
-  { value: 'tbsoar', label: 'tbsoar' },
-  { value: 'tbnac', label: 'tbnac' },
-  { value: 'tbueba', label: 'tbueba' },
-  { value: 'tbiam', label: 'tbiam' }
-];
+import {
+  MAX_DESCRIPTION_CHARS,
+  MAX_NAME_CHARS,
+  limitToMaxChars,
+} from '../utils/textUtils';
 
 /** Map catalog `permission_name` (e.g. cyb.admin) to short UI label. */
 function catalogPermissionLabel(permissionName) {
@@ -50,6 +41,9 @@ export default function RoleModal({
   const [permissionCatalog, setPermissionCatalog] = useState([]);
   const [permissionsLoading, setPermissionsLoading] = useState(false);
   const [permissionsError, setPermissionsError] = useState('');
+  const [productOptions, setProductOptions] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState('');
   const { userProfile } = useUser()
 
   // Initialize form when editRole changes
@@ -60,12 +54,9 @@ export default function RoleModal({
         product: Array.isArray(editRole.product)
           ? editRole.product
           : (editRole.product ? [editRole.product] : []),
-        permission_ids: (() => {
-          const ids = Array.isArray(editRole.permission_ids)
-            ? editRole.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
-            : [];
-          return ids.length ? [ids[0]] : [];
-        })(),
+        permission_ids: Array.isArray(editRole.permission_ids)
+          ? editRole.permission_ids.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+          : [],
         inheritedRole: editRole.inheritedRole || '',
         status: editRole.status || 'active',
         description: editRole.description || ''
@@ -88,6 +79,51 @@ export default function RoleModal({
         itm => itm.permission_name === role
       )
   );
+
+  const mergedProductOptions = useMemo(() => {
+    const byValue = new Map(productOptions.map((option) => [option.value, option]));
+    const selectedProducts = Array.isArray(form.product) ? form.product : [];
+
+    for (const product of selectedProducts) {
+      const value = typeof product === 'object' ? product?.value : product;
+      if (!value || byValue.has(value)) continue;
+      byValue.set(
+        value,
+        typeof product === 'object'
+          ? { value: product.value, label: product.label || product.value }
+          : { value, label: value }
+      );
+    }
+
+    return Array.from(byValue.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [productOptions, form.product]);
+
+  // Fetch licensed products when modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let isMounted = true;
+    setProductsLoading(true);
+    setProductsError('');
+
+    rbacAPI.getLicensedProducts(isAdmin)
+      .then((options) => {
+        if (!isMounted) return;
+        setProductOptions(Array.isArray(options) ? options : []);
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        console.error('Failed to load licensed products:', err);
+        setProductsError('Failed to load licensed products. Please try again later.');
+        setProductOptions([]);
+      })
+      .finally(() => {
+        if (!isMounted) return;
+        setProductsLoading(false);
+      });
+
+    return () => { isMounted = false; };
+  }, [isOpen, isAdmin]);
   
 
   // Fetch dropdown roles for inheritedRole
@@ -142,15 +178,17 @@ export default function RoleModal({
 
   const permissionOptions = permissionCatalog.map((p) => ({
     value: Number(p.id),
-    label: catalogPermissionLabel(p.permission_name)
+    label: p.permission_name
   })).filter((o) => !Number.isNaN(o.value));
 
-  const permissionSelectValue =
-    form.permission_ids.length > 0 ? form.permission_ids[0] : '';
+  const permissionMultiSelectValue = form.permission_ids
+    .map((id) => permissionOptions.find((o) => o.value === id))
+    .filter(Boolean);
 
   function handleChange(e) {
     const { name, value } = e.target;
-    setForm(f => ({ ...f, [name]: value }));
+    const nextValue = name === 'description' ? limitToMaxChars(value) : value;
+    setForm(f => ({ ...f, [name]: nextValue }));
 
     // Clear validation errors when user starts typing
     if (validationErrors[name]) {
@@ -172,6 +210,8 @@ export default function RoleModal({
     // Name validation
     if (!form.name.trim()) {
       errors.name = 'Name is required';
+    } else if (form.name.trim().length > MAX_NAME_CHARS) {
+      errors.name = `Name must not exceed ${MAX_NAME_CHARS} characters`;
     }
 
     // Product validation (multi-select must have at least one)
@@ -180,7 +220,11 @@ export default function RoleModal({
     }
 
     if (!Array.isArray(form.permission_ids) || form.permission_ids.length === 0) {
-      errors.permission_ids = 'Select a permission';
+      errors.permission_ids = 'Select at least one permission';
+    }
+
+    if (form.description && form.description.length > MAX_DESCRIPTION_CHARS) {
+      errors.description = `Description must not exceed ${MAX_DESCRIPTION_CHARS} characters`;
     }
 
     // Inherited role validation (single select)
@@ -204,17 +248,20 @@ export default function RoleModal({
       return;
     }
 
-    await onSubmit(form);
-    // Reset form to initial state after submit
-    setForm({
-      name: '',
-      product: [],
-      permission_ids: [],
-      inheritedRole: '',
-      status: 'active',
-      description: ''
-    });
-    setValidationErrors({});
+    try {
+      await onSubmit(form);
+      setForm({
+        name: '',
+        product: [],
+        permission_ids: [],
+        inheritedRole: '',
+        status: 'active',
+        description: ''
+      });
+      setValidationErrors({});
+    } catch {
+      // Keep form data on API failure; parent shows the error message.
+    }
   }
 
   // No-op
@@ -236,35 +283,23 @@ export default function RoleModal({
       title={editRole ? 'Edit Role' : 'Add Role'}
     >
       <form className="space-y-6" onSubmit={handleSubmit}>
-        {/* Name Field */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-            Name <span className="text-red-500">*</span>
-          </label>
-          <input
-            name="name"
-            value={form.name}
-            onChange={handleChange}
-            disabled={!!editRole}
-            className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base min-h-[44px] placeholder-gray-500 dark:placeholder-gray-400 ${validationErrors.name
-              ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
-              : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20 hover:border-gray-400 dark:hover:border-gray-500'
-              } text-gray-900 dark:text-white`}
-            placeholder="Enter role name"
-          />
-          {validationErrors.name && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-start">
-              <span className="mr-1">⚠</span>
-              {validationErrors.name}
-            </p>
-          )}
-        </div>
+        <FormInput
+          label="Name"
+          name="name"
+          value={form.name}
+          onChange={handleChange}
+          disabled={!!editRole}
+          maxLength={MAX_NAME_CHARS}
+          required
+          error={validationErrors.name}
+          placeholder="Enter role name"
+        />
 
         {/* Product Field (multi-select) */}
         <FormMultiSelect
           label="Products"
           required
-          options={PRODUCTS}
+          options={mergedProductOptions}
           value={Array.isArray(form.product) ? form.product : []}
           onChange={(newValues) => {
             setForm((prev) => ({ ...prev, product: newValues }));
@@ -272,34 +307,34 @@ export default function RoleModal({
               setValidationErrors((prev) => ({ ...prev, product: '' }));
             }
           }}
-          error={validationErrors.product}
-          helpText="Choose one or more products this role applies to"
-          placeholder="Select products"
+          error={productsError || validationErrors.product}
+          helpText={productsError ? undefined : 'Choose one or more products'}
+          placeholder={productsLoading ? 'Loading products...' : 'Select products'}
+          disabled={productsLoading}
+          loading={productsLoading}
         />
-        <FormSelect
+        <FormMultiSelect
           label="Permissions"
           required
           options={permissionOptions}
-          value={permissionSelectValue}
-          onChange={(e) => {
-            const raw = e.target.value;
-            const next =
-              raw === '' || raw == null
-                ? []
-                : [Number(raw)].filter((n) => !Number.isNaN(n));
+          value={permissionMultiSelectValue}
+          onChange={(selected) => {
+            const next = selected
+              .map((o) => Number(o.value))
+              .filter((n) => !Number.isNaN(n));
             setForm((prev) => ({ ...prev, permission_ids: next }));
             if (validationErrors.permission_ids) {
               setValidationErrors((prev) => ({ ...prev, permission_ids: '' }));
             }
           }}
           error={permissionsError || validationErrors.permission_ids}
-          helpText={permissionsError ? undefined : 'Choose one permission'}
-          placeholder={permissionsLoading ? 'Loading permissions...' : 'Select permission'}
+          helpText={permissionsError ? undefined : 'Choose one or more permissions'}
+          placeholder={permissionsLoading ? 'Loading permissions...' : 'Select permissions'}
           disabled={permissionsLoading}
         />
 
         {/* Description Field */}
-        <div>
+        {/* <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Description
           </label>
@@ -307,6 +342,7 @@ export default function RoleModal({
             name="description"
             value={form.description}
             onChange={handleChange}
+            maxLength={MAX_DESCRIPTION_CHARS}
             rows={3}
             className={`w-full rounded-lg border shadow-sm focus:outline-none focus:ring-2 transition-all duration-200 ease-in-out px-4 py-3 text-base placeholder-gray-500 dark:placeholder-gray-400 ${validationErrors.description
               ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20'
@@ -314,7 +350,19 @@ export default function RoleModal({
               } text-gray-900 dark:text-white`}
             placeholder="Enter role description"
           />
-        </div>
+          <div className="mt-2 flex items-center justify-end gap-3">
+           
+            <p className={`text-sm ${form.description.length >= MAX_DESCRIPTION_CHARS ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}`}>
+              {form.description.length}/{MAX_DESCRIPTION_CHARS} 
+            </p>
+          </div>
+          {validationErrors.description && (
+            <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-start">
+              <span className="mr-1">⚠</span>
+              {validationErrors.description}
+            </p>
+          )}
+        </div> */}
 
         {/* Inherited Role Field (single select from API) */}
         {/* <FormSelect
@@ -331,7 +379,7 @@ export default function RoleModal({
         /> */}
 
         {/* Status Field */}
-        <div>
+        {/* <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Status <span className="text-red-500">*</span>
           </label>
@@ -371,7 +419,7 @@ export default function RoleModal({
               </p>
             </div>
           </div>
-        </div>
+        </div> */}
 
         {/* Form Actions */}
         <div className="flex justify-end space-x-4 pt-6 border-t border-gray-200 dark:border-gray-600">

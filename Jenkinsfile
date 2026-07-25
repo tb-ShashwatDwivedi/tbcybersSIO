@@ -2,7 +2,8 @@ def FRONTEND_SERVICES = ["shared-lib", "root-config", "root-container", "tb-cybe
 
 def BACKEND_SERVICES = [
     [name: "dist-api-gateway", needExtraPackages: false],
-    [name: "tb-rbac-backend", needExtraPackages: true]
+    [name: "tb-rbac-backend", needExtraPackages: true],
+    [name: "ai-soc", needExtraPackages: false]  
 ]
 
 /* =========================
@@ -43,7 +44,7 @@ def buildBackendWithExtras(serviceName) {
         sh '''
             set -e
 
-            npm install --legacy-peer-deps --no-audit --no-fund
+            npm ci --legacy-peer-deps --no-audit --no-fund
 
             npm install copy-webpack-plugin webpack-node-externals \
             babel-loader @babel/core @babel/preset-env \
@@ -74,12 +75,6 @@ pipeline {
             choices: ['Default', 'Frontend', 'Backend'],
             description: 'Select build scope'
         )
-        
-        string(
-            name: 'VERSION',
-            defaultValue: '2.0.0',
-            description: 'Release version'
-        )
     }
     
     environment {
@@ -95,6 +90,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 script {
+                    deleteDir()
                     checkout scm
                     echo "✅ Repository checked out successfully"
                     
@@ -109,6 +105,18 @@ pipeline {
                         ls -la Backend/ || echo "Backend directory not found"
                     """
                 }
+            }
+        }
+
+        stage('Git Info') {
+            steps {
+                sh '''
+                pwd
+                git status
+                git branch
+                git log --oneline -5
+                git rev-parse HEAD
+                '''
             }
         }
         
@@ -205,7 +213,7 @@ pipeline {
                             
                             sh """
                                 set -e
-                                rm -rf ${versionFolder}
+                                rm -rvf ${versionFolder}
                                 mkdir -p ${versionFolder}
                                 
                                 cp -r Backend/${service}/dist ${versionFolder}/

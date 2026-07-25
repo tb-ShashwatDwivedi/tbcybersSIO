@@ -1,12 +1,15 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   DataTable,
   StatusBadge,
   useSharedUser,
   Loader,
   api as sharedApi,
+  mfaAdminEnable,
+  mfaAdminDisable,
+  mfaAdminReset,
 } from "@tb/cybersio-platform-shared";
-import { Plus, Edit, Trash2, UserCheck, UserX } from "lucide-react";
+import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw } from "lucide-react";
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
 import { API_BASE, rbacAPI } from "../services/api";
@@ -43,35 +46,6 @@ export function getBackendErrorMessage(error) {
   return "Unknown error";
 }
 
-/**
- * Role id for external-user-role-mappings URL.
- * - Plain id: "2" → "2"
- * - cyb-prefixed: "cyb.user" / "cyb.admin" → "user" / "admin"
- * - Comma-separated: uses first entry only
- */
-function normalizeExternalRoleId(role) {
-  if (role == null || role === "") return "";
-  let value = String(role).trim();
-  if (!value) return "";
-
-  if (value.includes(",")) {
-    value = value.split(",")[0].trim();
-  }
-
-  if (!value.includes(".")) {
-    return value;
-  }
-
-  const parts = value.split(".").map((p) => p.trim()).filter(Boolean);
-  if (parts.length < 2) return value;
-
-  if (parts[0].toLowerCase() === "cyb") {
-    return parts.slice(1).join(".");
-  }
-
-  return parts[parts.length - 1];
-}
-
 /** Numeric catalog role_ids from auth user.roles (used for external mapping delete). */
 function getUserCatalogRoleIds(user) {
   const raw =
@@ -81,6 +55,65 @@ function getUserCatalogRoleIds(user) {
         ? [user.role]
         : [];
   return [...new Set(raw.map((r) => Number(r)).filter((n) => !Number.isNaN(n) && n > 0))];
+}
+
+function normalizeRoleIds(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw != null && raw !== ""
+      ? [raw]
+      : [];
+  return [...new Set(list.map((r) => Number(r)).filter((n) => !Number.isNaN(n) && n > 0))];
+}
+
+/** Sync external-user-role-mappings: delete removed, create added, patch kept if username changed. */
+async function syncExternalRoleMappings({
+  externalUserId,
+  previousExternalUserId,
+  previousRoleIds,
+  nextRoleIds,
+}) {
+  const prev = normalizeRoleIds(previousRoleIds);
+  const next = normalizeRoleIds(nextRoleIds);
+  const prevSet = new Set(prev);
+  const nextSet = new Set(next);
+
+  const toRemove = prev.filter((id) => !nextSet.has(id));
+  const toAdd = next.filter((id) => !prevSet.has(id));
+  const toKeep = next.filter((id) => prevSet.has(id));
+  const deleteUserId = previousExternalUserId || externalUserId;
+
+  await Promise.all(
+    toRemove.map((roleId) =>
+      rbacAPI.deleteExternalRoleMapping(deleteUserId, roleId),
+    ),
+  );
+
+  await Promise.all(
+    toAdd.map((roleId) =>
+      rbacAPI.externalRoleMapping({ user_id: externalUserId, role_id: roleId }),
+    ),
+  );
+
+  if (previousExternalUserId && previousExternalUserId !== externalUserId) {
+    await Promise.all(
+      toKeep.map((roleId) =>
+        rbacAPI.updateExternalRoleMapping(roleId, {
+          user_id: externalUserId,
+          role_id: roleId,
+        }),
+      ),
+    );
+  }
+}
+
+async function createExternalRoleMappings(externalUserId, roleIds) {
+  const ids = normalizeRoleIds(roleIds);
+  await Promise.all(
+    ids.map((roleId) =>
+      rbacAPI.externalRoleMapping({ user_id: externalUserId, role_id: roleId }),
+    ),
+  );
 }
 
 async function deleteExternalRoleMappingsForUser(user) {
@@ -159,6 +192,7 @@ function fetchUsers() {
             last_name: user.last_name,
             user_contact: user.user_contact,
             is_deleted: Boolean(user.is_deleted),
+            mfa_status: user.mfa_status || "off",
           };
         })
         .filter(Boolean); // Remove any null entries
@@ -208,11 +242,12 @@ function fetchDropdownRoles() {
 }
 
 function createUser(data) {
+  const username = String(data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username: data.name,
+      username,
       email: data.email,
       password: data.password,
       user_active_status: data.status === "active",
@@ -244,11 +279,12 @@ function createUser(data) {
 }
 
 function updateUser(id, data) {
+  const username = String(data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username: data.name,
+      username,
       email: data.email,
       password: data.password || undefined,
       roles: Array.isArray(data.roles) ? data.roles : [data.role],
@@ -321,6 +357,22 @@ function toggleUserStatus(id, currentStatus) {
     });
 }
 
+function formatMfaStatus(status) {
+  if (status === "enrolled") return "Enrolled";
+  if (status === "pending_enrollment") return "Pending Enrollment";
+  return "Off";
+}
+
+function mfaAdminAction(userId, action) {
+  const token = localStorage.getItem("access_token");
+  if (!token) {
+    return Promise.reject(new Error("Authentication required"));
+  }
+  if (action === "enable") return mfaAdminEnable(userId, token);
+  if (action === "disable") return mfaAdminDisable(userId, token);
+  return mfaAdminReset(userId, token);
+}
+
 export default function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -332,12 +384,38 @@ export default function UserManagement() {
   const [togglingUsers, setTogglingUsers] = useState(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [searchTerm, setSearchTerm] = useState("");
   const [dropdownRoles, setDropdownRoles] = useState([]);
-  const { user_info } = useSharedUser()
+  const { user_info, userProfile } = useSharedUser();
+
+  const isSuperAdmin =
+    user_info?.roles?.includes("super_admin") ||
+    userProfile?.catalog_permissions?.some(
+      (p) => p.permission_name === "super_admin",
+    );
+
+  const visibleDropdownRoles = useMemo(() => {
+    const filtered = dropdownRoles.filter((r) => {
+      const name = (r.value || "").toLowerCase();
+      if (name === "super_admin") return false;
+      if (isSuperAdmin) return name === "admin";
+      return true;
+    });
+
+    if (!editUser?.roles?.length) return filtered;
+
+    const visibleIds = new Set(filtered.map((r) => Number(r.id)));
+    const extra = dropdownRoles.filter(
+      (r) =>
+        editUser.roles.some((id) => Number(id) === Number(r.id)) &&
+        !visibleIds.has(Number(r.id)),
+    );
+    return extra.length ? [...filtered, ...extra] : filtered;
+  }, [dropdownRoles, isSuperAdmin, editUser]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, users]);
+  }, [statusFilter, users, searchTerm]);
 
   useEffect(() => {
     loadUsers();
@@ -521,39 +599,31 @@ export default function UserManagement() {
 
 
     try {
-      if (editUser) {
-        const editRoleMappingPayload = {
-          user_id: editUser.name,
-          role_id: formData?.role,
+      const roleIds = normalizeRoleIds(
+        Array.isArray(formData.roles) ? formData.roles : formData.role,
+      );
+      const trimmedName = String(formData.name ?? "").trim();
+      const payload = { ...formData, name: trimmedName, roles: roleIds };
 
-        }
-        const userRole = normalizeExternalRoleId(
-          editUser?.roles?.[0] ?? editUser?.role,
-        );
-        await updateUser(editUser.id, formData);
-        await rbacAPI.updateExternalRoleMapping(userRole, editRoleMappingPayload);
-        await
-          Swal.fire("Success!", "User updated successfully.", "success");
+      if (editUser) {
+        await updateUser(editUser.id, payload);
+        await syncExternalRoleMappings({
+          externalUserId: trimmedName,
+          previousExternalUserId: editUser.name,
+          previousRoleIds: editUser.roles,
+          nextRoleIds: roleIds,
+        });
+        Swal.fire("Success!", "User updated successfully.", "success");
       } else {
         const apiData = {
-          ...formData,
+          ...payload,
           password: formData.password,
           status: formData.status === "active" ? "active" : "inactive",
-          // Ensure roles is an array
-          roles: Array.isArray(formData.roles)
-            ? formData.roles
-            : [formData.role],
-          // Ensure groups is an array
           groups: Array.isArray(formData.groups) ? formData.groups : [],
         };
-        const externalRoleMappingPayload = {
-          //for now name 
-          user_id: formData.name,
-          role_id: formData.role
-        }
 
         await createUser(apiData);
-        await rbacAPI.externalRoleMapping(externalRoleMappingPayload);
+        await createExternalRoleMappings(trimmedName, roleIds);
         Swal.fire("Success!", "User created successfully.", "success");
       }
       setModalOpen(false);
@@ -564,9 +634,39 @@ export default function UserManagement() {
         getBackendErrorMessage(e),
         "error"
       );
+      throw e;
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleMfaAction(user, action) {
+    const labels = {
+      enable: "enable MFA for",
+      disable: "disable MFA for",
+      reset: "reset MFA enrollment for",
+    };
+    Swal.fire({
+      title: "Are you sure?",
+      text: `Do you want to ${labels[action]} ${user.name}?`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Yes",
+      cancelButtonText: "Cancel",
+    }).then(async (result) => {
+      if (!result.isConfirmed) return;
+      try {
+        await mfaAdminAction(user.id, action);
+        Swal.fire("Success!", "MFA settings updated.", "success");
+        loadUsers();
+      } catch (error) {
+        Swal.fire(
+          "Error!",
+          getBackendErrorMessage(error) || "Failed to update MFA settings",
+          "error"
+        );
+      }
+    });
   }
 
   const columns = [
@@ -600,6 +700,21 @@ export default function UserManagement() {
             </span>
           </div>
         );
+      },
+    },
+    {
+      key: "mfa_status",
+      label: "MFA",
+      sortable: true,
+      render: (value) => {
+        const label = formatMfaStatus(value);
+        const variant =
+          value === "enrolled"
+            ? "success"
+            : value === "pending_enrollment"
+              ? "warning"
+              : "default";
+        return <StatusBadge status={label} variant={variant} />;
       },
     },
     {
@@ -643,6 +758,26 @@ export default function UserManagement() {
         (user) => user.loginstatus === statusFilter && !user.is_deleted
       );
 
+  const searchedUsers = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return filteredUsers;
+    return filteredUsers.filter((user) => {
+      const haystack = [user.name, user.email]
+        .map((value) => String(value || "").toLowerCase())
+        .join(" ");
+      return haystack.includes(term);
+    });
+  }, [filteredUsers, searchTerm]);
+
+  const totalRows = searchedUsers.length;
+  const totalPages = Math.ceil(totalRows / pageSize) || 1;
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   // Calculate user statistics
   const userStats = {
     total: users.filter((user) => !user.is_deleted).length,
@@ -651,10 +786,8 @@ export default function UserManagement() {
   };
 
   // Pagination derived data
-  const totalRows = filteredUsers.length;
-  const totalPages = Math.ceil(totalRows / pageSize) || 1;
   const startIndex = (currentPage - 1) * pageSize;
-  const paginatedUsers = filteredUsers.slice(startIndex, startIndex + pageSize);
+  const paginatedUsers = searchedUsers.slice(startIndex, startIndex + pageSize);
 
   return (
     <div className="space-y-7">
@@ -765,7 +898,7 @@ export default function UserManagement() {
 
       {loading ? (
         <Loader />
-      ) : paginatedUsers.length === 0 ? (
+      ) : !filteredUsers || filteredUsers.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12">
           <div className="text-gray-400 dark:text-gray-500 mb-4">
             <svg
@@ -797,7 +930,8 @@ export default function UserManagement() {
           data={paginatedUsers}
           columns={columns}
           searchable
-          searchKey="name"
+          searchKey={["name", "email"]}
+          onSearch={setSearchTerm}
           tableId="user-management-table"
           paginated={true}
           pageSize={pageSize}
@@ -811,14 +945,50 @@ export default function UserManagement() {
             setCurrentPage(newCurrentPage);
           }}
           actions={(user) => (
-            <div className="flex space-x-2 items-center justify-center">
+            <div className="inline-flex shrink-0 items-center justify-center gap-2">
+              {user.mfa_status === "off" && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleMfaAction(user, "enable");
+                  }}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-emerald-600 hover:text-emerald-800 transition-colors"
+                  title="Enable MFA"
+                >
+                  <Shield className="h-4 w-4 shrink-0" />
+                </button>
+              )}
+              {user.mfa_status !== "off" && (
+                <>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleMfaAction(user, "reset");
+                    }}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-amber-600 hover:text-amber-800 transition-colors"
+                    title="Reset MFA enrollment"
+                  >
+                    <RotateCcw className="h-4 w-4 shrink-0" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleMfaAction(user, "disable");
+                    }}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-gray-600 hover:text-gray-800 transition-colors"
+                    title="Disable MFA"
+                  >
+                    <ShieldOff className="h-4 w-4 shrink-0" />
+                  </button>
+                </>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleToggleStatus(user);
                 }}
                 disabled={togglingUsers.has(user.id)}
-                className={`transition-colors ${togglingUsers.has(user.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : user.loginstatus === "True"
                     ? "text-orange-600 hover:text-orange-800"
@@ -831,11 +1001,11 @@ export default function UserManagement() {
                 }
               >
                 {togglingUsers.has(user.id) ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
                 ) : user.loginstatus === "True" ? (
-                  <UserX className="h-4 w-4" />
+                  <UserX className="h-4 w-4 shrink-0" />
                 ) : (
-                  <UserCheck className="h-4 w-4" />
+                  <UserCheck className="h-4 w-4 shrink-0" />
                 )}
               </button>
               <button
@@ -846,13 +1016,13 @@ export default function UserManagement() {
                 disabled={
                   togglingUsers.has(user.id) || deletingUsers.has(user.id)
                 }
-                className={`transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : "text-blue-600 hover:text-blue-800"
                   }`}
                 title="Edit user"
               >
-                <Edit className="h-4 w-4" />
+                <Edit className="h-4 w-4 shrink-0" />
               </button>
               <button
                 onClick={(e) => {
@@ -862,16 +1032,16 @@ export default function UserManagement() {
                 disabled={
                   togglingUsers.has(user.id) || deletingUsers.has(user.id)
                 }
-                className={`transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : "text-red-600 hover:text-red-800"
                   }`}
                 title="Delete user"
               >
                 {deletingUsers.has(user.id) ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
                 ) : (
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4 shrink-0" />
                 )}
               </button>
             </div>
@@ -885,7 +1055,7 @@ export default function UserManagement() {
         editUser={editUser}
         onSubmit={handleSubmit}
         saving={saving}
-        roles={dropdownRoles}
+        roles={visibleDropdownRoles}
       />
     </div>
   );

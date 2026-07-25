@@ -7,6 +7,8 @@ export const CHART_HEIGHT_PX = 128;
 export const CHART_DONUT_HEIGHT_PX = 168;
 
 export function getChartBoxHeight(className = '') {
+  const custom = className.match(/(?:!)?h-\[(\d+)px\]/);
+  if (custom) return Number(custom[1]);
   return /168/.test(className) ? CHART_DONUT_HEIGHT_PX : CHART_HEIGHT_PX;
 }
 

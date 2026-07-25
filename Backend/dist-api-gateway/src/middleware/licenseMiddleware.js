@@ -1,5 +1,6 @@
 const { query } = require('../database/db');
 const { ensureWithinLimit, ensureWithinLimitSIEM } = require('../services/licenseService');
+const { getUserTypeFromRoles } = require('../services/platformLicenseRoleValidation');
 const jwt = require('jsonwebtoken');
 const licenseIntegration = require('../services/licenseIntegration');
 const logger = require('../utils/logger');
@@ -251,27 +252,19 @@ console.log("licenseResult:::::::::", licenseResult.rows);
 
       if (type === 'user') {
         const roles = Array.isArray(req.body?.roles) ? req.body.roles : [];
-        const isAdmin = roles.some((role) => String(role).toLowerCase() === 'admin');
+        const { isAdmin } = await getUserTypeFromRoles(roles);
 
         if (isAdmin && platformLicense.current_admins >= platformLicense.max_admins) {
           return res.status(platformLicense.enforcement_mode === 'soft' ? 429 : 403).json({
-            message: 'Admin limit reached',
-            code: 'PLATFORM_ADMIN_LIMIT_REACHED',
-            details: {
-              current_admins: platformLicense.current_admins,
-              max_admins: platformLicense.max_admins
-            }
+            success: false,
+            message: 'Admin license limit exceeded'
           });
         }
 
         if (!isAdmin && platformLicense.current_users >= platformLicense.max_users) {
           return res.status(platformLicense.enforcement_mode === 'soft' ? 429 : 403).json({
-            message: 'User limit reached',
-            code: 'PLATFORM_USER_LIMIT_REACHED',
-            details: {
-              current_users: platformLicense.current_users,
-              max_users: platformLicense.max_users
-            }
+            success: false,
+            message: 'User license limit exceeded'
           });
         }
       }
@@ -281,11 +274,12 @@ console.log("licenseResult:::::::::", licenseResult.rows);
       return next();
     } catch (error) {
       logger.error('Platform product license middleware failed', {
-        error: error.message
+        error: error.message,
+        code: error.code || null
       });
-      return res.status(500).json({
-        error: 'License enforcement failed',
-        code: 'PLATFORM_LICENSE_ENFORCEMENT_FAILED'
+      return res.status(error.status || 500).json({
+        error: error.message || 'License enforcement failed',
+        code: error.code || 'PLATFORM_LICENSE_ENFORCEMENT_FAILED'
       });
     }
   };
@@ -296,6 +290,31 @@ console.log("licenseResult:::::::::", licenseResult.rows);
 
 
 
-module.exports = { enforceLicense, enforceLicenseSIEM, licenseMiddleware, enforcePlatformProductLicense };
+function enforceLicensedFeature(featureKey) {
+  return async (req, res, next) => {
+    try {
+      const productId = req.license?.product_id;
+      if (!productId) {
+        return res.status(500).json({ message: 'License context missing for feature check' });
+      }
+      const { ensureFeatureEnabled } = require('../services/licenseService');
+      await ensureFeatureEnabled(productId, featureKey);
+      return next();
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        error: error.code || 'LICENSE_FEATURE_DISABLED',
+        message: error.message,
+      });
+    }
+  };
+}
+
+module.exports = {
+  enforceLicense,
+  enforceLicenseSIEM,
+  licenseMiddleware,
+  enforcePlatformProductLicense,
+  enforceLicensedFeature,
+};
 
 

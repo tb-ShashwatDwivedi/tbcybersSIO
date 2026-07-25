@@ -1,27 +1,72 @@
 import { getData } from "./fetchApi";
 import { API } from "./main";
 
+/** Unwrap `{ data, pagination }` envelopes so SIEM widgets see the inner payload. */
+function unwrapSiemDashboardPayload(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  if (
+    raw.result != null
+    || raw.Top_10_Alert_level_evolution != null
+    || raw.Top_10_MitreAttacks != null
+    || raw.Top_5_Agents != null
+    || raw.Alerts_evolution_Top_5_agents != null
+    || raw.active != null
+    || raw.eventCounts != null
+  ) {
+    return raw;
+  }
+  if (raw.data && typeof raw.data === 'object') {
+    return unwrapSiemDashboardPayload(raw.data);
+  }
+  return raw;
+}
+
 export const threatHuntingDashboard = async (date_from, date_to) => {
-    const response = await getData(API.THREAT_HUNTING_DASHBOARD, {
+    const raw = await getData(API.THREAT_HUNTING_DASHBOARD, {
         date_from,
         date_to,
     });
-    return response;
+    // getData may keep the full envelope when pagination meta is present.
+    // Threat Management widgets expect the inner dashboard payload.
+    return unwrapSiemDashboardPayload(raw);
 };
 
-export const fetchSiemAgentsSummaryStatus = () =>
-  getData(API.SIEM_AGENTS_SUMMARY_STATUS, {});
+export const fetchSiemAgentsSummaryStatus = async () =>
+  unwrapSiemDashboardPayload(await getData(API.SIEM_AGENTS_SUMMARY_STATUS, {}));
 
 /** @param {'24h'|'7d'|'30d'|string} interval */
-export const fetchSiemTopMitreAndAgents = (interval = '24h') => {
+export const fetchSiemTopMitreAndAgents = async (interval = '24h') => {
   const path = API.SIEM_TOP_MITRE_AND_AGENTS(interval);
-  return getData(path, {});
+  return unwrapSiemDashboardPayload(await getData(path, {}));
 };
 
 /** @param {'24h'|'7d'|'30d'|string} interval */
-export const fetchSiemFimEvents = (interval = '24h') => {
+export const fetchSiemFimEvents = async (interval = '24h') => {
   const path = API.SIEM_FIM_EVENTS(interval);
-  return getData(path, {});
+  return unwrapSiemDashboardPayload(await getData(path, {}));
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSiemMitreDashboard = async (date_from, date_to) => {
+  const raw = await getData(API.SIEM_MITRE_ATTACK, { search: '', date_from, date_to });
+  // getData keeps the full envelope when pagination is present ({ data, pagination }).
+  // UI consumers expect the inner MITRE payload (Top_tactics, etc.).
+  if (raw?.Top_tactics || raw?.Attacks_by_technique || raw?.Alert_evolution_over_time) {
+    return raw;
+  }
+  if (raw?.data && typeof raw.data === 'object') {
+    return raw.data;
+  }
+  return raw;
+};
+
+/** @param {'24h'|'7d'|'30d'|string} interval */
+export const fetchSiemFreqRules = async (interval = '24h') => {
+  const path = API.SIEM_FREQ_RULES(interval);
+  const raw = await getData(path, {});
+  if (raw?.agent_details) return raw;
+  if (raw?.data?.agent_details) return raw.data;
+  return raw;
 };
 
 
@@ -34,6 +79,22 @@ export const fetchPatchDeployKpi = async (queryParams = {}) => {
   return response;
 };
 
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaScannerDashboardSummary = (queryParams = {}) =>
+  getData(API.GET_VA_DASHBOARD_STATS, queryParams);
+
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaScannerTimeline = (queryParams = {}) =>
+  getData(API.VA_DASHBOARD_TOTAL_SCANS, queryParams);
+
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaCybersioScannerSummary = (queryParams = {}) =>
+  getData(API.VA_CYBERSIO_SCANNER_SUMMARY, queryParams);
+
+/** @param {{ interval?: string }} queryParams */
+export const fetchVaTopVulnerableAssets = (queryParams = {}) =>
+  getData(API.VA_TOP_VULNERABLE_ASSETS, queryParams);
+
 
 
 export const fetchPatchDeployChart = async (date_from, date_to, chart = 'failed_deploy') => {
@@ -42,8 +103,7 @@ export const fetchPatchDeployChart = async (date_from, date_to, chart = 'failed_
   return response;
 };
 
-/** @param {string} startDate YYYY-MM-DD
- *  @param {string} endDate YYYY-MM-DD */
+/** @param {string} startDate ISO datetime (UTC) @param {string} endDate ISO datetime (UTC) */
 export const fetchSoarDashboardMttr = (startDate, endDate) =>
   getData(API.SOAR_DASHBOARD_MTTR, { startDate, endDate });
 
@@ -64,6 +124,486 @@ export const fetchSoarCaseOverview = (startDate, endDate) =>
 
 export const fetchSoarIncidentSeverityCount = (startDate, endDate) =>
   getData(API.SOAR_DASHBOARD_INCIDENT_SEVERITY_COUNT, { startDate, endDate });
+
+/** Unwrap `{ success, data: { ... } }` or return metrics object as-is. */
+function unwrapSocApiPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (
+    raw.autonomous_response_rate != null
+    || raw.human_intervention_required != null
+    || raw.human_intervention != null
+    || raw.incident_aging != null
+  ) {
+    return raw;
+  }
+  if (raw.data && typeof raw.data === 'object') {
+    return unwrapSocApiPayload(raw.data);
+  }
+  return raw;
+}
+
+/** @param {string} startDate ISO datetime (UTC) @param {string} endDate ISO datetime (UTC) */
+export const fetchSocAiEfficiencyMetrics = async (startDate, endDate) => {
+  const raw = await getData(API.AI_SOC_EFFICIENCY_METRICS, { startDate, endDate });
+  const data = unwrapSocApiPayload(raw);
+  if (!data) return null;
+  return {
+    ...data,
+    human_intervention_required:
+      data.human_intervention_required ?? data.human_intervention,
+  };
+};
+
+/** @param {string} startDate ISO datetime (UTC) @param {string} endDate ISO datetime (UTC) */
+export const fetchSocAiIncidentsMetrics = async (startDate, endDate) => {
+  const raw = await getData(API.AI_SOC_INCIDENTS_METRICS, { startDate, endDate });
+  return unwrapSocApiPayload(raw);
+};
+
+export const AI_SOC_PAGE_LIMIT = 20;
+
+function unwrapElasticsearchAggPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.aggregations) return raw;
+  if (raw.hits) return raw;
+  if (raw.data?.aggregations || raw.data?.hits) return raw.data;
+  if (raw.data && typeof raw.data === 'object') return unwrapElasticsearchAggPayload(raw.data);
+  return raw;
+}
+
+function extractPagination(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.pagination && typeof raw.pagination === 'object') return raw.pagination;
+  if (raw.data?.pagination && typeof raw.data.pagination === 'object') return raw.data.pagination;
+  // Some gateways flatten pagination onto the envelope
+  if (raw.total != null && (raw.page != null || raw.totalPages != null)) {
+    return {
+      page: raw.page,
+      limit: raw.limit,
+      total: raw.total,
+      totalPages: raw.totalPages,
+    };
+  }
+  return null;
+}
+
+function normalizePagination(pagination, fallbackTotal = 0) {
+  const page = Number(pagination?.page) || 1;
+  const limit = Number(pagination?.limit) || AI_SOC_PAGE_LIMIT;
+  const total =
+    pagination?.total != null ? Number(pagination.total) || 0 : Number(fallbackTotal) || 0;
+  const totalPages =
+    pagination?.totalPages != null
+      ? Number(pagination.totalPages) || 1
+      : Math.max(1, Math.ceil(total / Math.max(limit, 1)));
+  return { page, limit, total, totalPages };
+}
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiAverageRarityScore = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_AVERAGE_RARITY_SCORE, { date_from, date_to });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  return {
+    avgRarity: data.aggregations?.avg_rarity?.value ?? null,
+    totalHits: data.hits?.total?.value ?? null,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiRareEventsCount = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_RARE_EVENTS_COUNT, { date_from, date_to });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  return {
+    count: data.aggregations?.count?.value ?? null,
+    totalHits: data.hits?.total?.value ?? null,
+  };
+};
+
+async function fetchSocAiRarityHits(
+  apiPath,
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) {
+  const raw = await getData(apiPath, { date_from, date_to, page, limit });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const items = (data.hits?.hits || []).map((hit) => ({
+    id: hit._id,
+    entityValue: hit._source?.entity_value ?? '',
+    entityType: hit._source?.entity_type ?? hit._source?.event_type ?? '',
+    rarityScore: hit._source?.rarity_score ?? null,
+    occurrences: hit._source?.occurrences ?? null,
+    historicalAverage: hit._source?.historical_average ?? null,
+  }));
+  const pagination = normalizePagination(extractPagination(raw), items.length);
+  return {
+    count: pagination.total,
+    items,
+    pagination,
+  };
+}
+
+export const fetchSocAiExtremelyRareEvents = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_EXTREMELY_RARE_EVENTS, date_from, date_to, options);
+
+export const fetchSocAiRareUsers = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_USERS, date_from, date_to, options);
+
+export const fetchSocAiRareHosts = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_HOSTS, date_from, date_to, options);
+
+export const fetchSocAiRareProcesses = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_PROCESSES, date_from, date_to, options);
+
+export const fetchSocAiRareIPs = (date_from, date_to, options) =>
+  fetchSocAiRarityHits(API.AI_SOC_RARE_IPS, date_from, date_to, options);
+
+function unwrapAiSocDataPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (
+    raw.incident_count != null
+    || raw.active_detectors != null
+    || raw.coverage != null
+    || raw.aggregations != null
+  ) {
+    return raw;
+  }
+  if (raw.data && typeof raw.data === 'object') return unwrapAiSocDataPayload(raw.data);
+  return raw;
+}
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiAIConfidenceScore = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_AI_CONFIDENCE_SCORE, { date_from, date_to });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  return {
+    avgConfidence: data.aggregations?.avg_confidence?.value ?? null,
+    totalHits: data.hits?.total?.value ?? null,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiDetectionEfficiency = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_DETECTION_EFFICIENCY, { date_from, date_to });
+  const data = unwrapAiSocDataPayload(raw);
+  if (!data) return null;
+  return {
+    efficiency: data.efficiency ?? null,
+    incidentCount: data.incident_count ?? null,
+    anomalyCount: data.anomaly_count ?? null,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiDetectorCoverage = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_DETECTOR_COVERAGE, { date_from, date_to });
+  const data = unwrapAiSocDataPayload(raw);
+  if (!data) return null;
+  return {
+    activeDetectors: data.active_detectors ?? null,
+    totalDetectors: data.total_detectors ?? null,
+    coverage: data.coverage ?? null,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiDetectorPerformance = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_DETECTOR_PERFORMANCE, { date_from, date_to });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const buckets = data.aggregations?.detectors?.buckets ?? [];
+  return {
+    detectors: buckets.map((bucket) => ({
+      key: bucket.key,
+      docCount: Number(bucket.doc_count) || 0,
+      avgScore: bucket.avg_score?.value ?? null,
+    })),
+    totalHits: data.hits?.total?.value ?? null,
+  };
+};
+
+function mapAggBuckets(buckets = []) {
+  return buckets.map((bucket) => {
+    const occurrences = Number(bucket.occurrences ?? bucket.doc_count) || 0;
+    return {
+      key: bucket.key,
+      docCount: occurrences,
+      occurrences,
+      maxRisk: bucket.max_risk?.value ?? null,
+    };
+  });
+}
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTopRiskEntities = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_ENTITIES, { date_from, date_to, page, limit });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const entities = (data.hits?.hits || []).map((hit) => ({
+    entityValue: hit._source?.entity_value ?? '',
+    entityType: hit._source?.entity_type ?? '',
+    riskLevel: hit._source?.risk_level ?? '',
+    riskScore: hit._source?.risk_score ?? null,
+  }));
+  const pagination = normalizePagination(extractPagination(raw), entities.length);
+  return {
+    count: pagination.total,
+    entities,
+    pagination,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTopRiskHosts = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_HOSTS, { date_from, date_to, page, limit });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const buckets = mapAggBuckets(data.aggregations?.hosts?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
+  return {
+    count: pagination.total,
+    buckets,
+    pagination,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTopRiskUsers = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_USERS, { date_from, date_to, page, limit });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const buckets = mapAggBuckets(data.aggregations?.users?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
+  return {
+    count: pagination.total,
+    buckets,
+    pagination,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTopRiskProcesses = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_TOP_RISK_PROCESSES, { date_from, date_to, page, limit });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const buckets = mapAggBuckets(data.aggregations?.processes?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
+  return {
+    count: pagination.total,
+    buckets,
+    pagination,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiRiskDistribution = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_RISK_DISTRIBUTION, { date_from, date_to });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const tiers = (data.aggregations?.risk_distribution?.buckets ?? []).map((bucket) => ({
+    key: bucket.key,
+    count: Number(bucket.doc_count) || 0,
+  }));
+  return {
+    count: tiers.reduce((sum, tier) => sum + tier.count, 0),
+    tiers,
+  };
+};
+
+async function fetchSocAiCountMetric(apiPath, date_from, date_to) {
+  const raw = await getData(apiPath, { date_from, date_to });
+  const data = unwrapAiSocDataPayload(raw);
+  if (!data || data.count == null) return null;
+  return { count: data.count };
+}
+
+function mapSimpleAggBuckets(buckets = []) {
+  return buckets.map((bucket) => {
+    const occurrences = Number(bucket.occurrences ?? bucket.doc_count) || 0;
+    return {
+      key: bucket.key,
+      docCount: occurrences,
+      occurrences,
+    };
+  });
+}
+
+async function fetchSocAiTopAnomalyBuckets(
+  apiPath,
+  bucketsKey,
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) {
+  const raw = await getData(apiPath, { date_from, date_to, page, limit });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  const buckets = mapSimpleAggBuckets(data.aggregations?.[bucketsKey]?.buckets);
+  const pagination = normalizePagination(extractPagination(raw), buckets.length);
+  return {
+    count: pagination.total,
+    buckets,
+    pagination,
+  };
+}
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiHostBaselines = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_HOST_BASELINES, date_from, date_to);
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiIPBaselines = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_IP_BASELINES, date_from, date_to);
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiProcessBaselines = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_PROCESS_BASELINES, date_from, date_to);
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTotalAnomaliesDetected = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_TOTAL_ANOMALIES_DETECTED, date_from, date_to);
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiAverageAnomalyScore = async (date_from, date_to) => {
+  const raw = await getData(API.AI_SOC_AVERAGE_ANOMALY_SCORE, { date_from, date_to });
+  const data = unwrapElasticsearchAggPayload(raw);
+  if (!data) return null;
+  return {
+    avgScore: data.aggregations?.avg_anomaly_score?.value ?? null,
+  };
+};
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiHighConfidenceAnomalies = (date_from, date_to) =>
+  fetchSocAiCountMetric(API.AI_SOC_HIGH_CONFIDENCE_ANOMALIES, date_from, date_to);
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTopAnomalousUsers = (date_from, date_to, options) =>
+  fetchSocAiTopAnomalyBuckets(
+    API.AI_SOC_TOP_ANOMALOUS_USERS,
+    'top_users',
+    date_from,
+    date_to,
+    options,
+  );
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTopAnomalousHosts = (date_from, date_to, options) =>
+  fetchSocAiTopAnomalyBuckets(
+    API.AI_SOC_TOP_ANOMALOUS_HOSTS,
+    'top_hosts',
+    date_from,
+    date_to,
+    options,
+  );
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiTopAnomalousProcesses = (date_from, date_to, options) =>
+  fetchSocAiTopAnomalyBuckets(
+    API.AI_SOC_TOP_ANOMALOUS_PROCESSES,
+    'top_processes',
+    date_from,
+    date_to,
+    options,
+  );
+
+/** @param {string} date_from ISO date @param {string} date_to ISO date */
+export const fetchSocAiLoginAttempts = async (
+  date_from,
+  date_to,
+  { page = 1, limit = AI_SOC_PAGE_LIMIT } = {},
+) => {
+  const raw = await getData(API.AI_SOC_LOGIN_ATTEMPTS, { date_from, date_to, page, limit });
+  if (!raw || typeof raw !== 'object') return null;
+
+  // Current shape: { success, data: { users, unique_users, total_attempts }, pagination }
+  // getData may return the full envelope (when pagination exists) or just data.
+  const payload = raw.data && Array.isArray(raw.data.users) ? raw.data : raw;
+  const users = Array.isArray(payload?.users) ? payload.users : null;
+
+  if (users) {
+    const buckets = users.map((user) => {
+      const occurrences = Number(user.total_attempts) || 0;
+      return {
+        key: user.username ?? '',
+        docCount: occurrences,
+        occurrences,
+        failedAttempts: Number(user.failed_attempts) || 0,
+        successfulAttempts: Number(user.successful_attempts) || 0,
+        latestLogin: user.last_seen || null,
+      };
+    });
+    const uniqueUsers = payload.unique_users;
+    const totalAttempts =
+      payload.total_attempts != null ? Number(payload.total_attempts) || 0 : null;
+    const pagination = normalizePagination(
+      extractPagination(raw),
+      uniqueUsers != null ? uniqueUsers : buckets.length,
+    );
+    return {
+      // Card value: total login attempts (not unique user count).
+      count: totalAttempts ?? pagination.total,
+      buckets,
+      pagination,
+      totalAttempts,
+      uniqueUsers: uniqueUsers ?? null,
+    };
+  }
+
+  // Legacy ES aggregation shape: aggregations.users.buckets
+  const data = unwrapElasticsearchAggPayload(raw);
+  const aggBuckets = data?.aggregations?.users?.buckets;
+  if (Array.isArray(aggBuckets)) {
+    const buckets = aggBuckets.map((bucket) => {
+      const occurrences = Number(bucket.doc_count) || 0;
+      return {
+        key: bucket.key,
+        docCount: occurrences,
+        occurrences,
+        failedAttempts: Number(bucket.failed_attempts?.doc_count) || 0,
+        successfulAttempts: Number(bucket.successful_attempts?.doc_count) || 0,
+        latestLogin: bucket.latest_login?.value_as_string || null,
+      };
+    });
+    const uniqueUsers = data.aggregations?.unique_users?.value;
+    const totalAttemptsRaw = data.aggregations?.total_attempts?.value;
+    const totalAttempts =
+      totalAttemptsRaw != null ? Number(totalAttemptsRaw) || 0 : null;
+    const pagination = normalizePagination(
+      extractPagination(raw),
+      uniqueUsers != null ? uniqueUsers : buckets.length,
+    );
+    return {
+      count: totalAttempts ?? pagination.total,
+      buckets,
+      pagination,
+      totalAttempts,
+      uniqueUsers: uniqueUsers ?? null,
+    };
+  }
+
+  return null;
+};
 
 export const fetchUebaHighRiskUsersCount = (date_from, date_to) =>
   getData(API.UEBA_HIGH_RISK_USERS_COUNT, { date_from, date_to });

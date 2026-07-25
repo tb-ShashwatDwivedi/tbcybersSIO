@@ -11,6 +11,7 @@ const https = require('https');
 const http = require('http');
 const fs = require('fs');
 const { initializeDatabase } = require('./database/db');
+const iamRealmSettingsService = require('./services/iamRealmSettingsService');
 const { startUserCountUpdate } = require('./services/tbiamIntegration');
 const { getAgentRulesSpecificOrAbove } = require('./utils/backgroundJobs');
 
@@ -23,6 +24,7 @@ const startLicenseCron=require('./utils/licenseEngine');
 //get agent rules 12 or above every 1 minute
 const logger = require('./utils/logger');
 const routes = require('./routes');
+const swaggerRoutes = require('./routes/swagger');
 const { createRouteProxies } = require('./middleware/proxy');
 const { initializeServiceDiscovery } = require('./services/ServiceDiscovery');
 const { 
@@ -59,6 +61,13 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS ?
 // }));
 
 app.use(cors());
+app.use('/health', (req, res) => {
+  res.json({
+    data: 'OK',
+    success: true,
+    message: 'Health check successful'
+  });
+});
 
 // Rate limiting
 const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000; // 15 minutes
@@ -98,9 +107,11 @@ const urlencodedParser = express.urlencoded({ extended: true, limit: '100mb' });
 
 const LOCAL_BODY_PARSER_PREFIXES = [
   '/api/auth',
+  '/api/v1/ldap',
   '/api/auditlogs',
   '/api/assets',
   '/api/v1/license',
+  '/api/profile',
   '/third-party',
   '/cache'
 ];
@@ -129,6 +140,14 @@ if (nodeEnv !== 'test') {
   }));
 }
 
+app.use('/health', (req, res) => {
+  res.json({
+    data: 'OK',
+    success: true,
+    message: 'Health check successful'
+  });
+}); 
+
 // Add request ID to each request
 app.use((req, res, next) => {
   req.id = Date.now().toString() + Math.random().toString(36).substr(2, 9);
@@ -143,6 +162,9 @@ app.get('/cybersio/version', (req, res) => {
     message: 'Cybersio version fetched successfully'
   });
 });
+
+// OpenAPI documentation (UI + JSON spec)
+app.use('/api/docs', swaggerRoutes);
 
 // Gateway routes
 app.use('', routes);
@@ -174,7 +196,7 @@ app.get('/api/docs', (req, res) => {
     services: {
       rbac: {
         name: 'rbac-service',
-        url: process.env.RBAC_SERVICE_URL || 'https://192.168.0.19:8081'
+        url: process.env.RBAC_SERVICE_URL || 'https://192.168.0.20:5003'
       },
       tbsiem: {
         name: 'tbsiem-service', 
@@ -215,8 +237,11 @@ app.get('/', (req, res) => {
     description: 'API Gateway for Cybersio Microservices Architecture',
     status: 'running',
     timestamp: new Date().toISOString(),
-    documentation: '/api/docs',
-    health: '/api/v1/health'
+    documentation: {
+      ui: '/api/docs/ui',
+      json: '/api/docs/json'
+    },
+    health: '/health'
   });
 });
 
@@ -252,22 +277,14 @@ async function startServer() {
     logger.info('🔐 IAM SSO env', {
       envFile: loadedEnvPath,
       iamBaseUrl: process.env.IAM_BASE_URL || '(unset)',
-      iamRealms: process.env.IAM_REALMS || process.env.IAM_REALM || '(unset)',
       iamPostLoginRedirect: process.env.IAM_POST_LOGIN_REDIRECT || '(unset)',
       iamRedirectUri: process.env.IAM_REDIRECT_URI || '(unset)',
-      realmClientsConfigured: Object.keys(
-        (() => {
-          try {
-            return JSON.parse(process.env.IAM_REALM_CLIENTS || '{}');
-          } catch {
-            return {};
-          }
-        })()
-      )
+      iamRealmSettingsSource: 'database (iam_realm_settings; env used only for first-time seed)'
     });
 
     await initializeDatabase();
-    logger.info('Database schema ready (users, SSO tables, roles)');
+    await iamRealmSettingsService.initializeIamRealmSettings();
+    logger.info('Database schema ready (users, SSO tables, roles, IAM realm settings)');
 
     // Create HTTPS or HTTP server
     let server;
@@ -293,9 +310,12 @@ async function startServer() {
       const protocol = server instanceof https.Server ? 'HTTPS' : 'HTTP';
       logger.info(`🚀 API Gateway running on ${protocol} at port ${port}`);
       logger.info(`📝 Health check: ${protocol.toLowerCase()}://localhost:${port}/api/v1/health`);
-      logger.info(`📚 API docs: ${protocol.toLowerCase()}://localhost:${port}/api/docs`);
+      logger.info(`📚 API docs UI: ${protocol.toLowerCase()}://localhost:${port}/api/docs/ui`);
+      logger.info(`📄 OpenAPI JSON: ${protocol.toLowerCase()}://localhost:${port}/api/docs/json`);
       logger.info(`🏠 Root: ${protocol.toLowerCase()}://localhost:${port}/`);
       startLicenseCron();
+      const { startLdapSyncJob } = require('./jobs/ldapSyncJob');
+      startLdapSyncJob();
       // Start periodic user count updates
       // startUserCountUpdate();
     });

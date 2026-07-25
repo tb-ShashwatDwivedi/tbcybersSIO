@@ -823,10 +823,11 @@ import {
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
 import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
-import { fetchConfig } from "../../../config";
- 
+import { fetchConfig, parseConfiguration } from "../../../config";
+import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
+
 const UserContext = createContext();
- 
+
 export const useUser = () => {
   const context = useContext(UserContext);
   if (!context) {
@@ -834,7 +835,7 @@ export const useUser = () => {
   }
   return context;
 };
- 
+
 export const UserProvider = ({ children }) => {
   const [enabled, setEnabled] = useState(false)
   const [user, setUser] = useState(null);
@@ -848,21 +849,41 @@ export const UserProvider = ({ children }) => {
   const [isAdmin, setIsAdmin] = useState(
     localStorage.getItem("isAdmin") === "true" || false
   );
-  const [user_info, setUserInfo] = useState(
-    JSON.parse(localStorage.getItem("user_info"))
-  );
-  const [userProfile, setUserProfile] = useState(
-    JSON.parse(localStorage.getItem("user_profile"))
-  )
- 
+  const [user_info, setUserInfo] = useState(() => {
+    try {
+      const raw = localStorage.getItem("user_info");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [userMappedProfile, setUserMappedProfile] = useState(() => {
+    try {
+      const raw = localStorage.getItem("mapped_profile");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [userProfile, setUserProfile] = useState(() => {
+    try {
+      const raw = localStorage.getItem("user_profile");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
   const clearInMemoryAuthState = () => {
     setIsAuthenticated(false);
     setIsAdmin(false);
     setUserInfo(null);
+    setUserProfile(null);
+    setUserMappedProfile(null);
     setUser(null);
     setSiemEps(null);
   };
- 
+
   const clearPersistedAuthState = () => {
     const authKeys = [
       "access_token",
@@ -872,7 +893,9 @@ export const UserProvider = ({ children }) => {
       "BACKEND_URL",
       "PAM_LUNA_URL",
       "isAdmin",
+      "mapped_profile",
       "user_info",
+      "user_profile",
       "board",
       "keycloakAccessToken",
       "keycloakRefreshToken",
@@ -882,31 +905,39 @@ export const UserProvider = ({ children }) => {
       authKeys.forEach((key) => localStorage.removeItem(key));
     } catch (_) { }
     try {
-      authKeys.forEach((key) => sessionStorage.removeItem(key));
+      sessionStorage.clear();
     } catch (_) { }
   };
- 
+
   useEffect(() => {
     const enablePam = async () => {
-      const res = await fetchConfig()
-      const arr = JSON.parse(res?.Configuration)
-      console.log('arr', arr);
-      const isPamEnabled = arr.some(item => item.pam === '1');
-      localStorage.setItem("isPam", isPamEnabled)
-      setEnabled(isPamEnabled)
-    }
-    enablePam()
-  }, [])
- 
-  console.log("isPamEnabled____________________", enabled)
- 
+      try {
+        const res = await fetchConfig();
+        const arr = parseConfiguration(res, []);
+        const isPamEnabled = Array.isArray(arr) && arr.some((item) => {
+          item.pam === '1'
+
+        }
+        );
+        localStorage.setItem('isPam', isPamEnabled);
+        setEnabled(isPamEnabled);
+      } catch (error) {
+        console.error('Failed to load PAM configuration:', error);
+        localStorage.setItem('isPam', false);
+        setEnabled(false);
+      }
+    };
+    enablePam();
+  }, []);
+
+
   // useEffect(() => {
   //   const checkAuth = async () => {
   //     try {
   //       const hasToken = !!localStorage.getItem("access_token");
   //       const storedUserInfo = localStorage.getItem("user_info");
   //       const hasUserInfo = !!storedUserInfo;
- 
+
   //       if (hasToken && hasUserInfo) {
   //         const parsed = JSON.parse(storedUserInfo);
   //         setUser(parsed);
@@ -926,16 +957,19 @@ export const UserProvider = ({ children }) => {
   //   };
   //   checkAuth();
   // }, []);
- 
- 
+
+
   useEffect(() => {
     const checkAuth = async () => {
       try {
         const hasToken = localStorage.getItem("access_token");
         const storedUserInfo = localStorage.getItem("user_info");
-        const storedUserProfile = JSON.parse(localStorage.getItem('user_profile'))
+        const storedUserProfileRaw = localStorage.getItem('user_profile');
+        const storedUserProfile = storedUserProfileRaw
+          ? JSON.parse(storedUserProfileRaw)
+          : null;
         const hasUserInfo = !!storedUserInfo;
- 
+
         if (hasToken && hasUserInfo) {
           const parsed = JSON.parse(storedUserInfo);
           setUser(parsed);
@@ -943,26 +977,33 @@ export const UserProvider = ({ children }) => {
           setIsAuthenticated(true);
           setUserProfile(storedUserProfile)
         } else if (hasToken) {
+          const ssoPending = new URLSearchParams(window.location.search).get(
+            "sso_pending"
+          );
+          if (ssoPending) {
+            // Browser SSO handshake is finishing; tokens/user_info are applied in App.js
+            return;
+          }
           // Token exists but no user info – inconsistent; clear session (calls API once)
           logout();
         }
         // If no token: already logged out, do not call logout() again (avoids multiple api/auth/logout)
       } catch (error) {
         console.error("Authentication check failed:", error);
- 
+
         // Invalid JSON or corrupted storage
         localStorage.clear();
         sessionStorage.clear();
- 
-        setIsAuthenticated(false);
+
+        clearInMemoryAuthState();
       } finally {
         setLoading(false);
       }
     };
- 
+
     checkAuth();
   }, []);
- 
+
   useEffect(() => {
     const onForcedLogout = () => {
       clearPersistedAuthState();
@@ -976,7 +1017,7 @@ export const UserProvider = ({ children }) => {
       window.removeEventListener("tb:force-logout", onForcedLogout);
     };
   }, []);
- 
+
   const fetchConfiguration = async () => {
     try {
       const configData = await fetchConfig();
@@ -986,10 +1027,10 @@ export const UserProvider = ({ children }) => {
       return {}; // Return an empty object if configuration fails
     }
   };
- 
+
   // const redirectUserByRole = (roles = []) => {
   //   const role = roles.find(Boolean); // pick first matched role
- 
+
   //   switch (true) {
   //     // --- IAM ROLES ---
   //     case roles.includes("tbiam-admin"):
@@ -997,36 +1038,36 @@ export const UserProvider = ({ children }) => {
   //     case roles.includes("tbiam-user"):
   //       window.location.href = "/iam";
   //       break;
- 
+
   //     // --- VA ROLES ---
   //     case roles.includes("tbva-admin"):
   //     case roles.includes("tbva-read-only-user"):
   //     case roles.includes("tbva-user"):
   //       window.location.href = "/va";
   //       break;
- 
+
   //     // --- PAM ROLES ---
   //     case roles.includes("tbpamadmin"):
   //       window.location.href = "/pam";
   //       break;
- 
+
   //     case roles.includes("tbpamauditer"):
   //       window.location.href = "/pam/session-list";
   //       break;
- 
+
   //     case roles.includes("tbpamuser"):
   //       window.location.href = "/pam/workbench";
   //       break;
- 
+
   //     // --- DEFAULT ---
   //     default:
   //       window.location.href = "/siem";
   //       break;
   //   }
   // };
- 
- 
- 
+
+
+
   // PAM LOGIN
   // const pamLogin = async (
   //   login,
@@ -1038,7 +1079,7 @@ export const UserProvider = ({ children }) => {
   // ) => {
   //   setError(false);
   //   setIsLoading(true);
- 
+
   //   // CAPTCHA CHECK
   //   if (captchaValue !== inputCaptcha) {
   //     Swal.fire({
@@ -1052,21 +1093,21 @@ export const UserProvider = ({ children }) => {
   //     setIsLoading(false);
   //     return;
   //   }
- 
+
   //   if (!login || !password) {
   //     setError(true);
   //     setIsLoading(false);
   //     return;
   //   }
- 
+
   //   try {
   //     const res = await pamUserLogin({ username: login, password });
- 
+
   //     // Only proceed if authToken exists
   //     if (!res?.data?.authToken) {
   //       throw new Error("Auth token not found");
   //     }
- 
+
   //     // Replicate old userInfo structure so app doesn’t break
   //     const pamUser = {
   //       user_id: "pam-user",
@@ -1077,7 +1118,7 @@ export const UserProvider = ({ children }) => {
   //       roles: ["tbpamadmin"],   // hardcoded role
   //       iam_roles: []
   //     };
- 
+
   //     // ---- LocalStorage (same pattern as normal login) ----
   //     localStorage.setItem("access_token", res.data.authToken);
   //     localStorage.setItem("pam_token", res.data.authToken);
@@ -1086,7 +1127,7 @@ export const UserProvider = ({ children }) => {
   //     localStorage.setItem("userRole", "tbpamadmin");
   //     localStorage.setItem("isAdmin", true);
   //     localStorage.setItem("BACKEND_URL", "https://192.168.0.19:5002");
- 
+
   //     // ---- State updates (same pattern as login) ----
   //     setError(null);
   //     setIsLoading(false);
@@ -1094,7 +1135,7 @@ export const UserProvider = ({ children }) => {
   //     setIsAdmin(true);
   //     setUserInfo(pamUser);
   //     setUser(pamUser);
- 
+
   //     // ---- Redirect ----
   //     window.location.replace("/pam");
   //   } catch (error) {
@@ -1107,12 +1148,12 @@ export const UserProvider = ({ children }) => {
   //       iconColor: "#ef4444",
   //       color: "#1f2937",
   //     });
- 
+
   //     setError(true);
   //     setIsLoading(false);
   //   }
   // };
- 
+
   // PAM LOGIN
   // const pamLogin = async (
   //   login,
@@ -1124,7 +1165,7 @@ export const UserProvider = ({ children }) => {
   // ) => {
   //   setError(false);
   //   setIsLoading(true);
- 
+
   //   // CAPTCHA CHECK
   //   if (captchaValue !== inputCaptcha) {
   //     Swal.fire({
@@ -1138,21 +1179,21 @@ export const UserProvider = ({ children }) => {
   //     setIsLoading(false);
   //     return;
   //   }
- 
+
   //   if (!login || !password) {
   //     setError(true);
   //     setIsLoading(false);
   //     return;
   //   }
- 
+
   //   try {
   //     const res = await pamUserLogin({ username: login, password });
- 
+
   //     // Only proceed if authToken exists
   //     if (!res?.data?.authToken) {
   //       throw new Error("Auth token not found");
   //     }
- 
+
   //     // Replicate old userInfo structure so app doesn’t break
   //     const pamUser = {
   //       user_id: "pam-user",
@@ -1163,7 +1204,7 @@ export const UserProvider = ({ children }) => {
   //       roles: ["tbpamadmin"],   // hardcoded role
   //       iam_roles: []
   //     };
- 
+
   //     // ---- LocalStorage (same pattern as normal login) ----
   //     localStorage.setItem("access_token", res.data.authToken);
   //     localStorage.setItem("pam_token", res.data.authToken);
@@ -1172,7 +1213,7 @@ export const UserProvider = ({ children }) => {
   //     localStorage.setItem("userRole", "tbpamadmin");
   //     localStorage.setItem("isAdmin", true);
   //     localStorage.setItem("BACKEND_URL", "https://192.168.0.19:5002");
- 
+
   //     // ---- State updates (same pattern as login) ----
   //     setError(null);
   //     setIsLoading(false);
@@ -1180,7 +1221,7 @@ export const UserProvider = ({ children }) => {
   //     setIsAdmin(true);
   //     setUserInfo(pamUser);
   //     setUser(pamUser);
- 
+
   //     // ---- Redirect ----
   //     window.location.replace("/pam");
   //   } catch (error) {
@@ -1193,13 +1234,40 @@ export const UserProvider = ({ children }) => {
   //       iconColor: "#ef4444",
   //       color: "#1f2937",
   //     });
- 
+
   //     setError(true);
   //     setIsLoading(false);
   //   }
   // };
- 
- 
+
+
+  const applyCyberSioLoginSession = (data) => {
+    if (!data?.user) {
+      throw new Error('User details unavailable');
+    }
+
+    localStorage.setItem('access_token', data.token);
+    localStorage.setItem('pam_token', data?.tbpamresponse?.authToken || '');
+    localStorage.setItem('refresh_token', data.refreshToken);
+    localStorage.setItem('isAdmin', data.user.roles?.includes('admin'));
+    localStorage.setItem('user_info', JSON.stringify(data.user));
+    localStorage.setItem(
+      'user_profile',
+      JSON.stringify(data.rbacCatalogExternalUserProfile || null)
+    );
+    localStorage.setItem(
+      'mapped_profile',
+      JSON.stringify(data.user_profiles ?? null)
+    );
+
+    setIsAuthenticated(true);
+    setIsAdmin(data.user.roles?.includes('admin'));
+    setUserInfo(data.user);
+    setUserProfile(data.rbacCatalogExternalUserProfile ?? null);
+    setUser(data.user);
+    setUserMappedProfile(data.user_profiles ?? null);
+  };
+
   const login = async (
     login,
     password,
@@ -1210,11 +1278,13 @@ export const UserProvider = ({ children }) => {
     inputCaptcha,
     localIP,
     setErrorMessage,
-    totpCode
+    totpCode,
+    useLdap,
+    ldapProviderId
   ) => {
     setError(false);
     setIsLoading(true);
- 
+
     // --- CAPTCHA CHECK ---
     if (captchaValue !== inputCaptcha) {
       Swal.fire({
@@ -1228,7 +1298,7 @@ export const UserProvider = ({ children }) => {
       setIsLoading(false);
       return;
     }
- 
+
     if (!login || !password) {
       setIsAuthenticated(false);
       setError(true);
@@ -1237,11 +1307,16 @@ export const UserProvider = ({ children }) => {
     }
     let res;
     try {
+      const loginPayload = {
+        username: login,
+        password,
+        ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
+      };
       if (totpCode) {
-        res = enabled ? await pamUserLogin({ username: login, password, totpCode }, localIP) : await userLogin({ username: login, password });
+        res = enabled ? await pamUserLogin({ username: login, password, totpCode }, localIP) : await userLogin(loginPayload);
       }
       else {
-        res = enabled ? await pamUserLogin({ username: login, password }, localIP) : await userLogin({ username: login, password });
+        res = enabled ? await pamUserLogin({ username: login, password }, localIP) : await userLogin(loginPayload);
       }
       setErrorMessage(res);
       if ((!enabled && res.status !== 200) || (enabled && !res.data.authToken)) {
@@ -1249,62 +1324,62 @@ export const UserProvider = ({ children }) => {
         error.response = res; // 🔥 keep backend response
         throw error;
       }
- 
+
       const { data } = res;
- 
+
       if (enabled) {
         // --- PAM LOGIN ---
         if (!data?.authToken) throw new Error("Auth token not found");
- 
+
         const pamUser = {
           username: data.username,
           roles: [],
           iam_roles: ["tbpamadmin"], // so this condition becomes true
         };
- 
- 
+
+
         localStorage.setItem("access_token", data.authToken);
         localStorage.setItem("user_info", JSON.stringify(pamUser));
         localStorage.setItem("isAdmin", true);
         localStorage.setItem("user_role", "tbpamadmin");
- 
+        localStorage.setItem("mapped_profile", JSON.stringify(null));
+
         // --- STATE UPDATES ---
         setUser(pamUser);
         setUserInfo(pamUser);
         setIsAuthenticated(true);
         setIsAdmin(true);
- 
+
         // --- REDIRECT ---
         window.location.href = "/pam";
         return; // stop further execution
- 
+
       }
- 
- 
-      if (!data?.user) throw new Error("User details unavailable");
- 
+
+
+      if (!data?.user) {
+        if (data?.mfaEnrollmentRequired || data?.mfaRequired) {
+          const mfaErr = new Error('MFA_REQUIRED');
+          mfaErr.mfa = data;
+          setIsLoading(false);
+          throw mfaErr;
+        }
+        throw new Error('User details unavailable');
+      }
+
       // --- TOKEN STORAGE ---
-      localStorage.setItem("access_token", data.token);
-      localStorage.setItem("pam_token", data?.tbpamresponse?.authToken);
-      localStorage.setItem("refresh_token", data.refreshToken);
-      localStorage.setItem("isAdmin", data.user.roles?.includes("admin"));
-      localStorage.setItem("user_info", JSON.stringify(data.user));
-      localStorage.setItem("user_profile", JSON.stringify(data.rbacCatalogExternalUserProfile))
- 
-      // --- STATE UPDATES ---
-      setError(null);
+      applyCyberSioLoginSession(data);
       setIsLoading(false);
-      setIsAuthenticated(true);
-      setIsAdmin(data.user.roles?.includes("admin"));
-      setUserInfo(data.user);
-      setUserProfile(data.rbacCatalogExternalUserProfile)
-      setUser(data.user);
- 
+
       // redirectByTbiamRoles(data.user);
- 
+
     } catch (error) {
+      if (error?.message === 'MFA_REQUIRED' && error?.mfa) {
+        setIsLoading(false);
+        throw error;
+      }
       const errData = error?.response?.data?.data;
- 
+
       // 🔥 Let UI handle TOTP modal
       if (
         errData?.translatableMessage?.key ===
@@ -1322,14 +1397,14 @@ export const UserProvider = ({ children }) => {
           error?.response?.data?.data?.message ||
           "Something went wrong!",
       });
- 
+
       setError(true);
       setIsLoading(false);
- 
+
       throw error;
     }
   };
- 
+
   const loginROPC = async (
     username,
     password,
@@ -1339,14 +1414,14 @@ export const UserProvider = ({ children }) => {
   ) => {
     setError(false);
     setIsLoading(true);
- 
+
     if (!!username && !!password) {
       try {
         const res = await userROPC({
           username: username,
           password: password,
         });
- 
+
         const { data } = res;
         if (res.status === 200) {
           if (!data.user) {
@@ -1367,20 +1442,20 @@ export const UserProvider = ({ children }) => {
           localStorage.setItem("isAdmin", data?.user?.roles?.includes("admin"));
           localStorage.setItem("user_info", JSON.stringify(data?.user));
           // localStorage.setItem("board", data?.board);
- 
+
           setError(null);
           setIsLoading(false);
- 
+
           // Update state
           setIsAuthenticated(true);
           setIsAdmin(data?.user?.roles?.includes("admin"));
           setUserInfo(data?.user);
           setUserProfile(data.rbacCatalogExternalUserProfile)
           setUser(data?.user);
- 
+
           // redirectByTbiamRoles(data?.user);
         }
- 
+
         if (data.code === -1) {
           Swal.fire({
             ...TOAST_ERROR_CONFIG,
@@ -1397,7 +1472,7 @@ export const UserProvider = ({ children }) => {
         const statusCode = error?.response?.status;
         localStorage.removeItem("BACKEND_URL");
         localStorage.removeItem("PAM_LUNA_URL");
- 
+
         if (statusCode == 401) {
           console.log("ROPC 401 error");
           Swal.fire({
@@ -1433,7 +1508,7 @@ export const UserProvider = ({ children }) => {
       setIsLoading(false);
     }
   };
- 
+
   const signUp = async (data, history) => {
     if (data) {
       try {
@@ -1483,7 +1558,7 @@ export const UserProvider = ({ children }) => {
       });
     }
   };
- 
+
   const signOut = async (history) => {
     let userInfo = null;
     try {
@@ -1493,14 +1568,14 @@ export const UserProvider = ({ children }) => {
     }
     const userId = userInfo ? userInfo?.user_details?.user_id : null;
     const configuration = await fetchConfiguration();
- 
+
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");
     const idTokenHint = localStorage.getItem("keycloak_id_token");
     const postLogoutRedirect = `${window.location.origin}/login`;
- 
+
     const ssoBase =
       resolveSsoBackendUrl(configuration) || configuration?.BACKEND_URL;
- 
+
     if (keycloakRefreshToken && ssoBase) {
       try {
         await axios.post(
@@ -1515,7 +1590,7 @@ export const UserProvider = ({ children }) => {
         console.error("SSO logout (revoke) failed:", error);
       }
     }
- 
+
     if (userId) {
       try {
         await axios.post(
@@ -1532,7 +1607,7 @@ export const UserProvider = ({ children }) => {
         console.error("Error logging user activity:", error);
       }
     }
- 
+
     try {
       const accessToken = localStorage.getItem("access_token");
       await axios.post(
@@ -1543,10 +1618,19 @@ export const UserProvider = ({ children }) => {
           timeout: 8000,
         }
       );
+      const pamToken = localStorage.getItem("pam_token");
+      if (pamToken) {
+        await axios.delete(
+          `${configuration?.BACKEND_URL}/v1/tbpam/logout`,
+          {
+            headers: { access_token: `${pamToken}` },
+          }
+        );
+      }
     } catch (error) {
       console.error("api/auth/logout failed:", error);
     }
- 
+
     let oidcLogoutUrl = null;
     if (idTokenHint && ssoBase) {
       try {
@@ -1555,26 +1639,31 @@ export const UserProvider = ({ children }) => {
         console.error("TB IAM logout-url failed:", error);
       }
     }
- 
+
     clearPersistedAuthState();
     clearInMemoryAuthState();
- 
+
     if (oidcLogoutUrl) {
       window.location.href = oidcLogoutUrl;
       return;
     }
- 
+
     if (history?.push) {
       history.push("/login");
       return;
     }
     window.location.assign("/login");
   };
- 
+
   const logout = async (history) => {
     await signOut(history);
   };
- 
+
+  useIdleSessionTimeout({
+    enabled: isAuthenticated && !loading,
+    onIdleLogout: () => signOut(null),
+  });
+
   return (
     <UserContext.Provider
       value={{
@@ -1593,7 +1682,10 @@ export const UserProvider = ({ children }) => {
         logout,
         signUp,
         signOut,
-        setUserProfile
+        setUserProfile,
+        userMappedProfile,
+        setUserMappedProfile,
+        applyCyberSioLoginSession,
       }}
     >
       {children}

@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react'
 import { API } from '../../components/api/main'
-import { getData } from '../../components/api/fetchApi'
+import { getData, buildBackendSseUrl } from '../../components/api/fetchApi'
 import { AreaChartComp, DoughnutChart } from '@tb/cybersio-platform-shared'
 import { COLORS } from '../../components/constant/colors'
-import { Navigate, useNavigate } from 'react-router-dom'
-const BACKEND_BASE_URL = localStorage.getItem('BACKEND_URL')
+import { useNavigate } from 'react-router-dom'
+
 const formatCPU = (data) => {
     const keys = data?.labels || []
     const values = data?.data || []
@@ -60,7 +60,14 @@ const NacDashboard = ({ interval }) => {
 
     }, [interval])
     useEffect(() => {
-        const eventSource = new EventSource(`${BACKEND_BASE_URL}${API.NAC_CHART_DATA}?token=${localStorage.getItem('access_token')}`)
+        let eventSource
+        try {
+            eventSource = new EventSource(buildBackendSseUrl(API.NAC_CHART_DATA))
+        } catch (error) {
+            console.error('NAC chart SSE URL error:', error)
+            return undefined
+        }
+
         eventSource.addEventListener('cpu_usage', (event) => {
             const data = JSON.parse(event.data)
             setCpuUsageData(data?.data)

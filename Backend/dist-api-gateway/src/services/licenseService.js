@@ -13,8 +13,6 @@ function getProductId(req) {
   const envVal = process.env.TBIAM_PRODUCT_ID;
   if (envVal) {
     const parsed = parseInt(envVal, 10);
-    console.log("-----------------parsed--------------------",parsed);
-    console.log("-----------------Number.isNaN(parsed)--------------------",Number.isNaN(parsed));
     if (!Number.isNaN(parsed)) return parsed;
   }
   // return null;
@@ -27,9 +25,7 @@ function getProductIdSIEM(req) {
   }
   const envVal = process.env.TBSIEM_PRODUCT_ID;
   if (envVal) {
-    const parsed = parseInt(envVal, 10);
-    console.log("-----------------parsed--------------------",parsed);
-    console.log("-----------------Number.isNaN(parsed)--------------------",Number.isNaN(parsed));
+    const parsed = parseInt(envVal, 10);;
     if (!Number.isNaN(parsed)) return parsed;
   }
   // return null;
@@ -38,14 +34,17 @@ function getProductIdSIEM(req) {
 async function getActiveLicenseByProduct(productId) {
   const id = Number(productId);
   if (productId == null || productId === '' || !Number.isFinite(id)) {
+
     return null;
   }
-
   const sql = `
     SELECT
       pl.*,
       (NULLIF(pl.metadata->>'max_users',''))::int AS max_users,
-      (NULLIF(pl.metadata->>'max_assets',''))::int AS max_assets,
+      COALESCE(
+        (NULLIF(pl.metadata->>'max_assets',''))::int,
+        pl.max_assets
+      ) AS max_assets,
       pl.metadata->>'asset_scope' AS asset_scope
     FROM product_licenses pl
     WHERE pl.product_id = $1
@@ -56,18 +55,15 @@ async function getActiveLicenseByProduct(productId) {
     LIMIT 1
   `;
   const { rows } = await query(sql, [id]);
-  console.log("-----------------rows--------------------",rows);
   return rows[0] || null;
 }
 
 async function countUsers(productId) {
-  console.log("-----------------productId--------------------",productId);
   const { rows } = await query(`SELECT current_users::int AS c FROM products WHERE product_id = $1`, [productId]);
   // const { rows } = await query(`SELECT COUNT(*)::int AS c FROM users WHERE is_deleted = false`);
   return rows[0]?.c || 0;
 }
 async function countUsersSIEM(productId) {
-  console.log("-----------------productId--------------------",productId);
 
   const { rows } = await query(`SELECT COUNT(*)::int AS c FROM users WHERE is_deleted = false`);
   return rows[0]?.c || 0;
@@ -120,8 +116,6 @@ async function ensureWithinLimit(req, { type, assetKind }) {
 
   if (type === 'user' && lic.max_users != null) {
     const used = await countUsers(productId);
-    console.log("-----------------used--------------------",used);
-    console.log("-----------------lic.max_users--------------------",lic.max_users);
     if (used >= lic.max_users) {
       const e = new Error('User limit reached');
       e.status = lic.enforcement_mode === 'soft' ? 429 : 403;
@@ -179,8 +173,6 @@ async function ensureWithinLimitSIEM(req, { type, assetKind }) {
 
 
   if (type === 'user' && lic.max_users != null) {
-    console.log("-----------------used--------------------",used);
-    console.log("-----------------lic.max_users--------------------",lic.max_users);
     if (used >= lic.max_users) {
       const e = new Error('User limit reached');
       e.status = lic.enforcement_mode === 'soft' ? 429 : 403;
@@ -216,10 +208,59 @@ async function ensureWithinLimitSIEM(req, { type, assetKind }) {
   return { ok: true };
 }
 
+const { isFeatureEnabled } = require('./licenseProductConfig');
+
+async function ensureFeatureEnabled(productId, featureKey) {
+  const lic = await getActiveLicenseByProduct(productId);
+  if (!lic) {
+    const err = new Error('No active license for product');
+    err.status = 402;
+    throw err;
+  }
+  const meta = lic.metadata && typeof lic.metadata === 'object' ? lic.metadata : {};
+  const value = meta[featureKey];
+  if (!isFeatureEnabled(value)) {
+    const err = new Error(`Licensed feature disabled: ${featureKey}`);
+    err.status = 403;
+    err.code = 'LICENSE_FEATURE_DISABLED';
+    throw err;
+  }
+  return lic;
+}
+
+async function ensureCapacityAvailable(productId, fieldKey, incrementBy = 1) {
+  const lic = await getActiveLicenseByProduct(productId);
+  if (!lic) {
+    const err = new Error('No active license for product');
+    err.status = 402;
+    throw err;
+  }
+  const meta = lic.metadata && typeof lic.metadata === 'object' ? lic.metadata : {};
+  let max = null;
+  if (fieldKey === 'eps_value') max = lic.eps_value;
+  else if (fieldKey === 'storage_value') max = lic.storage_value;
+  else max = meta[fieldKey] != null ? Number(meta[fieldKey]) : null;
+
+  if (max == null || !Number.isFinite(max)) return lic;
+
+  const currentKey = `current_${fieldKey.replace(/^max_/, '')}`;
+  const used = Number(meta[currentKey] || 0);
+  if (used + incrementBy > max) {
+    const err = new Error(`License capacity exceeded for ${fieldKey}`);
+    err.status = lic.enforcement_mode === 'soft' ? 429 : 403;
+    err.code = 'LICENSE_CAPACITY_EXCEEDED';
+    err.details = { used, max, field: fieldKey };
+    throw err;
+  }
+  return lic;
+}
+
 module.exports = {
   ensureWithinLimit,
   ensureWithinLimitSIEM,
-  getActiveLicenseByProduct
+  getActiveLicenseByProduct,
+  ensureFeatureEnabled,
+  ensureCapacityAvailable,
 };
 
 

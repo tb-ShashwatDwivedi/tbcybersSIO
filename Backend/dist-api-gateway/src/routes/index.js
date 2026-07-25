@@ -4,15 +4,17 @@ const router = express.Router();
 const logger = require('../utils/logger');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const https = require('https');
-const axios = require('axios');
 
 const licenseRoutes = require('./license');
 const authRoutes = require('./auth');
+const ldapRoutes = require('./ldap');
+const iamRealmSettingsService = require('../services/iamRealmSettingsService');
 const authIntegration = require('../services/authIntegration');
 const thirdPartyRoutes = require('./thirdparty');
 const auditLogsRoutes = require('./auditlogs');
 const auditLogRoutes = require('./auditLog');
 const assetsRoutes = require('./assets');
+const profileRoutes = require('./profile');
 
 const requestContext = require('../utils/requestContext');
 
@@ -31,183 +33,148 @@ const proxyAgent = new https.Agent({
   rejectUnauthorized: false
 });
 
-const SERVICE_TARGET_CACHE_TTL_MS =
-  parseInt(process.env.SERVICE_TARGET_CACHE_TTL_MS, 10) || 10000;
+const {
+  parseServiceTargets,
+  stripTargetSuffix,
+  getHealthyServiceTarget,
+  markServiceTargetFailed,
+  isConnectionError
+} = require('../utils/healthyServiceTarget');
 
-const SERVICE_HEALTH_TIMEOUT_MS =
-  parseInt(process.env.SERVICE_HEALTH_TIMEOUT_MS, 10) || 3000;
+const PROXY_FAILOVER_ATTEMPTS =
+  parseInt(process.env.PROXY_FAILOVER_ATTEMPTS, 10) || 0;
 
-const HEALTHY_TARGET_CACHE = new Map();
+const runProxyAttempt = (req, res, proxyOptions) =>
+  new Promise((resolve) => {
+    let settled = false;
 
-/**
- * Parse service targets from env
- */
-const parseServiceTargets = (rawValue, fallbackValue) => {
-  if (!rawValue && !fallbackValue) return [];
-
-  const value = (rawValue || fallbackValue || '').trim();
-
-  if (!value) return [];
-
-  // JSON array support
-  if (value.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(value);
-
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((item) => String(item).trim())
-          .filter(Boolean);
-      }
-    } catch (error) {
-      logger.warn('Failed to parse service target JSON array', {
-        value,
-        error: error.message
-      });
-    }
-  }
-
-  // CSV support
-  if (value.includes(',')) {
-    return value
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-  }
-
-  return [value];
-};
-
-/**
- * Remove trailing slash and optional suffix
- */
-const stripTargetSuffix = (target, suffixToStrip) => {
-  let normalized = target.trim().replace(/\/+$/, '');
-
-  if (suffixToStrip && normalized.endsWith(suffixToStrip)) {
-    normalized = normalized.slice(
-      0,
-      normalized.length - suffixToStrip.length
-    );
-  }
-
-  return normalized;
-};
-
-/**
- * Get healthy backend target
- */
-const getHealthyTargetForService = async (
-  serviceName,
-  options = {}
-) => {
-  const {
-    envVarName,
-    fallbackTarget,
-    healthPath = '/health',
-    targetSuffixToStrip
-  } = options;
-
-  const now = Date.now();
-
-  const cachedTarget = HEALTHY_TARGET_CACHE.get(serviceName);
-
-  if (
-    cachedTarget &&
-    now - cachedTarget.checkedAt < SERVICE_TARGET_CACHE_TTL_MS
-  ) {
-    return cachedTarget.target;
-  }
-
-  const candidates = parseServiceTargets(
-    process.env[envVarName],
-    fallbackTarget
-  ).map((target) => ({
-    original: target,
-    proxyTarget: stripTargetSuffix(target, targetSuffixToStrip)
-  }));
-
-  for (const candidate of candidates) {
-    const healthUrl =
-      `${candidate.original.replace(/\/+$/, '')}${healthPath}`;
-
-    const requestOptions = {
-      timeout: SERVICE_HEALTH_TIMEOUT_MS
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
     };
 
-    if (candidate.original.startsWith('https://')) {
-      requestOptions.httpsAgent = proxyAgent;
-    }
-
-    try {
-      const response = await axios.get(
-        healthUrl,
-        requestOptions
-      );
-
-      if (response.status >= 200 && response.status < 300) {
-        HEALTHY_TARGET_CACHE.set(serviceName, {
-          target: candidate.proxyTarget,
-          checkedAt: Date.now()
+    const proxy = createProxyMiddleware({
+      ...proxyOptions,
+      onProxyRes: (proxyRes, req, res) => {
+        if (proxyOptions.onProxyRes) {
+          proxyOptions.onProxyRes(proxyRes, req, res);
+        }
+        finish({ ok: true });
+      },
+      onError: (err, req, res) => {
+        if (proxyOptions.onError) {
+          proxyOptions.onError(err, req, res);
+        }
+        finish({
+          ok: false,
+          err,
+          headersSent: res.headersSent,
+          retryable: isConnectionError(err)
         });
-
-        logger.info('Healthy service discovered', {
-          service: serviceName,
-          target: candidate.proxyTarget
-        });
-
-        return candidate.proxyTarget;
       }
-    } catch (error) {
-      logger.warn('Service target health check failed', {
-        service: serviceName,
-        target: candidate.original,
-        healthUrl,
-        error: error.message
-      });
-    }
-  }
+    });
 
-  HEALTHY_TARGET_CACHE.delete(serviceName);
+    proxy(req, res, (err) => {
+      if (err) {
+        finish({
+          ok: false,
+          err,
+          headersSent: res.headersSent,
+          retryable: isConnectionError(err)
+        });
+      }
+    });
+  });
 
-  return null;
-};
-
-/**
- * Resolve dynamic healthy proxy target
- */
-const resolveHealthyProxyTarget = (
+const createFailoverProxyMiddleware = ({
   serviceName,
-  options = {}
-) => {
-  return async (req, res, next) => {
-    try {
-      const target = await getHealthyTargetForService(
+  envVarName,
+  fallbackTarget,
+  routePrefix,
+  healthPath = '/health',
+  targetSuffixToStrip,
+  extraOnProxyReq
+}) => {
+  const candidateCount = Math.max(
+    parseServiceTargets(process.env[envVarName], fallbackTarget).length,
+    1
+  );
+  const maxAttempts =
+    PROXY_FAILOVER_ATTEMPTS > 0
+      ? Math.min(PROXY_FAILOVER_ATTEMPTS, candidateCount)
+      : candidateCount;
+
+  return async (req, res) => {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const target = await getHealthyServiceTarget({
         serviceName,
-        options
-      );
+        envVarName,
+        fallbackTarget,
+        healthPath,
+        targetSuffixToStrip,
+        skipCache: attempt > 0
+      });
 
       if (!target) {
-        return res.status(503).json({
-          error: 'Service unavailable',
-          code: `${serviceName}_ALL_TARGETS_UNHEALTHY`,
-          service: serviceName,
-          message: `No healthy ${serviceName} target available`
-        });
+        if (!res.headersSent) {
+          return res.status(503).json({
+            error: 'Service unavailable',
+            code: `${serviceName}_ALL_TARGETS_UNHEALTHY`,
+            service: serviceName,
+            message: `No healthy ${serviceName} target available`
+          });
+        }
+        return;
       }
 
       req.dynamicProxyTarget = target;
 
-      return next();
-    } catch (error) {
-      logger.error('Dynamic proxy target resolution failed', {
-        service: serviceName,
-        error: error.message
+      const proxyOptions = createProxyConfig({
+        serviceName,
+        envVarName,
+        fallbackTarget,
+        routePrefix,
+        healthPath,
+        targetSuffixToStrip,
+        extraOnProxyReq
       });
 
-      return res.status(500).json({
-        error: 'Internal server error',
-        service: serviceName
+      const result = await runProxyAttempt(req, res, proxyOptions);
+
+      if (result.ok) {
+        return;
+      }
+
+      markServiceTargetFailed(serviceName, target);
+
+      if (result.headersSent || !result.retryable) {
+        if (!res.headersSent) {
+          return res.status(502).json({
+            error: 'Bad Gateway',
+            code: 'PROXY_ERROR',
+            service: serviceName,
+            message: 'Service temporarily unavailable'
+          });
+        }
+        return;
+      }
+
+      logger.warn('Proxy connection failed, trying next HA target', {
+        service: serviceName,
+        target,
+        attempt: attempt + 1,
+        maxAttempts,
+        error: result.err?.message
+      });
+    }
+
+    if (!res.headersSent) {
+      return res.status(503).json({
+        error: 'Service unavailable',
+        code: `${serviceName}_ALL_TARGETS_UNHEALTHY`,
+        service: serviceName,
+        message: `No healthy ${serviceName} target available`
       });
     }
   };
@@ -290,17 +257,9 @@ const createProxyConfig = ({
     logger.error('Proxy error', {
       service: serviceName,
       url: req.originalUrl,
-      error: err.message
+      error: err.message,
+      code: err.code
     });
-
-    if (!res.headersSent) {
-      return res.status(502).json({
-        error: 'Bad Gateway',
-        code: 'PROXY_ERROR',
-        service: serviceName,
-        message: 'Service temporarily unavailable'
-      });
-    }
   }
 });
 
@@ -346,26 +305,15 @@ const registerProxyRoute = ({
   }
 
   middlewares.push(
-    resolveHealthyProxyTarget(serviceName, {
+    createFailoverProxyMiddleware({
+      serviceName,
       envVarName,
       fallbackTarget,
+      routePrefix: route,
       healthPath,
-      targetSuffixToStrip
+      targetSuffixToStrip,
+      extraOnProxyReq
     })
-  );
-
-  middlewares.push(
-    createProxyMiddleware(
-      createProxyConfig({
-        serviceName,
-        envVarName,
-        fallbackTarget,
-        routePrefix: route,
-        healthPath,
-        targetSuffixToStrip,
-        extraOnProxyReq
-      })
-    )
   );
 
   router.use(route, ...middlewares);
@@ -380,6 +328,23 @@ router.use(
   authRoutes
 );
 
+router.use(
+  '/api/v1/ldap',
+  auditMiddleware({ serviceName: 'ldap' }),
+  ldapRoutes
+);
+
+/**
+ * Public IAM realm list (sort order only — no clientId/clientSecret).
+ */
+router.get(
+  '/api/v1/iam-realm-settings/realms',
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.listPublicRealmSettings();
+    res.json(result);
+  })
+);
+
 /**
  * TB IAM SSO realm list — must be registered BEFORE the `/api/v1` TBVA proxy,
  * otherwise `/api/v1/sso/tbiam/realms` is forwarded to TBVA and returns 404.
@@ -387,7 +352,7 @@ router.use(
 router.get(
   '/api/v1/sso/tbiam/realms',
   asyncHandler(async (req, res) => {
-    const result = authIntegration.listKeycloakRealmsForSelection();
+    const result = await authIntegration.listKeycloakRealmsForSelection();
     res.json(result);
   })
 );
@@ -395,7 +360,7 @@ router.get(
 router.get(
   '/api/v1/sso/tbiam/logout-url',
   asyncHandler(async (req, res) => {
-    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+    const payload = await authIntegration.getKeycloakLogoutRedirectUrl({
       postLogoutRedirectUri:
         req.query.post_logout_redirect_uri || req.query.postLogoutRedirectUri,
       idTokenHint: req.query.id_token_hint || req.query.idTokenHint,
@@ -425,7 +390,19 @@ router.use(
   assetsRoutes
 );
 
-router.use('/api/v1/license', licenseRoutes);
+router.use(
+  '/api/v1/license',
+  authMiddleware,
+  auditMiddleware({ serviceName: 'cybersio-licensing' }),
+  licenseRoutes
+);
+
+router.use(
+  '/api/profile',
+  authMiddleware,
+  auditMiddleware({ serviceName: 'cybersio-profile' }),
+  profileRoutes
+);
 
 router.use('/third-party', thirdPartyRoutes);
 
@@ -461,9 +438,32 @@ registerProxyRoute({
   route: '/connect/api/v1',
   serviceName: 'TBCONNECTOR',
   envVarName: 'TBCONNECTOR_SERVICE_URL',
+  enableAudit: true,
+  auditServiceName: 'connector',
   fallbackTarget: 'https://192.168.0.188:8080',
   healthPath: '/health',
   targetSuffixToStrip: '/connect/api/v1'
+});
+
+registerProxyRoute({
+  route: '/ai-soc',
+  serviceName: 'AISOC',
+  envVarName: 'AISOC_SERVICE_URL',
+  enableAudit: true,
+  auditServiceName: 'aisoc',
+  fallbackTarget: 'https://192.168.0.20:3001',
+  healthPath: '/ai-soc/health',
+  targetSuffixToStrip: '/ai-soc'
+});
+registerProxyRoute({
+  route: '/api/logforwarder',
+  serviceName: 'LOG_FORWARDING',
+  envVarName: 'LOG_FORWARDING_SERVICE_URL',
+  enableAudit: true,
+  auditServiceName: 'log-forwarding',
+  fallbackTarget: 'https://192.168.0.62:8080',
+  healthPath: '/api/logforwarder/status',
+  targetSuffixToStrip: '/log-forwarding'
 });
 
 /**
@@ -530,6 +530,7 @@ registerProxyRoute({
   serviceName: 'TBIAM',
   envVarName: 'TBIAM_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.34:9001',
+  verifyAuth: true,
   productId: process.env.TBIAM_PRODUCT_ID,
   healthPath: '/health'
 });
@@ -582,9 +583,20 @@ registerProxyRoute({
   envVarName: 'TBNAC_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.61:9005',
   productId: process.env.TBNAC_PRODUCT_ID,
+  
   healthPath: '/'
 });
 
+/**
+ * TBA — no product license check
+ */
+registerProxyRoute({
+  route: '/auto',
+  serviceName: 'TBA',
+  envVarName: 'TBA_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.72:8443',
+  healthPath: '/auto/health',
+});
 /**
  * CHATBOT
  */
@@ -592,8 +604,9 @@ registerProxyRoute({
   route: '/mcp',
   serviceName: 'TBCHATBOT',
   envVarName: 'TBCHATBOT_SERVICE_URL',
-  fallbackTarget: 'https://192.168.0.72:5005',
-  healthPath: '/mcp/agent/health'
+  fallbackTarget: 'https://192.168.0.72:443',
+  healthPath: '/mcp/agent/health',
+  productId: process.env.ASTRA_AI_PRODUCT_ID,
 });
 
 /**
@@ -607,6 +620,15 @@ registerProxyRoute({
   productId: process.env.TBPATCH_PRODUCT_ID,
   healthPath: '/health'
 });
+
+// registerProxyRoute({
+//   route: '/aisoc',
+//   serviceName: 'AISOC',
+//   envVarName: 'AISOC_SERVICE_URL',
+//   fallbackTarget: 'https://192.168.0.19:8084',
+//   productId: process.env.AISOC_PRODUCT_ID,
+//   healthPath: '/health'
+// });
 
 /**
  * Gateway health
@@ -765,6 +787,8 @@ const createLicenseEndpoint = (
       eps: lic.eps_value,
       license_key: lic.license_key,
       storage_GB: lic.storage_value,
+      max_assets: lic.max_assets,
+      metadata: lic.metadata,
       created_at: lic.created_at,
       updated_at: lic.updated_at,
       timestamp: new Date().toISOString()
@@ -780,6 +804,41 @@ createLicenseEndpoint(
 createLicenseEndpoint(
   '/getLicenseSyslogInfo',
   'TBSYSLOG_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseUebaInfo',
+  'TBUEBA_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseSoarInfo',
+  'TBSOAR_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseVaInfo',
+  'TBVA_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseIamInfo',
+  'TBIAM_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicenseNacInfo',
+  'TBNAC_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicensePatchInfo',
+  'TBPATCH_PRODUCT_ID'
+);
+
+createLicenseEndpoint(
+  '/getLicensePamInfo',
+  'TBPAM_PRODUCT_ID'
 );
 
 module.exports = router;

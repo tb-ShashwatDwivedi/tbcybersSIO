@@ -2,11 +2,24 @@ const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
 const { asyncHandler } = require('../middleware/errorHandler');
 const authIntegration = require('../services/authIntegration');
+const iamRealmSettingsService = require('../services/iamRealmSettingsService');
 const logger = require('../utils/logger');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
+const { requireLdapConfigured } = require('../middleware/ldapMiddleware');
+const {
+  isLdapAuthConfigured,
+  listLdapProvidersPublic,
+  listLdapProvidersForDropdown
+} = require('../ldap/config');
+const mfaRoutes = require('../modules/mfa/mfa.routes');
+const mfaController = require('../modules/mfa/mfa.controller');
+
+mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 
 const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
+const { platformLicenseMiddleware } = require('../middleware/platformLicenseMiddleware');
+const { getUserTypeFromRoles } = require('../services/platformLicenseRoleValidation');
 
 const clientIpFromReq = (req) => {
   const forwardedForHeader = req.headers['x-forwarded-for'];
@@ -35,6 +48,8 @@ const validateRequest = (req, res, next) => {
 
 // Add JSON parsing middleware specifically for auth routes
 router.use(express.json({ limit: '10mb' }));
+
+router.use('/mfa', mfaRoutes);
 
 /**
  * Authentication Routes
@@ -66,6 +81,39 @@ router.get('/users',
   })
 );
 
+// Revoke all sessions for a user (admin only)
+router.post('/users/:userId/sessions/revoke',
+  verifyToken,
+  [
+    param('userId').isUUID().withMessage('Valid user ID is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    const { isAdmin } = await getUserTypeFromRoles(req.user.roles || []);
+
+    if (!isAdmin) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        code: 'ADMIN_REQUIRED',
+        message: 'Admin role required to revoke user sessions'
+      });
+    }
+
+    const result = await authIntegration.revokeAllUserSessions(userId);
+
+    logger.info('User sessions revoked via gateway', {
+      targetUserId: userId,
+      revokedBy: req.user.userId,
+      accountType: result.accountType,
+      revokedSessions: result.revokedSessions
+    });
+
+    res.json(result);
+  })
+);
+
 // Get basic user info by username
 router.get('/users/by-username/:username',
   [
@@ -85,17 +133,133 @@ router.get('/users/by-username/:username',
   })
 );
 
+// Update user by username (no auth required)
+router.put('/users/by-username/:username',
+  [
+    param('username').notEmpty().withMessage('Username is required'),
+    body('password').notEmpty().isLength({ min: 8 }).withMessage('Password must be at least 8 characters')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const { username } = req.params;
+    const { password } = req.body;
+
+    console.log('PUT /users/by-username/:username password update request:', { username });
+
+    const result = await authIntegration.updateUserByUsername(username, { password });
+
+    logger.info('User password updated by username via gateway', {
+      username,
+      userId: result.user?.user_id,
+      updatedBy: 'unauthenticated'
+    });
+
+    res.json(result);
+  })
+);
+
+
 // Realm picker for login UI (public)
 router.get('/sso/tbiam/realms',
   asyncHandler(async (req, res) => {
-    const result = authIntegration.listKeycloakRealmsForSelection();
+    const result = await authIntegration.listKeycloakRealmsForSelection();
     res.json(result);
+  })
+);
+
+// IAM realm settings management (authenticated)
+router.get('/sso/tbiam/realm-settings',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.listAllRealmSettings({
+      includeInactive: req.query.includeInactive === 'true'
+    });
+    res.json(result);
+  })
+);
+
+router.get('/sso/tbiam/realm-settings/:realm',
+  verifyToken,
+  [
+    param('realm').notEmpty().withMessage('Realm is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.getRealmSettingByName(req.params.realm);
+    res.json(result);
+  })
+);
+
+router.post('/sso/tbiam/realm-settings',
+  verifyToken,
+  [
+    body('realm').optional().trim(),
+    body('realmName').optional().trim(),
+    body('label').notEmpty().withMessage('label is required'),
+    body('clientId').notEmpty().withMessage('clientId is required'),
+    body('clientSecret').notEmpty().withMessage('clientSecret is required'),
+    body('redirectUri').notEmpty().withMessage('redirectUri is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const realmName = req.body.realm || req.body.realmName;
+    if (!realmName) {
+      return res.status(400).json({
+        success: false,
+        error: 'Validation failed',
+        details: [{ msg: 'realm is required', path: 'realm' }]
+      });
+    }
+    const result = await iamRealmSettingsService.createRealmSetting({
+      ...req.body,
+      realm: realmName
+    });
+    res.status(201).json(result);
+  })
+);
+
+router.put('/sso/tbiam/realm-settings/:realm',
+  verifyToken,
+  [
+    param('realm').notEmpty().withMessage('Realm is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.updateRealmSetting(req.params.realm, req.body);
+    res.json(result);
+  })
+);
+
+router.delete('/sso/tbiam/realm-settings/:realm',
+  verifyToken,
+  [
+    param('realm').notEmpty().withMessage('Realm is required')
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const result = await iamRealmSettingsService.deleteRealmSetting(req.params.realm);
+    res.json(result);
+  })
+);
+
+router.post('/sso/tbiam/realm-settings/refresh-cache',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    await iamRealmSettingsService.refreshIamRealmCache();
+    const result = await authIntegration.listKeycloakRealmsForSelection();
+    res.json({
+      success: true,
+      message: 'IAM realm cache refreshed',
+      realms: result.realms,
+      data: result.data
+    });
   })
 );
 
 // Get Keycloak SSO authorization URL (legacy)
 router.get('/sso/tbiam/url',
   asyncHandler(async (req, res) => {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const authUrl = authIntegration.getKeycloakAuthUrl();
     logger.info('Keycloak SSO URL generated');
     res.json({ authUrl, message: 'Keycloak SSO URL generated successfully' });
@@ -107,7 +271,7 @@ router.get('/sso/tbiam/login-url',
   asyncHandler(async (req, res) => {
     const realm = req.query.realm;
     const redirectUri = req.query.redirect_uri || req.query.redirectUri;
-    const payload = authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
+    const payload = await authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
     res.json(payload);
   })
 );
@@ -116,7 +280,7 @@ router.post('/sso/tbiam/login-url',
   asyncHandler(async (req, res) => {
     const realm = req.body.realm;
     const redirectUri = req.body.redirect_uri || req.body.redirectUri;
-    const payload = authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
+    const payload = await authIntegration.getKeycloakSsoLoginRedirect({ realm, redirectUri });
     res.json(payload);
   })
 );
@@ -158,6 +322,7 @@ router.post('/sso/tbiam/callback',
   ],
   asyncHandler(async (req, res) => {
     const { code } = req.body;
+    
     const result = await authIntegration.keycloakLogin(code, sessionMetaFromReq(req));
     logger.info('Keycloak SSO login successful via gateway', {
       userId: result.user?.user_id,
@@ -206,7 +371,7 @@ router.get('/sso/tbiam/logout-url',
       req.query.post_logout_redirect_uri || req.query.postLogoutRedirectUri;
     const idTokenHint = req.query.id_token_hint || req.query.idTokenHint;
     const realm = req.query.realm;
-    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+    const payload = await authIntegration.getKeycloakLogoutRedirectUrl({
       postLogoutRedirectUri,
       idTokenHint,
       realm
@@ -221,7 +386,7 @@ router.post('/sso/tbiam/logout-url',
       req.body.post_logout_redirect_uri || req.body.postLogoutRedirectUri;
     const idTokenHint = req.body.id_token_hint || req.body.idTokenHint;
     const realm = req.body.realm;
-    const payload = authIntegration.getKeycloakLogoutRedirectUrl({
+    const payload = await authIntegration.getKeycloakLogoutRedirectUrl({
       postLogoutRedirectUri,
       idTokenHint,
       realm
@@ -303,33 +468,86 @@ router.post('/register',
       roles,
       admin_id
     } = req.body;
-    console.log('req.body in register> ', req.body);
 
-    const result = await authIntegration.registerUser({
-      username,
-      email,
-      password,
-      user_contact,
-      first_name,
-      last_name,
-      user_active_status,
-      groups,
-      roles,
-      admin_id: admin_id || null,
-      ...sessionMetaFromReq(req)
-    });
+    try {
+      const result = await authIntegration.registerUser({
+        username,
+        email,
+        password,
+        user_contact,
+        first_name,
+        last_name,
+        user_active_status,
+        groups,
+        roles,
+        admin_id: admin_id || null,
+        ...sessionMetaFromReq(req)
+      });
 
-    logger.info('User registered via gateway', {
-      email,
-      username,
-      userId: result.user?.user_id
-    });
+      logger.info('User registered via gateway', {
+        email,
+        username,
+        userId: result.user?.user_id
+      });
 
-    res.status(201).json(result);
+      res.status(201).json(result);
+    } catch (error) {
+      if (
+        error.code === 'ADMIN_LICENSE_LIMIT_EXCEEDED'
+        || error.code === 'USER_LICENSE_LIMIT_EXCEEDED'
+      ) {
+        return res.status(error.status || 403).json({
+          success: false,
+          message: error.message
+        });
+      }
+
+      throw error;
+    }
   })
 );
 
-// User login — local credentials (username or email + password)
+/**
+ * Login dropdown: list AD/LDAP providers (public, no auth).
+ * Use returned id as ldapProviderId on POST /api/auth/login when useLdap=true.
+ */
+router.get(
+  '/ldap-providers',
+  asyncHandler((req, res) => {
+    const providers = listLdapProvidersForDropdown();
+    res.json({
+      success: true,
+      enabled: providers.length > 0,
+      multiProvider: providers.length > 1,
+      providers
+    });
+  })
+);
+
+// LDAP availability (no credentials) — extended detail for admin/diagnostics
+router.get(
+  '/ldap-status',
+  asyncHandler((req, res) => {
+    const providers = listLdapProvidersPublic();
+    const enabled = providers.length > 0;
+
+    res.json({
+      success: true,
+      ldap: {
+        enabled,
+        multiProvider: providers.length > 1,
+        providers,
+        /** @deprecated Use ldap.providers; kept for single-provider clients */
+        authMode: providers[0]?.authMode || null,
+        defaultRole: providers[0]?.defaultRole || null,
+        useGroupRoleMapping: providers[0]?.useGroupRoleMapping ?? false,
+        hasRoleMapping: providers[0]?.hasRoleMapping ?? false
+      }
+    });
+  })
+);
+
+// User login — local by default; set useLdap: true for Active Directory / LDAP
 router.post('/login',
   [
     body().custom((_, { req }) => {
@@ -345,6 +563,12 @@ router.post('/login',
       .if((value) => value && String(value).includes('@'))
       .isEmail()
       .withMessage('Invalid email format'),
+    body('ldapProviderId')
+      .optional()
+      .trim()
+      .isLength({ min: 1, max: 64 })
+      .matches(/^[a-z0-9][a-z0-9_-]*$/)
+      .withMessage('ldapProviderId must be a lowercase slug (a-z, 0-9, _, -)'),
     body('username')
       .optional()
       .trim()
@@ -360,9 +584,13 @@ router.post('/login',
     body('guac-totp').optional()
   ],
   validateRequest,
+  platformLicenseMiddleware(),
   asyncHandler(async (req, res) => {
-    const { email, password, username, guacTotp: guacTotpCamel } = req.body;
-    const loginUsername = username || email;
+    const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel, realm } = req.body;
+    // Local login resolves by user_name; email is optional (username-only is supported).
+    const loginUsername = useLdap
+      ? username
+      : (username || email);
     const guacTotpRaw = req.body['guac-totp'] ?? guacTotpCamel;
     const guacTotp =
       guacTotpRaw == null || String(guacTotpRaw).trim() === ''
@@ -379,6 +607,9 @@ router.post('/login',
       username: loginUsername,
       email,
       password,
+      useLdap,
+      ldapProviderId,
+      realm,
       guacTotp,
       tbpamForwardedFor,
       ...sessionMetaFromReq(req)
@@ -457,6 +688,7 @@ router.post('/refresh-token',
     res.json(result);
   })
 );
+
 
 // Change password
 router.post('/change-password',
@@ -647,5 +879,7 @@ router.delete('/:userId',
     res.json(result);
   })
 );
+
+// router.get('/mfa-details' , authIntegration.getMfaDetails(username))
 
 module.exports = router;

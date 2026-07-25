@@ -13,6 +13,8 @@ import {
   completeTbiamSso,
   persistTbiamLoginResponse,
   redirectByTbiamRoles,
+  getCyberSioLandingPathFromProfile,
+  readStoredUserProfile,
 } from "@tb/cybersio-platform-shared";
 
 export default function App() {
@@ -56,8 +58,10 @@ export default function App() {
           );
         }
         const res = await completeTbiamSso(pending);
-        persistTbiamLoginResponse(res);
-        window.location.href = "/cybersio";
+        persistTbiamLoginResponse(res.data);
+        window.location.href = getCyberSioLandingPathFromProfile(
+          readStoredUserProfile(),
+        );
       } catch (e) {
         // eslint-disable-next-line no-console
         console.error("TB IAM SSO complete failed:", e);
@@ -74,59 +78,17 @@ export default function App() {
     };
   }, [ssoHandshake]);
 
-  // console.log('prod env',process.env.REACT_APP_API_URL_ADI);
-
-  // Fetch configuration and set redirect path
-  // Re-run when authentication state changes so we redirect correctly after login
   useEffect(() => {
     if (ssoHandshake === "pending" || authLoading) return;
 
-    const fetchDashboardRedirect = async () => {
-      const configuration = await fetchConfig();
-      const config = JSON.parse(configuration?.Configuration || "[]");
-      const featureWithOne = config?.find(
-        (feature) => Object.values(feature)[0] === "1"
-      );
-      console.log('featureWithOne', featureWithOne);
+    if (!isAuthenticated) {
+      setRedirectPath("/login");
+      return;
+    }
 
-      const isConfiguration = config?.[0]?.siem?.comprehensive == "1";
-      const isDashboard = config?.[0]?.siem?.dashboard == "1";
-      const isSyslog = config?.[0]?.siem?.syslog == "1";
-
-      const siemWithOne = isConfiguration && (isDashboard || isSyslog);
-
-      const featureName = featureWithOne ? Object.keys(featureWithOne)[0] : null;
-
-      if (!isAuthenticated) {
-        setRedirectPath("/login");
-        return;
-      }
-
-      // Default authenticated landing
-      // let path = "/siem/dashboard";
-
-      // if (siemWithOne) {
-      //   if (isDashboard) {
-      //     path = '/siem/dashboard';
-      //   }
-      //   else if (isSyslog) {
-      //     path = '/siem/syslog/search';
-      //   }
-      // }
-      // else if (featureName) {
-      //   path = `/${featureName}`;
-      // }
-      // else if (featureName === 'nac') {
-      //   path = '/nac';
-      // }
-      // else if (featureName === 'logs') {
-      //   path = '/logs';
-      // }
-
-      setRedirectPath("/cybersio");
-    };
-
-    fetchDashboardRedirect();
+    setRedirectPath(
+      getCyberSioLandingPathFromProfile(readStoredUserProfile()),
+    );
   }, [isAuthenticated, ssoHandshake, authLoading]);
 
   if (ssoHandshake === "pending" || authLoading) {
@@ -142,8 +104,15 @@ export default function App() {
   }
 
   if (redirectPath === null) {
-    // Wait for the async function to complete before rendering the routes
-    return null; // Optionally, you can render a loading spinner or placeholder here
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-slate-100">
+        <div className="text-center space-y-3">
+          <div className="inline-block h-10 w-10 border-2 border-slate-500 border-t-blue-400 rounded-full animate-spin" />
+          <p className="text-sm">Loading CyberSIO…</p>
+          <p className="text-xs text-slate-400">Preparing your workspace.</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -185,5 +154,3 @@ export default function App() {
     </BrowserRouter>
   );
 }
-
-

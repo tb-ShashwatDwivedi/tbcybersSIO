@@ -24,7 +24,7 @@ export const bootstrap = lifecycles.bootstrap;
 export const mount = lifecycles.mount;
 export const unmount = lifecycles.unmount;
 
-export { userLogin, userSignup } from "./api/users/usersApi";
+export { userLogin, getLdapProviders, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
 export {
   getTbiamRealms,
   getTbiamAuthUrl,
@@ -88,6 +88,7 @@ export {
   Header as CommonHeader,
   Sidebar as CommonSidebar,
 } from "./components/Common/layout";
+export { default as RealmSelector } from "./components/Common/RealmSelector";
 export { default as DebouncedSearchBox } from "./components/Common/DebouncedSearchBox";
 export {
   CustomThemeProvider as SharedThemeProvider,
@@ -201,7 +202,17 @@ export { NAC_API } from "./pages/NAC/common/api";
 export { default as LinearIndeterminate } from "./pages/progressBar/ProgressBar";
 
 // config.js exports
-export { fetchConfig } from "./config";
+export { fetchConfig, parseConfiguration } from "./config";
+export {
+  isAiSocProductName,
+  readStoredUserProfile,
+  collectProfileProductKeys,
+  collectModuleProductKeys,
+  userProfileHasAiSoc,
+  userProfileHasOnlyAiSoc,
+  getCyberSioLandingPath,
+  getCyberSioLandingPathFromProfile,
+} from "./utils/aiSocAccess";
 
 // export resusable components
 export { default as LinearAccordion } from "./components/Common/LinearAccordion";

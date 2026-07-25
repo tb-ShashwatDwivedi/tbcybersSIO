@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bar, BarChart, Tooltip, XAxis, YAxis, ResponsiveContainer, Cell } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis, ResponsiveContainer, Cell } from 'recharts'
 import Card from "../Common/Card";
 import InfoPopover from '../reusables/InfoPopover';
 // Function to format date ticks in IST 24-hour format
@@ -44,7 +44,7 @@ const formatYTick = (value) => {
     }
     return value;
 };
-function BarChartComp({ showPopover = false, popoverContent = '', data = [], xAxisKey, yAxisKey, color = '#22c55e', height = 250, barSize = 12, title = "", onBarClick = () => { }, type = "dateAndTime", compact = false }) {
+function BarChartComp({ styles={}, showPopover = false, popoverContent = '', data = [], xAxisKey, yAxisKey, color = '#22c55e', height = 250, barSize = 12, title = "", onBarClick = () => { }, type = "dateAndTime", compact = false }) {
 
     const hasData = Array.isArray(data) && data.length > 0;
     const titleClassName = compact ? "text-base font-semibold theme-text-primary" : "text-lg font-semibold theme-text-primary";
@@ -73,6 +73,13 @@ function BarChartComp({ showPopover = false, popoverContent = '', data = [], xAx
             {hasData ? (
                 <ResponsiveContainer width="100%" height={height}>
                         <BarChart data={data} barCategoryGap="30%">
+                            {
+                                styles?.cartisian && 
+                                <CartesianGrid
+                                    stroke="var(--border-primary)"
+                                    strokeDasharray="3 3"
+                                />
+                            }
                             <XAxis
                                 dataKey={xAxisKey}
                                 tick={{ fill: 'var(--text-secondary)', fontSize: axisFontSize }}
@@ -103,9 +110,11 @@ function BarChartComp({ showPopover = false, popoverContent = '', data = [], xAx
                                     color: 'black'
                                 }}
                             />
-                            <Bar dataKey={yAxisKey} fill={color} barSize={barSize} onClick={(data, index) => onBarClick(data, index)}>
-                                {data.map((_, index) => (
-                                    <Cell key={index} cursor="pointer" />
+                            <Bar radius={styles?.radius  || [0,0,0,0]} dataKey={yAxisKey} barSize={barSize} onClick={(data, index) => onBarClick(data, index)}>
+                                {data.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} cursor="pointer"  fill={Array.isArray(color)
+        ? color[index % color.length]
+        : color} />
                                 ))}
                             </Bar>
 

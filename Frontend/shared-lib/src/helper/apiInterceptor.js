@@ -2,6 +2,10 @@ import axios from 'axios';
 import { getToken } from './getToken';
 import Swal from 'sweetalert2';
 import { getBackendAPI } from '../config/getBackendAPI';
+import {
+    isBackendConnectionError,
+    replaceUrlOrigin,
+} from '../config/resolveHaUrl';
 import { waitUntilSessionHydrated } from './sessionHydrationGate';
 
 // Create axios instance with default configuration
@@ -39,6 +43,21 @@ const getAccessTokenLocal = () => {
 const getRefreshTokenLocal = () => {
     try {
         return localStorage.getItem('refresh_token');
+    } catch (_) { return null; }
+};
+
+const isValidPamToken = (value) => {
+    if (value == null || typeof value !== 'string') return false;
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    const normalized = trimmed.toLowerCase();
+    return normalized !== 'undefined' && normalized !== 'null';
+};
+
+const getPamTokenLocal = () => {
+    try {
+        const raw = localStorage.getItem('pam_token');
+        return isValidPamToken(raw) ? raw.trim() : null;
     } catch (_) { return null; }
 };
 
@@ -280,10 +299,8 @@ api.interceptors.request.use(
             config.headers.Authorization = `Bearer ${token}`;
         }
         // Add pam_token header if present
-        
         try {
-            const pamToken = localStorage.getItem('pam_token');
-            // console.log("pamToken " , pamToken);
+            const pamToken = getPamTokenLocal();
             if (pamToken) {
                 config.headers['tbpam_token'] = pamToken;
             }
@@ -323,8 +340,15 @@ api.interceptors.response.use(
         }
 
         // 401 handling with single refresh + queued retries
-        if ( error.response?.status === 401 && !originalRequest._retry) {
-            if (isRefreshing) {
+        if (error.response?.status === 401 && !originalRequest._retry) {
+            if (getPamTokenLocal()) {
+                processQueue(error, null);
+                isRefreshing = false;
+                forceLogoutRedirect();
+                return Promise.reject(error);
+            }
+
+            if (isRefreshing) {``
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
                 }).then((newToken) => {
@@ -351,8 +375,28 @@ api.interceptors.response.use(
             }
         }
 
-        // Handle different types of errors
-        // handleApiError(error);
+        if (
+            isBackendConnectionError(error) &&
+            !originalRequest._haRetry &&
+            originalRequest.url
+        ) {
+            const previousBackend = localStorage.getItem('BACKEND_URL') || '';
+            originalRequest._haRetry = true;
+
+            try {
+                const nextBackend = await getBackendAPI(true);
+                if (nextBackend && nextBackend !== previousBackend) {
+                    originalRequest.url = replaceUrlOrigin(
+                        originalRequest.url,
+                        previousBackend,
+                        nextBackend
+                    );
+                    return api(originalRequest);
+                }
+            } catch (retryError) {
+                console.error('Backend HA failover failed:', retryError);
+            }
+        }
 
         return Promise.reject(error);
     }

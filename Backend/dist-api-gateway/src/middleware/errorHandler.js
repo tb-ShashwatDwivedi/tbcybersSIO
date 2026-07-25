@@ -11,7 +11,9 @@ const errorConverter = (err, req, res, next) => {
   if (!(error instanceof ApiError)) {
     const statusCode = error.statusCode || error.status || httpStatus.INTERNAL_SERVER_ERROR;
     const message = error.message || httpStatus[statusCode];
-    error = new ApiError(statusCode, message, false, err.stack);
+    const hasExplicitStatus = error.statusCode != null || error.status != null;
+    const isOperational = error.isOperational === true || hasExplicitStatus;
+    error = new ApiError(statusCode, message, isOperational, err.stack, err.code || null);
   }
 
   next(error);

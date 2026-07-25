@@ -7,18 +7,30 @@ const {
   isAccessTokenSessionValid,
   isRefreshTokenSessionValid,
   touchUserSession,
-  trimActiveSessionsForNewLogin
+  trimActiveSessionsForNewLogin,
+  getSessionRemainingSeconds
 } = require('./userSessionValidation');
 const {
   getSessionLifetimeSeconds,
   getAccessTokenExpiresIn,
   getRefreshTokenExpiresIn
 } = require('../utils/sessionTimeout');
+const { getRealmSessionLifetimeSeconds } = require('../utils/realmSessionTimeout');
 const { getServiceUrl, isServiceHealthy } = require('./ServiceDiscovery');
 const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
+const { getHealthyServiceTarget } = require('../utils/healthyServiceTarget');
 const { query } = require('../database/db');
+const { getPrimaryDatabase } = require('../config/ha_config');
+const { getUserTypeFromRoles } = require('./platformLicenseRoleValidation');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const ldapAuthService = require('./ldap/ldapAuthService');
+const { isLdapAuthConfigured } = require('../ldap/config');
+const { log } = require('console');
+const { ApiError } = require('../middleware/errorHandler');
+const mfaService = require('../modules/mfa/mfa.service');
+const tbiamIntegration = require('./tbiamIntegration');
+const profileService = require('./profileService');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -149,6 +161,12 @@ const buildCurrentUserResponse = async (user, decoded, accountType) => {
       formatted.iam_roles = ssoIdpTbiamRoles;
     }
   }
+
+  formatted.roles = resolveDisplayRoleNames({
+    userRoles: formatted.roles,
+    rbacClaims,
+    rbacProfile: rbacCatalogProfile
+  });
 
   return {
     success: true,
@@ -423,6 +441,51 @@ const expandEquivalentRoles = (roles = []) => {
   return [...expanded];
 };
 
+const isNumericRoleToken = (role) => /^\d+$/.test(String(role ?? '').trim());
+
+/**
+ * Prefer RBAC catalog role names for API responses / localStorage (not numeric role ids).
+ */
+const resolveDisplayRoleNames = ({
+  userRoles = [],
+  rbacClaims = null,
+  rbacProfile = null
+} = {}) => {
+  const rbacNames = rbacClaims?.roleNames?.length
+    ? rbacClaims.roleNames
+    : (rbacProfile?.roles_summary || [])
+      .map((summary) => summary?.role_name)
+      .filter(Boolean);
+
+  if (rbacNames.length) {
+    return expandEquivalentRoles(rbacNames);
+  }
+
+  const idToName = new Map(
+    (rbacProfile?.roles_summary || [])
+      .filter((summary) => summary?.role_id != null && summary?.role_name)
+      .map((summary) => [String(summary.role_id), summary.role_name])
+  );
+
+  const sourceRoles = Array.isArray(userRoles) ? userRoles : [];
+  const resolved = sourceRoles
+    .map((role) => {
+      const token = String(role ?? '').trim();
+      if (!token) return null;
+      if (isNumericRoleToken(token) && idToName.has(token)) {
+        return idToName.get(token);
+      }
+      return isNumericRoleToken(token) ? null : role;
+    })
+    .filter(Boolean);
+
+  if (resolved.length) {
+    return expandEquivalentRoles(resolved);
+  }
+
+  return expandEquivalentRoles(sourceRoles.filter((role) => !isNumericRoleToken(role)));
+};
+
 const tbiamRoleListsEqual = (storedRoles, tokenRoles) => {
   const a = normalizeTbiamRoleNameList(
     (Array.isArray(storedRoles) ? storedRoles : []).filter(isTbiamCatalogRoleName)
@@ -434,6 +497,18 @@ const tbiamRoleListsEqual = (storedRoles, tokenRoles) => {
 const httpsAgent = new (require('https').Agent)({ rejectUnauthorized: false });
 
 const getRbacServiceBaseUrl = async () => {
+  const target = await getHealthyServiceTarget({
+    serviceName: 'RBAC',
+    envVarName: 'RBAC_SERVICE_URL',
+    fallbackTarget: 'https://localhost:5003',
+    healthPath: '/health',
+    targetSuffixToStrip: '/api/v1/rbac'
+  });
+
+  if (target) {
+    return target;
+  }
+
   try {
     if (await isServiceHealthy('rbac')) return getServiceUrl('rbac');
   } catch (e) {
@@ -497,6 +572,23 @@ const syncSsoRolesToRbacCatalog = async ({ ssoUserId, realm, keycloakId, usernam
 //   return jwt.sign(payload, secret, { expiresIn });
 // };
 
+const loadUserProfilesForAuth = async (user, accountType = 'local') => {
+  if (accountType === 'sso') {
+    return [];
+  }
+
+  try {
+    return await profileService.getUserProfilesSummary(user.user_id);
+  } catch (error) {
+    logger.warn('Failed to fetch user profiles for auth', {
+      userId: user.user_id,
+      accountType,
+      error: error.message,
+    });
+    return [];
+  }
+};
+
 const generateToken = (sessionData) => {
   const payload = {
     user_id: sessionData.user_id,
@@ -519,6 +611,7 @@ const generateToken = (sessionData) => {
         ? sessionData.keycloak_client_roles
         : {},
     auth_provider: sessionData.auth_provider || null,
+    user_profiles: Array.isArray(sessionData.user_profiles) ? sessionData.user_profiles : [],
 
     // IMPORTANT
     session_id: sessionData.session_id,
@@ -528,10 +621,11 @@ const generateToken = (sessionData) => {
   const secret = process.env.JWT_SECRET || 'supersecretkey';
 
   const expiresIn =
-    (process.env.JWT_EXPIRY && String(process.env.JWT_EXPIRY).trim()) ||
-    getAccessTokenExpiresIn() ||
-    process.env.JWT_EXPIRES_IN ||
-    '15m';
+    sessionData.session_lifetime_seconds ??
+    ((process.env.JWT_EXPIRY && String(process.env.JWT_EXPIRY).trim()) ||
+      getAccessTokenExpiresIn() ||
+      process.env.JWT_EXPIRES_IN ||
+      '15m');
 
   return jwt.sign(payload, secret, { expiresIn });
 };
@@ -556,9 +650,10 @@ const generateRefreshToken = (sessionData) => {
     'refreshsecretkey';
 
   const expiresIn =
-    getRefreshTokenExpiresIn() ||
-    process.env.JWT_REFRESH_EXPIRES_IN ||
-    '7d';
+    sessionData.session_lifetime_seconds ??
+    (getRefreshTokenExpiresIn() ||
+      process.env.JWT_REFRESH_EXPIRES_IN ||
+      '7d');
 
   return jwt.sign(payload, secret, { expiresIn });
 };
@@ -759,21 +854,11 @@ const parseJsonEnvObject = (raw, fallback = {}) => {
   }
 };
 
-let cachedIamRealmClients = null;
+const iamRealmSettingsService = require('./iamRealmSettingsService');
 
-const getIamRealmClientsMap = () => {
-  if (cachedIamRealmClients) return cachedIamRealmClients;
-  cachedIamRealmClients = parseJsonEnvObject(process.env.IAM_REALM_CLIENTS, {});
-  return cachedIamRealmClients;
-};
+const getIamRealmClientsMap = () => iamRealmSettingsService.getIamRealmClientsMap();
 
-const getDefaultIamRealm = () => {
-  const fromList = String(process.env.IAM_REALMS || '')
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean)[0];
-  return fromList || process.env.IAM_REALM || 'master';
-};
+const getDefaultIamRealm = () => iamRealmSettingsService.getDefaultIamRealm();
 
 const parseRedirectUriAllowlist = () => {
   const raw =
@@ -810,29 +895,10 @@ const resolveIamRedirectUri = (requestedUri, realmKey) => {
 };
 
 /**
- * Realm list for login dropdown (from IAM_REALMS env; never throws).
+ * Realm list for login dropdown (from iam_realm_settings DB; env fallback; never throws).
  */
-const listKeycloakRealmsForSelection = () => {
-  const labels = parseJsonEnvObject(process.env.IAM_REALM_LABELS, {});
-  const realmsRaw = process.env.IAM_REALMS || process.env.IAM_REALM || 'master';
-  const realmNames = String(realmsRaw)
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean);
-
-  const realms = realmNames.map((realm) => ({
-    realm,
-    name: realm,
-    id: realm,
-    label: labels[realm] || realm
-  }));
-
-  return {
-    success: true,
-    realms,
-    data: { realms }
-  };
-};
+const listKeycloakRealmsForSelection = (options) =>
+  iamRealmSettingsService.listKeycloakRealmsForSelection(options);
 
 const getKeycloakConfig = (options = {}) => {
   const realmKey = String(options.realm || getDefaultIamRealm()).trim();
@@ -902,7 +968,8 @@ const getKeycloakAuthUrl = (options = {}) => {
   return `${kc.baseUrl}/realms/${kc.realm}/protocol/openid-connect/auth?${params.toString()}`;
 };
 
-const getKeycloakSsoLoginRedirect = (options = {}) => {
+const getKeycloakSsoLoginRedirect = async (options = {}) => {
+  await iamRealmSettingsService.ensureIamRealmCacheFresh();
   const authUrl = getKeycloakAuthUrl(options);
   const kc = getKeycloakConfig(options);
   return {
@@ -919,6 +986,7 @@ const getKeycloakSsoLoginRedirect = (options = {}) => {
  */
 const exchangeCodeForTokens = async (code, options = {}) => {
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const config = getKeycloakConfig(options);
     const tokenUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/token`;
 
@@ -938,7 +1006,7 @@ const exchangeCodeForTokens = async (code, options = {}) => {
       })
     });
 
-    logger.info('Keycloak tokens exchanged successfully');
+    logger.info('tbiam tokens exchanged successfully');
     return response.data;
   } catch (error) {
     logger.error('Failed to exchange code for tokens', { error: error.message });
@@ -1040,7 +1108,7 @@ const getKeycloakUserInfo = async (accessToken, options = {}) => {
     return response.data;
   } catch (error) {
     const status = error.response?.status;
-    logger.warn('Keycloak userinfo request failed; falling back to JWT claims', {
+    logger.warn('tbiam userinfo request failed; falling back to JWT claims', {
       realm: config.realm,
       baseUrl: config.baseUrl,
       status,
@@ -1050,7 +1118,7 @@ const getKeycloakUserInfo = async (accessToken, options = {}) => {
     const fromToken = keycloakUserFromAccessToken(accessToken, config.clientId);
     if (fromToken) return fromToken;
 
-    logger.error('Failed to get Keycloak user info', { error: error.message, status });
+    logger.error('Failed to get tbiam user info', { error: error.message, status });
     const err = new Error(
       status === 401
         ? 'Keycloak userinfo unauthorized — check IAM_REALM_CLIENTS secret and IAM_BASE_URL (issuer port)'
@@ -1274,7 +1342,10 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     }
   }
 
-  const { session } = await createUserSession(user, reqMeta);
+  const sessionTimeout = await getRealmSessionLifetimeSeconds({ ...user, realm }, { forceRefresh: true });
+  const { session } = await createUserSession(user, reqMeta, {
+    sessionLifetimeSeconds: sessionTimeout.seconds
+  });
   const sessionPayload = {
     ...user,
     session_id: session.session_id,
@@ -1286,7 +1357,8 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     keycloak_realm_roles: user.keycloak_realm_roles || [],
     keycloak_client_roles: user.keycloak_client_roles || {},
     iam_access_token: tokens.access_token,
-    iam_refresh_token: tokens.refresh_token || null
+    iam_refresh_token: tokens.refresh_token || null,
+    session_lifetime_seconds: sessionTimeout.seconds
   };
 
   let rbacCatalogExternalUserProfile = null;
@@ -1308,6 +1380,7 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   sessionPayload.rbac_permissions = rbacClaims.permissions;
   sessionPayload.roles = mergedRoles;
   sessionPayload.iam_roles = tbiamRoles;
+  sessionPayload.user_profiles = await loadUserProfilesForAuth(user, 'sso');
 
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);
@@ -1316,6 +1389,12 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
 
   const formattedUser = formatUser({
     ...user,
+    roles: resolveDisplayRoleNames({
+      userRoles: sessionPayload.roles,
+      rbacClaims,
+      rbacProfile: rbacCatalogExternalUserProfile
+    }),
+    iam_roles: sessionPayload.iam_roles,
     rbac_role_names: sessionPayload.rbac_role_names,
     rbac_permissions: sessionPayload.rbac_permissions
   });
@@ -1327,6 +1406,7 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     realm,
     token,
     refreshToken,
+    sessionTimeout,
     idToken: tokens.id_token || null,
     keycloakAccessToken: tokens.access_token,
     keycloakRefreshToken: tokens.refresh_token,
@@ -1336,7 +1416,8 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     role_name: sessionPayload.rbac_role_names,
     rbacCatalogExternalUserProfile,
     user: formattedUser,
-    data: formattedUser
+    data: formattedUser,
+    user_profiles: sessionPayload.user_profiles,
   };
 };
 
@@ -1368,6 +1449,7 @@ const consumePendingSsoResult = (pendingId) => {
  */
 const keycloakLogin = async (code, reqMeta = {}, options = {}) => {
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const kcOpts = { ...options };
     if (options.state) {
       const decoded = decodeSsoState(options.state);
@@ -1403,6 +1485,7 @@ const keycloakLogin = async (code, reqMeta = {}, options = {}) => {
  */
 const refreshKeycloakToken = async (refreshToken) => {
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const config = getKeycloakConfig();
     const tokenUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/token`;
 
@@ -1472,7 +1555,8 @@ const resolveKeycloakLogoutOptions = (options = {}) => {
 /**
  * Browser OIDC logout URL (RP-initiated logout).
  */
-const getKeycloakLogoutRedirectUrl = (options = {}) => {
+const getKeycloakLogoutRedirectUrl = async (options = {}) => {
+  await iamRealmSettingsService.ensureIamRealmCacheFresh();
   const postLogoutRedirectUri =
     options.postLogoutRedirectUri ||
     options.post_logout_redirect_uri ||
@@ -1510,6 +1594,7 @@ const keycloakLogout = async (refreshToken, options = {}) => {
   }
 
   try {
+    await iamRealmSettingsService.ensureIamRealmCacheFresh();
     const config = resolveKeycloakLogoutOptions(options);
     const logoutUrl = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/logout`;
 
@@ -1662,34 +1747,31 @@ const getAllRoles = async () => {
 // ==============================
 // PLATFORM LICENSE CHECK (LOCKED)
 // ==============================
-const hasAdminRole = (roles = []) => roles.some(
-  (role) => String(role).toLowerCase() === 'admin'
-);
+const buildLicenseLimitError = (isAdmin) => {
+  const err = new Error(isAdmin ? 'Admin license limit exceeded' : 'User license limit exceeded');
+  err.status = 403;
+  err.code = isAdmin ? 'ADMIN_LICENSE_LIMIT_EXCEEDED' : 'USER_LICENSE_LIMIT_EXCEEDED';
+  return err;
+};
 
-const platformLicenseMiddleware = async (roles = []) => {
-  const usersCountResult = await query(
-    `SELECT COUNT(*)::INT AS total_users FROM users`,
-    []
+const assertPlatformLicenseForRegistration = async (client, isAdmin) => {
+  const usersCountResult = await client.query(
+    `SELECT COUNT(*)::INT AS total_users FROM users`
   );
-  console.log("usersCountResult in platformLicenseMiddleware>>>>>>>", usersCountResult.rows?.[0]?.total_users);
 
-  // Bootstrap case: no users created yet, skip platform limits.
   if ((usersCountResult.rows?.[0]?.total_users || 0) === 0) {
-    return;
+    return { skipLicenseUpdate: true };
   }
 
-  const result = await query(
+  const licenseResult = await client.query(
     `SELECT max_admins, current_admins, max_users, current_users
      FROM platform_license
      WHERE status IN ('active','validated')
      LIMIT 1
-     FOR UPDATE`,
-    [],
-    { isWrite: true }
+     FOR UPDATE`
   );
-  console.log("result in platformLicenseMiddleware>>>>>>>", result.rows?.[0]);
 
-  if (result.rowCount === 0) {
+  if (licenseResult.rowCount === 0) {
     const err = new Error('No active platform license found');
     err.status = 403;
     throw err;
@@ -1700,49 +1782,84 @@ const platformLicenseMiddleware = async (roles = []) => {
     current_admins,
     max_users,
     current_users
-  } = result.rows[0];
-
-  const isAdmin = hasAdminRole(Array.isArray(roles) ? roles : []);
+  } = licenseResult.rows[0];
 
   if (isAdmin) {
     if (max_admins !== null && current_admins >= max_admins) {
-      const err = new Error('Admin limit exceeded');
-      err.status = 403;
-      throw err;
+      throw buildLicenseLimitError(true);
     }
-  } else {
-    if (max_users !== null && current_users >= max_users) {
-      const err = new Error('User limit exceeded');
-      err.status = 403;
-      throw err;
-    }
+  } else if (max_users !== null && current_users >= max_users) {
+    throw buildLicenseLimitError(false);
   }
+
+  return { skipLicenseUpdate: false };
 };
 
+const incrementPlatformLicenseUsage = async (client, isAdmin) => {
+  const column = isAdmin ? 'current_admins' : 'current_users';
+  await client.query(
+    `UPDATE platform_license
+     SET ${column} = ${column} + 1,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE status IN ('active','validated')`
+  );
 
-// ==============================
-// UPDATE LICENSE USAGE
-// ==============================
-const updateLicenseUsage = async (roles = []) => {
-  const isAdmin = hasAdminRole(Array.isArray(roles) ? roles : []);
+  logger.info('Platform license usage incremented', {
+    licenseBucket: isAdmin ? 'admin' : 'user',
+    column
+  });
+};
+
+const decrementPlatformLicenseUsage = async (isAdmin, licenseId = null) => {
+  const column = isAdmin ? 'current_admins' : 'current_users';
+  const sql = licenseId
+    ? `UPDATE platform_license
+       SET ${column} = GREATEST(${column} - 1, 0),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1`
+    : `UPDATE platform_license
+       SET ${column} = GREATEST(${column} - 1, 0),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE status IN ('active','validated')`;
+
+  await query(sql, licenseId ? [licenseId] : [], { isWrite: true });
+};
+
+/**
+ * Enforce license limits when a user receives their first role (e.g. LDAP user after update).
+ */
+const assertPlatformLicenseSlotAvailable = async (isAdmin) => {
+  const licenseResult = await query(
+    `SELECT id, max_admins, current_admins, max_users, current_users, enforcement_mode
+     FROM platform_license
+     WHERE status IN ('active', 'validated')
+       AND start_date <= NOW()
+       AND grace_end_date >= NOW()
+     ORDER BY updated_at DESC
+     LIMIT 1
+     FOR UPDATE`,
+    [],
+    { isWrite: true }
+  );
+
+  if (licenseResult.rowCount === 0) {
+    const err = new Error('No active platform license found');
+    err.status = 403;
+    err.code = 'PLATFORM_LICENSE_NOT_ACTIVE';
+    throw err;
+  }
+
+  const lic = licenseResult.rows[0];
 
   if (isAdmin) {
-    await query(
-      `UPDATE platform_license
-       SET current_admins = current_admins + 1,
-           updated_at = CURRENT_TIMESTAMP`,
-      [],
-      { isWrite: true }
-    );
-  } else {
-    await query(
-      `UPDATE platform_license
-       SET current_users = current_users + 1,
-           updated_at = CURRENT_TIMESTAMP`,
-      [],
-      { isWrite: true }
-    );
+    if (lic.max_admins != null && lic.current_admins >= lic.max_admins) {
+      throw buildLicenseLimitError(true);
+    }
+  } else if (lic.max_users != null && lic.current_users >= lic.max_users) {
+    throw buildLicenseLimitError(false);
   }
+
+  return lic;
 };
 
 const fetchUserRoleNames = async (userId) => {
@@ -1754,6 +1871,12 @@ const fetchUserRoleNames = async (userId) => {
     [userId]
   );
   return rows.map((row) => row.role_name);
+};
+
+const resolveIsAdminFromRoles = async (roles = []) => {
+  if (!Array.isArray(roles) || roles.length === 0) return false;
+  const { isAdmin } = await getUserTypeFromRoles(roles);
+  return isAdmin;
 };
 
 /**
@@ -1891,149 +2014,152 @@ const registerUser = async (userData) => {
     }
 
     const hashedPassword = await hashPassword(password);
+    const { isAdmin } = await getUserTypeFromRoles(roles);
 
-    // ==============================
-    // BEGIN TRANSACTION
-    // ==============================
-    await query('BEGIN', [], { isWrite: true });
+    const primaryPool = await getPrimaryDatabase();
+    const client = await primaryPool.connect();
 
-    // ==============================
-    // LICENSE CHECK (LOCK ROW)
-    // ==============================
-    await platformLicenseMiddleware(roles);
+    try {
+      await client.query('BEGIN');
 
-    // ==============================
-    // CHECK SOFT-DELETED USER
-    // ==============================
-    const existingDeleted = await query(
-      `SELECT user_id FROM users WHERE user_email = $1 AND is_deleted = true LIMIT 1`,
-      [email]
-    );
+      const licenseState = await assertPlatformLicenseForRegistration(client, isAdmin);
 
-    let user;
-    let userId;
-
-    if (existingDeleted.rowCount > 0) {
-      const updateUserQuery = `
-        UPDATE users 
-        SET user_name = $1,
-            password = $2,
-            user_contact = $3,
-            first_name = $4,
-            last_name = $5,
-            user_active_status = $6,
-            is_deleted = false,
-            updated_at = CURRENT_TIMESTAMP,
-            admin_id = $8
-        WHERE user_email = $7 AND is_deleted = true
-        RETURNING *;
-      `;
-
-      const userResult = await query(updateUserQuery, [
-        username,
-        hashedPassword,
-        user_contact,
-        first_name,
-        last_name,
-        user_active_status,
-        email,
-        admin_id
-      ], { isWrite: true });
-
-      user = userResult.rows[0];
-      userId = user.user_id;
-
-      await query(`DELETE FROM user_roles WHERE user_id = $1`, [userId], { isWrite: true });
-      await query(`DELETE FROM user_role_groups WHERE user_id = $1`, [userId], { isWrite: true });
-
-    } else {
-      const insertUserQuery = `
-        INSERT INTO users 
-        (user_name, user_email, password, user_contact, first_name, last_name, user_active_status, admin_id, realm)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'local')
-        RETURNING *;
-      `;
-
-      const userResult = await query(insertUserQuery, [
-        username,
-        email,
-        hashedPassword,
-        user_contact,
-        first_name,
-        last_name,
-        user_active_status,
-        admin_id
-      ], { isWrite: true });
-
-      user = userResult.rows[0];
-      userId = user.user_id;
-    }
-
-    // ==============================
-    // ROLE & GROUP ASSIGNMENT
-    // ==============================
-    const userGroups = [];
-    const userRoles = [];
-
-    for (const roleName of roles) {
-      const roleResult = await query(
-        `INSERT INTO roles (role_name)
-         VALUES ($1)
-         ON CONFLICT (role_name) DO UPDATE SET role_name = EXCLUDED.role_name
-         RETURNING role_id, role_name`,
-        [roleName],
-        { isWrite: true }
+      const existingDeleted = await client.query(
+        `SELECT user_id FROM users WHERE user_email = $1 AND is_deleted = true LIMIT 1`,
+        [email]
       );
 
-      const roleId = roleResult.rows[0].role_id;
+      let user;
+      let userId;
 
-      await query(
-        `INSERT INTO user_roles (user_id, role_id)
-         VALUES ($1, $2)
-         ON CONFLICT DO NOTHING`,
-        [userId, roleId],
-        { isWrite: true }
+      if (existingDeleted.rowCount > 0) {
+        const updateUserQuery = `
+          UPDATE users 
+          SET user_name = $1,
+              password = $2,
+              user_contact = $3,
+              first_name = $4,
+              last_name = $5,
+              user_active_status = $6,
+              is_deleted = false,
+              updated_at = CURRENT_TIMESTAMP,
+              admin_id = $8
+          WHERE user_email = $7 AND is_deleted = true
+          RETURNING *;
+        `;
+
+        const userResult = await client.query(updateUserQuery, [
+          username,
+          hashedPassword,
+          user_contact,
+          first_name,
+          last_name,
+          user_active_status,
+          email,
+          admin_id
+        ]);
+
+        user = userResult.rows[0];
+        userId = user.user_id;
+
+        await client.query(`DELETE FROM user_roles WHERE user_id = $1`, [userId]);
+        await client.query(`DELETE FROM user_role_groups WHERE user_id = $1`, [userId]);
+      } else {
+        const insertUserQuery = `
+          INSERT INTO users 
+          (user_name, user_email, password, user_contact, first_name, last_name, user_active_status, admin_id, realm)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'local')
+          RETURNING *;
+        `;
+
+        const userResult = await client.query(insertUserQuery, [
+          username,
+          email,
+          hashedPassword,
+          user_contact,
+          first_name,
+          last_name,
+          user_active_status,
+          admin_id
+        ]);
+
+        user = userResult.rows[0];
+        userId = user.user_id;
+      }
+
+      const userGroups = [];
+      const userRoles = [];
+
+      for (const roleName of roles) {
+        const roleResult = await client.query(
+          `INSERT INTO roles (role_name)
+           VALUES ($1)
+           ON CONFLICT (role_name) DO UPDATE SET role_name = EXCLUDED.role_name
+           RETURNING role_id, role_name`,
+          [roleName]
+        );
+
+        const roleId = roleResult.rows[0].role_id;
+
+        await client.query(
+          `INSERT INTO user_roles (user_id, role_id)
+           VALUES ($1, $2)
+           ON CONFLICT DO NOTHING`,
+          [userId, roleId]
+        );
+
+        userRoles.push(roleName);
+      }
+
+      if (!licenseState.skipLicenseUpdate) {
+        await incrementPlatformLicenseUsage(client, isAdmin);
+      }
+
+      await client.query('COMMIT');
+
+      await createTbpamUserSafe({
+        username,
+        password,
+        disabled: user_active_status === false
+      });
+
+      user.roles = userRoles;
+      user.groups = userGroups;
+
+      const sessionTimeout = await getRealmSessionLifetimeSeconds(user, { forceRefresh: true });
+      const { session } = await createUserSession(
+        user,
+        {
+          deviceInfo: userData.deviceInfo || null,
+          ipAddress: userData.ipAddress || null
+        },
+        { sessionLifetimeSeconds: sessionTimeout.seconds }
       );
+      const sessionPayload = {
+        ...user,
+        session_id: session.session_id,
+        jwt_id: session.jwt_id,
+        session_lifetime_seconds: sessionTimeout.seconds
+      };
 
-      userRoles.push(roleName);
+      const token = generateToken(sessionPayload);
+      const refreshToken = generateRefreshToken(sessionPayload);
+
+      return {
+        message: 'User created successfully',
+        token,
+        refreshToken,
+        sessionTimeout,
+        user: formatUser(user)
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
     }
-
-    // ==============================
-    // UPDATE LICENSE USAGE
-    // ==============================
-    await updateLicenseUsage(roles);
-
-    // ==============================
-    // COMMIT
-    // ==============================
-    await query('COMMIT', [], { isWrite: true });
-
-    user.roles = userRoles;
-    user.groups = userGroups;
-
-    const { session } = await createUserSession(user, {
-      deviceInfo: userData.deviceInfo || null,
-      ipAddress: userData.ipAddress || null
-    });
-    const sessionPayload = {
-      ...user,
-      session_id: session.session_id,
-      jwt_id: session.jwt_id
-    };
-
-    const token = generateToken(sessionPayload);
-    const refreshToken = generateRefreshToken(sessionPayload);
-
-    return {
-      message: 'User created successfully',
-      token,
-      refreshToken,
-      user: formatUser(user)
-    };
 
   } catch (error) {
-    await query('ROLLBACK', [], { isWrite: true }).catch(() => {});
-
     logger.error('Failed to register user', {
       error: error.message,
       email: userData?.email,
@@ -2266,9 +2392,10 @@ const registerUser = async (userData) => {
  * User login
  */
 
-const createUserSession = async (user, reqMeta = {}) => {
+const createUserSession = async (user, reqMeta = {}, sessionOptions = {}) => {
   const jwtId = crypto.randomUUID();
-  const sessionLifetimeSeconds = getSessionLifetimeSeconds();
+  const sessionLifetimeSeconds =
+    sessionOptions.sessionLifetimeSeconds ?? getSessionLifetimeSeconds();
   const sso = isSsoAccount(user);
 
   await query('BEGIN', [], { isWrite: true });
@@ -2338,20 +2465,179 @@ const revokeUserSession = async (userId, sessionId, accountType = 'local') => {
 };
 
 /**
- * Issue JWT session tokens after successful authentication.
+ * Revoke all active CyberSIO gateway sessions for a user (local or SSO).
+ * SSO users also trigger TBIAM logout-all when keycloak_id is available.
+ */
+const revokeAllUserSessions = async (userId) => {
+  const normalizedUserId = String(userId || '').trim();
+  if (!normalizedUserId) {
+    const err = new Error('User ID is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const localUser = await query(
+    `SELECT user_id
+     FROM users
+     WHERE user_id = $1::uuid
+       AND is_deleted = false
+     LIMIT 1`,
+    [normalizedUserId]
+  );
+
+  if (localUser.rowCount > 0) {
+    const revokeResult = await query(
+      `UPDATE user_sessions
+       SET is_active = false,
+           revoked = true,
+           last_seen = CURRENT_TIMESTAMP
+       WHERE user_id = $1::uuid
+         AND is_active = true
+         AND revoked = false`,
+      [normalizedUserId],
+      { isWrite: true }
+    );
+
+    logger.info('Revoked all local user sessions', {
+      userId: normalizedUserId,
+      revokedSessions: revokeResult.rowCount
+    });
+
+    return {
+      message: 'All sessions revoked successfully',
+      userId: normalizedUserId,
+      accountType: 'local',
+      revokedSessions: revokeResult.rowCount
+    };
+  }
+
+  const ssoUser = await query(
+    `SELECT sso_user_id, keycloak_id, realm
+     FROM sso_users
+     WHERE sso_user_id = $1::uuid
+       AND is_deleted = false
+     LIMIT 1`,
+    [normalizedUserId]
+  );
+
+  if (ssoUser.rowCount === 0) {
+    const err = new Error('User not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const { keycloak_id: keycloakId, realm } = ssoUser.rows[0];
+
+  const revokeResult = await query(
+    `UPDATE sso_user_sessions
+     SET is_active = false,
+         revoked = true,
+         last_seen = CURRENT_TIMESTAMP
+     WHERE sso_user_id = $1::uuid
+       AND is_active = true
+       AND revoked = false`,
+    [normalizedUserId],
+    { isWrite: true }
+  );
+
+  let keycloakLogout = null;
+  if (keycloakId) {
+    try {
+      keycloakLogout = await tbiamIntegration.logoutAllSessions(
+        keycloakId,
+        {},
+        realm ? { realm } : {}
+      );
+    } catch (error) {
+      logger.warn('TBIAM logout all sessions failed (gateway sessions still revoked)', {
+        userId: normalizedUserId,
+        keycloakId,
+        realm,
+        error: error.message
+      });
+      keycloakLogout = { ok: false, error: error.message };
+    }
+  }
+
+  logger.info('Revoked all SSO user sessions', {
+    userId: normalizedUserId,
+    revokedSessions: revokeResult.rowCount,
+    keycloakId: keycloakId || null
+  });
+
+  return {
+    message: 'All sessions revoked successfully',
+    userId: normalizedUserId,
+    accountType: 'sso',
+    revokedSessions: revokeResult.rowCount,
+    keycloakLogout
+  };
+};
+
+/**
+ * After password validation, gate CyberSIO MFA (local/LDAP only).
+ */
+const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
+  const mfaUser = await mfaService.getUserForMfaGate(user.user_id);
+  if (!mfaUser) {
+    return null;
+  }
+
+  const decision = await mfaService.evaluatePostPasswordAuth({
+    user: mfaUser,
+    authProvider: loginOptions.useLdap ? 'ldap' : 'local',
+    credentials,
+    loginOptions,
+  });
+
+  if (!decision.required) {
+    return null;
+  }
+
+  if (decision.enrollmentRequired) {
+    return {
+      message: 'MFA enrollment required',
+      mfaEnrollmentRequired: true,
+      mfaRequired: false,
+      mfaPurpose: decision.mfaPurpose,
+      mfaToken: decision.mfaToken,
+    };
+  }
+
+  return {
+    message: 'MFA verification required',
+    mfaRequired: true,
+    mfaEnrollmentRequired: false,
+    mfaPurpose: decision.mfaPurpose,
+    mfaToken: decision.mfaToken,
+  };
+};
+
+/**
+ * Issue JWT session tokens after successful authentication (local, LDAP, or SSO-provisioned).
  */
 const finalizeUserLogin = async (user, credentials, options = {}) => {
-  const { tbpamToken = null, tbpamresponse = null } = options;
+  const { useLdap = false, tbpamToken = null, tbpamresponse = null } = options;
 
   const sessionMeta = {
     deviceInfo: credentials.deviceInfo || null,
     ipAddress: credentials.ipAddress || null
   };
-  const { session } = await createUserSession(user, sessionMeta);
+  const sessionTimeout = await getRealmSessionLifetimeSeconds(
+    {
+      ...user,
+      realm: user.realm || credentials.realm || user.keycloak_realm
+    },
+    { forceRefresh: true }
+  );
+  const { session } = await createUserSession(user, sessionMeta, {
+    sessionLifetimeSeconds: sessionTimeout.seconds
+  });
   const sessionPayload = {
     ...user,
     session_id: session.session_id,
-    jwt_id: session.jwt_id
+    jwt_id: session.jwt_id,
+    session_lifetime_seconds: sessionTimeout.seconds
   };
 
   let rbacCatalogExternalUserProfile = null;
@@ -2374,6 +2660,7 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
   sessionPayload.rbac_permissions = rbacClaims.permissions;
   sessionPayload.roles = mergedRoles;
   sessionPayload.iam_roles = expandEquivalentRoles(mergeRoleNames(user.iam_roles, mergedRoles));
+  sessionPayload.user_profiles = await loadUserProfilesForAuth(user, 'local');
 
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);
@@ -2383,27 +2670,71 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
     adminId: user.admin_id,
     email: user.user_email,
     username: user.user_name,
+    useLdap,
+    sessionTimeout,
     tbpamTokenAvailable: !!tbpamToken,
     rbacCatalogProfileAvailable: !!rbacCatalogExternalUserProfile
+  });
+
+  const responseUser = formatUser({
+    ...user,
+    roles: resolveDisplayRoleNames({
+      userRoles: mergedRoles,
+      rbacClaims,
+      rbacProfile: rbacCatalogExternalUserProfile
+    }),
+    iam_roles: sessionPayload.iam_roles
   });
 
   return {
     message: 'Login successful',
     token,
     refreshToken,
+    sessionTimeout,
     tbpamToken,
     rbacCatalogExternalUserProfile,
-    user: formatUser(user),
-    tbpamresponse
+    user: responseUser,
+    tbpamresponse,
+    user_profiles: sessionPayload.user_profiles,
   };
+};
+
+/**
+ * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
+ */
+const loginLdapUser = async (credentials) => {
+  if (!isLdapAuthConfigured()) {
+    const err = new Error('LDAP is not configured');
+    err.status = 503;
+    throw err;
+  }
+
+  const loginUsername = credentials.username || credentials.email;
+  const user = await ldapAuthService.authenticateLdapUser({
+    username: loginUsername,
+    password: credentials.password,
+    ldapProviderId: credentials.ldapProviderId,
+    email: credentials.email
+  });
+
+  const mfaBlock = await gateMfaIfRequired(user, credentials, { useLdap: true });
+  if (mfaBlock) {
+    return mfaBlock;
+  }
+
+  return finalizeUserLogin(user, credentials, { useLdap: true });
 };
 
 const loginUser = async (credentials) => {
   try {
-    const { username, password, guacTotp, tbpamForwardedFor } = credentials;
+    const { username, password, useLdap, guacTotp, tbpamForwardedFor } = credentials;
     let user;
     let tbpamToken = null;
     let tbpamresponse = null;
+
+    if (useLdap) {
+      return loginLdapUser(credentials);
+    }
 
     {
 
@@ -2427,6 +2758,7 @@ const loginUser = async (credentials) => {
             u.password,
             u.user_active_status,
             u.admin_id,
+            u.realm,
             COALESCE(
               array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
               '{}'::text[]
@@ -2441,7 +2773,7 @@ const loginUser = async (credentials) => {
          LEFT JOIN user_roles ur ON u.user_id = ur.user_id
          LEFT JOIN roles r ON ur.role_id = r.role_id
          WHERE u.user_name = $1 AND u.is_deleted = false
-         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id`,
+         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm`,
         [username]
       );
 
@@ -2482,11 +2814,21 @@ const loginUser = async (credentials) => {
       }
     }
 
-    return finalizeUserLogin(user, credentials, { tbpamToken, tbpamresponse });
+    const mfaBlock = await gateMfaIfRequired(user, credentials, {
+      useLdap: false,
+      tbpamToken,
+      tbpamresponse,
+    });
+    if (mfaBlock) {
+      return mfaBlock;
+    }
+
+    return finalizeUserLogin(user, credentials, { useLdap: false, tbpamToken, tbpamresponse });
   } catch (error) {
     logger.error('Failed to login user', {
       error: error.message,
-      email: credentials.email
+      email: credentials.email,
+      useLdap: credentials.useLdap || false
     });
     throw error;
   }
@@ -2567,6 +2909,17 @@ const refreshToken = async (refreshTokenStr, authToken) => {
 
     await touchUserSession(userId, sessionId, accountType);
 
+    const remainingSessionSeconds = await getSessionRemainingSeconds(
+      userId,
+      sessionId,
+      accountType
+    );
+    if (remainingSessionSeconds < 1) {
+      const err = new Error('Session has expired');
+      err.status = 401;
+      throw err;
+    }
+
     let accessDecoded = {};
     if (authToken) {
       try {
@@ -2576,6 +2929,50 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       }
     }
 
+    let rbacCatalogExternalUserProfile = null;
+    try {
+      if (accountType === 'sso') {
+        const profileBody = await fetchRbacCatalogSsoUserProfile(
+          user.sso_user_id || user.user_id,
+          user.realm || accessDecoded.realm || accessDecoded.keycloak_realm
+        );
+        if (profileBody?.success && profileBody.data) {
+          rbacCatalogExternalUserProfile = profileBody.data;
+        }
+      } else {
+        const profileBody = await fetchRbacCatalogExternalUserProfile(user.user_name);
+        if (profileBody?.success && profileBody.data) {
+          rbacCatalogExternalUserProfile = profileBody.data;
+        }
+      }
+    } catch (e) {
+      logger.warn('RBAC catalog profile fetch failed during token refresh', {
+        error: e.message,
+        userId: user.user_id,
+        accountType
+      });
+    }
+
+    const rbacClaims = extractRbacClaims(rbacCatalogExternalUserProfile);
+    const mergedRoles = expandEquivalentRoles(
+      mergeRoleNames(
+        mergeRoleNames(user.roles, accessDecoded.roles),
+        rbacClaims.roleNames
+      )
+    );
+    const iamRoles = expandEquivalentRoles(
+      mergeRoleNames(
+        mergeRoleNames(user.iam_roles, accessDecoded.iam_roles),
+        mergedRoles
+      )
+    );
+    const rbacRoleNames = rbacClaims.roleNames.length
+      ? rbacClaims.roleNames
+      : (accessDecoded.role_name || accessDecoded.rbac_role_names || []);
+    const rbacPermissions = rbacClaims.permissions.length
+      ? rbacClaims.permissions
+      : (accessDecoded.permissions || accessDecoded.rbac_permissions || []);
+
     const sessionPayload = {
       ...user,
       session_id: sessionId,
@@ -2583,23 +2980,50 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       account_type: accountType,
       auth_provider: accountType === 'sso' ? 'keycloak' : null,
       realm: user.realm || accessDecoded.realm || accessDecoded.keycloak_realm || null,
-      iam_roles: accessDecoded.iam_roles || user.iam_roles || [],
-      rbac_role_names: accessDecoded.role_name || accessDecoded.rbac_role_names || [],
-      rbac_permissions: accessDecoded.permissions || accessDecoded.rbac_permissions || []
+      roles: mergedRoles,
+      iam_roles: iamRoles,
+      rbac_role_names: rbacRoleNames,
+      rbac_permissions: rbacPermissions,
+      keycloak_realm_roles:
+        accessDecoded.keycloak_realm_roles || user.keycloak_realm_roles || [],
+      keycloak_client_roles:
+        accessDecoded.keycloak_client_roles || user.keycloak_client_roles || {},
+      session_lifetime_seconds: remainingSessionSeconds
     };
+
+    if (accountType === 'sso') {
+      sessionPayload.user_profiles = Array.isArray(accessDecoded.user_profiles)
+        ? accessDecoded.user_profiles
+        : [];
+    } else {
+      sessionPayload.user_profiles = await loadUserProfilesForAuth(user, accountType);
+    }
 
     const newToken = generateToken(sessionPayload);
     const newRefreshToken = generateRefreshToken(sessionPayload);
 
     logger.info('Token refreshed successfully', { userId: user.user_id });
 
+    const responseUser = formatUser({
+      ...user,
+      roles: resolveDisplayRoleNames({
+        userRoles: mergedRoles,
+        rbacClaims,
+        rbacProfile: rbacCatalogExternalUserProfile
+      }),
+      iam_roles: iamRoles
+    });
+
     return {
       message: 'Token refreshed successfully',
       token: newToken,
       refreshToken: newRefreshToken,
-      user: formatUser(user)
+      user: responseUser,
+      user_profiles: sessionPayload.user_profiles,
     };
   } catch (error) {
+    console.log("errror in refreshToken:::::", error);
+    
     logger.error('Failed to refresh token', { error: error.message });
     if (error.status) {
       throw error;
@@ -2710,6 +3134,46 @@ const changePassword = async (token, oldPassword, newPassword) => {
 const getUserBasicInfoByUsername = async (username) => {
   const normalized = String(username || '').trim();
   if (!normalized) {
+    throw new ApiError(400, 'Username is required');
+  }
+
+  let userResult;
+  try {
+    userResult = await query(
+      `SELECT user_id, user_email, created_at
+       FROM users
+       WHERE user_name = $1 AND is_deleted = false
+       LIMIT 1`,
+      [normalized]
+    );
+  } catch (error) {
+    logger.error('Failed to get user basic info by username', {
+      error: error.message,
+      username: normalized
+    });
+    throw error;
+  }
+
+  const user = userResult.rows[0];
+  if (!user) {
+    throw new ApiError(404, 'User not found');
+  }
+
+  logger.info('User basic info retrieved', { username: normalized, userId: user.user_id });
+
+  return {
+    message: 'User basic info retrieved',
+    user: formatUserBasic(user)
+  };
+};
+
+
+/**
+ * Update user by username (no auth token required).
+ */
+const updateUserByUsername = async (username, userData = {}) => {
+  const normalized = String(username || '').trim();
+  if (!normalized) {
     const err = new Error('Username is required');
     err.status = 400;
     throw err;
@@ -2717,33 +3181,90 @@ const getUserBasicInfoByUsername = async (username) => {
 
   try {
     const userResult = await query(
-      `SELECT user_id, user_email, created_at
+      `SELECT user_id, user_name, user_email, user_active_status
        FROM users
        WHERE user_name = $1 AND is_deleted = false
        LIMIT 1`,
       [normalized]
     );
 
-    const user = userResult.rows[0];
-    if (!user) {
+    const existing = userResult.rows[0];
+    if (!existing) {
       const err = new Error('User not found');
       err.status = 404;
       throw err;
     }
 
-    logger.info('User basic info retrieved', { username: normalized, userId: user.user_id });
-
-    return {
-      message: 'User basic info retrieved',
-      user: formatUserBasic(user)
+    const mergedData = {
+      username: userData.username !== undefined ? userData.username : existing.user_name,
+      email: userData.email !== undefined ? userData.email : existing.user_email,
+      user_active_status:
+        userData.user_active_status !== undefined
+          ? userData.user_active_status
+          : existing.user_active_status
     };
+
+    if (userData.password !== undefined) mergedData.password = userData.password;
+    if (userData.roles !== undefined) mergedData.roles = userData.roles;
+
+    return updateUser(existing.user_id, mergedData, null);
   } catch (error) {
     if (error.status) throw error;
-    logger.error('Failed to get user basic info by username', {
+    logger.error('Failed to update user by username', {
       error: error.message,
       username: normalized
     });
     throw error;
+  }
+};
+
+/**
+ * User Management UI expects roles as RBAC catalog role ids (e.g. "124").
+ * Merge catalog mappings when gateway user_roles is empty or holds legacy role names.
+ */
+const enrichUsersWithRbacCatalogRoleIds = async (users) => {
+  if (!Array.isArray(users) || users.length === 0) return users;
+
+  try {
+    const rbacUrl = await getRbacServiceBaseUrl();
+    const response = await axios.get(
+      `${rbacUrl}/api/v1/rbac/catalog/external-user-role-mappings`,
+      {
+        params: { limit: 500 },
+        timeout: 15000,
+        headers: { Accept: 'application/json' },
+        httpsAgent
+      }
+    );
+
+    const mappings = response.data?.data?.mappings ?? response.data?.mappings ?? [];
+    const rolesByUsername = new Map();
+
+    for (const mapping of mappings) {
+      const username = String(mapping?.external_user_id || '').trim();
+      const roleId = mapping?.role_id;
+      if (!username || roleId == null || Number.isNaN(Number(roleId))) continue;
+      if (!rolesByUsername.has(username)) rolesByUsername.set(username, []);
+      rolesByUsername.get(username).push(String(roleId));
+    }
+
+    return users.map((user) => {
+      const gatewayRoles = Array.isArray(user.roles) ? user.roles.filter(Boolean) : [];
+      const hasCatalogRoleIds = gatewayRoles.some(
+        (role) => !Number.isNaN(Number(role)) && Number(role) > 0
+      );
+      if (hasCatalogRoleIds) return user;
+
+      const catalogRoles = rolesByUsername.get(user.user_name);
+      if (!catalogRoles?.length) return user;
+
+      return { ...user, roles: catalogRoles };
+    });
+  } catch (error) {
+    logger.warn('Failed to enrich users with RBAC catalog role ids', {
+      error: error.message
+    });
+    return users;
   }
 };
 
@@ -2771,7 +3292,9 @@ const getAllUsers = async () => {
              u.user_active_status,
              u.is_deleted,
              u.created_at,
-             u.updated_at
+             u.updated_at,
+             u.totp_enabled,
+             u.totp_verified_at
       FROM users u
       LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
       LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
@@ -2788,15 +3311,24 @@ const getAllUsers = async () => {
       GROUP BY u.user_id, u.user_name, u.user_email,
                u.user_contact, u.first_name, u.last_name,
                u.user_active_status, u.is_deleted,
-               u.created_at, u.updated_at, u.admin_id
+               u.created_at, u.updated_at, u.admin_id,
+               u.totp_enabled, u.totp_verified_at
       ORDER BY u.created_at DESC;
     `;
     const result = await query(sql);
-    
+    const userIds = (result.rows || []).map((row) => row.user_id);
+    const profilesByUserId = await profileService.getProfilesSummaryByUserIds(userIds);
+    let users = (result.rows || []).map((row) => ({
+      ...mfaService.mapUserMfaStatusField(row),
+      user_profiles: profilesByUserId.get(row.user_id) || [],
+    }));
+
+    users = await enrichUsersWithRbacCatalogRoleIds(users);
+
     logger.info('All users retrieved successfully', {
-      userCount: result.rows?.length || 0
+      userCount: users.length
     });
-    return { users: result.rows };
+    return { users };
   } catch (error) {
     logger.error('Failed to get all users', { error: error.message });
     throw error;
@@ -2866,6 +3398,255 @@ const normalizeForwardedFor = (forwardedFor) => {
   if (forwardedFor == null || String(forwardedFor).trim() === '') return null;
   const first = String(forwardedFor).split(',')[0].trim();
   return first.replace(/^::ffff:/i, '') || null;
+};
+
+const resolveGatewayBaseUrl = () => {
+  const explicit = (process.env.TBPAM_GATEWAY_BASE_URL || '').trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+
+  const port = Number(process.env.PORT) || 9007;
+  const protocol = (process.env.HTTPS_KEY && process.env.HTTPS_CERT) ? 'https' : 'http';
+  return `${protocol}://127.0.0.1:${port}`;
+};
+
+const extractTbpamAuthToken = (response) => {
+  if (!response) return null;
+  if (typeof response === 'string') return response;
+  if (typeof response.authToken === 'string') return response.authToken;
+  if (response.data?.authToken) return response.data.authToken;
+  if (typeof response.data === 'string') return response.data;
+  return null;
+};
+
+const resolveTbpamAdminToken = async () => {
+  const staticToken = (process.env.TBPAM_ADMIN_TOKEN || '').trim();
+  if (staticToken) return staticToken;
+
+  const coreUsername = (process.env.TBPAM_CORE_USERNAME || '').trim();
+  const corePassword = process.env.TBPAM_CORE_PASSWORD;
+  if (!coreUsername || corePassword == null || corePassword === '') {
+    logger.warn('TBPAM user sync skipped: no TBPAM_ADMIN_TOKEN or TBPAM_CORE credentials configured');
+    return null;
+  }
+
+  const tokenResponse = await getTbpamToken(coreUsername, corePassword, {
+    forwardedFor: '127.0.0.1',
+    nonFatal: true
+  });
+  return extractTbpamAuthToken(tokenResponse);
+};
+
+/**
+ * Best-effort TBPAM user provisioning via gateway POST /v1/tbpam/users.
+ * Never throws — registration must succeed even when TBPAM is unavailable.
+ */
+const createTbpamUserSafe = async ({ username, password, disabled = false }) => {
+  if ((process.env.TBPAM_SYNC_ON_REGISTER || 'true').toLowerCase() === 'false') {
+    return { synced: false, reason: 'disabled' };
+  }
+
+  try {
+    const tbpamToken = await resolveTbpamAdminToken();
+    if (!tbpamToken) {
+      return { synced: false, reason: 'no_admin_token' };
+    }
+
+    const url = `${resolveGatewayBaseUrl()}/v1/tbpam/users`;
+    const requestOptions = {
+      method: 'POST',
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        tbpam_token: tbpamToken
+      },
+      data: {
+        username,
+        disabled: Boolean(disabled),
+        attributes: {},
+        password
+      },
+      timeout: 20000,
+      validateStatus: () => true
+    };
+
+    if (url.startsWith('https://')) {
+      requestOptions.httpsAgent = httpsAgent;
+    }
+
+    const response = await axios(requestOptions);
+
+    if (response.status >= 200 && response.status < 300) {
+      logger.info('TBPAM user created during registration', {
+        username,
+        status: response.status
+      });
+      return { synced: true, status: response.status, data: response.data };
+    }
+
+    logger.warn('TBPAM user creation returned non-success status', {
+      username,
+      status: response.status,
+      message: response.data?.message || response.statusText
+    });
+    return {
+      synced: false,
+      reason: 'api_error',
+      status: response.status,
+      data: response.data
+    };
+  } catch (error) {
+    logger.error('TBPAM user creation failed during registration (non-fatal)', {
+      username,
+      error: error.message
+    });
+    return { synced: false, reason: 'exception', error: error.message };
+  }
+};
+
+/**
+ * Best-effort TBPAM password sync via gateway PUT /v1/tbpam/users/:username.
+ * Never throws — user update must succeed even when TBPAM is unavailable.
+ */
+const updateTbpamUserPasswordSafe = async ({ username, password }) => {
+  if ((process.env.TBPAM_SYNC_ON_UPDATE || 'true').toLowerCase() === 'false') {
+    return { synced: false, reason: 'disabled' };
+  }
+
+  const tbpamUsername = String(username || '').trim();
+  if (!tbpamUsername || !password) {
+    return { synced: false, reason: 'missing_fields' };
+  }
+
+  try {
+    const tbpamToken = await resolveTbpamAdminToken();
+    if (!tbpamToken) {
+      return { synced: false, reason: 'no_admin_token' };
+    }
+
+    const url = `${resolveGatewayBaseUrl()}/v1/tbpam/users/${encodeURIComponent(tbpamUsername)}`;
+    const requestOptions = {
+      method: 'PUT',
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        tbpam_token: tbpamToken
+      },
+      data: {
+        username: tbpamUsername,
+        attributes: {},
+        password
+      },
+      timeout: 20000,
+      validateStatus: () => true
+    };
+
+    if (url.startsWith('https://')) {
+      requestOptions.httpsAgent = httpsAgent;
+    }
+
+    const response = await axios(requestOptions);
+
+    if (response.status >= 200 && response.status < 300) {
+      logger.info('TBPAM user password updated', {
+        username: tbpamUsername,
+        status: response.status
+      });
+      return { synced: true, status: response.status, data: response.data };
+    }
+
+    logger.warn('TBPAM password update returned non-success status', {
+      username: tbpamUsername,
+      status: response.status,
+      message: response.data?.message || response.statusText
+    });
+    return {
+      synced: false,
+      reason: 'api_error',
+      status: response.status,
+      data: response.data
+    };
+  } catch (error) {
+    logger.error('TBPAM password update failed (non-fatal)', {
+      username: tbpamUsername,
+      error: error.message
+    });
+    return { synced: false, reason: 'exception', error: error.message };
+  }
+};
+
+/**
+ * Best-effort TBPAM user removal via gateway DELETE /v1/tbpam/users/:username.
+ * Never throws — user deletion must succeed even when TBPAM is unavailable.
+ */
+const deleteTbpamUserSafe = async ({ username, jwtToken }) => {
+  if ((process.env.TBPAM_SYNC_ON_DELETE || 'true').toLowerCase() === 'false') {
+    return { synced: false, reason: 'disabled' };
+  }
+
+  const tbpamUsername = String(username || '').trim();
+  if (!tbpamUsername) {
+    return { synced: false, reason: 'missing_username' };
+  }
+
+  try {
+    const tbpamToken = await resolveTbpamAdminToken();
+    if (!tbpamToken) {
+      return { synced: false, reason: 'no_admin_token' };
+    }
+
+    const url = `${resolveGatewayBaseUrl()}/v1/tbpam/users/${encodeURIComponent(tbpamUsername)}`;
+    const headers = {
+      Accept: 'application/json',
+      tbpam_token: tbpamToken
+    };
+
+    const bearer = String(jwtToken || '').trim();
+    if (bearer) {
+      headers.Authorization = bearer.startsWith('Bearer ') ? bearer : `Bearer ${bearer}`;
+    }
+
+    const requestOptions = {
+      method: 'DELETE',
+      url,
+      headers,
+      timeout: 20000,
+      validateStatus: () => true
+    };
+
+    if (url.startsWith('https://')) {
+      requestOptions.httpsAgent = httpsAgent;
+    }
+
+    const response = await axios(requestOptions);
+
+    if (response.status >= 200 && response.status < 300) {
+      logger.info('TBPAM user deleted', {
+        username: tbpamUsername,
+        status: response.status
+      });
+      return { synced: true, status: response.status, data: response.data };
+    }
+
+    logger.warn('TBPAM user deletion returned non-success status', {
+      username: tbpamUsername,
+      status: response.status,
+      message: response.data?.message || response.statusText
+    });
+    return {
+      synced: false,
+      reason: 'api_error',
+      status: response.status,
+      data: response.data
+    };
+  } catch (error) {
+    logger.error('TBPAM user deletion failed (non-fatal)', {
+      username: tbpamUsername,
+      error: error.message
+    });
+    return { synced: false, reason: 'exception', error: error.message };
+  }
 };
 
 /**
@@ -3000,16 +3781,35 @@ const updateUser = async (userId, userData, token) => {
     await query('BEGIN', [], { isWrite: true });
 
     const existingRoleNames = await fetchUserRoleNames(userId);
-    const targetRoles = userData?.roles !== undefined
-      ? userData.roles
+    const rolesToAssign = userData?.roles !== undefined
+      ? (Array.isArray(userData.roles) ? userData.roles : [])
       : existingRoleNames;
 
-    const wasAdmin = hasAdminRole(existingRoleNames);
-    const willBeAdmin = hasAdminRole(Array.isArray(targetRoles) ? targetRoles : []);
+    const hadRoles = existingRoleNames.length > 0;
+    const hasRoles = rolesToAssign.length > 0;
 
-    const licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
+    const wasAdmin = hadRoles ? await resolveIsAdminFromRoles(existingRoleNames) : false;
+    const willBeAdmin = hasRoles ? await resolveIsAdminFromRoles(rolesToAssign) : false;
 
-    let hashedPassword = null;
+    let licenseRow = null;
+
+    if (!hadRoles && hasRoles) {
+      licenseRow = await assertPlatformLicenseSlotAvailable(willBeAdmin);
+    } else if (hadRoles && !hasRoles) {
+      licenseRow = await query(
+        `SELECT id FROM platform_license
+         WHERE status IN ('active', 'validated')
+         ORDER BY updated_at DESC
+         LIMIT 1
+         FOR UPDATE`,
+        [],
+        { isWrite: true }
+      ).then((r) => r.rows[0] || null);
+    } else if (hadRoles && hasRoles && wasAdmin !== willBeAdmin) {
+      licenseRow = await assertPlatformLicenseForRoleChange(wasAdmin, willBeAdmin);
+    }
+
+    let hashedPassword = null;      
     if (password) {
       hashedPassword = await hashPassword(password);
     }
@@ -3038,16 +3838,15 @@ const updateUser = async (userId, userData, token) => {
     if (userResult.rowCount === 0) {
       await query('ROLLBACK', [], { isWrite: true });
       const err = new Error('User not found');
-      err.status = 404;
+      err.status = 404;    
       throw err;
     }
 
     // Clear old roles
     await query(`DELETE FROM user_roles WHERE user_id = $1`, [userId], { isWrite: true });
 
-    // Reassign new roles
+    // Reassign new roles (RBAC catalog role ids as strings, resolved via getUserTypeFromRoles)
     const assignedRoles = [];
-    const rolesToAssign = Array.isArray(targetRoles) ? targetRoles : [];
     for (const roleName of rolesToAssign) {
       const roleInsert = await query(
         `INSERT INTO roles (role_name)
@@ -3070,9 +3869,40 @@ const updateUser = async (userId, userData, token) => {
       );
     }
 
-    await adjustPlatformLicenseAfterRoleChange(licenseRow, wasAdmin, willBeAdmin);
+    if (!hadRoles && hasRoles) {
+      if (willBeAdmin) {
+        await query(
+          `UPDATE platform_license
+           SET current_admins = current_admins + 1,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [licenseRow.id],
+          { isWrite: true }
+        );
+      } else {
+        await query(
+          `UPDATE platform_license
+           SET current_users = current_users + 1,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [licenseRow.id],
+          { isWrite: true }
+        );
+      }
+    } else if (hadRoles && !hasRoles) {
+      await decrementPlatformLicenseUsage(wasAdmin, licenseRow?.id);
+    } else {
+      await adjustPlatformLicenseAfterRoleChange(licenseRow, wasAdmin, willBeAdmin);
+    }
 
     await query('COMMIT', [], { isWrite: true });
+
+    if (password) {
+      await updateTbpamUserPasswordSafe({
+        username: userResult.rows[0].user_name,
+        password
+      });
+    }
 
     logger.info('User updated successfully', {
       userId,
@@ -3106,6 +3936,9 @@ const deleteUser = async (userId, roles, token) => {
   try {
     await query('BEGIN', [], { isWrite: true });
 
+    const existingRoleNames = await fetchUserRoleNames(userId);
+    const isAdmin = await resolveIsAdminFromRoles(existingRoleNames);
+
     const result = await query(
       `UPDATE users
        SET is_deleted = true, updated_at = CURRENT_TIMESTAMP
@@ -3121,18 +3954,20 @@ const deleteUser = async (userId, roles, token) => {
       throw err;
     }
 
-    const hasAdminRole = Array.isArray(roles)
-      && roles.some((role) => String(role).toLowerCase() === 'admin');
-
     await query(
       `UPDATE platform_license
-       SET ${hasAdminRole ? 'current_admins' : 'current_users'} = GREATEST(${hasAdminRole ? 'current_admins' : 'current_users'} - 1, 0),
+       SET ${isAdmin ? 'current_admins' : 'current_users'} = GREATEST(${isAdmin ? 'current_admins' : 'current_users'} - 1, 0),
            updated_at = CURRENT_TIMESTAMP`,
       [],
       { isWrite: true }
     );
 
     await query('COMMIT', [], { isWrite: true });
+
+    await deleteTbpamUserSafe({
+      username: result.rows[0].user_name,
+      jwtToken: token
+    });
 
     logger.info('User deleted successfully', {
       userId,
@@ -3150,6 +3985,36 @@ const deleteUser = async (userId, roles, token) => {
       userId
     });
     throw error;
+  }
+};
+
+
+const getMfaDetails = async (username) => {
+  try {
+    let result = null
+    if (!username) {
+    result = await query(
+      `SELECT count(totp_enabled) FROM users WHERE totp_enabled = true`,
+     []
+    );
+    }
+
+    result = await query(
+      `SELECT count(totp_enabled) FROM users WHERE totp_enabled = true`,
+      [username]
+    );
+
+    return {
+      message: 'mfa details fetched successfully',
+      user: result.rows[0]
+    };
+  } catch (error) {
+    console.log(error);
+    return {
+      message: 'mfa details not found',
+    };
+
+
   }
 };
 
@@ -3250,13 +4115,17 @@ module.exports = {
   getAuthServiceUrl,
   getAllRoles,
   registerUser,
+  getUserTypeFromRoles,
   loginUser,
+  loginLdapUser,
   logoutUser,
   refreshToken,
   changePassword,
   revokeUserSession,
+  revokeAllUserSessions,
   getAllUsers,
   getUserBasicInfoByUsername,
+  updateUserByUsername,
   getTbpamToken,
   updateUserStatus,
   updateUser,
@@ -3276,5 +4145,7 @@ module.exports = {
   getKeycloakLogoutRedirectUrl,
   revokeGatewaySessionFromAuthHeader,
   keycloakLogout,
-  keycloakRopcLogin
+  keycloakRopcLogin,
+  finalizeUserLogin,
+  getMfaDetails,
 };

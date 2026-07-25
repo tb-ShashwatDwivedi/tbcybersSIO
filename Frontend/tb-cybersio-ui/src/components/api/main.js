@@ -9,6 +9,8 @@ export const API = {
     SIEM_MITRE_ATTACK: "/tbsiem/threatDetection/mitreDashboard",
     GET_VA_DASHBOARD_STATS: '/api/v1/scannerdashboardsummary',
     VA_DASHBOARD_TOTAL_SCANS: '/api/v1/scannertimeline',
+    VA_CYBERSIO_SCANNER_SUMMARY: '/api/v1/cybersioscannersummary',
+    VA_TOP_VULNERABLE_ASSETS: '/api/v1/topvulnerableassetsbyscanner',
     VA_CWE: "/api/v1/webscannercommonweakness",
     VA_CVE: "/api/v1/topcriticalcvesandcpes",
     NAC_CHART_DATA: '/v1/tbnac/chart_data',
@@ -32,8 +34,15 @@ export const API = {
     CREATE_PLATFORM_LICENSE: '/api/v1/license/platform-license',
     CREATE_PRODUCT_LICENSES: '/api/v1/license/product-licenses',
     GET_PLATFORM_LICENSE: '/api/v1/license/platform-license',
-    GET_MY_LICENSES: '/api/v1/license/my/licenses',
+    // GET_MY_LICENSES: '/api/v1/license/my/licenses',
+    GET_MY_LICENSES: '/api/v1/license/',
+    GET_ALL_LICENSES: '/api/v1/license/',
+    GET_LICENSE_UTILIZATION: '/api/v1/license/utilization',
+    GET_LICENSE_AUDIT: '/api/v1/license/audit',
+    GET_PRODUCT_LICENSE: (licenseId) => `/api/v1/license/${licenseId}`,
     UPDATE_PRODUCT_LICENSES: (licenseId) => `/api/v1/license/${licenseId}/renew`,
+    ACTIVATE_PRODUCT_LICENSE: (licenseId) => `/api/v1/license/${licenseId}/activate`,
+    DEACTIVATE_PRODUCT_LICENSE: (licenseId) => `/api/v1/license/${licenseId}/deactivate`,
 
     // siem dashboard api
     THREAT_HUNTING_DASHBOARD: "/tbsiem/threatDetection/threatHuntingDashboard",
@@ -42,6 +51,8 @@ export const API = {
         `/tbsiem/homeDashboard/top_10_mitreandagents/${encodeURIComponent(interval)}`,
     SIEM_FIM_EVENTS: (interval) =>
         `/tbsiem/homeDashboard/fim_events/${encodeURIComponent(interval)}`,
+    SIEM_FREQ_RULES: (interval) =>
+        `/tbsiem/homeDashboard/freq_rules/${encodeURIComponent(interval)}`,
     //patch manager dashboard api
     DEPLOY_KPI: "/v1/tbpatch/deploy/kpi",
     DEPLOY_CHART: (date_from, date_to, chart) =>
@@ -55,6 +66,36 @@ export const API = {
     SOAR_DASHBOARD_INCIDENTS_PER_DAY: '/tbsoar/v1/dashboard/incidentsPerDay',
     SOAR_DASHBOARD_CASE_OVERVIEW: '/tbsoar/v1/dashboard/caseOverview',
     SOAR_DASHBOARD_INCIDENT_SEVERITY_COUNT: '/tbsoar/v1/dashboard/incidentSeverityCount',
+
+    // AI SOC dashboard
+    AI_SOC_EFFICIENCY_METRICS: '/tbsoar/v1/socAiDashboard/efficiencyMetrics',
+    AI_SOC_INCIDENTS_METRICS: '/tbsoar/v1/socAiDashboard/incidentsMetrics',
+    AI_SOC_AVERAGE_RARITY_SCORE: '/ai-soc/AverageRarityScore',
+    AI_SOC_RARE_EVENTS_COUNT: '/ai-soc/RareEventsCount',
+    AI_SOC_EXTREMELY_RARE_EVENTS: '/ai-soc/ExtremelyRareEvents',
+    AI_SOC_RARE_USERS: '/ai-soc/RareUsers',
+    AI_SOC_RARE_HOSTS: '/ai-soc/RareHosts',
+    AI_SOC_RARE_PROCESSES: '/ai-soc/RareProcesses',
+    AI_SOC_RARE_IPS: '/ai-soc/RareIPs',
+    AI_SOC_AI_CONFIDENCE_SCORE: '/ai-soc/AICconfidenceScore',
+    AI_SOC_DETECTION_EFFICIENCY: '/ai-soc/DetectionEfficiency',
+    AI_SOC_DETECTOR_COVERAGE: '/ai-soc/DetectorCoverage',
+    AI_SOC_DETECTOR_PERFORMANCE: '/ai-soc/DetectorPerformance',
+    AI_SOC_TOP_RISK_ENTITIES: '/ai-soc/TopRiskEntities',
+    AI_SOC_TOP_RISK_HOSTS: '/ai-soc/TopRiskHosts',
+    AI_SOC_TOP_RISK_USERS: '/ai-soc/TopRiskUsers',
+    AI_SOC_TOP_RISK_PROCESSES: '/ai-soc/TopRiskProcesses',
+    AI_SOC_RISK_DISTRIBUTION: '/ai-soc/RiskDistribution',
+    AI_SOC_HOST_BASELINES: '/ai-soc/HostBaselines',
+    AI_SOC_IP_BASELINES: '/ai-soc/IPBaselines',
+    AI_SOC_PROCESS_BASELINES: '/ai-soc/ProcessBaselines',
+    AI_SOC_TOTAL_ANOMALIES_DETECTED: '/ai-soc/TotalAnomaliesDetected',
+    AI_SOC_AVERAGE_ANOMALY_SCORE: '/ai-soc/AverageAnomalyScore',
+    AI_SOC_HIGH_CONFIDENCE_ANOMALIES: '/ai-soc/HighConfidenceAnomalies',
+    AI_SOC_TOP_ANOMALOUS_USERS: '/ai-soc/TopAnomalousUsers',
+    AI_SOC_TOP_ANOMALOUS_HOSTS: '/ai-soc/TopAnomalousHosts',
+    AI_SOC_TOP_ANOMALOUS_PROCESSES: '/ai-soc/TopAnomalousProcesses',
+    AI_SOC_LOGIN_ATTEMPTS: '/ai-soc/LoginAttempts',
 
     // IAM default dashboard
     IAM_REALM_USERS_COUNT: '/v1/tbiam/realm-users/count',

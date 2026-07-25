@@ -1,7 +1,6 @@
 const path = require('path');
 const webpack = require('webpack');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
-const nodeExternals = require('webpack-node-externals');
 
 module.exports = {
   target: 'node',
@@ -16,11 +15,6 @@ module.exports = {
   },
 
   externalsPresets: { node: true },
-  externals: [
-    nodeExternals({
-      allowlist: [/\.node$/],
-    }),
-  ],
 
   ignoreWarnings: [
     /Critical dependency: the request of a dependency is an expression/,
@@ -48,6 +42,7 @@ module.exports = {
       patterns: [
         { from: '.env', to: '.env', noErrorOnMissing: true, toType: 'file' },
         { from: 'package.json', to: 'package.json', noErrorOnMissing: true },
+        { from: 'src/docs/swagger', to: 'docs/swagger', noErrorOnMissing: true },
       ],
     }),
   ],

@@ -30,7 +30,15 @@ export const DASHBOARD_MODULE_PRODUCT = {
 
 const PRODUCT_KEY_ALIASES = {
   tbsyslog: 'tbsiem',
+  tbpatch: 'tbpatchmanager',
   tbpatchmanager: 'tbpatchmanager',
+};
+
+/** Module ids that accept multiple RBAC product keys (same dashboard). */
+const DASHBOARD_MODULE_ACCEPTED_KEYS = {
+  siem: ['tbsiem', 'tbsyslog'],
+  patchmanager: ['tbpatchmanager', 'tbpatch'],
+  va: ['tbva'],
 };
 
 function normalizeProductKey(raw) {
@@ -86,7 +94,7 @@ export const DASHBOARD_MODULES_BY_CATEGORY = {
     { id: 'pam', Component: TbPamDashboard },
   ],
   Risk: [
-    // { id: 'va', Component: TbVaDashboard },
+    { id: 'va', Component: TbVaDashboard },
     { id: 'patchmanager', Component: TbPatchManagerDashboard },
   ],
 };
@@ -101,10 +109,14 @@ export function filterDashboardModulesByUserProfile(userProfile) {
 
   CATEGORY_ORDER.forEach((category) => {
     const modules = DASHBOARD_MODULES_BY_CATEGORY[category] ?? [];
+    
     const visible = modules.filter(({ id }) => {
       const productKey = DASHBOARD_MODULE_PRODUCT[id];
-      return productKey && allowed.has(productKey);
+      if (!productKey) return false;
+      const acceptedKeys = DASHBOARD_MODULE_ACCEPTED_KEYS[id] ?? [productKey];
+      return acceptedKeys.some((key) => allowed.has(key));
     });
+   
     if (visible.length > 0) {
       filtered[category] = visible;
     }

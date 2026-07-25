@@ -293,7 +293,6 @@ const Table = forwardRef(({
       }
 
       if (pamToken) {
-        console.log(pamToken)
         headers['access_token'] = localStorage.getItem('access_token');
       }
 
@@ -301,7 +300,7 @@ const Table = forwardRef(({
         // timeout: 10000,
         headers: headers,
       });
-      console.log(response)
+    
       // Handle different response formats (support both response.data.logs and response.data.data.logs)
       let fetchedData = responseDataKey
         ? (response.data?.[responseDataKey] ?? response.data?.data?.[responseDataKey] ?? [])
@@ -360,7 +359,6 @@ const Table = forwardRef(({
   
 
     useEffect(() => {
-      console.log("extraParams",extraParams)
       if (dateBasedSearch && !startDate && !endDate) {
         return;
       }

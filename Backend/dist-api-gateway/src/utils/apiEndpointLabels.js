@@ -46,6 +46,10 @@ const ENDPOINT_LABELS = {
   "POST /api/assets/bulkImport": "Bulk Import Assets",
   "DELETE /api/assets/deleteAsset": "Delete Asset",
   "PUT /api/assets/updateAsset": "Update Asset",
+  "POST /connect/api/v1/connectors": "Create Connector",
+  "PUT /connect/api/v1/connectors": "Update Connector",
+  "DELETE /connect/api/v1/connectors": "Delete Connector",
+  "PATCH /connect/api/v1/connectors": "Update Connector",
   //report schedule
   "POST /tbsiem/reportSchedule/createSchedule": "Create SIEM Report Schedule",
   "GET /tbsiem/reportSchedule/": "Get SIEM Report Schedule",
@@ -54,6 +58,10 @@ const ENDPOINT_LABELS = {
   "DELETE /tbsiem/reportSchedule/:scheduleId": "Delete SIEM Report Schedule",
   "PATCH /tbsiem/reportSchedule/:scheduleId/resume": "Resume SIEM Report Schedule",
   "PATCH /tbsiem/reportSchedule/:scheduleId/pause": "Pause SIEM Report Schedule",
+  "GET /syslog/list-indices/download-xlsx": "Download Syslog storage usage XLSX",
+  "GET /syslog/list-indices/download-pdf": "Download Syslog storage usage PDF",
+  
+ 
  
 
   //syslog
@@ -63,16 +71,31 @@ const ENDPOINT_LABELS = {
   'PUT /syslog/sys_input_item': 'Update Syslog Input',
   'GET /syslog/downloadLogsWithCaching': 'Download Syslog Logs',
   'DELETE /syslog/sys_input_item': 'Delete Syslog Input',
+  'PATCH /syslog/reportSchedule/pause': 'Pause Syslog Report Schedule',
+  'PATCH /syslog/reportSchedule/resume': 'Resume Syslog Report Schedule',
+  'DELETE /syslog/reportSchedule': 'Delete Syslog Report Schedule',
+  'PUT /syslog/reportSchedule': 'Update Syslog Report Schedule',
+  'GET /syslog/download/pdf': 'Download Syslog Report PDF',
+  'POST /syslog/reportSchedule/createSchedule': 'Create Syslog Report Schedule',
+  'GET /syslog/downloadPdf': 'Download Syslog Report PDF',
   //auth
   'POST /api/auth/login': 'User Login',
   'POST /api/auth/register': 'User Create',
   'POST /api/auth/sso/tbiam/ropc': 'User Login',
   'POST /api/auth/logout': 'User Logout',
+  'POST /api/auth/users/:userId/sessions/revoke': 'Revoke User Sessions',
   "DELETE /api/auth": "Delete User",
   "PUT /api/auth": "Update User",
+  "PUT /api/auth/users/by-username/:username": "Update User",
+  "PUT /api/auth/users/by-username/:username": "Update User By Username",
   "POST /api/v1/rbac/roles": "Create Role",
   "DELETE /api/v1/rbac/roles": "Delete Role",
   "PUT /api/v1/rbac/roles": "Update Role",
+  "PATCH /api/v1/rbac/roles/:role/deactivate": "Deactivate Role",
+  "PATCH /api/auth/:userId/status": "Update User Status",
+
+  
+  "POST /api/profile/map": "Assign Profile",
   // "POST /api/v1/rbac/users": "Create User",
   // "DELETE /api/v1/rbac/users": "Delete User",
   // "PUT /api/v1/rbac/users": "Update User",
@@ -84,6 +107,27 @@ const ENDPOINT_LABELS = {
 
   //assets
   "POST /api/assets/create": "Create Asset",
+
+  // "POST /api/v1/license/product-licenses": "Create Product License",
+  // "POST /api/v1/license/platform-license": "Save Platform License",
+  // "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
+  // "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
+  // "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
+  // "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
+  // "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
+
+  // "POST /api/v1/license/product-licenses": "Create Product License",
+  // "POST /api/v1/license/platform-license": "Save Platform License",
+  // "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",
+  // "PATCH /api/v1/license/:licenseId/deactivate": "Deactivate Product License",
+  // "PATCH /api/v1/license/:licenseId/renew": "Update Product License",
+  // "PATCH /api/v1/license/:licenseId/revoke": "Revoke Product License",
+  // "PATCH /api/v1/license/:licenseId/expire": "Expire Product License",
+
+
+  "POST /api/logforwarder/connections": "Create Log Forwarder Connection",
+  "PUT /api/logforwarder/connections": "Update Log Forwarder Connection",
+  "DELETE /api/logforwarder/connections": "Delete Log Forwarder Connection", 
 
   // 'GET /api/': 'API Get',
   // 'POST /api/': 'API Create',

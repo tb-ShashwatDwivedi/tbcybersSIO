@@ -41,6 +41,7 @@ const RolesManagement = () => {
   const [togglingRoles, setTogglingRoles] = useState(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [searchTerm, setSearchTerm] = useState("");
   const [error, setError] = useState(null);
 
   function getAuthHeaders() {
@@ -69,7 +70,7 @@ const RolesManagement = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, roles]);
+  }, [statusFilter, roles, searchTerm]);
 
   // Fetch roles from API on component mount
   useEffect(() => {
@@ -155,12 +156,29 @@ const RolesManagement = () => {
     return safeRoles.filter((role) => role.status === statusFilter);
   }, [safeRoles, statusFilter]);
 
+  const searchedRoles = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return filteredRoles;
+    return filteredRoles.filter((role) =>
+      String(role.name || "").toLowerCase().includes(term)
+    );
+  }, [filteredRoles, searchTerm]);
+
+  const totalRows = searchedRoles.length;
+  const totalPages = Math.ceil(totalRows / pageSize) || 1;
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const permissionNameById = useMemo(() => {
     const map = new Map();
     for (const p of permissionCatalog) {
       const id = Number(p?.id);
       if (!Number.isNaN(id)) {
-        map.set(id, permissionTableLabel(p) || `#${id}`);
+        map.set(id, p.permission_name || `#${id}`);
       }
     }
     return map;
@@ -386,8 +404,9 @@ const RolesManagement = () => {
         });
       } else {
         // Create new role using API
+        const trimmedRoleName = String(formData.name ?? "").trim();
         const roleData = {
-          role: formData.name.toLowerCase().replace(/\s+/g, "_"),
+          role: trimmedRoleName.toLowerCase().replace(/\s+/g, "_"),
           // inheritedRole: formData.inheritedRole,
           product: formData.product,
           status: formData.status,
@@ -422,6 +441,7 @@ const RolesManagement = () => {
         icon: "error",
         confirmButtonText: "OK",
       });
+      throw error;
     } finally {
       setSaving(false);
     }
@@ -432,10 +452,8 @@ const RolesManagement = () => {
     setEditRole(null);
   };
 
-  const totalRows = filteredRoles.length;
-  const totalPages = Math.ceil(totalRows / pageSize) || 1;
   const startIndex = (currentPage - 1) * pageSize;
-  const paginatedRoles = filteredRoles.slice(startIndex, startIndex + pageSize);
+  const paginatedRoles = searchedRoles.slice(startIndex, startIndex + pageSize);
 
   return (
     <div className="space-y-7">
@@ -578,6 +596,7 @@ const RolesManagement = () => {
           columns={columns}
           searchable
           searchKey="name"
+          onSearch={setSearchTerm}
           tableId="role-management-table"
           paginated={true}
           pageSize={pageSize}
@@ -591,8 +610,8 @@ const RolesManagement = () => {
           pageSizeOptions={[10, 20, 50, 100]}
           totalRows={totalRows}
           actions={(role) => (
-            <div className="flex space-x-2 items-center justify-center">
-              <button
+            <div className="inline-flex shrink-0 items-center justify-center gap-2">
+              {/* <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleToggleStatus(role);
@@ -615,7 +634,7 @@ const RolesManagement = () => {
                 ) : (
                   <UserCheck className="h-4 w-4" />
                 )}
-              </button>
+              </button> */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -624,13 +643,13 @@ const RolesManagement = () => {
                 disabled={
                   togglingRoles.has(role.id) || deletingRoles.has(role.id)
                 }
-                className={`transition-colors ${togglingRoles.has(role.id) || deletingRoles.has(role.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingRoles.has(role.id) || deletingRoles.has(role.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : "text-blue-600 hover:text-blue-800"
                   }`}
                 title="Edit role"
               >
-                <Edit className="h-4 w-4" />
+                <Edit className="h-4 w-4 shrink-0" />
               </button>
               <button
                 onClick={(e) => {
@@ -640,16 +659,16 @@ const RolesManagement = () => {
                 disabled={
                   togglingRoles.has(role.id) || deletingRoles.has(role.id)
                 }
-                className={`transition-colors ${togglingRoles.has(role.id) || deletingRoles.has(role.id)
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingRoles.has(role.id) || deletingRoles.has(role.id)
                   ? "text-gray-400 cursor-not-allowed"
                   : "text-red-600 hover:text-red-800"
                   }`}
                 title="Delete role"
               >
                 {deletingRoles.has(role.id) ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
                 ) : (
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4 shrink-0" />
                 )}
               </button>
             </div>

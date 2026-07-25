@@ -148,6 +148,23 @@ const createTableQueries = [
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
 
+  // LDAP integration columns
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_provider_id VARCHAR(64);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(255);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(255);`,
+  `CREATE INDEX IF NOT EXISTS idx_users_ldap_dn ON users (ldap_dn) WHERE ldap_dn IS NOT NULL;`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ldap_provider_dn ON users (ldap_provider_id, ldap_dn) WHERE ldap_provider_id IS NOT NULL AND ldap_dn IS NOT NULL;`,
+
+  // CyberSIO MFA (TOTP) — local/LDAP only; separate from PAM guacTotp
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_encrypted TEXT;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_verified_at TIMESTAMP NULL;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used_at TIMESTAMP NULL;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used_step BIGINT NULL;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enrolled_by UUID NULL REFERENCES users(user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_users_totp_enabled ON users(totp_enabled);`,
+
   // Roles
   `CREATE TABLE IF NOT EXISTS roles (
    role_id SERIAL PRIMARY KEY,
@@ -214,6 +231,25 @@ const createTableQueries = [
    group_id SERIAL PRIMARY KEY,
    group_name VARCHAR(100) UNIQUE NOT NULL,
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+ );`,
+  `ALTER TABLE role_groups ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,
+  `ALTER TABLE role_groups ADD COLUMN IF NOT EXISTS ldap_provider_id VARCHAR(64);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_role_groups_ldap_provider_name ON role_groups (ldap_provider_id, group_name) WHERE ldap_provider_id IS NOT NULL;`,
+
+  // LDAP sync audit trail
+  `CREATE TABLE IF NOT EXISTS ldap_sync_audit (
+   audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   sync_type VARCHAR(32) NOT NULL,
+   ldap_provider_id VARCHAR(64),
+   triggered_by VARCHAR(100) DEFAULT 'api',
+   status VARCHAR(32) NOT NULL DEFAULT 'running',
+   records_processed INT DEFAULT 0,
+   records_created INT DEFAULT 0,
+   records_updated INT DEFAULT 0,
+   records_deactivated INT DEFAULT 0,
+   error_message TEXT,
+   started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   completed_at TIMESTAMP
  );`,
 
   // Mapping roles to groups
@@ -361,16 +397,17 @@ const createTableQueries = [
    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
  );`,
  `INSERT INTO products (product_id, name, description) VALUES
-(1, 'TBSIEM', 'SIEM Product'),
-(2, 'TBSYSLOG', 'Syslog Management'),
-(3, 'TBUEBA', 'User Behavior Analytics'),
-(4, 'TBSOAR', 'Security Orchestration'),
-(5, 'TBVA', 'Vulnerability Assessment'),
-(6, 'TBIAM', 'Identity Access Management'),
-(7, 'TBNAC', 'Network Access Control'),
-(8, 'TBPATCH', 'Patch Management'),
-(9, 'TBPAM', 'Privileged Access Management'),
-(10, 'TBPATCHMANAGER', 'Advanced Patch Manager')
+(1, 'tbSIEM', 'SIEM Product'),
+(2, 'tbSYSLOG', 'Syslog Management'),
+(3, 'tbUEBA', 'User Behavior Analytics'),
+(4, 'tbSOAR', 'Security Orchestration'),
+(5, 'tbVA', 'Vulnerability Assessment'),
+(6, 'tbIAM', 'Identity Access Management'),
+(7, 'tbNAC', 'Network Access Control'),
+(8, 'tbPATCH', 'Patch Management'),
+(9, 'tbPAM', 'Privileged Access Management'),
+(10, 'Astra AI', 'Astra AI Assistant'),
+(11,'AI SOC','AI SOC Dashboard')
 ON CONFLICT (product_id) DO NOTHING;`,
 
   // i18n translations
@@ -490,6 +527,21 @@ ON CONFLICT (product_id) DO NOTHING;`,
  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );`,
 
+  `CREATE TABLE IF NOT EXISTS iam_realm_settings (
+   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   realm_name VARCHAR(255) UNIQUE NOT NULL,
+   label VARCHAR(255) NOT NULL,
+   client_id VARCHAR(255) NOT NULL,
+   client_secret VARCHAR(512) NOT NULL,
+   redirect_uri VARCHAR(1024) NOT NULL,
+   is_active BOOLEAN DEFAULT TRUE,
+   sort_order INT DEFAULT 0,
+   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+ );`,
+  `CREATE INDEX IF NOT EXISTS idx_iam_realm_settings_active_sort
+   ON iam_realm_settings (is_active, sort_order, realm_name);`,
+
   `CREATE TABLE IF NOT EXISTS  cybersio_audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID,
@@ -586,13 +638,51 @@ ON CONFLICT (product_id) DO NOTHING;`,
   -- ✅ prevent daily email spam
   last_grace_email_sent DATE,
 
-  support_start_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  support_end_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  support_start_date TIMESTAMP,
+  support_end_date TIMESTAMP,
 
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);`
-,
+);`,
+`ALTER TABLE product_licenses
+ADD COLUMN IF NOT EXISTS max_assets INT NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS current_assets INT NOT NULL DEFAULT 0;`,
+
+`ALTER TABLE product_licenses
+ ADD COLUMN IF NOT EXISTS support_start_date TIMESTAMP,
+ ADD COLUMN IF NOT EXISTS support_end_date TIMESTAMP;`,
+
+`ALTER TABLE product_licenses
+  ALTER COLUMN support_start_date DROP DEFAULT,
+  ALTER COLUMN support_start_date DROP NOT NULL,
+  ALTER COLUMN support_end_date DROP DEFAULT,
+  ALTER COLUMN support_end_date DROP NOT NULL;`,
+
+`DO $$
+ BEGIN
+   ALTER TABLE product_licenses DROP CONSTRAINT IF EXISTS product_licenses_status_check;
+ EXCEPTION
+   WHEN undefined_object THEN NULL;
+ END $$;`,
+
+`ALTER TABLE product_licenses
+ ADD CONSTRAINT product_licenses_status_check
+ CHECK (status IN ('issued','active','inactive','validated','expired','revoked'));`,
+
+`CREATE TABLE IF NOT EXISTS license_audit_log (
+  audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  license_id INT REFERENCES product_licenses(license_id) ON DELETE SET NULL,
+  product_id INT REFERENCES products(product_id) ON DELETE SET NULL,
+  action VARCHAR(64) NOT NULL,
+  performed_by UUID,
+  username TEXT,
+  details JSONB DEFAULT '{}'::jsonb,
+  ip_address TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);`,
+
+`CREATE INDEX IF NOT EXISTS idx_license_audit_log_license_id ON license_audit_log(license_id);`,
+`CREATE INDEX IF NOT EXISTS idx_license_audit_log_created_at ON license_audit_log(created_at DESC);`,
 `CREATE TABLE IF NOT EXISTS  platform_license (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     license_key VARCHAR(150) UNIQUE NOT NULL,
@@ -615,6 +705,7 @@ ON CONFLICT (product_id) DO NOTHING;`,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     enforcement_mode VARCHAR(20) DEFAULT 'hard'
 );`,
+
 `CREATE TABLE IF NOT EXISTS cybersio_assets (
   asset_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   asset_name TEXT NOT NULL,
@@ -656,8 +747,34 @@ ON CONFLICT (product_id) DO NOTHING;`,
 
 `CREATE INDEX IF NOT EXISTS  idx_user_sessions_jwt_id ON user_sessions(jwt_id);`,
 
-`CREATE INDEX IF NOT EXISTS idx_user_sessions_active ON user_sessions(user_id, is_active, revoked);`
+`CREATE INDEX IF NOT EXISTS idx_user_sessions_active ON user_sessions(user_id, is_active, revoked);` ,
+
+
+// SCHEMA FOR PROFILE MANAGEMENT
+ `CREATE TABLE IF NOT EXISTS profile (
+  profile_id SERIAL PRIMARY KEY,
+  profile_name VARCHAR(255) NOT NULL ,
+  profile_description TEXT,
+  product_name VARCHAR(255) NOT NULL ,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (profile_name , product_name)
+)`,
+
+`CREATE TABLE IF NOT EXISTS profile_user_mapping (
+user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+profile_id SERIAL NOT NULL REFERENCES profile(profile_id) ON DELETE CASCADE,
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+UNIQUE (user_id , profile_id)
+
+)`,
+
 ];
+
+const InsertTableQueries = [
+  `INSERT INTO profile (profile_name , profile_description , product_name) VALUES ('l1_user' , 'l1_user profile' , 'tbsoar') , ('l2_user' , 'l2_user profile' , 'tbsoar') , ('soc_manager' , 'soc manger profile' , 'tbsoar') ON CONFLICT (profile_name , product_name)  DO NOTHING `
+]
 
 
 
@@ -758,7 +875,8 @@ const ensureSsoSchemaQueries = [
    expires_at TIMESTAMP
  );`,
   `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_sso_user_id ON sso_user_sessions(sso_user_id);`,
-  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);`
+  `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);` ,
+
 ];
 
 const ensureSsoSchema = async (pool) => {
@@ -789,6 +907,18 @@ const runSchemaMigrations = async () => {
         error: error.message,
       });
       console.error(`Error creating table at index ${index}:`, error.message);
+    }
+  }
+    for (const [index, sql] of InsertTableQueries.entries()) {
+    try {
+      await pool.query(sql);
+      console.log(`Row inserted successfully :  ${index}`);
+    } catch (error) {
+      failedStatements.push({
+        index,
+        error: error.message,
+      });
+      console.error(`Error inserting row at index ${index}:`, error.message);
     }
   }
 

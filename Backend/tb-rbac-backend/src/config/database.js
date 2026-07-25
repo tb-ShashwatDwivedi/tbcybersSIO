@@ -230,12 +230,21 @@ class Database {
         CREATE INDEX IF NOT EXISTS idx_rbac_audit_log_subject ON rbac_audit_log(subject);
       `);
 
-      // Default catalog seed: permissions, TB PAM default role, map cyb.user → tbpam-default (idempotent)
+      // Rename legacy catalog permission names → canonical cyb.* / tbiam.* / deployer / approver
+      await this.migrateCatalogPermissionNames(client);
+
+      // Default catalog seed: permissions, TB PAM default role, map cyb.user → tbpamadmin (idempotent)
       await client.query(`
         INSERT INTO permissions (permission_name, description)
         VALUES
-          ('cyb.admin', 'Report access'),
-          ('cyb.user', 'Report access'),
+          ('cyb.admin', 'CyberSIO platform admin'),
+          ('cyb.manager', 'CyberSIO platform manager'),
+          ('cyb.user', 'CyberSIO platform user'),
+          ('tbiam.admin', 'TB IAM admin console (/iam)'),
+          ('tbiam.manager', 'TB IAM manager (/iamuser grant access)'),
+          ('tbiam.user', 'TB IAM end user (/iamuser)'),
+          ('deployer', 'Patch deployment capabilities'),
+          ('approver', 'Patch approval workflows'),
           ('super_admin', 'cybersio super admin')
         ON CONFLICT (permission_name) DO UPDATE SET
           description = EXCLUDED.description,
@@ -243,7 +252,7 @@ class Database {
       `);
       // Catalog roles: insert row without product; default product only when column is empty.
       await this.seedCatalogRoleRow(client, {
-        roleName: 'tbpam-default',
+        roleName: 'tbpamadmin',
         status: 'active',
         description: 'Default TB PAM catalog role',
         defaultProduct: [{ label: 'tbpam', value: 'tbpam' }]
@@ -253,21 +262,11 @@ class Database {
         SELECT r.id, p.id
         FROM roles r
         INNER JOIN permissions p ON p.permission_name = 'cyb.user'
-        WHERE r.role_name = 'tbpam-default'
+        WHERE r.role_name = 'tbpamadmin'
         ON CONFLICT (role_id, perm_id) DO NOTHING
       `);
 
-      // TB IAM catalog: permissions + base roles (numbered variants created on sync)
-      await client.query(`
-        INSERT INTO permissions (permission_name, description)
-        VALUES
-          ('tbiam.admin', 'TB IAM admin console (/iam)'),
-          ('tbiam.manager', 'TB IAM manager (/iamuser grant access)'),
-          ('tbiam.user', 'TB IAM end user (/iamuser)')
-        ON CONFLICT (permission_name) DO UPDATE SET
-          description = EXCLUDED.description,
-          updated_at = CURRENT_TIMESTAMP
-      `);
+      // TB IAM catalog: base roles (numbered variants created on sync)
       const tbiamProduct = [{ label: 'tbiam', value: 'tbiam' }];
       for (const row of [
         { roleName: 'tbiam-admin', description: 'TB IAM admin — /iam console' },
@@ -317,6 +316,73 @@ class Database {
     } catch (error) {
       logger.error('Failed to initialize database schema:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Idempotent rename of legacy catalog permission_name values.
+   * Preserves role_perms_mappings via stable perm_id (UPDATE on permissions row).
+   */
+  async migrateCatalogPermissionNames(client) {
+    const renames = [
+      ['cyb-admin', 'cyb.admin'],
+      ['cyb_admin', 'cyb.admin'],
+      ['cyb-user', 'cyb.user'],
+      ['cyb_user', 'cyb.user'],
+      ['cyb-manager', 'cyb.manager'],
+      ['cyb_manager', 'cyb.manager'],
+      ['tbiam-admin', 'tbiam.admin'],
+      ['tbiam_admin', 'tbiam.admin'],
+      ['tbiam-manager', 'tbiam.manager'],
+      ['tbiam_manager', 'tbiam.manager'],
+      ['tbiam-user', 'tbiam.user'],
+      ['tbiam_user', 'tbiam.user'],
+      ['patch_deployer', 'deployer'],
+      ['patch-deployer', 'deployer'],
+      ['patch deployer', 'deployer']
+    ];
+
+    for (const [oldName, newName] of renames) {
+      const existing = await client.query(
+        `SELECT id FROM permissions WHERE permission_name = $1`,
+        [oldName]
+      );
+      if (!existing.rows.length) continue;
+
+      const target = await client.query(
+        `SELECT id FROM permissions WHERE permission_name = $1`,
+        [newName]
+      );
+      if (target.rows.length) {
+        const oldId = existing.rows[0].id;
+        const newId = target.rows[0].id;
+        await client.query(
+          `
+            INSERT INTO role_perms_mappings (role_id, perm_id)
+            SELECT rpm.role_id, $2
+            FROM role_perms_mappings rpm
+            WHERE rpm.perm_id = $1
+            ON CONFLICT (role_id, perm_id) DO NOTHING
+          `,
+          [oldId, newId]
+        );
+        await client.query(`DELETE FROM permissions WHERE id = $1`, [oldId]);
+        logger.info('Merged legacy catalog permission into canonical name', {
+          oldName,
+          newName
+        });
+        continue;
+      }
+
+      await client.query(
+        `
+          UPDATE permissions
+          SET permission_name = $2, updated_at = CURRENT_TIMESTAMP
+          WHERE permission_name = $1
+        `,
+        [oldName, newName]
+      );
+      logger.info('Renamed catalog permission', { oldName, newName });
     }
   }
 

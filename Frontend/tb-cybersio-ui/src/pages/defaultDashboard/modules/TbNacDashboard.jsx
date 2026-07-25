@@ -19,7 +19,7 @@ import {
 } from '../shared/DashboardPrimitives';
 import { useDashboard } from '../../../hooks/useDashboard';
 import { API } from '../../../components/api/main';
-import { buildNacNodeSseUrl } from '../../../components/api/fetchApi';
+import { buildBackendSseUrl } from '../../../components/api/fetchApi';
 import { parseNacDashboardStatusPayload } from '../../../components/api/apiHelpers';
 
 const PIE_COLORS = ['#22c55e', '#ef4444', '#0ea5e9', '#f59e0b', '#8b5cf6', '#64748b'];
@@ -44,24 +44,15 @@ function TbNacDashboard() {
   const nacError = errors.nacDashboard;
   const nodeErrors = Array.isArray(nac.nodeErrors) ? nac.nodeErrors : [];
 
-  const primaryIp = nac.primaryIp ?? (Array.isArray(nac.upIps) ? nac.upIps[0] : null);
-
   const [statusMetrics, setStatusMetrics] = useState(null);
   const [sseError, setSseError] = useState(null);
 
   useEffect(() => {
-    if (!primaryIp) {
-      setStatusMetrics(null);
-      setSseError(null);
-      return undefined;
-    }
-
     let source;
     try {
-      source = new EventSource(
-        buildNacNodeSseUrl(primaryIp, API.NAC_DASHBOARD_STATUS),
-      );
+      source = new EventSource(buildBackendSseUrl(API.NAC_DASHBOARD_STATUS));
     } catch (err) {
+      setStatusMetrics(null);
       setSseError(err?.message || String(err));
       return undefined;
     }
@@ -83,9 +74,9 @@ function TbNacDashboard() {
     };
 
     return () => source.close();
-  }, [primaryIp]);
+  }, []);
 
-  const metricsLoading = dashboardLoading || (primaryIp && statusMetrics == null && !sseError);
+  const metricsLoading = dashboardLoading || (statusMetrics == null && !sseError);
 
   const categoryPieData = useMemo(() => {
     const series = statusMetrics?.pieSeries;
@@ -120,7 +111,6 @@ function TbNacDashboard() {
       {upClusterLabel ? (
         <p className="text-[10px] theme-text-secondary">
           Active cluster{nac.upIps?.length > 1 ? 's' : ''}: {upClusterLabel}
-          {primaryIp ? ` · streaming from ${primaryIp}` : ''}
         </p>
       ) : !dashboardLoading && !nacError ? (
         <p className="text-[10px] theme-text-secondary">No cluster nodes with status &quot;up&quot;.</p>
@@ -132,11 +122,11 @@ function TbNacDashboard() {
           value={fmtCount(statusMetrics?.totalNodes, metricsLoading)}
           accent="emerald"
         />
-        <KpiTile
+        {/* <KpiTile
           label="Healthy nodes"
           value={fmtCount(statusMetrics?.healthyNodes, metricsLoading)}
           accent="sky"
-        />
+        /> */}
         <KpiTile
           label="Quarantined nodes"
           value={fmtCount(statusMetrics?.quarantinedNodes, metricsLoading)}

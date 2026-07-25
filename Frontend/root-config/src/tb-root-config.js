@@ -33,3 +33,11 @@ applications.forEach(registerApplication);
 
 layoutEngine.activate();
 start();
+
+function hideBootstrapSplash() {
+  if (window.TbAppSplash && typeof window.TbAppSplash.hide === "function") {
+    window.TbAppSplash.hide();
+  }
+}
+
+window.addEventListener("single-spa:first-mount", hideBootstrapSplash, { once: true });

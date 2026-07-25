@@ -1,0 +1,500 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DashboardHeader from './components/DashboardHeader';
+import SummaryCards from './components/SummaryCards';
+import UebaKpiGrid from './components/UebaKpiGrid';
+import DetectionKpiGrid from './components/DetectionKpiGrid';
+import RiskKpiGrid from './components/RiskKpiGrid';
+import BaselineAnomalyKpiGrid from './components/BaselineAnomalyKpiGrid';
+import KpiGrid from './components/KpiGrid';
+import DashboardSidebar from './components/DashboardSidebar';
+import IncidentsPerDayChart from './components/IncidentsPerDayChart';
+import IncidentSeverityPieChart from './components/IncidentSeverityPieChart';
+import {
+  fetchSocAiEfficiencyMetrics,
+  fetchSocAiIncidentsMetrics,
+  fetchSocAiAverageRarityScore,
+  fetchSocAiRareEventsCount,
+  fetchSocAiExtremelyRareEvents,
+  fetchSocAiRareUsers,
+  fetchSocAiRareHosts,
+  fetchSocAiRareProcesses,
+  fetchSocAiRareIPs,
+  fetchSocAiAIConfidenceScore,
+  fetchSocAiDetectionEfficiency,
+  fetchSocAiDetectorCoverage,
+  fetchSocAiDetectorPerformance,
+  fetchSocAiTopRiskEntities,
+  fetchSocAiTopRiskHosts,
+  fetchSocAiTopRiskUsers,
+  fetchSocAiTopRiskProcesses,
+  fetchSocAiRiskDistribution,
+  fetchSocAiHostBaselines,
+  fetchSocAiIPBaselines,
+  fetchSocAiProcessBaselines,
+  fetchSocAiTotalAnomaliesDetected,
+  fetchSocAiAverageAnomalyScore,
+  fetchSocAiHighConfidenceAnomalies,
+  fetchSocAiTopAnomalousUsers,
+  fetchSocAiTopAnomalousHosts,
+  fetchSocAiTopAnomalousProcesses,
+  fetchSocAiLoginAttempts,
+  fetchSiemMitreDashboard,
+  fetchSiemFreqRules,
+  fetchSoarIncidentsPerDay,
+  fetchSoarIncidentSeverityCount,
+} from '../../components/api/apiHelpers';
+import {
+  buildDateRangeParams,
+  buildIntervalParams,
+  buildPatchChartDateRange,
+} from '../../hooks/dashboardTimeframe';
+import {
+  buildEfficiencySummaryCards,
+  buildUebaKpis,
+  buildDetectionKpis,
+  buildRiskKpis,
+  buildBaselineAnomalyKpis,
+  buildIncidentKpis,
+} from './data/aiSocKpiData';
+
+const AUTO_REFRESH_MS = 30_000;
+const AI_SOC_SKIPPED = { __aiSocSkipped: true };
+
+function formatTime(date) {
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+}
+
+function applySettledMetric(result, label, setter, { silent = false } = {}) {
+  if (result.status === 'fulfilled') {
+    if (result.value?.__aiSocSkipped) return;
+    setter(result.value);
+    return;
+  }
+  console.error(`Failed to load AI SOC ${label} metrics:`, result.reason);
+  // Keep existing UI values during background refresh failures.
+  if (!silent) setter(null);
+}
+
+export default function AiSocDashboard() {
+  const [timeframeId, setTimeframeId] = useState('24h');
+  const [lastUpdated, setLastUpdated] = useState(() => formatTime(new Date()));
+  const [queryRange, setQueryRange] = useState(() => buildDateRangeParams('24h'));
+  const [efficiencyMetrics, setEfficiencyMetrics] = useState(null);
+  const [incidentsMetrics, setIncidentsMetrics] = useState(null);
+  const [mitreMetrics, setMitreMetrics] = useState(null);
+  const [freqRulesMetrics, setFreqRulesMetrics] = useState(null);
+  const [rarityMetrics, setRarityMetrics] = useState(null);
+  const [rareEventsMetrics, setRareEventsMetrics] = useState(null);
+  const [extremelyRareEvents, setExtremelyRareEvents] = useState(null);
+  const [rareUsers, setRareUsers] = useState(null);
+  const [rareHosts, setRareHosts] = useState(null);
+  const [rareProcesses, setRareProcesses] = useState(null);
+  const [rareIPs, setRareIPs] = useState(null);
+  const [confidenceMetrics, setConfidenceMetrics] = useState(null);
+  const [detectionEfficiencyMetrics, setDetectionEfficiencyMetrics] = useState(null);
+  const [detectorCoverageMetrics, setDetectorCoverageMetrics] = useState(null);
+  const [detectorPerformanceMetrics, setDetectorPerformanceMetrics] = useState(null);
+  const [topRiskEntities, setTopRiskEntities] = useState(null);
+  const [topRiskHosts, setTopRiskHosts] = useState(null);
+  const [topRiskUsers, setTopRiskUsers] = useState(null);
+  const [topRiskProcesses, setTopRiskProcesses] = useState(null);
+  const [riskDistribution, setRiskDistribution] = useState(null);
+  const [hostBaselines, setHostBaselines] = useState(null);
+  const [ipBaselines, setIPBaselines] = useState(null);
+  const [processBaselines, setProcessBaselines] = useState(null);
+  const [totalAnomalies, setTotalAnomalies] = useState(null);
+  const [avgAnomalyScore, setAvgAnomalyScore] = useState(null);
+  const [highConfidenceAnomalies, setHighConfidenceAnomalies] = useState(null);
+  const [topAnomalousUsers, setTopAnomalousUsers] = useState(null);
+  const [topAnomalousHosts, setTopAnomalousHosts] = useState(null);
+  const [topAnomalousProcesses, setTopAnomalousProcesses] = useState(null);
+  const [loginAttempts, setLoginAttempts] = useState(null);
+  const [incidentsPerDay, setIncidentsPerDay] = useState(null);
+  const [incidentSeverityCount, setIncidentSeverityCount] = useState(null);
+  const [metricsLoading, setMetricsLoading] = useState(true);
+  const [silentRefreshTick, setSilentRefreshTick] = useState(0);
+  const [hardRefreshTick, setHardRefreshTick] = useState(0);
+  const loadInFlightRef = useRef(false);
+  const detailSessionRef = useRef(null);
+
+  const summaryCards = useMemo(
+    () => buildEfficiencySummaryCards(efficiencyMetrics, metricsLoading),
+    [efficiencyMetrics, metricsLoading],
+  );
+
+  const dateFrom = queryRange.date_from;
+  const dateTo = queryRange.date_to;
+
+  const uebaKpis = useMemo(
+    () =>
+      buildUebaKpis(
+        {
+          rarity: rarityMetrics,
+          rareEvents: rareEventsMetrics,
+          extremelyRare: extremelyRareEvents,
+          rareUsers,
+          rareHosts,
+          rareProcesses,
+          rareIPs,
+        },
+        metricsLoading,
+      ),
+    [
+      rarityMetrics,
+      rareEventsMetrics,
+      extremelyRareEvents,
+      rareUsers,
+      rareHosts,
+      rareProcesses,
+      rareIPs,
+      metricsLoading,
+    ],
+  );
+
+  const detectionKpis = useMemo(
+    () =>
+      buildDetectionKpis(
+        {
+          confidence: confidenceMetrics,
+          efficiency: detectionEfficiencyMetrics,
+          coverage: detectorCoverageMetrics,
+          performance: detectorPerformanceMetrics,
+        },
+        metricsLoading,
+      ),
+    [
+      confidenceMetrics,
+      detectionEfficiencyMetrics,
+      detectorCoverageMetrics,
+      detectorPerformanceMetrics,
+      metricsLoading,
+    ],
+  );
+
+  const riskKpis = useMemo(
+    () =>
+      buildRiskKpis(
+        {
+          entities: topRiskEntities,
+          hosts: topRiskHosts,
+          users: topRiskUsers,
+          processes: topRiskProcesses,
+        },
+        metricsLoading,
+      ),
+    [topRiskEntities, topRiskHosts, topRiskUsers, topRiskProcesses, metricsLoading],
+  );
+
+  const baselineAnomalyKpis = useMemo(
+    () =>
+      buildBaselineAnomalyKpis(
+        {
+          hostBaselines,
+          ipBaselines,
+          processBaselines,
+          totalAnomalies,
+          avgAnomalyScore,
+          highConfidenceAnomalies,
+          topAnomalousUsers,
+          topAnomalousHosts,
+          topAnomalousProcesses,
+          loginAttempts,
+        },
+        metricsLoading,
+      ),
+    [
+      hostBaselines,
+      ipBaselines,
+      processBaselines,
+      totalAnomalies,
+      avgAnomalyScore,
+      highConfidenceAnomalies,
+      topAnomalousUsers,
+      topAnomalousHosts,
+      topAnomalousProcesses,
+      loginAttempts,
+      metricsLoading,
+    ],
+  );
+
+  const incidentKpis = useMemo(
+    () => buildIncidentKpis(incidentsMetrics, metricsLoading),
+    [incidentsMetrics, metricsLoading],
+  );
+
+  const loadMetrics = useCallback(async ({ silent = false } = {}) => {
+    if (loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
+
+    if (!silent) setMetricsLoading(true);
+
+    try {
+      // Recompute rolling window from "now" for the selected timeframe (24h/7d/30d).
+      const { date_from, date_to } = buildDateRangeParams(timeframeId);
+      const { interval } = buildIntervalParams(timeframeId);
+      const soarDateRange = buildPatchChartDateRange(timeframeId);
+      const apply = (result, label, setter) =>
+        applySettledMetric(result, label, setter, { silent });
+
+      // While a detail modal is open, skip that metric's page=1 poll.
+      // The open modal refreshes its *current* page via silentRefreshTick.
+      const skipOrFetch = (metricKey, promise) => {
+        if (silent && detailSessionRef.current?.metricKey === metricKey) {
+          return Promise.resolve(AI_SOC_SKIPPED);
+        }
+        return promise;
+      };
+
+      const [
+        efficiencyResult,
+        incidentsResult,
+        mitreResult,
+        freqRulesResult,
+        rarityResult,
+        rareEventsResult,
+        extremelyRareResult,
+        rareUsersResult,
+        rareHostsResult,
+        rareProcessesResult,
+        rareIPsResult,
+        confidenceResult,
+        detectionEfficiencyResult,
+        detectorCoverageResult,
+        detectorPerformanceResult,
+        topRiskEntitiesResult,
+        topRiskHostsResult,
+        topRiskUsersResult,
+        topRiskProcessesResult,
+        riskDistributionResult,
+        hostBaselinesResult,
+        ipBaselinesResult,
+        processBaselinesResult,
+        totalAnomaliesResult,
+        avgAnomalyScoreResult,
+        highConfidenceAnomaliesResult,
+        topAnomalousUsersResult,
+        topAnomalousHostsResult,
+        topAnomalousProcessesResult,
+        loginAttemptsResult,
+        incidentsPerDayResult,
+        incidentSeverityCountResult,
+      ] = await Promise.allSettled([
+        fetchSocAiEfficiencyMetrics(date_from, date_to),
+        fetchSocAiIncidentsMetrics(date_from, date_to),
+        fetchSiemMitreDashboard(date_from, date_to),
+        fetchSiemFreqRules(interval),
+        fetchSocAiAverageRarityScore(date_from, date_to),
+        fetchSocAiRareEventsCount(date_from, date_to),
+        skipOrFetch('extremelyRare', fetchSocAiExtremelyRareEvents(date_from, date_to)),
+        skipOrFetch('rareUsers', fetchSocAiRareUsers(date_from, date_to)),
+        skipOrFetch('rareHosts', fetchSocAiRareHosts(date_from, date_to)),
+        skipOrFetch('rareProcesses', fetchSocAiRareProcesses(date_from, date_to)),
+        skipOrFetch('rareIPs', fetchSocAiRareIPs(date_from, date_to)),
+        fetchSocAiAIConfidenceScore(date_from, date_to),
+        fetchSocAiDetectionEfficiency(date_from, date_to),
+        fetchSocAiDetectorCoverage(date_from, date_to),
+        fetchSocAiDetectorPerformance(date_from, date_to),
+        skipOrFetch('topRiskEntities', fetchSocAiTopRiskEntities(date_from, date_to)),
+        skipOrFetch('topRiskHosts', fetchSocAiTopRiskHosts(date_from, date_to)),
+        skipOrFetch('topRiskUsers', fetchSocAiTopRiskUsers(date_from, date_to)),
+        skipOrFetch('topRiskProcesses', fetchSocAiTopRiskProcesses(date_from, date_to)),
+        fetchSocAiRiskDistribution(date_from, date_to),
+        fetchSocAiHostBaselines(date_from, date_to),
+        fetchSocAiIPBaselines(date_from, date_to),
+        fetchSocAiProcessBaselines(date_from, date_to),
+        fetchSocAiTotalAnomaliesDetected(date_from, date_to),
+        fetchSocAiAverageAnomalyScore(date_from, date_to),
+        fetchSocAiHighConfidenceAnomalies(date_from, date_to),
+        skipOrFetch('topAnomalousUsers', fetchSocAiTopAnomalousUsers(date_from, date_to)),
+        skipOrFetch('topAnomalousHosts', fetchSocAiTopAnomalousHosts(date_from, date_to)),
+        skipOrFetch('topAnomalousProcesses', fetchSocAiTopAnomalousProcesses(date_from, date_to)),
+        skipOrFetch('loginAttempts', fetchSocAiLoginAttempts(date_from, date_to)),
+        fetchSoarIncidentsPerDay(soarDateRange.date_from, soarDateRange.date_to),
+        fetchSoarIncidentSeverityCount(soarDateRange.date_from, soarDateRange.date_to),
+      ]);
+
+      apply(efficiencyResult, 'efficiency', setEfficiencyMetrics);
+      apply(incidentsResult, 'incidents', setIncidentsMetrics);
+      apply(mitreResult, 'mitre', setMitreMetrics);
+      apply(freqRulesResult, 'freq rules', setFreqRulesMetrics);
+      apply(rarityResult, 'rarity', setRarityMetrics);
+      apply(rareEventsResult, 'rare events', setRareEventsMetrics);
+      apply(extremelyRareResult, 'extremely rare events', setExtremelyRareEvents);
+      apply(rareUsersResult, 'rare users', setRareUsers);
+      apply(rareHostsResult, 'rare hosts', setRareHosts);
+      apply(rareProcessesResult, 'rare processes', setRareProcesses);
+      apply(rareIPsResult, 'rare IPs', setRareIPs);
+      apply(confidenceResult, 'AI confidence', setConfidenceMetrics);
+      apply(detectionEfficiencyResult, 'detection efficiency', setDetectionEfficiencyMetrics);
+      apply(detectorCoverageResult, 'detector coverage', setDetectorCoverageMetrics);
+      apply(detectorPerformanceResult, 'detector performance', setDetectorPerformanceMetrics);
+      apply(topRiskEntitiesResult, 'top risk entities', setTopRiskEntities);
+      apply(topRiskHostsResult, 'top risk hosts', setTopRiskHosts);
+      apply(topRiskUsersResult, 'top risk users', setTopRiskUsers);
+      apply(topRiskProcessesResult, 'top risk processes', setTopRiskProcesses);
+      apply(riskDistributionResult, 'risk distribution', setRiskDistribution);
+      apply(hostBaselinesResult, 'host baselines', setHostBaselines);
+      apply(ipBaselinesResult, 'IP baselines', setIPBaselines);
+      apply(processBaselinesResult, 'process baselines', setProcessBaselines);
+      apply(totalAnomaliesResult, 'total anomalies', setTotalAnomalies);
+      apply(avgAnomalyScoreResult, 'average anomaly score', setAvgAnomalyScore);
+      apply(highConfidenceAnomaliesResult, 'high confidence anomalies', setHighConfidenceAnomalies);
+      apply(topAnomalousUsersResult, 'top anomalous users', setTopAnomalousUsers);
+      apply(topAnomalousHostsResult, 'top anomalous hosts', setTopAnomalousHosts);
+      apply(topAnomalousProcessesResult, 'top anomalous processes', setTopAnomalousProcesses);
+      apply(loginAttemptsResult, 'login attempts', setLoginAttempts);
+      apply(incidentsPerDayResult, 'incidents trend', (value) => {
+        if (Array.isArray(value)) {
+          setIncidentsPerDay(value);
+          return;
+        }
+        if (Array.isArray(value?.data)) {
+          setIncidentsPerDay(value.data);
+          return;
+        }
+        setIncidentsPerDay(null);
+      });
+      apply(incidentSeverityCountResult, 'incident severity count', (value) => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          setIncidentSeverityCount(value);
+          return;
+        }
+        if (value?.data && typeof value.data === 'object') {
+          setIncidentSeverityCount(value.data);
+          return;
+        }
+        setIncidentSeverityCount(null);
+      });
+
+      setQueryRange({ date_from, date_to });
+      setLastUpdated(formatTime(new Date()));
+      if (silent) {
+        setSilentRefreshTick((tick) => tick + 1);
+      } else {
+        setHardRefreshTick((tick) => tick + 1);
+      }
+    } finally {
+      loadInFlightRef.current = false;
+      if (!silent) setMetricsLoading(false);
+    }
+  }, [timeframeId]);
+
+  const handleDetailSessionChange = useCallback((session) => {
+    if (!session?.metricKey) return;
+    if (session.clear) {
+      if (detailSessionRef.current?.metricKey === session.metricKey) {
+        detailSessionRef.current = null;
+      }
+      return;
+    }
+    detailSessionRef.current = session;
+  }, []);
+
+  useEffect(() => {
+    loadMetrics({ silent: false });
+  }, [loadMetrics]);
+
+  useEffect(() => {
+    const timerId = setInterval(() => {
+      loadMetrics({ silent: true });
+    }, AUTO_REFRESH_MS);
+    return () => clearInterval(timerId);
+  }, [loadMetrics]);
+
+  const handleRefresh = useCallback(() => {
+    loadMetrics({ silent: false });
+  }, [loadMetrics]);
+
+  return (
+    <div className="-m-6 -mt-3 px-3 pt-0 pb-4 min-h-full w-full theme-text-primary">
+      <DashboardHeader
+        lastUpdated={lastUpdated}
+        onRefresh={handleRefresh}
+        timeframeId={timeframeId}
+        onTimeframeChange={setTimeframeId}
+        loading={metricsLoading}
+      />
+
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_300px] md:items-start">
+        <div className="md:col-span-2">
+          <SummaryCards cards={summaryCards} />
+        </div>
+
+        <div className="min-w-0 space-y-3">
+          <UebaKpiGrid
+            kpis={uebaKpis}
+            uebaMetrics={{
+              extremelyRare: extremelyRareEvents,
+              rareUsers,
+              rareHosts,
+              rareProcesses,
+              rareIPs,
+            }}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onDetailSessionChange={handleDetailSessionChange}
+            silentRefreshTick={silentRefreshTick}
+            hardRefreshTick={hardRefreshTick}
+          />
+
+          <DetectionKpiGrid
+            kpis={detectionKpis}
+            detectorPerformance={detectorPerformanceMetrics}
+            metricsLoading={metricsLoading}
+          />
+
+          <RiskKpiGrid
+            kpis={riskKpis}
+            riskMetrics={{
+              entities: topRiskEntities,
+              hosts: topRiskHosts,
+              users: topRiskUsers,
+              processes: topRiskProcesses,
+            }}
+            riskDistribution={riskDistribution}
+            metricsLoading={metricsLoading}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onDetailSessionChange={handleDetailSessionChange}
+            silentRefreshTick={silentRefreshTick}
+            hardRefreshTick={hardRefreshTick}
+          />
+
+          <BaselineAnomalyKpiGrid
+            kpis={baselineAnomalyKpis}
+            baselineAnomalyMetrics={{
+              topAnomalousUsers,
+              topAnomalousHosts,
+              topAnomalousProcesses,
+              loginAttempts,
+            }}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onDetailSessionChange={handleDetailSessionChange}
+            silentRefreshTick={silentRefreshTick}
+            hardRefreshTick={hardRefreshTick}
+          />
+
+          <KpiGrid
+            kpis={incidentKpis}
+            metricsLoading={metricsLoading}
+            mitreMetrics={mitreMetrics}
+            freqRulesMetrics={freqRulesMetrics}
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+            <IncidentsPerDayChart data={incidentsPerDay} loading={metricsLoading} />
+            <IncidentSeverityPieChart data={incidentSeverityCount} loading={metricsLoading} />
+          </div>
+        </div>
+
+        <DashboardSidebar
+          incidentAging={incidentsMetrics?.incident_aging}
+          incidentByStatus={incidentsMetrics?.incident_by_status}
+          incidentBySeverity={incidentsMetrics?.incident_by_severity}
+          metricsLoading={metricsLoading}
+        />
+      </div>
+    </div>
+  );
+}

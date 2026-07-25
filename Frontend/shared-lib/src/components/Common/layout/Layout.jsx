@@ -2,7 +2,7 @@ import React from "react";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import { RealmProvider } from "../../../context/RealmContext";
-import { fetchConfig } from "../../../config";
+import { fetchConfig, parseConfiguration } from "../../../config";
 import { useEffect } from "react";
 
 const Bot = React.lazy(() =>
@@ -26,13 +26,16 @@ export default function Layout({
   version,
   isOverlay = false
 }) {
+
   const [isChatBot, setIsChatBot] = React.useState(false);
   const parsedConfigData = async () => {
     try {
       let configData;
       configData = await fetchConfig();
-      configData = JSON.parse(configData.Configuration);
-      const chatBotObj = configData.find(item => item.chatBot !== undefined || item.chatbot !== undefined);
+      const products = parseConfiguration(configData, []);
+      const chatBotObj = Array.isArray(products)
+        ? products.find((item) => item.chatBot !== undefined || item.chatbot !== undefined)
+        : undefined;
       setIsChatBot(chatBotObj?.chatBot === '1' || chatBotObj?.chatbot === '1');
     } catch (error) {
       console.error("Error parsing config data:", error);
