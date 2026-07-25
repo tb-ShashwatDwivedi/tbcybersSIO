@@ -1,27 +1,49 @@
 import { getData } from "./fetchApi";
 import { API } from "./main";
 
+/** Unwrap `{ data, pagination }` envelopes so SIEM widgets see the inner payload. */
+function unwrapSiemDashboardPayload(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  if (
+    raw.result != null
+    || raw.Top_10_Alert_level_evolution != null
+    || raw.Top_10_MitreAttacks != null
+    || raw.Top_5_Agents != null
+    || raw.Alerts_evolution_Top_5_agents != null
+    || raw.active != null
+    || raw.eventCounts != null
+  ) {
+    return raw;
+  }
+  if (raw.data && typeof raw.data === 'object') {
+    return unwrapSiemDashboardPayload(raw.data);
+  }
+  return raw;
+}
+
 export const threatHuntingDashboard = async (date_from, date_to) => {
-    const response = await getData(API.THREAT_HUNTING_DASHBOARD, {
+    const raw = await getData(API.THREAT_HUNTING_DASHBOARD, {
         date_from,
         date_to,
     });
-    return response;
+    // getData may keep the full envelope when pagination meta is present.
+    // Threat Management widgets expect the inner dashboard payload.
+    return unwrapSiemDashboardPayload(raw);
 };
 
-export const fetchSiemAgentsSummaryStatus = () =>
-  getData(API.SIEM_AGENTS_SUMMARY_STATUS, {});
+export const fetchSiemAgentsSummaryStatus = async () =>
+  unwrapSiemDashboardPayload(await getData(API.SIEM_AGENTS_SUMMARY_STATUS, {}));
 
 /** @param {'24h'|'7d'|'30d'|string} interval */
-export const fetchSiemTopMitreAndAgents = (interval = '24h') => {
+export const fetchSiemTopMitreAndAgents = async (interval = '24h') => {
   const path = API.SIEM_TOP_MITRE_AND_AGENTS(interval);
-  return getData(path, {});
+  return unwrapSiemDashboardPayload(await getData(path, {}));
 };
 
 /** @param {'24h'|'7d'|'30d'|string} interval */
-export const fetchSiemFimEvents = (interval = '24h') => {
+export const fetchSiemFimEvents = async (interval = '24h') => {
   const path = API.SIEM_FIM_EVENTS(interval);
-  return getData(path, {});
+  return unwrapSiemDashboardPayload(await getData(path, {}));
 };
 
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
