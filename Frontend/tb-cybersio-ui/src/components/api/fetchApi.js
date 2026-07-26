@@ -83,6 +83,12 @@ export const deleteData = async (apiUrl, payload = {}, headers = {}) => {
     return response?.data?.data ?? response?.data ?? null;
 }
 
+export const putData = async (apiUrl, payload = {}, headers = {}) => {
+    const backend = await getBackendAPI();
+    const response = await api.put(`${backend}${apiUrl}`, payload, { headers });
+    return response?.data?.data ?? response?.data ?? null;
+}
+
 export const patchData = async (apiUrl, payload = {}, headers = {}) => {
     const backend = await getBackendAPI();
     const response = await api.patch(`${backend}${apiUrl}`, payload, { headers });

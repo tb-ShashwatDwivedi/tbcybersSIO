@@ -53,6 +53,18 @@ export const API = {
         `/tbsiem/homeDashboard/fim_events/${encodeURIComponent(interval)}`,
     SIEM_FREQ_RULES: (interval) =>
         `/tbsiem/homeDashboard/freq_rules/${encodeURIComponent(interval)}`,
+    // siem reports api
+    SIEM_AGENT_LIST: "/tbsiem/ESMV/agentList",
+    SIEM_SCHEDULE_REPORT: "/tbsiem/reportSchedule/createSchedule",
+    SIEM_GET_SCHEDULE_REPORTS: "/tbsiem/reportSchedule",
+    SIEM_PAUSE_SCHEDULE_REPORT: (id) => `/tbsiem/reportSchedule/pause/${id}`,
+    SIEM_RESUME_SCHEDULE_REPORT: (id) => `/tbsiem/reportSchedule/resume/${id}`,
+    SIEM_DELETE_SCHEDULE_REPORT: (id) => `/tbsiem/reportSchedule/${id}`,
+    SIEM_PUT_SCHEDULE_REPORT: (id) => `/tbsiem/reportSchedule/${id}`,
+    SIEM_REPORT_HISTORY: "/tbsiem/download/csv/history",
+    SIEM_REPORT_HISTORY_ITEM: (id) => `/tbsiem/download/csv/history/${id}`,
+    SIEM_AGENT_INVENTORY_DOWNLOAD: "/tbsiem/inventory/agentList/download",
+    SIEM_NETWORK_SOURCES_DOWNLOAD: "/tbsiem/ESMV/agentSources/download",
     //patch manager dashboard api
     DEPLOY_KPI: "/v1/tbpatch/deploy/kpi",
     DEPLOY_CHART: (date_from, date_to, chart) =>
@@ -66,6 +78,10 @@ export const API = {
     SOAR_DASHBOARD_INCIDENTS_PER_DAY: '/tbsoar/v1/dashboard/incidentsPerDay',
     SOAR_DASHBOARD_CASE_OVERVIEW: '/tbsoar/v1/dashboard/caseOverview',
     SOAR_DASHBOARD_INCIDENT_SEVERITY_COUNT: '/tbsoar/v1/dashboard/incidentSeverityCount',
+    // SOAR reports (default templates: incident_summary, playbook_execution_summary, …)
+    SOAR_REPORTS: '/tbsoar/v1/reports',
+    SOAR_REPORT_DOWNLOAD: (reportId, format = 'csv') =>
+        `/tbsoar/v1/reports/${encodeURIComponent(String(reportId))}/download?format=${encodeURIComponent(String(format).toLowerCase())}`,
 
     // AI SOC dashboard
     AI_SOC_EFFICIENCY_METRICS: '/tbsoar/v1/socAiDashboard/efficiencyMetrics',
