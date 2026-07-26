@@ -333,9 +333,9 @@ function ConfigureReportModal({
                 </div>
               </div>
             </div>
-            <p className="text-[11px] text-amber-500/90 mt-2">
+            {/* <p className="text-[11px] text-amber-500/90 mt-2">
               PDF, scheduling, time range, and column picker are not supported by this SIEM export API.
-            </p>
+            </p> */}
           </SectionCard>
         </>
       ) : isSoar ? (
@@ -355,9 +355,9 @@ function ConfigureReportModal({
               onModeChange={handleTimeModeChange}
               relativeOptions={SOAR_REPORT_RELATIVE_OPTIONS}
             />
-            <p className="text-[11px] theme-text-secondary mt-1.5">
+            {/* <p className="text-[11px] theme-text-secondary mt-1.5">
               Uses tbSOAR default report windows (24h / 7d / 30d / 60d) or a custom absolute range.
-            </p>
+            </p> */}
           </SectionCard>
 
           {/* 3. Export Format — Excel or PDF (same as SOAR Reports) */}
@@ -391,9 +391,9 @@ function ConfigureReportModal({
                 );
               })}
             </div>
-            <p className="text-[11px] theme-text-secondary mt-2">
+            {/* <p className="text-[11px] theme-text-secondary mt-2">
               Columns are fixed by the SOAR default report template. Scheduling is managed in tbSOAR Reports.
-            </p>
+            </p> */}
           </SectionCard>
         </>
       ) : (
