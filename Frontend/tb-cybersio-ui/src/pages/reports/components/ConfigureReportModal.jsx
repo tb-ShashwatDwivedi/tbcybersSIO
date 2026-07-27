@@ -651,7 +651,7 @@ function ConfigureReportModal({
       )}
 
       {/* Actions */}
-      <div className="flex justify-end gap-3 pt-2 pb-1 sticky bottom-0 bg-inherit">
+      <div className="flex justify-end gap-3 pt-4 mt-2 border-t border-slate-700/70">
         <button
           type="button"
           onClick={() => setIsPopupOpen(false)}
