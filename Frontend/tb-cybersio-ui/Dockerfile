@@ -1,20 +1,49 @@
-FROM tb-cybersio-base:latest
+FROM nginx:latest
+
+LABEL maintainer="TechBridge"
+LABEL application="tb-cybersio-ui"
+
+# Set IST timezone
+ENV TZ=Asia/Kolkata \
+    APP_NAME=tb-cybersio-ui \
+    APP_PORT=9004 \
+    WEB_ROOT=/var/www/tb-cybersio-ui \
+    CERT_PATH=/opt/certificate.pem \
+    KEY_PATH=/opt/key.pem
+
+# Install required packages and configure timezone
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        rsync \
+        bash \
+        curl \
+        tzdata && \
+    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
+    echo $TZ > /etc/timezone && \
+    rm -rf /var/lib/apt/lists/*
+
+# Create required directories
+RUN mkdir -p \
+        /etc/nginx/sites-available \
+        /etc/nginx/sites-enabled \
+        /var/www/tb-cybersio-ui \
+        /run/nginx \
+        /var/log/nginx
 
 WORKDIR /app
 
-# Install nginx and curl for health checks
-# RUN apt-get update && apt-get install -y nginx curl sudo rsync && \
-#     rm -rf /var/lib/apt/lists/*
-
-# Copy dist files to /app
+# Copy frontend build
 COPY dist/ ./dist/
-COPY tb-cybersio-ui.sh ./tb-cybersio-ui.sh
+
+# Copy startup script
+COPY tb-cybersio-ui.sh /usr/local/bin/tb-cybersio-ui.sh
+
+RUN chmod +x /usr/local/bin/tb-cybersio-ui.sh
+
+# If certificates are part of the image (optional)
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
-RUN chmod +x ./tb-cybersio-ui.sh
 
-# Expose port
 EXPOSE 9004
 
-# Start nginx with dynamic configuration
-CMD ["bash", "./tb-cybersio-ui.sh"]
+ENTRYPOINT ["/usr/local/bin/tb-cybersio-ui.sh"]
