@@ -7,7 +7,6 @@ git
 libpq-dev
 libssl-dev
 make
-nginx
 openssl
 pkg-config
 python3
