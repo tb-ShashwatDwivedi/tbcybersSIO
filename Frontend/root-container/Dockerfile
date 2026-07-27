@@ -1,21 +1,49 @@
-FROM tb-cybersio-base:latest
+FROM nginx:latest
+
+LABEL maintainer="TechBridge"
+LABEL application="root-container"
+
+# Set IST timezone
+ENV TZ=Asia/Kolkata \
+    APP_NAME=root-container \
+    APP_PORT=9001 \
+    WEB_ROOT=/var/www/root-container \
+    CERT_PATH=/opt/certificate.pem \
+    KEY_PATH=/opt/key.pem
+
+# Install required packages and configure timezone
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        rsync \
+        bash \
+        curl \
+        tzdata && \
+    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
+    echo $TZ > /etc/timezone && \
+    rm -rf /var/lib/apt/lists/*
+
+# Create required directories
+RUN mkdir -p \
+        /etc/nginx/sites-available \
+        /etc/nginx/sites-enabled \
+        /var/www/root-container \
+        /run/nginx \
+        /var/log/nginx
 
 WORKDIR /app
 
-# Install nginx and curl for health checks
-# RUN apt-get update && apt-get install -y nginx curl sudo rsync && \
-#     rm -rf /var/lib/apt/lists/*
-
-# Copy dist files to /app
+# Copy frontend build
 COPY dist/ ./dist/
-COPY root-container.sh ./root-container.sh
+
+# Copy startup script
+COPY root-container.sh /usr/local/bin/root-container.sh
+
+RUN chmod +x /usr/local/bin/root-container.sh
+
+# If certificates are part of the image (optional)
 # COPY certificate.pem /opt/certificate.pem
 # COPY key.pem /opt/key.pem
-RUN chmod +x ./root-container.sh
 
-
-# Expose port
 EXPOSE 9001
 
-# Start nginx with dynamic configuration
-CMD ["bash", "./root-container.sh"]
+ENTRYPOINT ["/usr/local/bin/root-container.sh"]
