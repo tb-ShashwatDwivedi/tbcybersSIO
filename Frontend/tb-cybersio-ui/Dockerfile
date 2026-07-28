@@ -7,9 +7,7 @@ LABEL application="tb-cybersio-ui"
 ENV TZ=Asia/Kolkata \
     APP_NAME=tb-cybersio-ui \
     APP_PORT=9004 \
-    WEB_ROOT=/var/www/tb-cybersio-ui \
-    CERT_PATH=/opt/certificate.pem \
-    KEY_PATH=/opt/key.pem
+    WEB_ROOT=/var/www/tb-cybersio-ui 
 
 # Install required packages and configure timezone
 RUN apt-get update && \
