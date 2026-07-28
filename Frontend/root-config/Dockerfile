@@ -7,9 +7,7 @@ LABEL application="root-config"
 ENV TZ=Asia/Kolkata \
     APP_NAME=root-config \
     APP_PORT=9000 \
-    WEB_ROOT=/var/www/root-config \
-    CERT_PATH=/opt/certificate.pem \
-    KEY_PATH=/opt/key.pem
+    WEB_ROOT=/var/www/root-config 
 
 # Install required packages and configure timezone
 RUN apt-get update && \
