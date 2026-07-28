@@ -8,6 +8,7 @@ ENV TZ=Asia/Kolkata \
     APP_NAME=root-container \
     APP_PORT=9001 \
     WEB_ROOT=/var/www/root-container 
+    
 # Install required packages and configure timezone
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
