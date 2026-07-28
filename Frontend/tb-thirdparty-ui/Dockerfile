@@ -7,9 +7,7 @@ LABEL application="tb-thirdparty-ui"
 ENV TZ=Asia/Kolkata \
     APP_NAME=tb-thirdparty-ui \
     APP_PORT=9005 \
-    WEB_ROOT=/var/www/tb-thirdparty-ui \
-    CERT_PATH=/opt/certificate.pem \
-    KEY_PATH=/opt/key.pem
+    WEB_ROOT=/var/www/tb-thirdparty-ui 
 
 # Install required packages and configure timezone
 RUN apt-get update && \
