@@ -7,9 +7,7 @@ LABEL application="shared-lib"
 ENV TZ=Asia/Kolkata \
     APP_NAME=shared-lib \
     APP_PORT=9002 \
-    WEB_ROOT=/var/www/shared-lib \
-    CERT_PATH=/opt/certificate.pem \
-    KEY_PATH=/opt/key.pem
+    WEB_ROOT=/var/www/shared-lib 
 
 # Install required packages and configure timezone
 RUN apt-get update && \
