@@ -7,9 +7,7 @@ LABEL application="tb-rbac"
 ENV TZ=Asia/Kolkata \
     APP_NAME=tb-rbac \
     APP_PORT=9003 \
-    WEB_ROOT=/var/www/tb-rbac \
-    CERT_PATH=/opt/certificate.pem \
-    KEY_PATH=/opt/key.pem
+    WEB_ROOT=/var/www/tb-rbac 
 
 # Install required packages and configure timezone
 RUN apt-get update && \
