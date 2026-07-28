@@ -7,10 +7,7 @@ LABEL application="root-container"
 ENV TZ=Asia/Kolkata \
     APP_NAME=root-container \
     APP_PORT=9001 \
-    WEB_ROOT=/var/www/root-container \
-    CERT_PATH=/opt/certificate.pem \
-    KEY_PATH=/opt/key.pem
-
+    WEB_ROOT=/var/www/root-container 
 # Install required packages and configure timezone
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
