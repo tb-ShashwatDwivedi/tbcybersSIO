@@ -13,11 +13,28 @@ import { iconWell } from './themeClasses';
 
 function formatTickDate(value) {
   if (typeof value !== 'string' || value.length < 10) return value;
+  // Hourly buckets: "2026-07-27 11:00"
+  if (value.length >= 16 && value.includes(' ')) {
+    return value.slice(11, 16);
+  }
   return value.slice(5, 10);
 }
 
 function formatTooltipDate(value) {
   if (typeof value !== 'string' || value.length < 10) return value;
+  // Hourly buckets: "2026-07-27 11:00"
+  if (value.length >= 16 && value.includes(' ')) {
+    const date = new Date(value.replace(' ', 'T'));
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+    return value;
+  }
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });

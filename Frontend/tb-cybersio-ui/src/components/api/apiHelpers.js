@@ -125,6 +125,130 @@ export const fetchSoarCaseOverview = (startDate, endDate) =>
 export const fetchSoarIncidentSeverityCount = (startDate, endDate) =>
   getData(API.SOAR_DASHBOARD_INCIDENT_SEVERITY_COUNT, { startDate, endDate });
 
+const EMPTY_SEVERITY_COUNTS = Object.freeze({
+  critical: 0,
+  high: 0,
+  medium: 0,
+  low: 0,
+});
+
+const EMPTY_STATUS_COUNTS = Object.freeze({
+  new: 0,
+  open: 0,
+  closed: 0,
+});
+
+function normalizeSeverityKey(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+/** Normalize stats severity payload to `{ critical, high, medium, low }`. */
+export function normalizeIncidentSeverityCounts(payload) {
+  const counts = { ...EMPTY_SEVERITY_COUNTS };
+  if (!payload || typeof payload !== 'object') return counts;
+
+  const sevMap = payload.sev && typeof payload.sev === 'object' ? payload.sev : null;
+  if (sevMap) {
+    Object.entries(sevMap).forEach(([key, value]) => {
+      const normalized = normalizeSeverityKey(key);
+      if (normalized in counts) counts[normalized] = Number(value) || 0;
+    });
+    return counts;
+  }
+
+  const bySeverity = Array.isArray(payload.bySeverity) ? payload.bySeverity : null;
+  if (bySeverity) {
+    bySeverity.forEach((row) => {
+      const normalized = normalizeSeverityKey(row?.severity);
+      if (normalized in counts) counts[normalized] = Number(row?.count) || 0;
+    });
+  }
+
+  return counts;
+}
+
+/** Normalize stats status payload to `{ new, open, closed }`. */
+export function normalizeIncidentStatusCounts(payload) {
+  const counts = { ...EMPTY_STATUS_COUNTS };
+  if (!payload || typeof payload !== 'object') return counts;
+
+  const statusMap = payload.status && typeof payload.status === 'object' && !Array.isArray(payload.status)
+    ? payload.status
+    : null;
+  if (statusMap) {
+    Object.entries(statusMap).forEach(([key, value]) => {
+      const normalized = normalizeSeverityKey(key);
+      if (normalized in counts) counts[normalized] = Number(value) || 0;
+    });
+    return counts;
+  }
+
+  const byStatus = Array.isArray(payload.byStatus) ? payload.byStatus : null;
+  if (byStatus) {
+    byStatus.forEach((row) => {
+      const normalized = normalizeSeverityKey(row?.status);
+      if (normalized in counts) counts[normalized] = Number(row?.count) || 0;
+    });
+  }
+
+  return counts;
+}
+
+/** @param {string} [period='24h'] dashboard timeframe id */
+export const fetchIncidentTrendByPeriod = async (period = '24h') => {
+  const raw = await getData(API.INCIDENT_TREND_BY_PERIOD(period));
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw?.points)) return raw.points;
+  if (Array.isArray(raw?.data?.points)) return raw.data.points;
+  return [];
+};
+
+/** @param {string} [period='24h'] dashboard timeframe id
+ *  @returns {Promise<{ critical: number, high: number, medium: number, low: number, status: { new: number, open: number, closed: number } }>}
+ */
+export const fetchIncidentStatsByPeriod = async (period = '24h') => {
+  const raw = await getData(API.INCIDENT_STATS_BY_PERIOD(period));
+  const payload =
+    raw && (raw.sev || raw.bySeverity || raw.status || raw.byStatus)
+      ? raw
+      : (raw?.data ?? raw);
+  return {
+    ...normalizeIncidentSeverityCounts(payload),
+    status: normalizeIncidentStatusCounts(payload),
+  };
+};
+
+const EMPTY_AGING_COUNTS = Object.freeze({
+  '0_5_hours': 0,
+  '1_hour': 0,
+  '3_hours': 0,
+  '6_hours': 0,
+  '6_plus_hours': 0,
+});
+
+/** Normalize aging payload to bucket count map. */
+export function normalizeIncidentAgingCounts(payload) {
+  const counts = { ...EMPTY_AGING_COUNTS };
+  if (!payload || typeof payload !== 'object') return counts;
+
+  const aging =
+    payload.aging && typeof payload.aging === 'object'
+      ? payload.aging
+      : payload;
+
+  Object.keys(counts).forEach((key) => {
+    counts[key] = Number(aging?.[key]) || 0;
+  });
+  return counts;
+}
+
+/** @param {string} [period='24h'] dashboard timeframe id */
+export const fetchIncidentAgingByPeriod = async (period = '24h') => {
+  const raw = await getData(API.INCIDENT_AGING_BY_PERIOD(period));
+  const payload = raw?.aging ? raw : (raw?.data ?? raw);
+  return normalizeIncidentAgingCounts(payload);
+};
+
 /** Unwrap `{ success, data: { ... } }` or return metrics object as-is. */
 function unwrapSocApiPayload(raw) {
   if (!raw || typeof raw !== 'object') return null;

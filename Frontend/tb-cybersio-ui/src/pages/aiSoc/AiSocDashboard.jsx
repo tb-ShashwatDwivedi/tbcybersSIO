@@ -8,7 +8,6 @@ import BaselineAnomalyKpiGrid from './components/BaselineAnomalyKpiGrid';
 import KpiGrid from './components/KpiGrid';
 import DashboardSidebar from './components/DashboardSidebar';
 import IncidentsPerDayChart from './components/IncidentsPerDayChart';
-import IncidentSeverityPieChart from './components/IncidentSeverityPieChart';
 import {
   fetchSocAiEfficiencyMetrics,
   fetchSocAiIncidentsMetrics,
@@ -40,13 +39,13 @@ import {
   fetchSocAiLoginAttempts,
   fetchSiemMitreDashboard,
   fetchSiemFreqRules,
-  fetchSoarIncidentsPerDay,
-  fetchSoarIncidentSeverityCount,
+  fetchIncidentTrendByPeriod,
+  fetchIncidentStatsByPeriod,
+  fetchIncidentAgingByPeriod,
 } from '../../components/api/apiHelpers';
 import {
   buildDateRangeParams,
   buildIntervalParams,
-  buildPatchChartDateRange,
 } from '../../hooks/dashboardTimeframe';
 import {
   buildEfficiencySummaryCards,
@@ -111,6 +110,8 @@ export default function AiSocDashboard() {
   const [loginAttempts, setLoginAttempts] = useState(null);
   const [incidentsPerDay, setIncidentsPerDay] = useState(null);
   const [incidentSeverityCount, setIncidentSeverityCount] = useState(null);
+  const [incidentByStatus, setIncidentByStatus] = useState(null);
+  const [incidentAging, setIncidentAging] = useState(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [silentRefreshTick, setSilentRefreshTick] = useState(0);
   const [hardRefreshTick, setHardRefreshTick] = useState(0);
@@ -232,7 +233,6 @@ export default function AiSocDashboard() {
       // Recompute rolling window from "now" for the selected timeframe (24h/7d/30d).
       const { date_from, date_to } = buildDateRangeParams(timeframeId);
       const { interval } = buildIntervalParams(timeframeId);
-      const soarDateRange = buildPatchChartDateRange(timeframeId);
       const apply = (result, label, setter) =>
         applySettledMetric(result, label, setter, { silent });
 
@@ -278,6 +278,7 @@ export default function AiSocDashboard() {
         loginAttemptsResult,
         incidentsPerDayResult,
         incidentSeverityCountResult,
+        incidentAgingResult,
       ] = await Promise.allSettled([
         fetchSocAiEfficiencyMetrics(date_from, date_to),
         fetchSocAiIncidentsMetrics(date_from, date_to),
@@ -309,8 +310,9 @@ export default function AiSocDashboard() {
         skipOrFetch('topAnomalousHosts', fetchSocAiTopAnomalousHosts(date_from, date_to)),
         skipOrFetch('topAnomalousProcesses', fetchSocAiTopAnomalousProcesses(date_from, date_to)),
         skipOrFetch('loginAttempts', fetchSocAiLoginAttempts(date_from, date_to)),
-        fetchSoarIncidentsPerDay(soarDateRange.date_from, soarDateRange.date_to),
-        fetchSoarIncidentSeverityCount(soarDateRange.date_from, soarDateRange.date_to),
+        fetchIncidentTrendByPeriod(timeframeId),
+        fetchIncidentStatsByPeriod(timeframeId),
+        fetchIncidentAgingByPeriod(timeframeId),
       ]);
 
       apply(efficiencyResult, 'efficiency', setEfficiencyMetrics);
@@ -348,22 +350,25 @@ export default function AiSocDashboard() {
           setIncidentsPerDay(value);
           return;
         }
-        if (Array.isArray(value?.data)) {
-          setIncidentsPerDay(value.data);
-          return;
-        }
         setIncidentsPerDay(null);
       });
       apply(incidentSeverityCountResult, 'incident severity count', (value) => {
         if (value && typeof value === 'object' && !Array.isArray(value)) {
           setIncidentSeverityCount(value);
-          return;
-        }
-        if (value?.data && typeof value.data === 'object') {
-          setIncidentSeverityCount(value.data);
+          setIncidentByStatus(
+            value.status && typeof value.status === 'object' ? value.status : null,
+          );
           return;
         }
         setIncidentSeverityCount(null);
+        setIncidentByStatus(null);
+      });
+      apply(incidentAgingResult, 'incident aging', (value) => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          setIncidentAging(value);
+          return;
+        }
+        setIncidentAging(null);
       });
 
       setQueryRange({ date_from, date_to });
@@ -482,17 +487,13 @@ export default function AiSocDashboard() {
             freqRulesMetrics={freqRulesMetrics}
           />
 
-          {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
-          
-            <IncidentSeverityPieChart data={incidentSeverityCount} loading={metricsLoading} />
-          </div> */}
           <IncidentsPerDayChart data={incidentsPerDay} loading={metricsLoading} />
         </div>
 
         <DashboardSidebar
-          incidentAging={incidentsMetrics?.incident_aging}
-          incidentByStatus={incidentsMetrics?.incident_by_status}
-          incidentBySeverity={incidentsMetrics?.incident_by_severity}
+          incidentAging={incidentAging}
+          incidentByStatus={incidentByStatus}
+          incidentBySeverity={incidentSeverityCount}
           metricsLoading={metricsLoading}
         />
       </div>

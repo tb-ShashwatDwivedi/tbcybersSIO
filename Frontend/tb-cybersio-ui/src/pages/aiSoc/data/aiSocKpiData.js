@@ -311,7 +311,7 @@ export const INCIDENT_AGING_BUCKETS = [
   { key: '1_hour', label: '1 hour' },
   { key: '3_hours', label: '3 hours' },
   { key: '6_hours', label: '6 hours' },
-  // { key: '6_plus_hours', label: '6+ hours' },
+  { key: '6_plus_hours', label: '6+ hours' },
 ];
 
 export const INCIDENT_SEVERITY_LEVELS = [
@@ -322,8 +322,9 @@ export const INCIDENT_SEVERITY_LEVELS = [
 ];
 
 export const INCIDENT_STATUS_LEVELS = [
-  { key: 'resolved', label: 'Resolved', barClass: 'bg-emerald-500', dotClass: 'bg-emerald-500' },
-  { key: 'unresolved', label: 'Unresolved', barClass: 'bg-amber-500', dotClass: 'bg-amber-500' },
+  { key: 'new', label: 'New', barClass: 'bg-sky-500', dotClass: 'bg-sky-500' },
+  { key: 'open', label: 'Open', barClass: 'bg-amber-500', dotClass: 'bg-amber-500' },
+  { key: 'closed', label: 'Closed', barClass: 'bg-emerald-500', dotClass: 'bg-emerald-500' },
 ];
 
 /** Incident metrics KPIs — backed by incidentsMetrics API. */
