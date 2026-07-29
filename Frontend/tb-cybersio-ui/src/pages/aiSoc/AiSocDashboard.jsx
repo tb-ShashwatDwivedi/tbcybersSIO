@@ -482,10 +482,11 @@ export default function AiSocDashboard() {
             freqRulesMetrics={freqRulesMetrics}
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
-            <IncidentsPerDayChart data={incidentsPerDay} loading={metricsLoading} />
+          {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+          
             <IncidentSeverityPieChart data={incidentSeverityCount} loading={metricsLoading} />
-          </div>
+          </div> */}
+          <IncidentsPerDayChart data={incidentsPerDay} loading={metricsLoading} />
         </div>
 
         <DashboardSidebar
