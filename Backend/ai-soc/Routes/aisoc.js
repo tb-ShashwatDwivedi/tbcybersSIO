@@ -50,7 +50,7 @@ aisocRouter.get('/DetectorCoverage', aisocController.DetectorCoverage);
 aisocRouter.get('/AICconfidenceScore', aisocController.AICconfidenceScore);
 
 aisocRouter.get('/DetectionEfficiency', aisocController.DetectionEfficiency);
-
+//login attempts
 aisocRouter.get('/LoginAttempts', aisocController.LoginAttempts);
 
 aisocRouter.get('/health',(req,res)=>{  
