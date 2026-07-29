@@ -416,9 +416,9 @@ export default function AiSocDashboard() {
       />
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_300px] md:items-start">
-        <div className="md:col-span-2">
+        {/* <div className="md:col-span-2">
           <SummaryCards cards={summaryCards} />
-        </div>
+        </div> */}
 
         <div className="min-w-0 space-y-3">
           <UebaKpiGrid
