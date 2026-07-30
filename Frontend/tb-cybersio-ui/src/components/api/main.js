@@ -111,7 +111,7 @@ export const API = {
     AI_SOC_TOP_ANOMALOUS_USERS: '/ai-soc/TopAnomalousUsers',
     AI_SOC_TOP_ANOMALOUS_HOSTS: '/ai-soc/TopAnomalousHosts',
     AI_SOC_TOP_ANOMALOUS_PROCESSES: '/ai-soc/TopAnomalousProcesses',
-    AI_SOC_LOGIN_ATTEMPTS: '/ai-soc/LoginAttempts',
+    AI_SOC_LOGIN_ATTEMPTS: '/ai-soc/LoginAttemptsCount',
 
     // IAM default dashboard
     IAM_REALM_USERS_COUNT: '/v1/tbiam/realm-users/count',
