@@ -346,4 +346,15 @@ aisocController.LoginAttempts = async (req, res) => {
     }
 };
 
+aisocController.LoginAttemptsCount = async (req, res) => {
+    const { date_from, date_to } = getDateRange(req);
+    const pagination = parsePagination(req.query);
+    try {
+        const loginAttemptsCount = await aisocService.LoginAttemptsCount(date_from, date_to, pagination);
+        sendSuccess(res, loginAttemptsCount);
+    } catch (error) {
+        logger.error('Error in aisocController.LoginAttemptsCount:', error);
+        res.status(500).json({ success: false, message: 'Failed to get login attempts count', error });
+    }
+};
 module.exports = aisocController;

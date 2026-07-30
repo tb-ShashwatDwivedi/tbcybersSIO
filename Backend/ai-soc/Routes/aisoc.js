@@ -53,6 +53,8 @@ aisocRouter.get('/DetectionEfficiency', aisocController.DetectionEfficiency);
 //login attempts
 aisocRouter.get('/LoginAttempts', aisocController.LoginAttempts);
 
+aisocRouter.get('/LoginAttemptsCount', aisocController.LoginAttemptsCount);
+
 aisocRouter.get('/health',(req,res)=>{  
   res.json({
     status: 'healthy',

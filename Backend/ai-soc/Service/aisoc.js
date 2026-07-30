@@ -859,4 +859,83 @@ aisocService.LoginAttempts = async (date_from, date_to, pagination = {}) => {
         { page, limit, total }
     );
 };
+
+aisocService.LoginAttemptsCount = async (date_from, date_to, pagination = {}) => {
+    const { page, limit, from } = pagination;
+    const query = withDateFilter(null, date_from, date_to);
+    const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
+
+    const response = await aiSocOpenSearchClient.search({
+        index: process.env.AFTER_HOURS_LOGINS_INDEX_NAME,
+        body: {
+            size: 0,
+            track_total_hits: true,
+            ...(query && { query }),
+            aggs: {
+                total_attempts: {
+                    value_count: {
+                        field: '@timestamp'
+                    }
+                },
+                unique_users: {
+                    cardinality: {
+                        field: 'user.name',
+                        precision_threshold: 40000
+                    }
+                },
+                users: {
+                    terms: {
+                        field: 'user.name',
+                        size: termsSize,
+                        order: {
+                            _count: 'desc'
+                        }
+                    },
+                    aggs: {
+                        failed_attempts: {
+                            filter: {
+                                term: {
+                                    'authentication.status': 'Failed'
+                                }
+                            }
+                        },
+                        successful_attempts: {
+                            filter: {
+                                term: {
+                                    'authentication.status': 'Success'
+                                }
+                            }
+                        },
+                        last_seen: {
+                            max: {
+                                field: '@timestamp'
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    const aggregations = response.body.aggregations;
+    const allBuckets = aggregations?.users?.buckets || [];
+    const total = aggregations?.unique_users?.value ?? allBuckets.length;
+
+    const users = allBuckets.slice(from, from + limit).map((user) => ({
+        username: user.key,
+        total_attempts: user.doc_count,
+        successful_attempts: user.successful_attempts.doc_count,
+        failed_attempts: user.failed_attempts.doc_count,
+        last_seen: user.last_seen.value_as_string
+    }));
+
+    return withPagination(
+        {
+            total_attempts: aggregations?.total_attempts?.value || 0,
+            unique_users: total,
+            users
+        },
+        { page, limit, total }
+    );
+};
 module.exports = aisocService;
