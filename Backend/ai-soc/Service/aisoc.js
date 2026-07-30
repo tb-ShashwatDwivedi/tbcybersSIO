@@ -715,7 +715,7 @@ aisocService.DetectionEfficiency = async (date_from, date_to) => {
 //     const query = withDateFilter(null, date_from, date_to);
 
 //     const response = await aiSocOpenSearchClient.search({
-//         index: process.env.AFTER_HOURS_LOGINS_INDEX_NAME,
+//         index: process.env.LOGIN_ATTEMPTS_INDEX_NAME,
 //         body: {
 //             size: 0,
 //             track_total_hits: true,
@@ -788,7 +788,7 @@ aisocService.LoginAttempts = async (date_from, date_to, pagination = {}) => {
     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
 
     const response = await aiSocOpenSearchClient.search({
-        index: process.env.AFTER_HOURS_LOGINS_INDEX_NAME,
+        index: process.env.LOGIN_ATTEMPTS_INDEX_NAME,
         body: {
             size: 0,
             track_total_hits: true,
@@ -866,7 +866,7 @@ aisocService.LoginAttemptsCount = async (date_from, date_to, pagination = {}) =>
     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
 
     const response = await aiSocOpenSearchClient.search({
-        index: process.env.AFTER_HOURS_LOGINS_INDEX_NAME,
+        index: process.env.LOGIN_ATTEMPTS_INDEX_NAME,
         body: {
             size: 0,
             track_total_hits: true,
