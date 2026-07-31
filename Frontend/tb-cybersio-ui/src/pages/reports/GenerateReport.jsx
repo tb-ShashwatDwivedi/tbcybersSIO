@@ -20,6 +20,10 @@ import {
   handleInventoryDownload,
   handleSoarReportDownload,
 } from './helper/reportDownload';
+import {
+  createDefaultGroupBy,
+  groupByToPayload,
+} from './helper/groupBy';
 import { postData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
 
@@ -40,6 +44,7 @@ export default function GenerateReport() {
     agentId: '',
     filters: [],
     timeRangeType: 'last_24_hours',
+    groupBy: createDefaultGroupBy(),
   });
   const [agentIdInput, setAgentIdInput] = useState('');
   const [isSchedule, setIsSchedule] = useState(false);
@@ -87,6 +92,7 @@ export default function GenerateReport() {
       agentId: '',
       filters: config.defaultFilters ? config.defaultFilters.map((f) => ({ ...f })) : [],
       timeRangeType: config.type === 'soar' ? 'last_7_days' : 'last_24_hours',
+      groupBy: createDefaultGroupBy(),
     });
     setAgentIdInput('');
     setScheduleForm({
@@ -102,12 +108,15 @@ export default function GenerateReport() {
   };
 
   const handleColumnToggle = (columnKey) => {
-    setReportFilters((prev) => ({
-      ...prev,
-      selectedColumns: prev.selectedColumns.includes(columnKey)
+    setReportFilters((prev) => {
+      const selectedColumns = prev.selectedColumns.includes(columnKey)
         ? prev.selectedColumns.filter((col) => col !== columnKey)
-        : [...prev.selectedColumns, columnKey],
-    }));
+        : [...prev.selectedColumns, columnKey];
+      return {
+        ...prev,
+        selectedColumns,
+      };
+    });
   };
 
   const handleSelectAllColumns = (newSelectedColumns) => {
@@ -151,19 +160,25 @@ export default function GenerateReport() {
     if (value && value.trim() !== '') {
       const trimmed = value.trim();
       const formattedQuery = `agent.id = "${trimmed}"`;
-      setReportFilters((prev) => ({
-        ...prev,
-        searchQuery: formattedQuery,
-        selectedColumns: prev.selectedColumns.includes(agentIdColumn)
+      setReportFilters((prev) => {
+        const selectedColumns = prev.selectedColumns.includes(agentIdColumn)
           ? prev.selectedColumns
-          : [...prev.selectedColumns, agentIdColumn],
-      }));
+          : [...prev.selectedColumns, agentIdColumn];
+        return {
+          ...prev,
+          searchQuery: formattedQuery,
+          selectedColumns,
+        };
+      });
     } else {
-      setReportFilters((prev) => ({
-        ...prev,
-        searchQuery: '',
-        selectedColumns: prev.selectedColumns.filter((col) => col !== agentIdColumn),
-      }));
+      setReportFilters((prev) => {
+        const selectedColumns = prev.selectedColumns.filter((col) => col !== agentIdColumn);
+        return {
+          ...prev,
+          searchQuery: '',
+          selectedColumns,
+        };
+      });
     }
   };
 
@@ -197,6 +212,7 @@ export default function GenerateReport() {
           selectedSection.downloadPath,
           reportFilters.searchQuery,
           fallbackName,
+          reportFilters.groupBy,
         );
       } else if (isSoar) {
         await handleSoarReportDownload({
@@ -205,6 +221,7 @@ export default function GenerateReport() {
           timeRangeType: reportFilters.timeRangeType || 'last_7_days',
           startDate: reportFilters.startDate,
           endDate: reportFilters.endDate,
+          groupBy: reportFilters.groupBy,
         });
       } else {
         const isPdf = (reportFilters.format || 'csv') === 'pdf';
@@ -217,6 +234,7 @@ export default function GenerateReport() {
           reportFilters.filters,
           reportFilters.selectedColumns,
           reportFilters.agentId,
+          reportFilters.groupBy,
         );
       }
 
@@ -315,6 +333,7 @@ export default function GenerateReport() {
       timezone: scheduleForm.timezone,
       timeRangeType: reportFilters.timeRangeType || 'last_24_hours',
       recipients: emails,
+      groupBy: groupByToPayload(reportFilters.groupBy).groupBy,
       username:
         user_info?.user_name
         || JSON.parse(localStorage.getItem('user_info') || '{}')?.user_name,

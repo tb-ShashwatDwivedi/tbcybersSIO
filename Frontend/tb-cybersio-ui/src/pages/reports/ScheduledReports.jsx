@@ -18,6 +18,11 @@ import {
   getAgentIdFromScheduleRow,
   getExecutionTimeFromCron,
 } from './helper/scheduleHelpers';
+import {
+  createDefaultGroupBy,
+  hydrateGroupByFromRow,
+  groupByToPayload,
+} from './helper/groupBy';
 import { patchData, deleteData, putData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
 
@@ -49,6 +54,7 @@ export default function ScheduledReports() {
     agentId: '',
     filters: [],
     timeRangeType: 'last_24_hours',
+    groupBy: createDefaultGroupBy(),
   });
   const [editAgentIdInput, setEditAgentIdInput] = useState('');
   const [editIsSchedule, setEditIsSchedule] = useState(false);
@@ -128,6 +134,7 @@ export default function ScheduledReports() {
       agentId: agentStr,
       filters: Array.isArray(row?.filters) ? row.filters : [],
       timeRangeType: row?.time_range_type || 'last_24_hours',
+      groupBy: hydrateGroupByFromRow(row),
     });
     setEditAgentIdInput(agentStr);
     setEditIsSchedule(true);
@@ -176,35 +183,47 @@ export default function ScheduledReports() {
     if (value != null && String(value).trim() !== '') {
       const trimmed = String(value).trim();
       const formattedQuery = `agent.id = "${trimmed}"`;
-      setEditReportFilters((prev) => ({
-        ...prev,
-        agentId: trimmed,
-        searchQuery: formattedQuery,
-        selectedColumns: prev.selectedColumns.includes(agentIdColumn)
+      setEditReportFilters((prev) => {
+        const selectedColumns = prev.selectedColumns.includes(agentIdColumn)
           ? prev.selectedColumns
-          : [...prev.selectedColumns, agentIdColumn],
-      }));
+          : [...prev.selectedColumns, agentIdColumn];
+        return {
+          ...prev,
+          agentId: trimmed,
+          searchQuery: formattedQuery,
+          selectedColumns,
+        };
+      });
     } else {
-      setEditReportFilters((prev) => ({
-        ...prev,
-        agentId: '',
-        searchQuery: '',
-        selectedColumns: prev.selectedColumns.filter((col) => col !== agentIdColumn),
-      }));
+      setEditReportFilters((prev) => {
+        const selectedColumns = prev.selectedColumns.filter((col) => col !== agentIdColumn);
+        return {
+          ...prev,
+          agentId: '',
+          searchQuery: '',
+          selectedColumns,
+        };
+      });
     }
   };
 
   const handleEditColumnToggle = (columnKey) => {
-    setEditReportFilters((prev) => ({
-      ...prev,
-      selectedColumns: prev.selectedColumns.includes(columnKey)
+    setEditReportFilters((prev) => {
+      const selectedColumns = prev.selectedColumns.includes(columnKey)
         ? prev.selectedColumns.filter((col) => col !== columnKey)
-        : [...prev.selectedColumns, columnKey],
-    }));
+        : [...prev.selectedColumns, columnKey];
+      return {
+        ...prev,
+        selectedColumns,
+      };
+    });
   };
 
   const handleEditSelectAllColumns = (newSelected) => {
-    setEditReportFilters((prev) => ({ ...prev, selectedColumns: newSelected }));
+    setEditReportFilters((prev) => ({
+      ...prev,
+      selectedColumns: newSelected,
+    }));
   };
 
   const handleEditFiltersChange = (newFilters) => {
@@ -291,10 +310,12 @@ export default function ScheduledReports() {
       editScheduleForm.customCron,
     );
 
+    const groupByValue = groupByToPayload(editReportFilters.groupBy).groupBy;
+
     const payload = {
       service: editRow.service,
       columns: editReportFilters.selectedColumns,
-      filters: editReportFilters.filters || [],
+      filters: (editReportFilters.filters || []).map(({ locked, ...rest }) => rest),
       search: editReportFilters.searchQuery || '',
       agentId: editReportFilters.agentId || null,
       format: editReportFilters.format || editRow.format || 'csv',
@@ -302,6 +323,7 @@ export default function ScheduledReports() {
       timezone: editScheduleForm.timezone,
       timeRangeType: editReportFilters.timeRangeType || editRow.time_range_type,
       recipients: emails,
+      groupBy: groupByValue,
       username: editRow.created_by || '',
     };
 

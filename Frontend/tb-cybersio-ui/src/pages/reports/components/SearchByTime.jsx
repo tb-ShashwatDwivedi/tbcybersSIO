@@ -157,7 +157,7 @@ const SearchByTime = ({
 
   // Same layout as SIEM: single bordered row — value(s) on left, Relative/Absolute on right
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-950/50 h-10 w-full min-w-0">
+    <div className="flex items-center gap-2 rounded-lg border theme-border-primary theme-bg-primary h-10 w-full min-w-0">
       <div className="flex-1 px-3 min-w-0">
         {mode === 'relative' && (
           <select
@@ -166,7 +166,7 @@ const SearchByTime = ({
             className="w-full bg-transparent border-none outline-none text-sm theme-text-secondary cursor-pointer min-w-0"
           >
             {relativeOptions.map((option) => (
-              <option key={option.value} value={option.value} className="bg-slate-900 theme-text-secondary">
+              <option key={option.value} value={option.value} className="theme-bg-primary theme-text-secondary">
                 {option.label}
               </option>
             ))}
@@ -200,7 +200,7 @@ const SearchByTime = ({
         )}
       </div>
 
-      <div className="w-px h-6 bg-slate-600/80 flex-shrink-0" />
+      <div className="w-px h-6 theme-bg-tertiary/80 flex-shrink-0" />
 
       <div className="px-3 flex-shrink-0">
         <select
@@ -208,8 +208,8 @@ const SearchByTime = ({
           onChange={(e) => handleModeChange(e.target.value)}
           className="bg-transparent border-none outline-none text-sm theme-text-secondary cursor-pointer whitespace-nowrap"
         >
-          <option value="relative" className="bg-slate-900">Relative</option>
-          <option value="absolute" className="bg-slate-900">Absolute</option>
+          <option value="relative" className="theme-bg-primary">Relative</option>
+          <option value="absolute" className="theme-bg-primary">Absolute</option>
         </select>
       </div>
     </div>

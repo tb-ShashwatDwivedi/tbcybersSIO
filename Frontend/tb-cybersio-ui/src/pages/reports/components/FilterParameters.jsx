@@ -59,7 +59,7 @@ function FilterParameters({ filters = [], onFiltersChange }) {
       )}
 
       {isFormOpen ? (
-        <div className="border border-slate-700/80 rounded-lg p-3 bg-slate-950/40">
+        <div className="border theme-border-primary rounded-lg p-3 theme-bg-primary">
           <FilterContent
             isEditing={editingIndex !== null}
             existingFilter={editingIndex !== null ? filters[editingIndex] : null}
@@ -71,7 +71,7 @@ function FilterParameters({ filters = [], onFiltersChange }) {
           />
         </div>
       ) : (
-        <div className="border border-dashed border-slate-600/70 rounded-lg py-6 flex flex-col items-center gap-3">
+        <div className="border border-dashed theme-border-primary rounded-lg py-6 flex flex-col items-center gap-3">
           {filters.length === 0 && (
             <p className="text-xs theme-text-secondary">No filter conditions applied</p>
           )}

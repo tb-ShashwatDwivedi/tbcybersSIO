@@ -16,8 +16,10 @@ import { API } from '../../../components/api/main';
 import SearchByTime from './SearchByTime';
 import ColumnSelector from './ColumnSelector';
 import FilterParameters from './FilterParameters';
+import GroupByParameters from './GroupByParameters';
 import { MAX_SCHEDULE_RECIPIENT_EMAILS, ADMIN_ROLES, SOAR_REPORT_RELATIVE_OPTIONS } from '../helper/reportsConfig';
 import { TOTAL_MAPPING_FIELDS } from '../helper/allAvailableColumns';
+import { createDefaultGroupBy, sanitizeGroupByForColumns, GROUP_BY_ALLOWED_COLUMNS } from '../helper/groupBy';
 
 const AGENT_PAGE_LIMIT = 20;
 const PDF_COLUMN_LIMIT = 9;
@@ -43,12 +45,12 @@ const mapAgentOptions = (data) => {
 function SectionCard({ number, title, badge, children }) {
   const isRequired = badge === 'Required';
   return (
-    <section className="rounded-xl border border-slate-700/70 bg-slate-900/60 p-4 space-y-3">
+    <section className="rounded-xl border theme-border-primary theme-bg-secondary p-4 space-y-3">
       <div className="flex items-center gap-2.5">
         <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-cyan-500/20 text-cyan-400 text-xs font-bold">
           {number}
         </span>
-        <h3 className="text-[11px] font-semibold tracking-wider uppercase text-cyan-300/90">
+        <h3 className="text-[11px] font-semibold tracking-wider uppercase text-cyan-600 dark:text-cyan-300/90">
           {title}
         </h3>
         {badge && (
@@ -125,6 +127,19 @@ function ConfigureReportModal({
   const inventoryFieldsCount = inventoryColumns.length;
   const soarColumns = selectedSection?.exportColumns || [];
   const soarFieldsCount = soarColumns.length;
+  const groupByColumnPool = useMemo(() => {
+    if (isInventory) return inventoryColumns;
+    if (isSoar) return soarColumns;
+    return [...GROUP_BY_ALLOWED_COLUMNS];
+  }, [isInventory, isSoar, inventoryColumns, soarColumns]);
+
+  const handleGroupByChange = useCallback((next) => {
+    setReportFilters((prev) => ({
+      ...prev,
+      groupBy: sanitizeGroupByForColumns(next, groupByColumnPool),
+    }));
+  }, [groupByColumnPool, setReportFilters]);
+
   const [recipientDraft, setRecipientDraft] = useState('');
 
   const [agentOptions, setAgentOptions] = useState([]);
@@ -258,10 +273,10 @@ function ConfigureReportModal({
             type="text"
             readOnly
             value={`${selectedSection?.name || 'Report'} Report`}
-            className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-700/80 bg-slate-950/50 theme-text-primary text-sm outline-none"
+            className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none"
           />
         </div>
-        <div className="mt-2 rounded-lg border border-slate-700/60 bg-slate-950/40 px-3 py-2 text-xs theme-text-secondary">
+        <div className="mt-2 rounded-lg border theme-border-primary theme-bg-primary px-3 py-2 text-xs theme-text-secondary">
           {isInventory ? (
             <>
               <span className="text-cyan-400 font-semibold">{inventoryFieldsCount}</span> export columns
@@ -287,7 +302,7 @@ function ConfigureReportModal({
             {(isInventory ? inventoryColumns : soarColumns).map((col) => (
               <span
                 key={col}
-                className="px-2 py-0.5 rounded-md border border-slate-700/70 bg-slate-950/40 text-[11px] theme-text-secondary"
+                className="px-2 py-0.5 rounded-md border theme-border-primary theme-bg-primary text-[11px] theme-text-secondary"
               >
                 {col}
               </span>
@@ -310,7 +325,7 @@ function ConfigureReportModal({
                   setReportFilters((prev) => ({ ...prev, searchQuery: e.target.value }))
                 }
                 placeholder={selectedSection?.searchPlaceholder || 'Optional search...'}
-                className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-700/80 bg-slate-950/50 theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+                className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
               />
             </div>
             <p className="text-[11px] theme-text-secondary mt-1.5">
@@ -318,8 +333,16 @@ function ConfigureReportModal({
             </p>
           </SectionCard>
 
-          {/* 3. Export Format — Excel only (SIEM inventory endpoints) */}
-          <SectionCard number={3} title="Export Format" badge="Required">
+          <SectionCard number={3} title="Group By Parameters" badge="Optional">
+            <GroupByParameters
+              groupBy={reportFilters.groupBy || createDefaultGroupBy()}
+              columnOptions={groupByColumnPool}
+              onChange={handleGroupByChange}
+            />
+          </SectionCard>
+
+          {/* 4. Export Format — Excel only (SIEM inventory endpoints) */}
+          <SectionCard number={4} title="Export Format" badge="Required">
             <div className="grid grid-cols-1 gap-3">
               <div className="rounded-xl border border-cyan-400 bg-cyan-500/10 shadow-[0_0_0_1px_rgba(34,211,238,0.35)] p-4">
                 <div className="flex items-start gap-3">
@@ -360,8 +383,16 @@ function ConfigureReportModal({
             </p> */}
           </SectionCard>
 
-          {/* 3. Export Format — Excel or PDF (same as SOAR Reports) */}
-          <SectionCard number={3} title="Export Format" badge="Required">
+          <SectionCard number={3} title="Group By Parameters" badge="Optional">
+            <GroupByParameters
+              groupBy={reportFilters.groupBy || createDefaultGroupBy()}
+              columnOptions={groupByColumnPool}
+              onChange={handleGroupByChange}
+            />
+          </SectionCard>
+
+          {/* 4. Export Format — Excel or PDF (same as SOAR Reports) */}
+          <SectionCard number={4} title="Export Format" badge="Required">
             <div className="grid grid-cols-2 gap-3">
               {[
                 { value: 'csv', label: 'Excel', desc: 'Spreadsheet (.xlsx)', icon: FileSpreadsheet },
@@ -377,7 +408,7 @@ function ConfigureReportModal({
                     className={`text-left rounded-xl border p-4 transition-all ${
                       active
                         ? 'border-cyan-400 bg-cyan-500/10 shadow-[0_0_0_1px_rgba(34,211,238,0.35)]'
-                        : 'border-slate-700/80 bg-slate-950/40 hover:border-slate-500'
+                        : 'theme-border-primary theme-bg-primary hover:theme-border-primary'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -425,11 +456,11 @@ function ConfigureReportModal({
                 onFocus={() => setAgentDropdownOpen(true)}
                 onBlur={() => setTimeout(() => setAgentDropdownOpen(false), 150)}
                 placeholder="All agents (entitled scope)"
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-700/80 bg-slate-950/50 theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+                className="w-full px-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
               />
               {agentDropdownOpen && (
                 <div
-                  className="absolute z-20 w-full mt-1 rounded-lg border border-slate-700 bg-slate-950 shadow-xl max-h-60 overflow-y-auto"
+                  className="absolute z-20 w-full mt-1 rounded-lg border theme-border-primary theme-bg-primary shadow-xl max-h-60 overflow-y-auto"
                   onScroll={handleAgentListScroll}
                 >
                   {agentsLoading && agentSelectOptions.length === 0 ? (
@@ -478,8 +509,16 @@ function ConfigureReportModal({
             />
           </SectionCard>
 
-          {/* 6. Export Format */}
-          <SectionCard number={6} title="Export Format" badge="Required">
+          <SectionCard number={6} title="Group By Parameters" badge="Optional">
+            <GroupByParameters
+              groupBy={reportFilters.groupBy || createDefaultGroupBy()}
+              columnOptions={groupByColumnPool}
+              onChange={handleGroupByChange}
+            />
+          </SectionCard>
+
+          {/* 7. Export Format */}
+          <SectionCard number={7} title="Export Format" badge="Required">
             <div className="grid grid-cols-2 gap-3">
               {[
                 { value: 'csv', label: 'CSV', desc: 'Universal, no column limit', icon: FileSpreadsheet },
@@ -495,7 +534,7 @@ function ConfigureReportModal({
                     className={`text-left rounded-xl border p-4 transition-all ${
                       active
                         ? 'border-cyan-400 bg-cyan-500/10 shadow-[0_0_0_1px_rgba(34,211,238,0.35)]'
-                        : 'border-slate-700/80 bg-slate-950/40 hover:border-slate-500'
+                        : 'theme-border-primary theme-bg-primary hover:theme-border-primary'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -511,10 +550,10 @@ function ConfigureReportModal({
             </div>
           </SectionCard>
 
-          {/* 7. Schedule */}
+          {/* 8. Schedule */}
           {hasPermissions && (
-            <SectionCard number={7} title="Schedule">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-950/40 px-3 py-3">
+            <SectionCard number={8} title="Schedule">
+              <div className="flex items-center justify-between gap-3 rounded-xl border theme-border-primary theme-bg-primary px-3 py-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="p-2 rounded-lg bg-cyan-500/15 text-cyan-400 shrink-0">
                     <CalendarClock className="w-4 h-4" />
@@ -530,7 +569,7 @@ function ConfigureReportModal({
                   aria-checked={isSchedule}
                   onClick={() => setIsSchedule(!isSchedule)}
                   className={`relative h-6 w-11 rounded-full transition-colors shrink-0 ${
-                    isSchedule ? 'bg-cyan-400' : 'bg-slate-600'
+                    isSchedule ? 'bg-cyan-400' : 'theme-bg-tertiary'
                   }`}
                 >
                   <span
@@ -547,7 +586,7 @@ function ConfigureReportModal({
                     <label className="block text-xs theme-text-secondary mb-1.5">
                       Frequency <span className="text-red-400">*</span>
                     </label>
-                    <div className="inline-flex rounded-lg border border-slate-700/80 p-0.5 bg-slate-950/50">
+                    <div className="inline-flex rounded-lg border theme-border-primary p-0.5 theme-bg-primary">
                       {FREQUENCY_OPTIONS.filter((o) => o.value !== 'custom').map((opt) => (
                         <button
                           key={opt.value}
@@ -576,7 +615,7 @@ function ConfigureReportModal({
                           type="time"
                           value={scheduleForm.executionTime}
                           onChange={(e) => updateScheduleField('executionTime', e.target.value)}
-                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-700/80 bg-slate-950/50 theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
                         />
                       </div>
                       <p className="text-[11px] theme-text-secondary mt-1.5">
@@ -604,20 +643,20 @@ function ConfigureReportModal({
                             }
                           }}
                           placeholder="recipient@example.com"
-                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-700/80 bg-slate-950/50 theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
                         />
                       </div>
                       <button
                         type="button"
                         onClick={handleAddRecipient}
                         disabled={filledRecipients.length >= MAX_SCHEDULE_RECIPIENT_EMAILS}
-                        className="px-3 py-2 rounded-lg border border-slate-700/80 text-sm theme-text-primary hover:bg-cyan-500/10 disabled:opacity-40"
+                        className="px-3 py-2 rounded-lg border theme-border-primary text-sm theme-text-primary hover:bg-cyan-500/10 disabled:opacity-40"
                       >
                         + Add
                       </button>
                     </div>
 
-                    <div className="mt-2 rounded-lg border border-dashed border-slate-600/70 min-h-[52px] p-2.5">
+                    <div className="mt-2 rounded-lg border border-dashed theme-border-primary min-h-[52px] p-2.5">
                       {filledRecipients.length === 0 ? (
                         <p className="text-xs theme-text-secondary py-2 text-center">No recipients added yet</p>
                       ) : (
@@ -651,11 +690,11 @@ function ConfigureReportModal({
       )}
 
       {/* Actions */}
-      <div className="flex justify-end gap-3 pt-4 mt-2 border-t border-slate-700/70">
+      <div className="flex justify-end gap-3 pt-4 mt-2 border-t theme-border-primary">
         <button
           type="button"
           onClick={() => setIsPopupOpen(false)}
-          className="px-4 py-2 rounded-lg border border-slate-700/80 text-sm theme-text-secondary hover:theme-text-primary hover:bg-slate-800/60"
+          className="px-4 py-2 rounded-lg border theme-border-primary text-sm theme-text-secondary hover:theme-text-primary hover:theme-bg-tertiary"
         >
           Cancel
         </button>

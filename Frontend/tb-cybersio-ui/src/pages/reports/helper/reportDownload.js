@@ -6,6 +6,7 @@ import {
   mapRelativeToSoarDateRange,
   mapTimeRangeTypeToSoarDateRange,
 } from './reportsConfig';
+import { appendGroupByQueryParams } from './groupBy';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -31,7 +32,7 @@ const filenameFromDisposition = (headers, fallback) => {
   return fallback;
 };
 
-const buildQueryParams = (service, startDate, endDate, search, filters, columnKeys, agentId) => {
+const buildQueryParams = (service, startDate, endDate, search, filters, columnKeys, agentId, groupBy) => {
   const keysArray = Array.isArray(columnKeys) ? columnKeys : [];
   const visibleColumns = keysArray.filter((key) => key !== 'id');
   const columnFields = visibleColumns.join(',');
@@ -53,14 +54,15 @@ const buildQueryParams = (service, startDate, endDate, search, filters, columnKe
     ({ locked, ...rest }) => rest,
   );
   queryParams.append('filters', JSON.stringify(cleanFilters));
+  appendGroupByQueryParams(queryParams, groupBy);
 
   return queryParams;
 };
 
-export const handleCsvDownload = async (service, startDate, endDate, search, filters, columnKeys, agentId) => {
+export const handleCsvDownload = async (service, startDate, endDate, search, filters, columnKeys, agentId, groupBy) => {
   const backend = await getBackendAPI();
   const token = getAuthToken();
-  const queryParams = buildQueryParams(service, startDate, endDate, search, filters, columnKeys, agentId);
+  const queryParams = buildQueryParams(service, startDate, endDate, search, filters, columnKeys, agentId, groupBy);
   const fullUrl = `${backend}/tbsiem/download/csv?${queryParams.toString()}`;
 
   const response = await api.get(fullUrl, {
@@ -80,10 +82,10 @@ export const handleCsvDownload = async (service, startDate, endDate, search, fil
   toast.success(`${filename} downloaded successfully`, { id: 'report-download' });
 };
 
-export const handlePdfDownload = async (service, startDate, endDate, search, filters, columnKeys, agentId) => {
+export const handlePdfDownload = async (service, startDate, endDate, search, filters, columnKeys, agentId, groupBy) => {
   const backend = await getBackendAPI();
   const token = getAuthToken();
-  const queryParams = buildQueryParams(service, startDate, endDate, search, filters, columnKeys, agentId);
+  const queryParams = buildQueryParams(service, startDate, endDate, search, filters, columnKeys, agentId, groupBy);
   const fullUrl = `${backend}/tbsiem/download/pdf?${queryParams.toString()}`;
 
   const response = await api.get(fullUrl, {
@@ -127,12 +129,18 @@ export const handleHistoryDownload = async (historyItemPath) => {
 };
 
 /** Agent / Network inventory Excel export — same as SIEM inventory page downloads. */
-export const handleInventoryDownload = async (downloadPath, search = '', fallbackName = 'inventory.xlsx') => {
+export const handleInventoryDownload = async (
+  downloadPath,
+  search = '',
+  fallbackName = 'inventory.xlsx',
+  groupBy,
+) => {
   const backend = await getBackendAPI();
   const token = getAuthToken();
   const queryParams = new URLSearchParams({
     search: search || '',
   });
+  appendGroupByQueryParams(queryParams, groupBy);
   const fullUrl = `${backend}${downloadPath}?${queryParams.toString()}`;
 
   const response = await api.get(fullUrl, {
@@ -195,6 +203,7 @@ export const handleSoarReportDownload = async ({
   timeRangeType = 'last_7_days',
   startDate = null,
   endDate = null,
+  groupBy,
 }) => {
   const template = await resolveSoarReportTemplate(module);
   const reportId = template.uuid || template.report_id;
@@ -222,6 +231,8 @@ export const handleSoarReportDownload = async ({
     queryParams.set('date_range', soarRange);
     queryParams.set('relative_time', 'true');
   }
+
+  appendGroupByQueryParams(queryParams, groupBy);
 
   const downloadPath = `/tbsoar/v1/reports/${encodeURIComponent(String(reportId))}/download`;
   const fullUrl = `${backend}${downloadPath}?${queryParams.toString()}`;

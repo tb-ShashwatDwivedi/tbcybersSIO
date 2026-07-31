@@ -85,7 +85,7 @@
 //         <p className="text-xs theme-text-secondary mb-2">
 //           Selected Columns ({selectedAllColumns.length})
 //         </p>
-//         <div className="rounded-lg border border-slate-700/60 bg-slate-950/30 p-2.5 min-h-[48px]">
+//         <div className="rounded-lg border theme-border-primary theme-bg-primary p-2.5 min-h-[48px]">
 //           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
 //             {selectedAllColumns.length > 0 ? (
 //               selectedAllColumns.map((column) => {
@@ -95,7 +95,7 @@
 //                     key={fieldKey}
 //                     type="button"
 //                     onClick={() => onColumnToggle?.(fieldKey)}
-//                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-600/80 bg-slate-800/80 text-xs theme-text-primary hover:border-cyan-500/50"
+//                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border theme-border-primary theme-bg-secondary text-xs theme-text-primary hover:border-cyan-500/50"
 //                     title={`Remove ${fieldKey}`}
 //                   >
 //                     <span className="font-mono">{fieldKey}</span>
@@ -117,7 +117,7 @@
 //           value={searchQuery}
 //           onChange={(e) => setSearchQuery(e.target.value)}
 //           placeholder={searchPlaceholder}
-//           className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-700/80 bg-slate-950/50 theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+//           className="w-full pl-9 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
 //         />
 //       </div>
 
@@ -142,7 +142,7 @@
 //         <p className="text-xs theme-text-secondary mb-2">
 //           Available ({filteredColumns.length - selectedFilteredColumns.length} shown)
 //         </p>
-//         <div className="rounded-lg border border-slate-700/60 bg-slate-950/30 p-2.5">
+//         <div className="rounded-lg border theme-border-primary theme-bg-primary p-2.5">
 //           <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
 //             {filteredColumns
 //               .filter((column) => !selectedColumns.includes(column.field || column.key))
@@ -153,7 +153,7 @@
 //                     key={fieldKey}
 //                     type="button"
 //                     onClick={() => onColumnToggle?.(fieldKey)}
-//                     className="inline-flex items-center px-2.5 py-1 rounded-md border border-slate-700/70 bg-slate-900/60 text-xs theme-text-secondary hover:border-cyan-500/40 hover:theme-text-primary font-mono"
+//                     className="inline-flex items-center px-2.5 py-1 rounded-md border theme-border-primary theme-bg-secondary text-xs theme-text-secondary hover:border-cyan-500/40 hover:theme-text-primary font-mono"
 //                     title={`Select ${fieldKey}`}
 //                   >
 //                     {fieldKey}
@@ -260,7 +260,7 @@ const ColumnSelector = ({
         <p className="text-xs theme-text-secondary mb-2">
           Selected Columns ({selectedAllColumns.length})
         </p>
-        <div className="rounded-lg border border-slate-700/60 bg-slate-950/30 p-2.5 min-h-[48px]">
+        <div className="rounded-lg border theme-border-primary theme-bg-primary p-2.5 min-h-[48px]">
           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
             {selectedAllColumns.length > 0 ? (
               selectedAllColumns.map((column) => {
@@ -270,7 +270,7 @@ const ColumnSelector = ({
                     key={fieldKey}
                     type="button"
                     onClick={() => onColumnToggle?.(fieldKey)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-600/80 bg-slate-800/80 text-xs theme-text-primary hover:border-cyan-500/50"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border theme-border-primary theme-bg-secondary text-xs theme-text-primary hover:border-cyan-500/50"
                     title={`Remove ${fieldKey}`}
                   >
                     <span className="font-mono">{fieldKey}</span>
@@ -292,7 +292,7 @@ const ColumnSelector = ({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder={searchPlaceholder}
-          className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-700/80 bg-slate-950/50 theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+          className="w-full pl-9 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
         />
       </div>
 
@@ -317,7 +317,7 @@ const ColumnSelector = ({
         <p className="text-xs theme-text-secondary mb-2">
           Available ({filteredColumns.length - selectedFilteredColumns.length} shown)
         </p>
-        <div className="rounded-lg border border-slate-700/60 bg-slate-950/30 p-2.5">
+        <div className="rounded-lg border theme-border-primary theme-bg-primary p-2.5">
           <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
             {filteredColumns
               .filter((column) => !selectedColumns.includes(column.field || column.key))
@@ -328,7 +328,7 @@ const ColumnSelector = ({
                     key={fieldKey}
                     type="button"
                     onClick={() => onColumnToggle?.(fieldKey)}
-                    className="inline-flex items-center px-2.5 py-1 rounded-md border border-slate-700/70 bg-slate-900/60 text-xs theme-text-secondary hover:border-cyan-500/40 hover:theme-text-primary font-mono"
+                    className="inline-flex items-center px-2.5 py-1 rounded-md border theme-border-primary theme-bg-secondary text-xs theme-text-secondary hover:border-cyan-500/40 hover:theme-text-primary font-mono"
                     title={`Select ${fieldKey}`}
                   >
                     {fieldKey}
