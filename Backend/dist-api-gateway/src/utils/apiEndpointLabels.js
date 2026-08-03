@@ -145,6 +145,13 @@ const ENDPOINT_LABELS = {
 
   "GET /tbsiem/ESMV/agentSources/download" : "Source Report",
   "GET /tbsiem/host-name/export": "Export network source",
+
+
+  //tbsiem policy 
+  "PUT /tbsiem/event-forwarding/policy": "Update Event Forwarding Policy",
+  "DELETE /tbsiem/event-forwarding/policy": "Delete Event Forwarding Policy",
+  "POST /tbsiem/event-forwarding/policy": "Create Event Forwarding Policy",
+
 }
 module.exports = {
   ENDPOINT_LABELS
