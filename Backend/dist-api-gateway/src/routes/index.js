@@ -137,7 +137,9 @@ const createFailoverProxyMiddleware = ({
         routePrefix,
         healthPath,
         targetSuffixToStrip,
-        extraOnProxyReq
+        extraOnProxyReq,
+        // Only TLS agent for https:// — https.Agent breaks plain http:// backends (e.g. TBPatch)
+        activeTarget: target
       });
 
       const result = await runProxyAttempt(req, res, proxyOptions);
@@ -208,60 +210,65 @@ const createProxyConfig = ({
   routePrefix,
   healthPath = '/health',
   targetSuffixToStrip,
-  extraOnProxyReq
-}) => ({
-  target: getInitialProxyTarget(
-    envVarName,
-    fallbackTarget,
-    targetSuffixToStrip
-  ),
+  extraOnProxyReq,
+  activeTarget
+}) => {
+  const resolvedTarget =
+    activeTarget ||
+    getInitialProxyTarget(envVarName, fallbackTarget, targetSuffixToStrip);
+  const isHttpsTarget = String(resolvedTarget).startsWith('https://');
 
-  router: (req) => req.dynamicProxyTarget,
+  return {
+    target: resolvedTarget,
 
-  changeOrigin: true,
+    router: (req) => req.dynamicProxyTarget,
 
-  secure: false,
+    changeOrigin: true,
 
-  agent: proxyAgent,
+    secure: false,
 
-  pathRewrite: {
-    [`^${routePrefix}`]: routePrefix
-  },
+    // https.Agent on an http:// target causes TLS handshake failures
+    ...(isHttpsTarget ? { agent: proxyAgent } : {}),
 
-  onProxyReq: (proxyReq, req, res) => {
-    if (extraOnProxyReq) {
-      extraOnProxyReq(proxyReq, req, res);
+    pathRewrite: {
+      [`^${routePrefix}`]: routePrefix
+    },
+
+    onProxyReq: (proxyReq, req, res) => {
+      if (extraOnProxyReq) {
+        extraOnProxyReq(proxyReq, req, res);
+      }
+
+      logger.debug('Proxying request', {
+        service: serviceName,
+        url: req.originalUrl,
+        method: req.method,
+        target: req.dynamicProxyTarget
+      });
+    },
+
+    onProxyRes: (proxyRes, req, res) => {
+      if (proxyRes.statusCode) {
+        res.statusCode = proxyRes.statusCode;
+      }
+
+      logger.debug('Proxied response', {
+        service: serviceName,
+        url: req.originalUrl,
+        statusCode: proxyRes.statusCode
+      });
+    },
+
+    onError: (err, req, res) => {
+      logger.error('Proxy error', {
+        service: serviceName,
+        url: req.originalUrl,
+        error: err.message,
+        code: err.code
+      });
     }
-
-    logger.debug('Proxying request', {
-      service: serviceName,
-      url: req.originalUrl,
-      method: req.method,
-      target: req.dynamicProxyTarget
-    });
-  },
-
-  onProxyRes: (proxyRes, req, res) => {
-    if (proxyRes.statusCode) {
-      res.statusCode = proxyRes.statusCode;
-    }
-
-    logger.debug('Proxied response', {
-      service: serviceName,
-      url: req.originalUrl,
-      statusCode: proxyRes.statusCode
-    });
-  },
-
-  onError: (err, req, res) => {
-    logger.error('Proxy error', {
-      service: serviceName,
-      url: req.originalUrl,
-      error: err.message,
-      code: err.code
-    });
-  }
-});
+  };
+};
 
 /**
  * Generic proxy route registration

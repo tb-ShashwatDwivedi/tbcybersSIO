@@ -46,6 +46,7 @@
     "node-cache": "^5.1.2",
     "node-cron": "^4.2.1",
     "node-loader": "^2.1.0",
+    "nodemailer": "^7.0.13",
     "otplib": "^13.4.1",
     "pg": "^8.16.3",
     "pg-query-stream": "^4.14.0",

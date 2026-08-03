@@ -134,6 +134,17 @@ const ENDPOINT_LABELS = {
   // 'PUT /api/': 'API Update',
   // 'PATCH /api/': 'API Patch',
   // 'DELETE /api/': 'API Delete',
+
+  // network inventory
+  "POST /tbsiem/host-name":"Add network source ",
+  "PUT /tbsiem/host-name":"Update network source ",
+  "DELETE /tbsiem/host-name":"DELTE network source ",
+  "POST /tbsiem/host-name/bulk-import":"Bulk import network source",
+  "GET /tbsiem/host-name/export":"Export network source",
+  "GET /tbsiem/ESMV/agent Sources/download" : "Source Report",
+
+  "GET /tbsiem/ESMV/agentSources/download" : "Source Report",
+  "GET /tbsiem/host-name/export": "Export network source",
 }
 module.exports = {
   ENDPOINT_LABELS
