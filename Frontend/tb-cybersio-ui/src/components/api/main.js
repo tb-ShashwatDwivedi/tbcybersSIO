@@ -88,6 +88,12 @@ export const API = {
     SOAR_REPORTS: '/tbsoar/v1/reports',
     SOAR_REPORT_DOWNLOAD: (reportId, format = 'csv') =>
         `/tbsoar/v1/reports/${encodeURIComponent(String(reportId))}/download?format=${encodeURIComponent(String(format).toLowerCase())}`,
+    SOAR_SCHEDULE_REPORT: '/tbsoar/v1/report-schedules',
+    SOAR_GET_SCHEDULE_REPORTS: '/tbsoar/v1/report-schedules',
+    SOAR_PAUSE_SCHEDULE_REPORT: (id) => `/tbsoar/v1/report-schedules/${encodeURIComponent(String(id))}/status`,
+    SOAR_RESUME_SCHEDULE_REPORT: (id) => `/tbsoar/v1/report-schedules/${encodeURIComponent(String(id))}/status`,
+    SOAR_DELETE_SCHEDULE_REPORT: (id) => `/tbsoar/v1/report-schedules/${encodeURIComponent(String(id))}`,
+    SOAR_PUT_SCHEDULE_REPORT: (id) => `/tbsoar/v1/report-schedules/${encodeURIComponent(String(id))}`,
 
     // AI SOC dashboard
     AI_SOC_EFFICIENCY_METRICS: '/tbsoar/v1/socAiDashboard/efficiencyMetrics',

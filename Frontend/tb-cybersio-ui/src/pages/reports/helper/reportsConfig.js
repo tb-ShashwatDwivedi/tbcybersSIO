@@ -212,6 +212,8 @@ export const SOAR_REPORT_CONFIG = {
     service: 'incidentSummary',
     module: 'incident_summary',
     name: 'Incident Summary',
+    // Must match tbSOAR seeded template `name` from GET /tbsoar/v1/reports
+    templateName: 'Incident Summary Report',
     defaultFormat: 'csv',
     description: 'Incident management overview from tbSOAR (IM incidents).',
     exportColumns: [
@@ -235,6 +237,8 @@ export const SOAR_REPORT_CONFIG = {
     service: 'playbookExecutionSummary',
     module: 'playbook_execution_summary',
     name: 'Playbook Execution',
+    // Must match tbSOAR seeded template `name` from GET /tbsoar/v1/reports
+    templateName: 'Playbook Execution Summary Report',
     defaultFormat: 'pdf',
     description: 'Playbook execution performance from tbSOAR (PM executions).',
     exportColumns: [
@@ -327,6 +331,26 @@ export const buildCronExpression = (frequency, time, customCron) => {
     default:
       return `${minute} ${hour} * * *`;
   }
+};
+
+// tbSOAR report-schedules expect execution_time as HH:MM:SS.
+export const normalizeExecutionTime = (time) => {
+  const value = String(time || '').trim();
+  if (!value) return '';
+  const [hour = '00', minute = '00', second = '00'] = value.split(':');
+  const pad = (part) => String(part).padStart(2, '0');
+  return `${pad(hour)}:${pad(minute)}:${pad(second)}`;
+};
+
+// Convert an ISO/date string to a YYYY-MM-DD window bound for schedule payloads.
+export const toReportDateOnly = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    const str = String(value);
+    return str.length >= 10 ? str.slice(0, 10) : null;
+  }
+  return date.toISOString().slice(0, 10);
 };
 
 export const mapRelativeToTimeRangeType = (relative) => {

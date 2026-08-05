@@ -27,31 +27,68 @@ const formatDateTime = (value, timezone = 'Asia/Kolkata') => {
   });
 };
 
-// Same columns and RBAC-gated actions as the SIEM Schedule Reports table.
+const formatExecutionTimeLabel = (executionTime) => {
+  const value = String(executionTime || '').trim();
+  if (!value) return '';
+  const [hourStr, minuteStr = '00'] = value.split(':');
+  const hour = Number(hourStr);
+  const minute = Number(minuteStr);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return value.slice(0, 5);
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const hour12 = hour % 12 || 12;
+  return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
+};
+
+const formatScheduleFrequency = (row) => {
+  const cron = row?.cron_expression || row?.cronExpression;
+  if (cron) {
+    return {
+      label: formatCronScheduleDisplay(cron),
+      title: cron,
+    };
+  }
+
+  const frequency = String(row?.frequency || '').trim().toLowerCase();
+  const timeLabel = formatExecutionTimeLabel(row?.execution_time || row?.executionTime);
+  if (!frequency) return { label: '-', title: undefined };
+
+  const freqLabel = frequency.charAt(0).toUpperCase() + frequency.slice(1);
+  return {
+    label: timeLabel ? `${freqLabel} at ${timeLabel}` : freqLabel,
+    title: undefined,
+  };
+};
+
+// Same columns and RBAC-gated actions for the SIEM and SOAR schedule tables.
+// `source`: 'siem' | 'soar' — SOAR rows use scheduler_name / last_run_status / uuid.
 export const scheduledReportsHeaderCells = (
   onToggleStatus,
   onDelete,
   onEdit,
   hasPermissions,
   toggleLoadingId,
+  source = 'siem',
 ) => [
   {
     key: 'report_name',
     header: 'Report Name',
     renderCell: (item) => {
-      const reportName = item?.row?.report_name || item?.row?.name || item?.row?.service || '-';
-      return reportName.toLowerCase() === 'tsc' ? 'SOC 2' : reportName;
+      const reportName = item?.row?.scheduler_name
+        || item?.row?.report_name
+        || item?.row?.template_name
+        || item?.row?.name
+        || item?.row?.service
+        || '-';
+      return String(reportName).toLowerCase() === 'tsc' ? 'SOC 2' : reportName;
     },
   },
   {
     key: 'cron_expression',
     header: 'Frequency',
     renderCell: (item) => {
-      const cron = item?.row?.cron_expression;
-      if (!cron) return '-';
-      const label = formatCronScheduleDisplay(cron);
+      const { label, title } = formatScheduleFrequency(item?.row);
       return (
-        <span title={cron} className="cursor-default">
+        <span title={title} className="cursor-default">
           {label}
         </span>
       );
@@ -67,8 +104,9 @@ export const scheduledReportsHeaderCells = (
     key: 'last_status',
     header: 'Last Run Status',
     renderCell: (item) => {
-      const status = String(item?.row?.last_status || '-').toLowerCase();
-      const cls = status === 'emailed'
+      const raw = item?.row?.last_run_status || item?.row?.last_status || '-';
+      const status = String(raw).toLowerCase();
+      const cls = status === 'emailed' || status === 'success'
         ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
         : status === 'failed'
           ? 'bg-red-500/15 text-red-500 border-red-500/30'
@@ -95,7 +133,7 @@ export const scheduledReportsHeaderCells = (
       renderCell: (item) => {
         const status = String(item?.row?.status || '').toLowerCase();
         const isActive = status === 'active';
-        const rowId = item?.row?.id;
+        const rowId = item?.row?.id ?? item?.row?.uuid;
         const isToggleLoading =
           toggleLoadingId != null && String(toggleLoadingId) === String(rowId);
 

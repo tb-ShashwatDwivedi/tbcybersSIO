@@ -129,9 +129,8 @@ function ConfigureReportModal({
   const soarFieldsCount = soarColumns.length;
   const groupByColumnPool = useMemo(() => {
     if (isInventory) return inventoryColumns;
-    if (isSoar) return soarColumns;
     return [...GROUP_BY_ALLOWED_COLUMNS];
-  }, [isInventory, isSoar, inventoryColumns, soarColumns]);
+  }, [isInventory, inventoryColumns]);
 
   const handleGroupByChange = useCallback((next) => {
     setReportFilters((prev) => ({
@@ -378,21 +377,10 @@ function ConfigureReportModal({
               onModeChange={handleTimeModeChange}
               relativeOptions={SOAR_REPORT_RELATIVE_OPTIONS}
             />
-            {/* <p className="text-[11px] theme-text-secondary mt-1.5">
-              Uses tbSOAR default report windows (24h / 7d / 30d / 60d) or a custom absolute range.
-            </p> */}
           </SectionCard>
 
-          <SectionCard number={3} title="Group By Parameters" badge="Optional">
-            <GroupByParameters
-              groupBy={reportFilters.groupBy || createDefaultGroupBy()}
-              columnOptions={groupByColumnPool}
-              onChange={handleGroupByChange}
-            />
-          </SectionCard>
-
-          {/* 4. Export Format — Excel or PDF (same as SOAR Reports) */}
-          <SectionCard number={4} title="Export Format" badge="Required">
+          {/* 3. Export Format — Excel or PDF (same as SOAR Reports) */}
+          <SectionCard number={3} title="Export Format" badge="Required">
             <div className="grid grid-cols-2 gap-3">
               {[
                 { value: 'csv', label: 'Excel', desc: 'Spreadsheet (.xlsx)', icon: FileSpreadsheet },
@@ -422,10 +410,144 @@ function ConfigureReportModal({
                 );
               })}
             </div>
-            {/* <p className="text-[11px] theme-text-secondary mt-2">
-              Columns are fixed by the SOAR default report template. Scheduling is managed in tbSOAR Reports.
-            </p> */}
           </SectionCard>
+
+          {/* 4. Schedule — tbSOAR report-schedules */}
+          {hasPermissions && (
+            <SectionCard number={4} title="Schedule">
+              <div className="flex items-center justify-between gap-3 rounded-xl border theme-border-primary theme-bg-primary px-3 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-cyan-500/15 text-cyan-400 shrink-0">
+                    <CalendarClock className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium theme-text-primary">Schedule this report</p>
+                    <p className="text-xs theme-text-secondary">Will run automatically and email recipients</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isSchedule}
+                  onClick={() => setIsSchedule(!isSchedule)}
+                  className={`relative h-6 w-11 rounded-full transition-colors shrink-0 ${
+                    isSchedule ? 'bg-cyan-400' : 'theme-bg-tertiary'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
+                      isSchedule ? 'translate-x-5' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {isSchedule && (
+                <div className="space-y-4 pt-1">
+                  <div>
+                    <label className="block text-xs theme-text-secondary mb-1.5">
+                      Frequency <span className="text-red-400">*</span>
+                    </label>
+                    <div className="inline-flex rounded-lg border theme-border-primary p-0.5 theme-bg-primary">
+                      {FREQUENCY_OPTIONS.filter((o) => o.value !== 'custom').map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateScheduleField('frequency', opt.value)}
+                          className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                            scheduleForm.frequency === opt.value
+                              ? 'bg-cyan-400 text-slate-950'
+                              : 'theme-text-secondary hover:theme-text-primary'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {scheduleForm.frequency !== 'custom' && (
+                    <div>
+                      <label className="block text-xs theme-text-secondary mb-1.5">
+                        Execution Time <span className="text-red-400">*</span>
+                      </label>
+                      <div className="relative max-w-xs">
+                        <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400 pointer-events-none" />
+                        <input
+                          type="time"
+                          value={scheduleForm.executionTime}
+                          onChange={(e) => updateScheduleField('executionTime', e.target.value)}
+                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+                        />
+                      </div>
+                      <p className="text-[11px] theme-text-secondary mt-1.5">
+                        Interpreted in tenant timezone ({scheduleForm.timezone || 'UTC'})
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs theme-text-secondary mb-1.5">
+                      Recipient Emails <span className="text-red-400">*</span>{' '}
+                      <span className="theme-text-secondary">(at least one required)</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400 pointer-events-none" />
+                        <input
+                          type="email"
+                          value={recipientDraft}
+                          onChange={(e) => setRecipientDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddRecipient();
+                            }
+                          }}
+                          placeholder="recipient@example.com"
+                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleAddRecipient}
+                        disabled={filledRecipients.length >= MAX_SCHEDULE_RECIPIENT_EMAILS}
+                        className="px-3 py-2 rounded-lg border theme-border-primary text-sm theme-text-primary hover:bg-cyan-500/10 disabled:opacity-40"
+                      >
+                        + Add
+                      </button>
+                    </div>
+
+                    <div className="mt-2 rounded-lg border border-dashed theme-border-primary min-h-[52px] p-2.5">
+                      {filledRecipients.length === 0 ? (
+                        <p className="text-xs theme-text-secondary py-2 text-center">No recipients added yet</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {scheduleForm.recipients.map((email, index) => {
+                            if (!email?.trim()) return null;
+                            return (
+                              <span
+                                key={`${email}-${index}`}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-xs text-cyan-300"
+                              >
+                                {email}
+                                <button type="button" onClick={() => removeRecipient(index)}>
+                                  ×
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-[11px] theme-text-secondary mt-2">
+                      External recipients are validated against tenant allow-list policy before delivery
+                    </p>
+                  </div>
+                </div>
+              )}
+            </SectionCard>
+          )}
         </>
       ) : (
         <>
@@ -699,7 +821,7 @@ function ConfigureReportModal({
           Cancel
         </button>
 
-        {!isInventory && !isSoar && (isSchedule || isEdit) ? (
+        {!isInventory && (isSchedule || isEdit) ? (
           <button
             type="button"
             onClick={handleScheduleSubmit}

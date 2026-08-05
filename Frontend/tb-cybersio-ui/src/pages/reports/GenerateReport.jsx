@@ -13,12 +13,15 @@ import {
   MAX_SCHEDULE_RECIPIENT_EMAILS,
   buildCronExpression,
   mapRelativeToTimeRangeType,
+  normalizeExecutionTime,
+  toReportDateOnly,
 } from './helper/reportsConfig';
 import {
   handleCsvDownload,
   handlePdfDownload,
   handleInventoryDownload,
   handleSoarReportDownload,
+  resolveSoarReportTemplate,
 } from './helper/reportDownload';
 import {
   createDefaultGroupBy,
@@ -78,6 +81,7 @@ export default function GenerateReport() {
       catalogId: report.id,
       type: config.type || 'event',
       module: config.module,
+      templateName: config.templateName,
       downloadPath: config.downloadPath,
       exportColumns: config.exportColumns || [],
       searchPlaceholder: config.searchPlaceholder,
@@ -221,7 +225,6 @@ export default function GenerateReport() {
           timeRangeType: reportFilters.timeRangeType || 'last_7_days',
           startDate: reportFilters.startDate,
           endDate: reportFilters.endDate,
-          groupBy: reportFilters.groupBy,
         });
       } else {
         const isPdf = (reportFilters.format || 'csv') === 'pdf';
@@ -277,15 +280,41 @@ export default function GenerateReport() {
 
   const handleScheduleSubmit = async () => {
     if (!isSchedule) return;
-    if (!reportFilters.startDate || !reportFilters.endDate) {
-      toast.error('Please select start and end dates before scheduling');
-      return;
-    }
 
-    if (reportFilters.selectedColumns.length === 0) {
-      toast.error('Please select at least one column before scheduling');
-      return;
-    }
+    const isSoar = selectedSection?.type === 'soar';
+
+      if (isSoar) {
+        if (scheduleForm.frequency === 'custom' && !scheduleForm.customCron.trim()) {
+          toast.error('Please enter a cron expression');
+          return;
+        }
+        if (scheduleForm.frequency !== 'custom' && !scheduleForm.executionTime) {
+          toast.error('Please select an execution time');
+          return;
+        }
+        if (
+          reportFilters.timeRangeType === 'custom_range'
+          && (!reportFilters.startDate || !reportFilters.endDate)
+        ) {
+          toast.error('Please select start and end dates');
+          return;
+        }
+      } else {
+        if (!reportFilters.startDate || !reportFilters.endDate) {
+          toast.error('Please select start and end dates before scheduling');
+          return;
+        }
+
+        if (reportFilters.selectedColumns.length === 0) {
+          toast.error('Please select at least one column before scheduling');
+          return;
+        }
+
+        if (scheduleForm.frequency === 'custom' && !scheduleForm.customCron.trim()) {
+          toast.error('Please enter a cron expression');
+          return;
+        }
+      }
 
     const emails = scheduleForm.recipients.map((e) => e.trim()).filter(Boolean);
     if (emails.length === 0) {
@@ -310,38 +339,94 @@ export default function GenerateReport() {
       toast.error('Please enter valid email address(es)');
       return;
     }
-    if (scheduleForm.frequency === 'custom' && !scheduleForm.customCron.trim()) {
-      toast.error('Please enter a cron expression');
-      return;
-    }
 
-    const cronExpression = buildCronExpression(
-      scheduleForm.frequency,
-      scheduleForm.executionTime,
-      scheduleForm.customCron,
-    );
-
-    const payload = {
-      service: selectedSection?.id,
-      columns: reportFilters.selectedColumns,
-      // Strip the UI-only `locked` flag from default filters before sending.
-      filters: (reportFilters.filters || []).map(({ locked, ...rest }) => rest),
-      search: reportFilters.searchQuery || '',
-      agentId: reportFilters.agentId || null,
-      format: reportFilters.format || 'csv',
-      cronExpression,
-      timezone: scheduleForm.timezone,
-      timeRangeType: reportFilters.timeRangeType || 'last_24_hours',
-      recipients: emails,
-      groupBy: groupByToPayload(reportFilters.groupBy).groupBy,
-      username:
-        user_info?.user_name
-        || JSON.parse(localStorage.getItem('user_info') || '{}')?.user_name,
-    };
+    const createdBy =
+      user_info?.user_name
+      || JSON.parse(localStorage.getItem('user_info') || '{}')?.user_name
+      || 'admin';
 
     try {
       setIsScheduling(true);
-      await postData(API.SIEM_SCHEDULE_REPORT, payload);
+
+      if (isSoar) {
+        const frequency = scheduleForm.frequency || 'daily';
+        const executionTime = scheduleForm.executionTime || '09:00';
+
+        // Prefer live template `name` from GET /tbsoar/v1/reports (by module).
+        let templateName = null;
+        if (selectedSection?.module) {
+          try {
+            const template = await resolveSoarReportTemplate(selectedSection.module);
+            templateName = template?.name || null;
+          } catch {
+            templateName = null;
+          }
+        }
+        templateName = templateName
+          || selectedSection?.templateName
+          || REPORT_CONFIG[selectedSection?.catalogId]?.templateName;
+        if (!templateName) {
+          toast.error('SOAR report template not found');
+          return;
+        }
+
+        const format = String(reportFilters.format || 'csv').toLowerCase();
+        const timeRangeType = reportFilters.timeRangeType || 'last_7_days';
+        const isCustomRange = timeRangeType === 'custom_range';
+
+        const payload = {
+          scheduler_name: selectedSection?.name || 'SOAR Report',
+          template_name: templateName,
+          timeRangeType: isCustomRange ? 'custom' : timeRangeType,
+          formats: format,
+          recipients: emails,
+          status: 'ACTIVE',
+          created_by: createdBy,
+        };
+
+        // Custom cron overrides the preset frequency + execution time cadence.
+        if (frequency === 'custom') {
+          payload.cronExpression = buildCronExpression(
+            frequency,
+            executionTime,
+            scheduleForm.customCron,
+          );
+        } else {
+          payload.frequency = frequency;
+          payload.execution_time = normalizeExecutionTime(executionTime);
+        }
+
+        if (isCustomRange) {
+          payload.startDate = toReportDateOnly(reportFilters.startDate);
+          payload.endDate = toReportDateOnly(reportFilters.endDate);
+        }
+
+        await postData(API.SOAR_SCHEDULE_REPORT, payload);
+      } else {
+        const cronExpression = buildCronExpression(
+          scheduleForm.frequency,
+          scheduleForm.executionTime,
+          scheduleForm.customCron,
+        );
+
+        const payload = {
+          service: selectedSection?.id,
+          columns: reportFilters.selectedColumns,
+          // Strip the UI-only `locked` flag from default filters before sending.
+          filters: (reportFilters.filters || []).map(({ locked, ...rest }) => rest),
+          search: reportFilters.searchQuery || '',
+          agentId: reportFilters.agentId || null,
+          format: reportFilters.format || 'csv',
+          cronExpression,
+          timezone: scheduleForm.timezone,
+          timeRangeType: reportFilters.timeRangeType || 'last_24_hours',
+          recipients: emails,
+          groupBy: groupByToPayload(reportFilters.groupBy).groupBy,
+          username: createdBy,
+        };
+        await postData(API.SIEM_SCHEDULE_REPORT, payload);
+      }
+
       toast.success('Report scheduled successfully');
       setIsPopupOpen(false);
       setIsSchedule(false);

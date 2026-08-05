@@ -203,7 +203,6 @@ export const handleSoarReportDownload = async ({
   timeRangeType = 'last_7_days',
   startDate = null,
   endDate = null,
-  groupBy,
 }) => {
   const template = await resolveSoarReportTemplate(module);
   const reportId = template.uuid || template.report_id;
@@ -231,8 +230,6 @@ export const handleSoarReportDownload = async ({
     queryParams.set('date_range', soarRange);
     queryParams.set('relative_time', 'true');
   }
-
-  appendGroupByQueryParams(queryParams, groupBy);
 
   const downloadPath = `/tbsoar/v1/reports/${encodeURIComponent(String(reportId))}/download`;
   const fullUrl = `${backend}${downloadPath}?${queryParams.toString()}`;
