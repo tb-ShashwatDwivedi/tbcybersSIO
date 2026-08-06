@@ -165,6 +165,34 @@ export const SIEM_REPORT_CONFIG = {
       'rule.id',
     ],
   },
+  'DPDP': {
+    type: 'event',
+    service: 'DPDP',
+    name: 'DPDP',
+    defaultColumns: [
+      'id',
+      'timestamp',
+      'agent.name',
+      'rule.dpdp',
+      'rule.description',
+      'rule.level',
+      'rule.id',
+    ],
+  },
+  'CERT': {
+    type: 'event',
+    service: 'CERT',
+    name: 'CERT',
+    defaultColumns: [
+      'id',
+      'timestamp',
+      'agent.name',
+      'rule.cert',
+      'rule.description',
+      'rule.level',
+      'rule.id',
+    ],
+  },
   // Inventory exports — same endpoints SIEM uses on Agents / Network Inventory pages (XLSX only).
   'agent-inventory': {
     type: 'inventory',

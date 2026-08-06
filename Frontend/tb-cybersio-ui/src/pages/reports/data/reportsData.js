@@ -43,7 +43,7 @@ export const REPORT_CATALOG = [
     formats: ['CSV', 'PDF'],
     pdfColumnLimit: 9,
   },
-  
+
   {
     id: 'agent-inventory',
     title: 'Agent Inventory Report',
@@ -143,6 +143,24 @@ export const REPORT_CATALOG = [
     id: 'gpg-13',
     title: 'GPG 13 Report',
     description: 'GPG 13 requirement-mapped events for protective monitoring compliance.',
+    category: 'compliance',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'DPDP',
+    title: 'DPDP Report',
+    description: 'DPDP Act–mapped security events for data protection compliance.',
+    category: 'compliance',
+    fields: TOTAL_MAPPING_FIELDS,
+    formats: ['CSV', 'PDF'],
+    pdfColumnLimit: 9,
+  },
+  {
+    id: 'CERT',
+    title: 'CERT Report',
+    description: 'CERT-In guideline–mapped security events for compliance monitoring.',
     category: 'compliance',
     fields: TOTAL_MAPPING_FIELDS,
     formats: ['CSV', 'PDF'],
