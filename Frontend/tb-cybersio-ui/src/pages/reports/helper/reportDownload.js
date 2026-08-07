@@ -105,26 +105,46 @@ export const handlePdfDownload = async (service, startDate, endDate, search, fil
   toast.success(`${filename} downloaded successfully`, { id: 'report-download' });
 };
 
-/** Re-download a previously generated report from SIEM report history. */
-export const handleHistoryDownload = async (historyItemPath) => {
+/** Re-download a previously generated report from SIEM/SOAR report history. */
+export const handleHistoryDownload = async (historyItemPath, options = {}) => {
   const backend = await getBackendAPI();
   const token = getAuthToken();
   const fullUrl = `${backend}${historyItemPath}`;
-  const reportId = String(historyItemPath).split('/').pop();
+  const pathParts = String(historyItemPath).split('/').filter(Boolean);
+  const reportId = pathParts[pathParts.length - 1] === 'download'
+    ? pathParts[pathParts.length - 2]
+    : pathParts[pathParts.length - 1];
+  const preferPdf = String(options?.reportType || '').toLowerCase() === 'pdf';
 
   const response = await api.get(fullUrl, {
     headers: {
+      Accept: preferPdf ? 'application/pdf' : XLSX_MIME,
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     responseType: 'blob',
   });
 
+  const contentType = response.headers?.['content-type'] || '';
+  if (contentType.includes('application/json')) {
+    const text = await response.data.text();
+    let message = 'Failed to download report';
+    try {
+      message = JSON.parse(text)?.message || message;
+    } catch {
+      message = text || message;
+    }
+    throw new Error(message);
+  }
+
+  const isPdf = preferPdf || contentType.includes('application/pdf');
+  const mime = isPdf ? 'application/pdf' : XLSX_MIME;
+  const fallbackExt = isPdf ? 'pdf' : 'xlsx';
   const filename = filenameFromDisposition(
     response.headers,
-    `report-${reportId}.xlsx`,
+    `report-${reportId}.${fallbackExt}`,
   );
-  triggerBlobDownload(response.data, XLSX_MIME, filename);
+  triggerBlobDownload(response.data, mime, filename);
   toast.success(`${filename} downloaded successfully`, { id: 'report-history-download' });
 };
 

@@ -178,12 +178,16 @@ export const scheduledReportsHeaderCells = (
 ];
 
 const historyStatusIcon = (status) => {
-  switch (status) {
-    case 'Completed':
+  const normalized = String(status || '').toLowerCase();
+  switch (normalized) {
+    case 'completed':
+    case 'active':
+    case 'success':
       return <CheckCircle className="w-4 h-4 text-green-500" />;
-    case 'Pending':
+    case 'pending':
+    case 'processing':
       return <Clock className="w-4 h-4 text-yellow-500" />;
-    case 'Failed':
+    case 'failed':
       return <XCircle className="w-4 h-4 text-red-500" />;
     default:
       return <AlertCircle className="w-4 h-4 text-gray-500" />;
@@ -191,107 +195,142 @@ const historyStatusIcon = (status) => {
 };
 
 const historyStatusLabel = (status) => {
-  switch (status) {
-    case 'Completed':
-      return 'Completed';
-    case 'Pending':
-      return 'Pending';
-    case 'Failed':
-      return 'Failed';
-    default:
-      return 'Unknown';
-  }
+  const raw = String(status || '').trim();
+  if (!raw) return 'Unknown';
+  const normalized = raw.toLowerCase();
+  if (normalized === 'completed') return 'Completed';
+  if (normalized === 'pending') return 'Pending';
+  if (normalized === 'failed') return 'Failed';
+  if (normalized === 'active') return 'Active';
+  return raw;
 };
 
-// Same columns and RBAC-gated delete as the SIEM Report History table (SIEM only).
+const isHistoryDownloadable = (status) => {
+  const normalized = String(status || '').toLowerCase();
+  return normalized === 'completed' || normalized === 'active' || normalized === 'success';
+};
+
+const historyRowId = (row) => row?.uuid || row?.id || row?._id;
+
+// Same columns and RBAC-gated delete as SIEM Report History; SOAR uses uuid + report_name.
 export const reportHistoryHeaderCells = (
   onDownload,
   onDelete,
   hasPermissions,
   loadingById,
-) => [
-  {
-    key: 'service',
-    header: 'Service',
-    flex: 1,
-    renderCell: (params) => {
-      const service = params?.value || params?.row?.service || 'SIEM';
-      return service.toLowerCase() === 'tsc' ? 'SOC 2' : service;
-    },
-  },
-  {
-    key: 'report_type',
-    header: 'Report Type',
-    flex: 1,
-  },
-  {
-    key: 'status',
-    header: 'Status',
-    flex: 1,
-    renderCell: (params) => {
-      const status = params?.value || params?.row?.status || 'unknown';
-      return (
-        <div className="flex items-center gap-2">
-          {historyStatusIcon(status)}
-          <span
-            className={`text-sm font-medium ${
-              status === 'Completed'
-                ? 'text-green-600'
-                : status === 'Pending'
-                  ? 'text-yellow-600'
-                  : status === 'Failed'
-                    ? 'text-red-600'
-                    : 'text-gray-600'
-            }`}
-          >
-            {historyStatusLabel(status)}
-          </span>
-        </div>
-      );
-    },
-  },
-  {
-    key: 'actions',
-    header: 'Actions',
-    flex: 1,
-    renderCell: (params) => {
-      const row = params?.row || {};
-      const status = row.status || 'unknown';
-      const reportId = row.id || row._id;
-      const isLoading = Boolean(loadingById?.[reportId]);
-      const downloadDisabled = isLoading || status !== 'Completed';
+  source = 'siem',
+) => {
+  const isSoar = source === 'soar';
 
-      return (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onDownload && onDownload(reportId)}
-            disabled={downloadDisabled}
-            className="p-2 rounded-md bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title="Download Report"
-          >
-            {isLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-          </button>
-          {hasPermissions && (
+  return [
+    {
+      key: isSoar ? 'report_name' : 'service',
+      header: isSoar ? 'Report Name' : 'Service',
+      flex: 1,
+      renderCell: (params) => {
+        if (isSoar) {
+          return params?.value || params?.row?.report_name || '-';
+        }
+        const service = params?.value || params?.row?.service || 'SIEM';
+        return String(service).toLowerCase() === 'tsc' ? 'SOC 2' : service;
+      },
+    },
+    {
+      key: 'report_type',
+      header: 'Report Type',
+      flex: 1,
+      renderCell: (params) => params?.value || params?.row?.report_type || '-',
+    },
+    ...(isSoar
+      ? [
+          {
+            key: 'generated_date',
+            header: 'Generated',
+            flex: 1,
+            renderCell: (params) => {
+              const value = params?.value || params?.row?.generated_date;
+              if (!value) return '-';
+              const d = new Date(value);
+              return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+            },
+          },
+        ]
+      : []),
+    {
+      key: 'status',
+      header: 'Status',
+      flex: 1,
+      renderCell: (params) => {
+        const status = params?.value || params?.row?.status || 'unknown';
+        const normalized = String(status).toLowerCase();
+        const isSuccess =
+          normalized === 'completed' || normalized === 'active' || normalized === 'success';
+        const isPending = normalized === 'pending' || normalized === 'processing';
+        const isFailed = normalized === 'failed';
+
+        return (
+          <div className="flex items-center gap-2">
+            {historyStatusIcon(status)}
+            <span
+              className={`text-sm font-medium ${
+                isSuccess
+                  ? 'text-green-600'
+                  : isPending
+                    ? 'text-yellow-600'
+                    : isFailed
+                      ? 'text-red-600'
+                      : 'text-gray-600'
+              }`}
+            >
+              {historyStatusLabel(status)}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      flex: 1,
+      renderCell: (params) => {
+        const row = params?.row || {};
+        const status = row.status || 'unknown';
+        const reportId = historyRowId(row);
+        const isLoading = Boolean(loadingById?.[reportId]);
+        const downloadDisabled = isLoading || !isHistoryDownloadable(status);
+
+        return (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onDelete && onDelete(reportId)}
-              disabled={isLoading}
-              className="p-2 rounded-md bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Delete Report"
+              onClick={() => onDownload && onDownload(row)}
+              disabled={downloadDisabled}
+              className="p-2 rounded-md bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Download Report"
             >
-              <Trash2 className="w-4 h-4" />
+              {isLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
             </button>
-          )}
-        </div>
-      );
+            {hasPermissions && (
+              <button
+                type="button"
+                onClick={() => onDelete && onDelete(reportId)}
+                disabled={isLoading}
+                className="p-2 rounded-md bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Delete Report"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        );
+      },
     },
-  },
-];
+  ];
+};
 
 export const exportAuditLogHeaderCells = () => [
   {

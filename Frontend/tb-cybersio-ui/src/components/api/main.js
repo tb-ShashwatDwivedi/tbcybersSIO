@@ -94,6 +94,11 @@ export const API = {
     SOAR_RESUME_SCHEDULE_REPORT: (id) => `/tbsoar/v1/report-schedules/${encodeURIComponent(String(id))}/status`,
     SOAR_DELETE_SCHEDULE_REPORT: (id) => `/tbsoar/v1/report-schedules/${encodeURIComponent(String(id))}`,
     SOAR_PUT_SCHEDULE_REPORT: (id) => `/tbsoar/v1/report-schedules/${encodeURIComponent(String(id))}`,
+    SOAR_REPORT_HISTORY: '/tbsoar/v1/report-history',
+    SOAR_REPORT_HISTORY_ITEM: (id) =>
+      `/tbsoar/v1/report-history/${encodeURIComponent(String(id))}`,
+    SOAR_REPORT_HISTORY_DOWNLOAD: (id) =>
+      `/tbsoar/v1/report-history/${encodeURIComponent(String(id))}/download`,
 
     // AI SOC dashboard
     AI_SOC_EFFICIENCY_METRICS: '/tbsoar/v1/socAiDashboard/efficiencyMetrics',
