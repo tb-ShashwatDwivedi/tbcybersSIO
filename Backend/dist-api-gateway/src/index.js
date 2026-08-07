@@ -14,6 +14,7 @@ const { initializeDatabase } = require('./database/db');
 const iamRealmSettingsService = require('./services/iamRealmSettingsService');
 const { startUserCountUpdate } = require('./services/tbiamIntegration');
 const { getAgentRulesSpecificOrAbove } = require('./utils/backgroundJobs');
+const { startTbpamSyncJob } = require('./services/tbpamSyncQueue');
 
 const startLicenseCron=require('./utils/licenseEngine');
 
@@ -320,6 +321,7 @@ async function startServer() {
       startLicenseCron();
       const { startLdapSyncJob } = require('./jobs/ldapSyncJob');
       startLdapSyncJob();
+      startTbpamSyncJob();
       // Start periodic user count updates
       // startUserCountUpdate();
     });

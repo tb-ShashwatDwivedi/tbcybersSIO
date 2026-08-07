@@ -186,6 +186,19 @@ const createTableQueries = [
  );`,
   `ALTER TABLE sso_user_roles ADD COLUMN IF NOT EXISTS username VARCHAR(255);`,
 
+  `CREATE TABLE IF NOT EXISTS tbpam_sync_queue (
+   id SERIAL PRIMARY KEY,
+   action VARCHAR(64) NOT NULL,
+   payload JSONB NOT NULL,
+   attempt_count INT NOT NULL DEFAULT 0,
+   next_attempt_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   status VARCHAR(32) NOT NULL DEFAULT 'pending',
+   last_error TEXT,
+   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );`,
+  `CREATE INDEX IF NOT EXISTS idx_tbpam_sync_queue_status_next_attempt ON tbpam_sync_queue (status, next_attempt_at);`,
+
   // Move legacy SSO rows out of users into sso_users (one-time, if keycloak_id column exists)
   `DO $$
    BEGIN
