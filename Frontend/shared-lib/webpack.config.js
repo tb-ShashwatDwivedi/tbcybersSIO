@@ -10,6 +10,7 @@ module.exports = (webpackConfigEnv = {}, argv) => {
     outputSystemJS: false,
   });
 
+
   // Configure HTTPS server options if env vars are provided
   const fs = require("fs");
   const sslKeyPath = process.env.SSL_KEY_FILE || "/opt/key.pem";
@@ -39,15 +40,27 @@ module.exports = (webpackConfigEnv = {}, argv) => {
         use: "replace",
       },
     },
-  })(defaultConfig, {
+  })(defaultConfig, 
+    {
     entry: "./src/tb-shared.js",
+    cache: {
+      type: "filesystem",
+      buildDependencies: {
+        config: [__filename, require.resolve("./babel.config.json")],
+      },
+    },
+    devtool: false,
+    resolve: {
+      ...(defaultConfig.resolve || {}),
+      mainFields: ["browser", "module", "main"],
+    },
     optimization: {
       usedExports: true,
-      minimize: true,
+      minimize: argv.mode === "production",
     },
     devServer: {
       server,
-      port:8080,
+      port: 8080,
       host: "0.0.0.0",
       client: {
         webSocketURL: {

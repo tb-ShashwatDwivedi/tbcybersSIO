@@ -8,7 +8,8 @@ import TableHeader from './TableHeader';
 import TableBody from './TableBody';
 import ErrorDisplay from '../fallbacks/ErrorDisplay';
 import { getBackendAPI } from '../../config/getBackendAPI';
-import { api, getRowsData } from '../../tb-shared';
+import api from '../../helper/apiInterceptor';
+import { getRowsData } from '../../helper/getRowsData';
 const token = localStorage.getItem('access_token');
 
 // Stable default so extraParams in useEffect deps doesn't trigger refetch on every render

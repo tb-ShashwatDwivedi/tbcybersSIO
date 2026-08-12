@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../tb-shared";
+import api from "../helper/apiInterceptor";
 
 
 export const useFetchData = (url, deps) => {

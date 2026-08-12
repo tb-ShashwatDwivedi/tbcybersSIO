@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { ChevronDown, Check, X, Search, Loader2 } from "lucide-react";
-import { api, getBackendAPI } from "../../tb-shared";
+import api from "../../helper/apiInterceptor";
+import { getBackendAPI } from "../../config/getBackendAPI";
 
 const FormMultiSelect = React.forwardRef(
   (
