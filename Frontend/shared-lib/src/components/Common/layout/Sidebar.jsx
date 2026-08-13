@@ -136,6 +136,8 @@ export default function Sidebar({
   version,
   onTeamSelect = () => { },
   onAddTeam = () => { },
+  isMobileNavOpen = false,
+  onCloseMobileNav = () => { },
 }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [addTeamOpen, setAddTeamOpen] = useState(false);
@@ -144,7 +146,30 @@ export default function Sidebar({
   const toggleSidebar = () => setIsCollapsed(!isCollapsed);
   const showBackButton = window.location.pathname !== "/cybersio";
 
-  
+  const handleNavigate = (href) => {
+    onCloseMobileNav?.();
+    onNavigate?.(href);
+  };
+
+  const handleTeamSelect = (team) => {
+    onCloseMobileNav?.();
+    onTeamSelect?.(team);
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const apply = () => {
+      if (mq.matches) setIsCollapsed(false);
+    };
+    apply();
+    if (mq.addEventListener) {
+      mq.addEventListener("change", apply);
+      return () => mq.removeEventListener("change", apply);
+    }
+    mq.addListener(apply);
+    return () => mq.removeListener(apply);
+  }, []);
 
   useEffect(() => {
     if (!addTeamOpen) return;
@@ -168,18 +193,23 @@ export default function Sidebar({
       const idx = parseInt(e.key, 10) - 1;
       if (!Array.isArray(teams) || idx < 0 || idx >= teams.length) return;
       e.preventDefault();
-      onTeamSelect(teams[idx]);
+      handleTeamSelect(teams[idx]);
       setAddTeamOpen(false);
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [teams, onTeamSelect]);
+  }, [teams, onTeamSelect, onCloseMobileNav]);
 
   return (
     <div
-      className={`relative flex flex-col h-full bg-gray-50 dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 transition-all duration-300 ease-in-out ${isCollapsed ? "w-16" : "w-64"
-        }`}
+      className={[
+        "rp-drawer flex flex-col h-full bg-gray-50 dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800",
+        isMobileNavOpen ? "rp-drawer-open" : "",
+        isCollapsed ? "rp-sidebar-collapsed" : "rp-sidebar",
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
       {/* Header */}
       {toolName && (
@@ -188,7 +218,7 @@ export default function Sidebar({
           <div className={`flex items-center gap-2 ${isCollapsed ? "flex-col" : ""}`}>
             {!isCollapsed && showBackButton && (
               <button
-                onClick={() => onNavigate?.("/cybersio")}
+                onClick={() => handleNavigate("/cybersio")}
                 className="p-2 rounded-md hover:bg-gray-200 dark:hover:bg-gray-700 transition"
                 title="Back to CyberSio"
               >
@@ -246,7 +276,7 @@ export default function Sidebar({
                         <button
                           key={team?.name || idx}
                           className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-100 dark:hover:bg-gray-800 transition"
-                          onClick={() => onTeamSelect(team)}
+                          onClick={() => handleTeamSelect(team)}
                         >
                           {KeyIcon ? (
                             <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-800 ring-1 ring-gray-200 dark:ring-gray-700">
@@ -297,7 +327,7 @@ export default function Sidebar({
             <RealmSelector
               realm={realm}
               setRealm={setRealm}
-              onNavigate={onNavigate}
+              onNavigate={handleNavigate}
             />
           </div>
         )}
@@ -315,7 +345,7 @@ export default function Sidebar({
                 item={item}
                 depth={0}
                 isCollapsed={isCollapsed}
-                onNavigate={onNavigate}
+                onNavigate={handleNavigate}
                 currentPath={currentPath}
                 userRole={userRole}
               />

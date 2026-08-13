@@ -317,13 +317,13 @@ export default function DataTable({
     <div
       className="shadow-sm rounded-lg border border-blue-200 dark:border-blue-800 
              bg-gradient-to-r from-blue-50 to-indigo-50 
-             dark:from-blue-950/40 dark:to-indigo-950/40"
+             dark:from-blue-950/40 dark:to-indigo-950/40 overflow-hidden min-w-0"
     >
       {((searchable && searchKey) || enableColumnToggle) && (
-        <div className="relative z-20 p-6 border-b border-gray-200 dark:border-gray-800 overflow-visible">
-          <div className="flex items-center justify-between gap-4">
+        <div className="relative z-20 p-4 sm:p-6 border-b border-gray-200 dark:border-gray-800 overflow-visible">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
             {searchable && searchKey && (
-              <div className="flex-1">
+              <div className="flex-1 min-w-[12rem]">
                 <SearchInput
                   placeholder={
                     searchPlaceholder ||
@@ -347,7 +347,7 @@ export default function DataTable({
             )}
 
             {enableColumnToggle && (
-              <div className="relative" ref={filterRef}>
+              <div className="relative shrink-0" ref={filterRef}>
                 <button
                   onClick={() => setIsColumnFilterOpen(!isColumnFilterOpen)}
                   className="flex items-center space-x-2 px-4 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors text-sm font-medium text-gray-700 dark:text-gray-200"

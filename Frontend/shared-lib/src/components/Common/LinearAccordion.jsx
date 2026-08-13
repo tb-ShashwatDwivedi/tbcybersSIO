@@ -3,12 +3,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 // Header component for the accordion tabs
 const Header = ({ headerOptions, activeTab, setActiveTab }) => {
     return (
-        <div className="flex  mb-4 flex-shrink-0">
+        <div className="flex mb-4 flex-shrink-0 gap-1 overflow-x-auto">
             {headerOptions.map((option) => (
                 <button
                     key={option.key}
                     onClick={() => setActiveTab(option.key)}
-                    className={`px-4 py-2 text-sm font-medium transition-colors dark:text-white cursor-pointer ${
+                    className={`px-3 sm:px-4 py-2 text-sm font-medium transition-colors dark:text-white cursor-pointer whitespace-nowrap ${
                         activeTab === option.key
                             ? 'theme-text-primary border-b-2 border-blue-500 dark:border-blue-400'
                             : 'theme-text-secondary hover:theme-text-primary hover:theme-bg-tertiary'
