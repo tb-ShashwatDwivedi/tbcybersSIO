@@ -3,6 +3,7 @@
 
 // Import CSS to ensure styles are loaded
 import "./index.css";
+import "./styles/responsive.css";
 
 // Single-spa lifecycle functions
 import React from "react";
