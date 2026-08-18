@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DashboardHeader from './components/DashboardHeader';
 import SummaryCards from './components/SummaryCards';
 import UebaKpiGrid from './components/UebaKpiGrid';
@@ -8,8 +9,6 @@ import BaselineAnomalyKpiGrid from './components/BaselineAnomalyKpiGrid';
 import KpiGrid from './components/KpiGrid';
 import DashboardSidebar from './components/DashboardSidebar';
 import IncidentsPerDayChart from './components/IncidentsPerDayChart';
-import KpiDrillDownModal from './components/KpiDrillDownModal';
-import useKpiDrillDown from './hooks/useKpiDrillDown';
 import {
   fetchSocAiEfficiencyMetrics,
   fetchSocAiIncidentsMetrics,
@@ -77,7 +76,14 @@ function applySettledMetric(result, label, setter, { silent = false } = {}) {
 }
 
 export default function AiSocDashboard() {
-  const [timeframeId, setTimeframeId] = useState('24h');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const timeRange = searchParams.get('timeRange');
+  useEffect(() => {
+    if (!timeRange) {
+      setSearchParams({ timeRange: '24h' }, { replace: true });
+    }
+  }, [timeRange, setSearchParams]);
+  const [timeframeId, setTimeframeId] = useState(timeRange || "24h");
   const [lastUpdated, setLastUpdated] = useState(() => formatTime(new Date()));
   const [queryRange, setQueryRange] = useState(() => buildDateRangeParams('24h'));
   const [efficiencyMetrics, setEfficiencyMetrics] = useState(null);
@@ -118,8 +124,18 @@ export default function AiSocDashboard() {
   const [silentRefreshTick, setSilentRefreshTick] = useState(0);
   const [hardRefreshTick, setHardRefreshTick] = useState(0);
   const loadInFlightRef = useRef(false);
-  const detailSessionRef = useRef(null);
+  const navigate = useNavigate();
+  const handleTimeframeChange = useCallback(
+    (value) => {
+      setTimeframeId(value);
 
+      setSearchParams(
+        { timeRange: value },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
   const summaryCards = useMemo(
     () => buildEfficiencySummaryCards(efficiencyMetrics, metricsLoading),
     [efficiencyMetrics, metricsLoading],
@@ -241,9 +257,6 @@ export default function AiSocDashboard() {
       // While a detail modal is open, skip that metric's page=1 poll.
       // The open modal refreshes its *current* page via silentRefreshTick.
       const skipOrFetch = (metricKey, promise) => {
-        if (silent && detailSessionRef.current?.metricKey === metricKey) {
-          return Promise.resolve(AI_SOC_SKIPPED);
-        }
         return promise;
       };
 
@@ -386,31 +399,57 @@ export default function AiSocDashboard() {
     }
   }, [timeframeId]);
 
-  const handleDetailSessionChange = useCallback((session) => {
-    if (!session?.metricKey) return;
-    if (session.clear) {
-      if (detailSessionRef.current?.metricKey === session.metricKey) {
-        detailSessionRef.current = null;
-      }
-      return;
-    }
-    detailSessionRef.current = session;
-  }, []);
-
   useEffect(() => {
     loadMetrics({ silent: false });
   }, [loadMetrics]);
 
-  // useEffect(() => {
-  //   const timerId = setInterval(() => {
-  //     loadMetrics({ silent: true });
-  //   }, AUTO_REFRESH_MS);
-  //   return () => clearInterval(timerId);
-  // }, [loadMetrics]);
+  useEffect(() => {
+    const timerId = setInterval(() => {
+      loadMetrics({ silent: true });
+    }, AUTO_REFRESH_MS);
+    return () => clearInterval(timerId);
+  }, [loadMetrics]);
 
   const handleRefresh = useCallback(() => {
     loadMetrics({ silent: false });
   }, [loadMetrics]);
+
+  const handleKpiClick = useCallback(
+    (kpi) => {
+      if (kpi?.clickable === false) return;
+      navigate(`/cybersio/ai-soc/drill-down?timeRange=${timeRange}`, {
+        state: {
+          kpi,
+          dateFrom,
+          dateTo,
+          timeframeId,
+        },
+      });
+    },
+    [navigate, dateFrom, dateTo, timeframeId],
+  );
+
+  const handleRiskTierClick = useCallback(
+    (tier) => {
+      const step = {
+        view: 'risk-entities',
+        title: `${tier.label} risk entities`,
+        subtitle: `${tier.count} entities in ${tier.label} tier`,
+        filters: { risk_level: tier.key },
+        breadcrumb: tier.label,
+      };
+      navigate(`/cybersio/ai-soc/drill-down?timeRange=${timeframeId}`, {
+        state: {
+          step,
+          stepKpi: { title: 'Risk Distribution', id: 'risk-distribution' },
+          dateFrom,
+          dateTo,
+          timeframeId,
+        },
+      });
+    },
+    [navigate, dateFrom, dateTo, timeframeId],
+  );
 
   const dashboardContext = useMemo(
     () => ({
@@ -423,45 +462,13 @@ export default function AiSocDashboard() {
     [incidentsMetrics, efficiencyMetrics, incidentAging, incidentByStatus, incidentSeverityCount],
   );
 
-  const drillDown = useKpiDrillDown({
-    dateFrom,
-    dateTo,
-    dashboardContext,
-    onDetailSessionChange: handleDetailSessionChange,
-    silentRefreshTick,
-    hardRefreshTick,
-  });
-
-  const handleKpiClick = useCallback(
-    (kpi) => {
-      if (kpi?.clickable !== false) drillDown.openKpi(kpi);
-    },
-    [drillDown],
-  );
-
-  const handleRiskTierClick = useCallback(
-    (tier) => {
-      drillDown.openStep(
-        {
-          view: 'risk-entities',
-          title: `${tier.label} risk entities`,
-          subtitle: `${tier.count} entities in ${tier.label} tier`,
-          filters: { risk_level: tier.key },
-          breadcrumb: tier.label,
-        },
-        { kpi: { title: 'Risk Distribution', id: 'risk-distribution' } },
-      );
-    },
-    [drillDown],
-  );
-
   return (
     <div className="-m-6 -mt-3 px-3 pt-0 pb-4 min-h-full w-full theme-text-primary">
       <DashboardHeader
         lastUpdated={lastUpdated}
         onRefresh={handleRefresh}
         timeframeId={timeframeId}
-        onTimeframeChange={setTimeframeId}
+        onTimeframeChange={handleTimeframeChange}
         loading={metricsLoading}
       />
 
@@ -511,23 +518,6 @@ export default function AiSocDashboard() {
           metricsLoading={metricsLoading}
         />
       </div>
-
-      <KpiDrillDownModal
-        open={drillDown.open}
-        kpi={drillDown.kpi}
-        stack={drillDown.stack}
-        rows={drillDown.rows}
-        insight={drillDown.insight}
-        total={drillDown.total}
-        loading={drillDown.loading}
-        loadingMore={drillDown.loadingMore}
-        hasMore={drillDown.hasMore}
-        drillNotice={drillDown.drillNotice}
-        onClose={drillDown.close}
-        onRowClick={drillDown.drillIntoRow}
-        onNavigate={drillDown.navigateTo}
-        onLoadMore={drillDown.loadMore}
-      />
     </div>
   );
 }
