@@ -13,7 +13,7 @@ export default function KpiCard({ kpi, onClick }) {
     <Tag
       type={interactive ? 'button' : undefined}
       onClick={interactive ? () => onClick(kpi) : undefined}
-      className={`text-left w-full p-3 ${interactive ? 'cursor-pointer' : ''} ${innerCard}`}
+      className={`text-left w-full p-3 ${interactive ? 'cursor-pointer hover:theme-bg-tertiary transition-colors' : ''} ${innerCard}`}
     >
       <div className="flex items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-1.5 min-w-0">

@@ -8,6 +8,8 @@ import BaselineAnomalyKpiGrid from './components/BaselineAnomalyKpiGrid';
 import KpiGrid from './components/KpiGrid';
 import DashboardSidebar from './components/DashboardSidebar';
 import IncidentsPerDayChart from './components/IncidentsPerDayChart';
+import KpiDrillDownModal from './components/KpiDrillDownModal';
+import useKpiDrillDown from './hooks/useKpiDrillDown';
 import {
   fetchSocAiEfficiencyMetrics,
   fetchSocAiIncidentsMetrics,
@@ -399,16 +401,59 @@ export default function AiSocDashboard() {
     loadMetrics({ silent: false });
   }, [loadMetrics]);
 
-  useEffect(() => {
-    const timerId = setInterval(() => {
-      loadMetrics({ silent: true });
-    }, AUTO_REFRESH_MS);
-    return () => clearInterval(timerId);
-  }, [loadMetrics]);
+  // useEffect(() => {
+  //   const timerId = setInterval(() => {
+  //     loadMetrics({ silent: true });
+  //   }, AUTO_REFRESH_MS);
+  //   return () => clearInterval(timerId);
+  // }, [loadMetrics]);
 
   const handleRefresh = useCallback(() => {
     loadMetrics({ silent: false });
   }, [loadMetrics]);
+
+  const dashboardContext = useMemo(
+    () => ({
+      incidents: incidentsMetrics,
+      efficiency: efficiencyMetrics,
+      incidentAging,
+      incidentByStatus,
+      incidentBySeverity: incidentSeverityCount,
+    }),
+    [incidentsMetrics, efficiencyMetrics, incidentAging, incidentByStatus, incidentSeverityCount],
+  );
+
+  const drillDown = useKpiDrillDown({
+    dateFrom,
+    dateTo,
+    dashboardContext,
+    onDetailSessionChange: handleDetailSessionChange,
+    silentRefreshTick,
+    hardRefreshTick,
+  });
+
+  const handleKpiClick = useCallback(
+    (kpi) => {
+      if (kpi?.clickable !== false) drillDown.openKpi(kpi);
+    },
+    [drillDown],
+  );
+
+  const handleRiskTierClick = useCallback(
+    (tier) => {
+      drillDown.openStep(
+        {
+          view: 'risk-entities',
+          title: `${tier.label} risk entities`,
+          subtitle: `${tier.count} entities in ${tier.label} tier`,
+          filters: { risk_level: tier.key },
+          breadcrumb: tier.label,
+        },
+        { kpi: { title: 'Risk Distribution', id: 'risk-distribution' } },
+      );
+    },
+    [drillDown],
+  );
 
   return (
     <div className="-m-6 -mt-3 px-3 pt-0 pb-4 min-h-full w-full theme-text-primary">
@@ -426,58 +471,26 @@ export default function AiSocDashboard() {
         </div> */}
 
         <div className="min-w-0 space-y-3">
-          <UebaKpiGrid
-            kpis={uebaKpis}
-            uebaMetrics={{
-              extremelyRare: extremelyRareEvents,
-              rareUsers,
-              rareHosts,
-              rareProcesses,
-              rareIPs,
-            }}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onDetailSessionChange={handleDetailSessionChange}
-            silentRefreshTick={silentRefreshTick}
-            hardRefreshTick={hardRefreshTick}
-          />
+          <UebaKpiGrid kpis={uebaKpis} onKpiClick={handleKpiClick} />
 
           <DetectionKpiGrid
             kpis={detectionKpis}
             detectorPerformance={detectorPerformanceMetrics}
             metricsLoading={metricsLoading}
+            onKpiClick={handleKpiClick}
           />
 
           <RiskKpiGrid
             kpis={riskKpis}
-            riskMetrics={{
-              entities: topRiskEntities,
-              hosts: topRiskHosts,
-              users: topRiskUsers,
-              processes: topRiskProcesses,
-            }}
             riskDistribution={riskDistribution}
             metricsLoading={metricsLoading}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onDetailSessionChange={handleDetailSessionChange}
-            silentRefreshTick={silentRefreshTick}
-            hardRefreshTick={hardRefreshTick}
+            onKpiClick={handleKpiClick}
+            onRiskTierClick={handleRiskTierClick}
           />
 
           <BaselineAnomalyKpiGrid
             kpis={baselineAnomalyKpis}
-            baselineAnomalyMetrics={{
-              topAnomalousUsers,
-              topAnomalousHosts,
-              topAnomalousProcesses,
-              loginAttempts,
-            }}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onDetailSessionChange={handleDetailSessionChange}
-            silentRefreshTick={silentRefreshTick}
-            hardRefreshTick={hardRefreshTick}
+            onKpiClick={handleKpiClick}
           />
 
           <KpiGrid
@@ -485,6 +498,7 @@ export default function AiSocDashboard() {
             metricsLoading={metricsLoading}
             mitreMetrics={mitreMetrics}
             freqRulesMetrics={freqRulesMetrics}
+            onKpiClick={handleKpiClick}
           />
 
           <IncidentsPerDayChart data={incidentsPerDay} loading={metricsLoading} />
@@ -497,6 +511,23 @@ export default function AiSocDashboard() {
           metricsLoading={metricsLoading}
         />
       </div>
+
+      <KpiDrillDownModal
+        open={drillDown.open}
+        kpi={drillDown.kpi}
+        stack={drillDown.stack}
+        rows={drillDown.rows}
+        insight={drillDown.insight}
+        total={drillDown.total}
+        loading={drillDown.loading}
+        loadingMore={drillDown.loadingMore}
+        hasMore={drillDown.hasMore}
+        drillNotice={drillDown.drillNotice}
+        onClose={drillDown.close}
+        onRowClick={drillDown.drillIntoRow}
+        onNavigate={drillDown.navigateTo}
+        onLoadMore={drillDown.loadMore}
+      />
     </div>
   );
 }

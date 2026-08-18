@@ -729,6 +729,43 @@ export const fetchSocAiLoginAttempts = async (
   return null;
 };
 
+/** Paginated drill-down for AI SOC KPI cards. */
+export const fetchSocAiDrillDown = async (
+  date_from,
+  date_to,
+  { view, page = 1, limit = AI_SOC_PAGE_LIMIT, ...filters } = {},
+) => {
+  const raw = await getData(API.AI_SOC_DRILL_DOWN, {
+    date_from,
+    date_to,
+    view,
+    page,
+    limit,
+    ...filters,
+  });
+
+  if (!raw || typeof raw !== 'object') return null;
+
+  const payload = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const pagination = normalizePagination(extractPagination(raw), payload.total ?? rows.length);
+
+  return {
+    view: payload.view ?? view,
+    rows,
+    total: payload.total ?? pagination.total,
+    pagination: payload.pagination ?? pagination,
+    message: payload.message ?? null,
+    tiers: payload.tiers ?? null,
+    outsideTimeframe: Boolean(payload.outsideTimeframe),
+    summaryOnly: Boolean(payload.summaryOnly),
+  };
+};
+
+/** Entity lists grouped by risk tier for hover details on Risk Distribution. */
+export const fetchSocAiRiskDistributionDetails = (date_from, date_to) =>
+  fetchSocAiDrillDown(date_from, date_to, { view: 'risk-distribution-details', page: 1, limit: 1 });
+
 export const fetchUebaHighRiskUsersCount = (date_from, date_to) =>
   getData(API.UEBA_HIGH_RISK_USERS_COUNT, { date_from, date_to });
 

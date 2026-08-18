@@ -25,7 +25,7 @@ function formatDetectorLabel(key) {
   return baseKey.replace(/_v\d+$/, '').replace(/_/g, ' ');
 }
 
-export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoading }) {
+export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoading, onKpiClick }) {
   const detectorRows = useMemo(
     () =>
       (detectorPerformance?.detectors || []).map((item) => {
@@ -51,7 +51,7 @@ export default function DetectionKpiGrid({ kpis, detectorPerformance, metricsLoa
       />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {kpis.map((kpi) => (
-          <KpiCard key={kpi.id} kpi={kpi} />
+          <KpiCard key={kpi.id} kpi={kpi} onClick={onKpiClick} />
         ))}
       </div>
 
