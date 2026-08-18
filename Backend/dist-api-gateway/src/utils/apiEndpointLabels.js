@@ -154,9 +154,14 @@ const ENDPOINT_LABELS = {
 
   "POST /syslog/index-management/indices/:id/close": "Policy close",
   "POST /syslog/index-management/apply-policy": "Policy applied",
-  "POST /syslog/index-management/indices/:id/open": "Policy open",
-  "POST /syslog/index-management/indices/:id/remove": "Policy Remove",
-  "POST /syslog/index-management": "Policy created",
+  // "POST /syslog/index-management/indices/:id/open": "Policy open",
+  "POST /syslog/index-management/indices/:id/open": "Index open",
+  "POST /syslog/index-management/indices/:id/close": "Index close",
+  "POST /syslog/index-management/indices/:id/remove": "Index remove",
+  "POST /syslog/index-management/indices/:id/remove-policy": "Policy remove",
+ 
+  "POST /syslog/index-management": "Policy create",
+  
  
   "PUT /syslog/index-management/:id": "Policy update",
   "DELETE /syslog/index-management/:id": "Policy Delete",
