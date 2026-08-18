@@ -469,7 +469,7 @@ registerProxyRoute({
   enableAudit: true,
   auditServiceName: 'log-forwarding',
   fallbackTarget: 'https://192.168.0.62:8080',
-  healthPath: '/api/logforwarder/status',
+  healthPath: '/health',
   targetSuffixToStrip: '/log-forwarding'
 });
 

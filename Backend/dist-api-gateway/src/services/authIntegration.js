@@ -2011,7 +2011,7 @@ const registerUser = async (userData) => {
     if (policyError) {
       const err = new Error(policyError);
       err.status = 400;
-      throw err;
+      throw err5
     }
 
     const hashedPassword = await hashPassword(password);
@@ -2118,12 +2118,14 @@ const registerUser = async (userData) => {
 
       await client.query('COMMIT');
 
+      console.log('user_active_status in registerUser>>>>>>>', user_active_status);
       await createTbpamUserSafe({
         username,
         email,
         password,
         disabled: user_active_status === false
       });
+      console.log('response in createTbpamUserSafe>>>>>>>');
 
       user.roles = userRoles;
       user.groups = userGroups;
@@ -3460,6 +3462,7 @@ const createTbpamUserSafe = async ({ username, password, email, disabled = false
   if ((process.env.TBPAM_SYNC_ON_REGISTER || 'true').toLowerCase() === 'false') {
     return { synced: false, reason: 'disabled' };
   }
+  console.log("inside createTbpamUserSafe>>>>>>>");
 
   try {
     const tbpamUrl = `${resolveTbpamServiceBaseUrl()}/v1/tbpam/users/create`;
@@ -3485,14 +3488,16 @@ const createTbpamUserSafe = async ({ username, password, email, disabled = false
     }
 
     const response = await axios(requestOptions);
-
+    console.log('response in createTbpamUserSafe>>>>>>>', response);
     if (response.status >= 200 && response.status < 300) {
+ 
       logger.info('TBPAM user created during registration', {
         username,
         status: response.status
       });
       return { synced: true, status: response.status, data: response.data };
     }
+   
 
     logger.warn('TBPAM user creation returned non-success status', {
       username,
