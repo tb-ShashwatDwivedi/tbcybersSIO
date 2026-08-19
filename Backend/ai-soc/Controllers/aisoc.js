@@ -1,4 +1,5 @@
 const aisocService = require('../Service/aisoc');
+const drilldownService = require('../Service/drilldown');
 const { parsePagination } = require('../Utils/pagination');
 const logger = console;
 const aisocController = {};
@@ -357,4 +358,28 @@ aisocController.LoginAttemptsCount = async (req, res) => {
         res.status(500).json({ success: false, message: 'Failed to get login attempts count', error });
     }
 };
+
+aisocController.DrillDown = async (req, res) => {
+    const { date_from, date_to, view, ...filters } = req.query;
+    const pagination = parsePagination(req.query);
+
+    if (!view) {
+        return res.status(400).json({ success: false, message: 'view query param is required' });
+    }
+
+    try {
+        const result = await drilldownService.dispatch(
+            view,
+            date_from,
+            date_to,
+            filters,
+            pagination
+        );
+        sendSuccess(res, result);
+    } catch (error) {
+        logger.error('Error in aisocController.DrillDown:', error);
+        res.status(500).json({ success: false, message: 'Failed to load drill-down data', error });
+    }
+};
+
 module.exports = aisocController;
