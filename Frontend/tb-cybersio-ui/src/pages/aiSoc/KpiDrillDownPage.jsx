@@ -101,6 +101,17 @@ function getRowMetric(row, view) {
                     : '—',
         };
     }
+    if(view === 'baseline-record') {
+        return {
+            label: 'Event count',
+            value:
+                row.
+                event_count != null
+                    ? Number(row.
+                        event_count ?? 0)
+                    : '—',
+        };
+    }
 
     if (view === 'risk-breakdown') {
         return {
@@ -165,6 +176,8 @@ function getRowMetric(row, view) {
 
 function RecordDetails({ row, view }) {
     const lines = [];
+    console.log('row', row);
+    console.log('view', view);
 
     if (row.timestamp) {
         lines.push({
@@ -362,15 +375,15 @@ function RecordDetails({ row, view }) {
     if (row.firstSeen) {
         lines.push({
             label: 'First seen',
-            value: row.firstSeen,
+            value: formatTimestamp(row.firstSeen)||row.firstSeen,
         });
     }
 
-    if (row.lastSeen) {
+    if (row.lastSeen || row.last_seen) {
         lines.push({
             label: 'Last seen',
             value:
-                formatTimestamp(row.lastSeen) ||
+                formatTimestamp(row.lastSeen) || formatTimestamp(row.last_seen)||
                 row.lastSeen,
         });
     }

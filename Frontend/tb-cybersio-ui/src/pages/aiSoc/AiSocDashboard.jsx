@@ -501,6 +501,7 @@ export default function AiSocDashboard() {
           />
 
           <KpiGrid
+            data={incidentByStatus}
             kpis={incidentKpis}
             metricsLoading={metricsLoading}
             mitreMetrics={mitreMetrics}

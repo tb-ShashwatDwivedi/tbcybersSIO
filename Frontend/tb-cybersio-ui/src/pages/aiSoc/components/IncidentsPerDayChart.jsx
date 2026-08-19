@@ -66,6 +66,7 @@ export default function IncidentsPerDayChart({ data, loading = false }) {
     () => series.reduce((sum, row) => sum + row.incidents, 0),
     [series],
   );
+  
 
   const rotateTicks = series.length > 12;
 
