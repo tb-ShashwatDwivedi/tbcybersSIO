@@ -148,24 +148,24 @@ export const REPORT_CATALOG = [
     formats: ['CSV', 'PDF'],
     pdfColumnLimit: 9,
   },
-  {
-    id: 'DPDP',
-    title: 'DPDP Report',
-    description: 'DPDP Act–mapped security events for data protection compliance.',
-    category: 'compliance',
-    fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
-    pdfColumnLimit: 9,
-  },
-  {
-    id: 'CERT',
-    title: 'CERT Report',
-    description: 'CERT-In guideline–mapped security events for compliance monitoring.',
-    category: 'compliance',
-    fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
-    pdfColumnLimit: 9,
-  },
+  // {
+  //   id: 'DPDP',
+  //   title: 'DPDP Report',
+  //   description: 'DPDP Act–mapped security events for data protection compliance.',
+  //   category: 'compliance',
+  //   fields: TOTAL_MAPPING_FIELDS,
+  //   formats: ['CSV', 'PDF'],
+  //   pdfColumnLimit: 9,
+  // },
+  // {
+  //   id: 'CERT',
+  //   title: 'CERT Report',
+  //   description: 'CERT-In guideline–mapped security events for compliance monitoring.',
+  //   category: 'compliance',
+  //   fields: TOTAL_MAPPING_FIELDS,
+  //   formats: ['CSV', 'PDF'],
+  //   pdfColumnLimit: 9,
+  // },
 ];
 
 export const REPORT_SUMMARY = {
