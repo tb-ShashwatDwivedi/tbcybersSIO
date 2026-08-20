@@ -832,7 +832,7 @@ export default function KpiDrillDownPage() {
                                                     </p>
                                                 )}
 
-                                                {row.failedAttempts !=
+                                                {/* {row.failedAttempts !=
                                                     null && (
                                                         <p className="text-[10px] theme-text-secondary mt-1 tabular-nums">
                                                             {row.successfulAttempts ??
@@ -842,7 +842,7 @@ export default function KpiDrillDownPage() {
                                                                 0}{' '}
                                                             failed
                                                         </p>
-                                                    )}
+                                                    )} */}
 
                                                 <RecordDetails
                                                     row={row}
