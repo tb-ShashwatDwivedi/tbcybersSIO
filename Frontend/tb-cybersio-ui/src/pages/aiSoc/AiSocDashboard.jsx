@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './ai-soc-layout.css';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DashboardHeader from './components/DashboardHeader';
 import SummaryCards from './components/SummaryCards';
@@ -479,7 +480,7 @@ export default function AiSocDashboard() {
   );
 
   return (
-    <div className="-m-6 -mt-3 px-3 pt-0 pb-4 min-h-full w-full theme-text-primary">
+    <div className="ai-soc-page theme-text-primary">
       <DashboardHeader
         lastUpdated={lastUpdated}
         onRefresh={handleRefresh}
@@ -488,12 +489,12 @@ export default function AiSocDashboard() {
         loading={metricsLoading}
       />
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_300px] md:items-start">
+      <div className="ai-soc-grid">
         {/* <div className="md:col-span-2">
           <SummaryCards cards={summaryCards} />
         </div> */}
 
-        <div className="min-w-0 space-y-3">
+        <div className="ai-soc-main space-y-3">
           <UebaKpiGrid kpis={uebaKpis} onKpiClick={handleKpiClick} />
 
           <DetectionKpiGrid

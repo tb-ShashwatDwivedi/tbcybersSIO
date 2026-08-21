@@ -27,7 +27,7 @@ export default function Pagination({
 
   // Calculate visible page numbers
   const getVisiblePages = () => {
-    const maxVisiblePages = 7;
+    const maxVisiblePages = 5;
     const halfMaxVisiblePages = Math.floor(maxVisiblePages / 2);
 
     if (totalPages <= maxVisiblePages) {
@@ -86,11 +86,11 @@ export default function Pagination({
   }
 
   return (
-    <div className={`flex items-center justify-between gap-4 px-6 py-4 bg-white/30 dark:bg-gray-950/30 border-t border-gray-200 dark:border-gray-800 ${className}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-3 px-3 sm:px-6 py-3 sm:py-4 bg-white/30 dark:bg-gray-950/30 border-t border-gray-200 dark:border-gray-800 min-w-0 ${className}`}>
       {/* Items info and page size selector */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-4 min-w-0">
         {showInfo && (
-          <div className="text-sm text-gray-700 dark:text-gray-300">
+          <div className="text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
             {totalItems > 0 ? (
               <span>
                 Showing <span className="font-medium">{startItem}</span> to{' '}
@@ -104,7 +104,7 @@ export default function Pagination({
         )}
 
         {showPageSizeSelector && totalItems > 0 && (
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 shrink-0">
             <label htmlFor="pageSize" className="text-sm text-gray-700 dark:text-gray-300">
               Show:
             </label>
@@ -127,7 +127,7 @@ export default function Pagination({
 
       {/* Pagination controls */}
       {totalPages > 1 && (
-        <div className="flex items-center space-x-1">
+        <div className="flex flex-wrap items-center gap-1 max-w-full pr-14 sm:pr-0">
           {/* First page button */}
           {showFirstLast && (
             <button
@@ -151,13 +151,13 @@ export default function Pagination({
           </button>
 
           {/* Page numbers */}
-          <div className="flex items-center space-x-1">
+          <div className="flex flex-wrap items-center gap-1">
             {visiblePages.map((page, index) => {
               if (typeof page === 'string') {
                 return (
                   <span
                     key={page || index}
-                    className="px-3 py-2 text-gray-400 dark:text-gray-500"
+                    className="px-2 sm:px-3 py-2 text-gray-400 dark:text-gray-500"
                   >
                     ...
                   </span>
@@ -169,7 +169,7 @@ export default function Pagination({
                 <button
                   key={page || index}
                   onClick={() => handlePageClick(page)}
-                  className={`pagination-button min-w-[40px] px-3 py-2 text-sm font-medium rounded-md border ${isCurrentPage
+                  className={`pagination-button min-w-[36px] sm:min-w-[40px] px-2 sm:px-3 py-2 text-sm font-medium rounded-md border ${isCurrentPage
                       ? 'border-blue-500 bg-blue-600 text-white shadow-sm transform-none shadow-none'
                       : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-gray-100'
                     }`}
@@ -207,9 +207,9 @@ export default function Pagination({
 
       {/* Keyboard shortcuts info */}
       {showKeyboardShortcuts && totalPages > 1 && (
-        <div className="flex items-center text-xs text-gray-500 dark:text-gray-400 mt-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-          <Keyboard className="h-3 w-3 mr-2" />
-          <div className="flex items-center space-x-4">
+        <div className="flex flex-wrap items-center text-xs text-gray-500 dark:text-gray-400 mt-2 pt-2 border-t border-gray-200 dark:border-gray-700 w-full">
+          <Keyboard className="h-3 w-3 mr-2 shrink-0" />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span><kbd className="px-1 py-0.5 bg-gray-100 dark:bg-gray-800 rounded">Ctrl+←→</kbd> Navigate</span>
             <span><kbd className="px-1 py-0.5 bg-gray-100 dark:bg-gray-800 rounded">PageUp/Down</kbd> Pages</span>
             <span><kbd className="px-1 py-0.5 bg-gray-100 dark:bg-gray-800 rounded">Ctrl+Home/End</kbd> First/Last</span>

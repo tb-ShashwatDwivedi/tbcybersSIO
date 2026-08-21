@@ -53,6 +53,7 @@ const FormSelect = React.forwardRef(({
   const [highlightIndex, setHighlightIndex] = useState(-1);
   const [openDirection, setOpenDirection] = useState('down');
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
   const menuRef = useRef(null);
   const [menuStyle, setMenuStyle] = useState({});
 
@@ -72,14 +73,13 @@ const FormSelect = React.forwardRef(({
 
   useEffect(() => {
     if (!open || isMultiple) return;
-    const container = containerRef.current;
-    if (!container) return;
+    const trigger = triggerRef.current;
+    if (!trigger) return;
 
-    const rect = container.getBoundingClientRect();
+    const rect = trigger.getBoundingClientRect();
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
     const spaceBelow = viewportHeight - rect.bottom;
     const spaceAbove = rect.top;
-    // 64 = max-h-64 -> 16rem (256px), plus small spacing buffer.
     const estimatedMenuHeight = Math.min((options?.length || 0) * 36, 256) + 16;
 
     if (spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow) {
@@ -93,16 +93,16 @@ const FormSelect = React.forwardRef(({
     if (!open || isMultiple) return;
 
     const updateMenuPosition = () => {
-      const container = containerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
       const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
 
       if (openDirection === 'up') {
         setMenuStyle({
           position: 'fixed',
           left: rect.left,
-          width: rect.width,
+          width: Math.max(rect.width, 160),
           bottom: viewportHeight - rect.top + 8,
           zIndex: 9999,
         });
@@ -112,7 +112,7 @@ const FormSelect = React.forwardRef(({
       setMenuStyle({
         position: 'fixed',
         left: rect.left,
-        width: rect.width,
+        width: Math.max(rect.width, 160),
         top: rect.bottom + 8,
         zIndex: 9999,
       });
@@ -162,8 +162,9 @@ const FormSelect = React.forwardRef(({
   }
 
   return (
-    <div className="space-y-2" ref={containerRef}>
+    <div className="space-y-2 w-full min-w-0" ref={containerRef}>
       
+      {(label || error) ? (
       <div className="flex gap-2">
         {label && (
           <label htmlFor={selectId} className="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -177,6 +178,7 @@ const FormSelect = React.forwardRef(({
           </p>
         )}
       </div>
+      ) : null}
 
       {/* Multiple mode: keep native select for accessibility */}
       {isMultiple ? (
@@ -207,12 +209,16 @@ const FormSelect = React.forwardRef(({
         </div>
       ) : (
         // Single-select: custom dropdown
-        <div className="relative" ref={containerRef}>
+        <div className="relative w-full">
           <button
-            ref={ref}
+            ref={(node) => {
+              triggerRef.current = node;
+              if (typeof ref === 'function') ref(node);
+              else if (ref) ref.current = node;
+            }}
             type="button"
             disabled={disabled}
-            className={`${selectClasses} w-1/2`}
+            className={`${selectClasses} w-full`}
             onClick={() => !disabled && setOpen(o => !o)}
             onKeyDown={onKeyDown}
           >
