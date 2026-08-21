@@ -42,6 +42,7 @@ import {
   fetchSiemFreqRules,
   fetchIncidentTrendByPeriod,
   fetchIncidentStatsByPeriod,
+  fetchIncidentStatusMixByPeriod,
   fetchIncidentAgingByPeriod,
 } from '../../components/api/apiHelpers';
 import {
@@ -124,6 +125,7 @@ export default function AiSocDashboard() {
   const [incidentsPerDay, setIncidentsPerDay] = useState(null);
   const [incidentSeverityCount, setIncidentSeverityCount] = useState(null);
   const [incidentByStatus, setIncidentByStatus] = useState(null);
+  const [incidentStatusMix, setIncidentStatusMix] = useState(null);
   const [incidentAging, setIncidentAging] = useState(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [silentRefreshTick, setSilentRefreshTick] = useState(0);
@@ -299,6 +301,7 @@ export default function AiSocDashboard() {
         incidentsPerDayResult,
         incidentSeverityCountResult,
         incidentAgingResult,
+        incidentStatusMixResult,
       ] = await Promise.allSettled([
         fetchSocAiEfficiencyMetrics(date_from, date_to),
         fetchSocAiIncidentsMetrics(date_from, date_to),
@@ -333,6 +336,7 @@ export default function AiSocDashboard() {
         fetchIncidentTrendByPeriod(timeframeId),
         fetchIncidentStatsByPeriod(timeframeId),
         fetchIncidentAgingByPeriod(timeframeId),
+        fetchIncidentStatusMixByPeriod(timeframeId),
       ]);
 
       apply(efficiencyResult, 'efficiency', setEfficiencyMetrics);
@@ -390,6 +394,7 @@ export default function AiSocDashboard() {
         }
         setIncidentAging(null);
       });
+      apply(incidentStatusMixResult, 'incident status mix', setIncidentStatusMix);
 
       setQueryRange({ date_from, date_to });
       setLastUpdated(formatTime(new Date()));
@@ -512,7 +517,7 @@ export default function AiSocDashboard() {
           />
 
           <KpiGrid
-            data={incidentByStatus}
+            data={incidentStatusMix}
             kpis={incidentKpis}
             metricsLoading={metricsLoading}
             mitreMetrics={mitreMetrics}

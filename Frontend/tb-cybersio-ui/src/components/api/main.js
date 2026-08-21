@@ -227,6 +227,8 @@ export const API = {
         `/tbsoar/v1/im/incidents/stats?period=${encodeURIComponent(String(period))}`,
     INCIDENT_AGING_BY_PERIOD: (period = '24h') =>
         `/tbsoar/v1/im/incidents/aging?period=${encodeURIComponent(String(period))}`,
+    INCIDENT_STATUS_MIX_BY_PERIOD: (period = '24h') =>
+        `/tbsoar/v1/im/dashboard/incidents/status-mix?period=${encodeURIComponent(String(period))}`,
     // SOAR reports (default templates: incident_summary, playbook_execution_summary, …)
     SOAR_REPORTS: '/tbsoar/v1/reports',
     SOAR_REPORT_DOWNLOAD: (reportId, format = 'csv') =>

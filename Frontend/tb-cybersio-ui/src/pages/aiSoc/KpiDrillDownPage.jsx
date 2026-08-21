@@ -6,408 +6,15 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { buildDateRangeParams } from '../../hooks/dashboardTimeframe';
-import DetailMetricColumn from './components/DetailMetricColumn';
 import DetailPanelListFooter from './components/DetailPanelListFooter';
+import DrillEntityRow from './components/DrillEntityRow';
+import DrillRecordCard from './components/DrillRecordCard';
+import { isDrillLeafView } from './components/drillRowUtils';
 import useKpiDrillDown from './hooks/useKpiDrillDown';
 import {
     fetchIncidentStatsByPeriod,
     fetchIncidentAgingByPeriod,
 } from '../../components/api/apiHelpers';
-
-function formatProcessLabel(key) {
-    const normalized = String(key || '').replace(/\\/g, '/');
-    const parts = normalized.split('/');
-    return parts[parts.length - 1] || key;
-}
-
-function formatTimestamp(value, { withSeconds = false, withMs = false } = {}) {
-    if (!value) return null;
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return String(value);
-    }
-
-    if (!withMs) {
-        return date.toLocaleString([], {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            ...(withSeconds ? { second: '2-digit' } : {}),
-        });
-    }
-
-    const month = date.toLocaleString([], { month: 'short' });
-    const day = date.getDate();
-    let hours = date.getHours();
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    const seconds = String(date.getSeconds()).padStart(2, '0');
-    const ms = String(date.getMilliseconds()).padStart(3, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12 || 12;
-    const hourStr = String(hours).padStart(2, '0');
-
-    return `${month} ${day}, ${hourStr}:${minutes}:${seconds}.${ms} ${ampm}`;
-}
-
-function formatRowLabel(row) {
-    const label = row.label || row.key || '';
-
-    if (row.entityType === 'process' || String(label).includes('\\')) {
-        return formatProcessLabel(label);
-    }
-
-    return label;
-}
-
-function getRowMetric(row, view) {
-    if (view === 'rarity-breakdown') {
-        return {
-            label: 'Avg Score',
-            value:
-                row.avgScore != null
-                    ? Number(row.avgScore).toFixed(2)
-                    : '—',
-        };
-    }
-
-    if (view === 'rarity-occurrences') {
-        if (row.isRaritySummary) {
-            return {
-                label: 'Rarity',
-                value:
-                    row.rarityScore != null
-                        ? Number(row.rarityScore).toFixed(2)
-                        : '—',
-            };
-        }
-        return {
-            label: 'Severity',
-            value:
-                row.severity != null
-                    ? row.severity
-                    : row.eventCategory || '—',
-        };
-    }
-
-    if (view?.includes('rarity')) {
-        return {
-            label: 'Rarity',
-            value:
-                row.rarityScore != null
-                    ? Number(row.rarityScore).toFixed(2)
-                    : '—',
-        };
-    }
-    if(view === 'baseline-record') {
-        return {
-            label: 'Event count',
-            value:
-                row.
-                event_count != null
-                    ? Number(row.
-                        event_count ?? 0)
-                    : '—',
-        };
-    }
-
-    if (view === 'risk-breakdown') {
-        return {
-            label: 'Avg Score',
-            value:
-                row.avgScore != null
-                    ? Number(row.avgScore).toFixed(2)
-                    : '—',
-        };
-    }
-
-    if (view?.includes('risk')) {
-        const score = row.riskScore ?? row.maxRisk;
-        return {
-            label: 'Risk',
-            value: score != null ? Number(score).toFixed(2) : '—',
-        };
-    }
-
-    if (view?.includes('anomaly')) {
-        return {
-            label: 'Score',
-            value:
-                row.anomalyScore != null
-                    ? Number(row.anomalyScore).toFixed(2)
-                    : row.avgScore != null
-                        ? Number(row.avgScore).toFixed(2)
-                        : '—',
-        };
-    }
-
-    if (view === 'login-users') {
-        return {
-            label: 'Attempts',
-            value: row.count ?? row.docCount ?? '—',
-        };
-    }
-
-    if (view === 'detector-list') {
-        return {
-            label: row.active ? 'Active' : 'Inactive',
-            value: row.count ?? 0,
-        };
-    }
-
-    if (view === 'baseline-list' || view === 'baseline-record') {
-        return {
-            label: 'Events',
-            value: row.eventCount ?? row.count ?? '—',
-        };
-    }
-
-    return {
-        label: 'Count',
-        value:
-            row.count ??
-            row.docCount ??
-            row.occurrences ??
-            '—',
-    };
-}
-
-function RecordDetails({ row, view }) {
-    const lines = [];
-    console.log('row', row);
-    console.log('view', view);
-
-    if (row.timestamp) {
-        lines.push({
-            label: 'Time',
-            value: formatTimestamp(row.timestamp, {
-                withSeconds: true,
-                withMs: true,
-            }),
-        });
-    }
-
-    if (row.entityType) {
-        lines.push({
-            label: 'Type',
-            value: row.accountType || row.entityType,
-        });
-    }
-
-    if (row.linkedHost) {
-        lines.push({
-            label: 'Computer / host',
-            value: row.linkedHost,
-        });
-    }
-
-    if (row.userDomain) {
-        lines.push({
-            label: 'Domain',
-            value: row.userDomain,
-        });
-    }
-
-    if (row.sampleEvent) {
-        lines.push({
-            label: 'Latest event',
-            value: row.sampleEventCode
-                ? `${row.sampleEvent} (${row.sampleEventCode})`
-                : row.sampleEvent,
-        });
-    }
-
-    if (row.detectorName) {
-        lines.push({
-            label: 'Detector',
-            value: row.detectorName,
-        });
-    }
-
-    if (row.riskLevel) {
-        lines.push({
-            label: 'Risk level',
-            value: row.riskLevel,
-        });
-    }
-
-    if (row.confidence != null) {
-        lines.push({
-            label: 'Confidence',
-            value: Number(row.confidence).toFixed(1),
-        });
-    }
-
-    if (row.confidenceScore != null) {
-        lines.push({
-            label: 'Confidence',
-            value: Number(row.confidenceScore).toFixed(1),
-        });
-    }
-
-    if (row.featureName) {
-        lines.push({
-            label: 'Feature',
-            value: `${row.featureName}: ${row.featureValue ?? '—'}`,
-        });
-    }
-
-    if (row.authStatus) {
-        lines.push({
-            label: 'Status',
-            value: row.authStatus,
-        });
-    }
-
-    if (row.hostName) {
-        lines.push({
-            label: 'Host',
-            value: row.hostName,
-        });
-    }
-
-    if (row.hostIp) {
-        lines.push({
-            label: 'Host IP',
-            value: row.hostIp,
-        });
-    }
-
-    if (row.username) {
-        lines.push({
-            label: 'User',
-            value: row.username,
-        });
-    }
-
-    if (row.processPath) {
-        lines.push({
-            label: 'Process',
-            value: row.processPath,
-        });
-    }
-
-    if (
-        row.processCommand &&
-        row.processCommand !== row.processPath
-    ) {
-        lines.push({
-            label: 'Command',
-            value: row.processCommand,
-        });
-    }
-
-    if (row.sourceIp) {
-        lines.push({
-            label: 'Source IP',
-            value: row.sourceIp,
-        });
-    }
-
-    if (row.eventCategory) {
-        lines.push({
-            label: 'Category',
-            value: row.eventCategory,
-        });
-    }
-
-    if (row.eventAction) {
-        lines.push({
-            label: 'Action',
-            value: row.eventAction,
-        });
-    }
-
-    if (row.eventCode) {
-        lines.push({
-            label: 'Event code',
-            value: row.eventCode,
-        });
-    }
-
-    if (row.ruleId) {
-        lines.push({
-            label: 'Rule',
-            value: row.ruleId,
-        });
-    }
-
-    if (row.sourceType) {
-        lines.push({
-            label: 'Source',
-            value: row.sourceType,
-        });
-    }
-
-    if (row.message) {
-        lines.push({
-            label: 'Message',
-            value: row.message,
-        });
-    }
-
-    if (row.anomalyCount != null && view === 'entity-risk-list') {
-        lines.push({
-            label: 'Anomalies',
-            value: row.anomalyCount,
-        });
-    }
-
-    if (row.historicalAverage != null) {
-        lines.push({
-            label: 'Historical avg',
-            value: row.historicalAverage,
-        });
-    }
-
-    if (
-        row.occurrences != null &&
-        view?.includes('rarity')
-    ) {
-        lines.push({
-            label: 'Occurrences',
-            value: row.occurrences,
-        });
-    }
-
-    if (row.firstSeen) {
-        lines.push({
-            label: 'First seen',
-            value: formatTimestamp(row.firstSeen)||row.firstSeen,
-        });
-    }
-
-    if (row.lastSeen || row.last_seen) {
-        lines.push({
-            label: 'Last seen',
-            value:
-                formatTimestamp(row.lastSeen) || formatTimestamp(row.last_seen)||
-                row.lastSeen,
-        });
-    }
-
-    if (!lines.length) {
-        return null;
-    }
-
-    return (
-        <div className="mt-1.5 space-y-0.5">
-            {lines.map((line) => (
-                <p
-                    key={line.label}
-                    className="text-[10px] theme-text-secondary"
-                >
-                    <span className="opacity-70">
-                        {line.label}:{' '}
-                    </span>
-                    {line.value}
-                </p>
-            ))}
-        </div>
-    );
-}
 
 function useIncidentDashboardContext(timeframeId) {
     const [incidentsMetrics, setIncidentsMetrics] = React.useState(null);
@@ -582,11 +189,7 @@ export default function KpiDrillDownPage() {
         kpi?.title ||
         'Details';
 
-    const isLeaf =
-        view?.endsWith('-records') ||
-        view === 'rarity-occurrences' ||
-        view === 'baseline-record' ||
-        currentStep?.insight;
+    const isLeaf = isDrillLeafView(view, currentStep);
 
     const handleBackToDashboard = useCallback(() => {
         navigate(`/cybersio/ai-soc?timeRange=${timeRange}`, {
@@ -739,7 +342,9 @@ export default function KpiDrillDownPage() {
                 {!loading && (
                     <ul
                         ref={listRef}
-                        className="overflow-y-auto overflow-x-hidden space-y-2"
+                        className={`overflow-y-auto overflow-x-hidden ${
+                            isLeaf ? 'space-y-2.5' : 'space-y-1.5'
+                        }`}
                         style={{ maxHeight: 'calc(100vh - 220px)' }}
                         onScroll={(e) => {
                             const el = e.currentTarget;
@@ -766,100 +371,27 @@ export default function KpiDrillDownPage() {
                             )}
 
                         {rows.map((row) => {
-                            const metric =
-                                getRowMetric(
-                                    row,
-                                    view
-                                );
-
                             const clickable =
                                 row.drillable !== false &&
                                 !isLeaf;
 
-                            const Tag = clickable
-                                ? 'button'
-                                : 'div';
-
                             return (
-                                <li
-                                    key={
-                                        row.id ||
-                                        row.key
-                                    }
-                                >
-                                    <Tag
-                                        type={
-                                            clickable
-                                                ? 'button'
-                                                : undefined
-                                        }
-                                        onClick={
-                                            clickable
-                                                ? () =>
-                                                    drillIntoRow(row)
-                                                : undefined
-                                        }
-                                        className={`text-left w-full rounded-lg border theme-border-primary theme-bg-primary p-3 ${clickable
-                                            ? 'cursor-pointer hover:theme-bg-tertiary transition-colors'
-                                            : ''
-                                            }`}
-                                    >
-                                        <div className="flex items-start justify-between gap-2">
-
-                                            <div className="min-w-0">
-
-                                                <p
-                                                    className="text-sm font-semibold theme-text-primary truncate"
-                                                    title={
-                                                        row.label ||
-                                                        row.key
-                                                    }
-                                                >
-                                                    {formatRowLabel(
-                                                        row
-                                                    )}
-                                                </p>
-
-                                                {row.entityType && (
-                                                    <p className="text-[10px] theme-text-secondary capitalize mt-0.5">
-                                                        {row.entityType}
-                                                    </p>
-                                                )}
-
-                                                {row.category && (
-                                                    <p className="text-[10px] theme-text-secondary mt-0.5">
-                                                        {row.category}
-                                                    </p>
-                                                )}
-
-                                                {/* {row.failedAttempts !=
-                                                    null && (
-                                                        <p className="text-[10px] theme-text-secondary mt-1 tabular-nums">
-                                                            {row.successfulAttempts ??
-                                                                0}{' '}
-                                                            ok /{' '}
-                                                            {row.failedAttempts ??
-                                                                0}{' '}
-                                                            failed
-                                                        </p>
-                                                    )} */}
-
-                                                <RecordDetails
-                                                    row={row}
-                                                    view={view}
-                                                />
-                                            </div>
-
-                                            <DetailMetricColumn
-                                                label={
-                                                    metric.label
-                                                }
-                                                value={
-                                                    metric.value
-                                                }
-                                            />
-                                        </div>
-                                    </Tag>
+                                <li key={row.id || row.key}>
+                                    {isLeaf ? (
+                                        <DrillRecordCard
+                                            row={row}
+                                            view={view}
+                                        />
+                                    ) : (
+                                        <DrillEntityRow
+                                            row={row}
+                                            view={view}
+                                            clickable={clickable}
+                                            onClick={() =>
+                                                drillIntoRow(row)
+                                            }
+                                        />
+                                    )}
                                 </li>
                             );
                         })}

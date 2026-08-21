@@ -141,9 +141,9 @@ export default function KpiGrid({
   //   : kpis;
 
     const open = Number(data?.open) || 0;
-    const closed = Number(data?.closed) || 0;
-    const total = open + closed;
-    const resolutionRate = total > 0 ? (closed / total) * 100 : null;
+    const resolved = Number(data?.resolved ?? data?.closed) || 0;
+    const total = open + resolved;
+    const resolutionRate = total > 0 ? (resolved / total) * 100 : null;
 
     const kpis = [
       {
@@ -157,8 +157,8 @@ export default function KpiGrid({
       {
         id: 'resolved-incident-count',
         title: 'Resolved Incidents',
-        value: metricsLoading ? '…' : String(closed),
-        numericValue: closed,
+        value: metricsLoading ? '…' : String(resolved),
+        numericValue: resolved,
         showTrend: false,
         sub: 'resolved',
       },
