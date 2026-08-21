@@ -140,36 +140,38 @@ export default function KpiGrid({
   //     )
   //   : kpis;
 
+    const open = Number(data?.open) || 0;
+    const closed = Number(data?.closed) || 0;
+    const total = open + closed;
+    const resolutionRate = total > 0 ? (closed / total) * 100 : null;
+
     const kpis = [
       {
         id: 'open-incident',
         title: 'Open Incidents',
-        value: String(data?.open),
-        numericValue: data?.open,
+        value: metricsLoading ? '…' : String(open),
+        numericValue: open,
         showTrend: false,
-        // clickable: true,
         sub: 'unresolved',
       },
       {
         id: 'resolved-incident-count',
         title: 'Resolved Incidents',
-        value: String(data?.closed),
-        numericValue: data?.closed,
+        value: metricsLoading ? '…' : String(closed),
+        numericValue: closed,
         showTrend: false,
-        // clickable: true,
         sub: 'resolved',
       },
       {
         id: 'resolution-rate',
         title: 'Resolution Rate',
-        value: `${(
-          (data?.closed / (data?.open + data?.closed)) *
-          100
-        ).toFixed(1)}%`,
-        numericValue:
-          (data?.closed / (data?.open + data?.closed)) * 100,
+        value: metricsLoading
+          ? '…'
+          : resolutionRate != null
+            ? `${resolutionRate.toFixed(1)}%`
+            : '—',
+        numericValue: resolutionRate,
         showTrend: false,
-        // clickable: true,
       },
     ];
 

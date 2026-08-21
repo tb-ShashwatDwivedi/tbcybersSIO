@@ -70,7 +70,12 @@ function applySettledMetric(result, label, setter, { silent = false } = {}) {
     setter(result.value);
     return;
   }
-  console.error(`Failed to load AI SOC ${label} metrics:`, result.reason);
+  // Log message only — passing AxiosError to console.error can trip the
+  // webpack-dev-server runtime overlay even when the rejection was settled.
+  const reason = result.reason;
+  console.error(
+    `Failed to load AI SOC ${label} metrics: ${reason?.message || reason}`,
+  );
   // Keep existing UI values during background refresh failures.
   if (!silent) setter(null);
 }
@@ -400,18 +405,24 @@ export default function AiSocDashboard() {
   }, [timeframeId]);
 
   useEffect(() => {
-    loadMetrics({ silent: false });
+    void loadMetrics({ silent: false }).catch((err) => {
+      console.error(`AI SOC metrics load failed: ${err?.message || err}`);
+    });
   }, [loadMetrics]);
 
   useEffect(() => {
     const timerId = setInterval(() => {
-      loadMetrics({ silent: true });
+      void loadMetrics({ silent: true }).catch((err) => {
+        console.error(`AI SOC silent refresh failed: ${err?.message || err}`);
+      });
     }, AUTO_REFRESH_MS);
     return () => clearInterval(timerId);
   }, [loadMetrics]);
 
   const handleRefresh = useCallback(() => {
-    loadMetrics({ silent: false });
+    void loadMetrics({ silent: false }).catch((err) => {
+      console.error(`AI SOC refresh failed: ${err?.message || err}`);
+    });
   }, [loadMetrics]);
 
   const handleKpiClick = useCallback(
