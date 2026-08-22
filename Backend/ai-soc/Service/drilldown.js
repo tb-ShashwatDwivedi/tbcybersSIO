@@ -36,7 +36,8 @@ function buildDateRangeQuery(date_from, date_to, dateField = '@timestamp') {
 
 function withDateFilter(query, date_from, date_to, dateField = '@timestamp') {
     const dateRange = buildDateRangeQuery(date_from, date_to, dateField);
-    if (!dateRange) return query;
+    // OpenSearch rejects `query: null` — use match_all when there is no filter.
+    if (!dateRange) return query || { match_all: {} };
     if (!query) return { bool: { filter: [dateRange] } };
     if (query.bool) {
         return {
