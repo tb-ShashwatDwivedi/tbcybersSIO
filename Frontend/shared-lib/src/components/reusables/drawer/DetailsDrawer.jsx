@@ -199,23 +199,22 @@ const DetailsDrawer = ({
 
     return (
         <>
-            {/* Backdrop */}
+            {/* Above layout header (z-50) so the dim covers Threat Management bar in light mode */}
             <div
-                className="h-full fixed inset-0 bg-black/50 z-40 transition-opacity duration-200"
+                className="h-full fixed inset-0 bg-black/50 z-[100] transition-opacity duration-200"
                 onClick={onClose}
+                aria-hidden
             />
 
             {/* Drawer */}
             <div
-                className={`fixed z-50  ${getAnchorClasses()} ${className}`}
+                className={`fixed z-[110] ${getAnchorClasses()} ${className}`}
                 {...props}
             >
                 <div
-                    // ref={drawerRef}
-                    // className={`${getWidthClasses()} ${getMinWidthClasses()} h-screen theme-bg-primary theme-border-primary border-l shadow-xl overflow-hidden`}
                     onClick={(e) => e.stopPropagation()}
                     ref={drawerRef}
-                    className={`${getWidthClasses()} ${getMinWidthClasses()} h-screen flex flex-col theme-bg-primary theme-border-primary border-l shadow-xl overflow-hidden`}
+                    className={`${getWidthClasses()} ${getMinWidthClasses()} h-screen flex flex-col theme-bg-primary theme-border-primary border-l shadow-2xl overflow-hidden`}
                 >
                     {/* Header */}
                     {title && (
