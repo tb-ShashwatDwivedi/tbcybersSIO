@@ -56,6 +56,7 @@ const runProxyAttempt = (req, res, proxyOptions) =>
 
     const proxy = createProxyMiddleware({
       ...proxyOptions,
+      logLevel: 'silent',
       onProxyRes: (proxyRes, req, res) => {
         if (proxyOptions.onProxyRes) {
           proxyOptions.onProxyRes(proxyRes, req, res);
@@ -226,6 +227,8 @@ const createProxyConfig = ({
     changeOrigin: true,
 
     secure: false,
+
+    logLevel: 'silent',
 
     // https.Agent on an http:// target causes TLS handshake failures
     ...(isHttpsTarget ? { agent: proxyAgent } : {}),
