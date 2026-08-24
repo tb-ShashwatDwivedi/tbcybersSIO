@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './ai-soc-layout.css';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DashboardHeader from './components/DashboardHeader';
 import SummaryCards from './components/SummaryCards';
 import UebaKpiGrid from './components/UebaKpiGrid';
@@ -42,6 +43,7 @@ import {
   fetchSiemFreqRules,
   fetchIncidentTrendByPeriod,
   fetchIncidentStatsByPeriod,
+  fetchIncidentStatusMixByPeriod,
   fetchIncidentAgingByPeriod,
 } from '../../components/api/apiHelpers';
 import {
@@ -70,13 +72,25 @@ function applySettledMetric(result, label, setter, { silent = false } = {}) {
     setter(result.value);
     return;
   }
-  console.error(`Failed to load AI SOC ${label} metrics:`, result.reason);
+  // Log message only — passing AxiosError to console.error can trip the
+  // webpack-dev-server runtime overlay even when the rejection was settled.
+  const reason = result.reason;
+  console.error(
+    `Failed to load AI SOC ${label} metrics: ${reason?.message || reason}`,
+  );
   // Keep existing UI values during background refresh failures.
   if (!silent) setter(null);
 }
 
 export default function AiSocDashboard() {
-  const [timeframeId, setTimeframeId] = useState('24h');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const timeRange = searchParams.get('timeRange');
+  useEffect(() => {
+    if (!timeRange) {
+      setSearchParams({ timeRange: '24h' }, { replace: true });
+    }
+  }, [timeRange, setSearchParams]);
+  const [timeframeId, setTimeframeId] = useState(timeRange || "24h");
   const [lastUpdated, setLastUpdated] = useState(() => formatTime(new Date()));
   const [queryRange, setQueryRange] = useState(() => buildDateRangeParams('24h'));
   const [efficiencyMetrics, setEfficiencyMetrics] = useState(null);
@@ -112,13 +126,24 @@ export default function AiSocDashboard() {
   const [incidentsPerDay, setIncidentsPerDay] = useState(null);
   const [incidentSeverityCount, setIncidentSeverityCount] = useState(null);
   const [incidentByStatus, setIncidentByStatus] = useState(null);
+  const [incidentStatusMix, setIncidentStatusMix] = useState(null);
   const [incidentAging, setIncidentAging] = useState(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [silentRefreshTick, setSilentRefreshTick] = useState(0);
   const [hardRefreshTick, setHardRefreshTick] = useState(0);
   const loadInFlightRef = useRef(false);
-  const detailSessionRef = useRef(null);
+  const navigate = useNavigate();
+  const handleTimeframeChange = useCallback(
+    (value) => {
+      setTimeframeId(value);
 
+      setSearchParams(
+        { timeRange: value },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
   const summaryCards = useMemo(
     () => buildEfficiencySummaryCards(efficiencyMetrics, metricsLoading),
     [efficiencyMetrics, metricsLoading],
@@ -240,9 +265,6 @@ export default function AiSocDashboard() {
       // While a detail modal is open, skip that metric's page=1 poll.
       // The open modal refreshes its *current* page via silentRefreshTick.
       const skipOrFetch = (metricKey, promise) => {
-        if (silent && detailSessionRef.current?.metricKey === metricKey) {
-          return Promise.resolve(AI_SOC_SKIPPED);
-        }
         return promise;
       };
 
@@ -280,6 +302,7 @@ export default function AiSocDashboard() {
         incidentsPerDayResult,
         incidentSeverityCountResult,
         incidentAgingResult,
+        incidentStatusMixResult,
       ] = await Promise.allSettled([
         fetchSocAiEfficiencyMetrics(date_from, date_to),
         fetchSocAiIncidentsMetrics(date_from, date_to),
@@ -314,6 +337,7 @@ export default function AiSocDashboard() {
         fetchIncidentTrendByPeriod(timeframeId),
         fetchIncidentStatsByPeriod(timeframeId),
         fetchIncidentAgingByPeriod(timeframeId),
+        fetchIncidentStatusMixByPeriod(timeframeId),
       ]);
 
       apply(efficiencyResult, 'efficiency', setEfficiencyMetrics);
@@ -371,6 +395,7 @@ export default function AiSocDashboard() {
         }
         setIncidentAging(null);
       });
+      apply(incidentStatusMixResult, 'incident status mix', setIncidentStatusMix);
 
       setQueryRange({ date_from, date_to });
       setLastUpdated(formatTime(new Date()));
@@ -385,31 +410,74 @@ export default function AiSocDashboard() {
     }
   }, [timeframeId]);
 
-  const handleDetailSessionChange = useCallback((session) => {
-    if (!session?.metricKey) return;
-    if (session.clear) {
-      if (detailSessionRef.current?.metricKey === session.metricKey) {
-        detailSessionRef.current = null;
-      }
-      return;
-    }
-    detailSessionRef.current = session;
-  }, []);
-
   useEffect(() => {
-    loadMetrics({ silent: false });
+    void loadMetrics({ silent: false }).catch((err) => {
+      console.error(`AI SOC metrics load failed: ${err?.message || err}`);
+    });
   }, [loadMetrics]);
 
   useEffect(() => {
     const timerId = setInterval(() => {
-      loadMetrics({ silent: true });
+      void loadMetrics({ silent: true }).catch((err) => {
+        console.error(`AI SOC silent refresh failed: ${err?.message || err}`);
+      });
     }, AUTO_REFRESH_MS);
     return () => clearInterval(timerId);
   }, [loadMetrics]);
 
   const handleRefresh = useCallback(() => {
-    loadMetrics({ silent: false });
+    void loadMetrics({ silent: false }).catch((err) => {
+      console.error(`AI SOC refresh failed: ${err?.message || err}`);
+    });
   }, [loadMetrics]);
+
+  const handleKpiClick = useCallback(
+    (kpi) => {
+      if (kpi?.clickable === false) return;
+      navigate(`/cybersio/ai-soc/drill-down?timeRange=${timeRange}`, {
+        state: {
+          kpi,
+          dateFrom,
+          dateTo,
+          timeframeId,
+        },
+      });
+    },
+    [navigate, dateFrom, dateTo, timeframeId],
+  );
+
+  const handleRiskTierClick = useCallback(
+    (tier) => {
+      const step = {
+        view: 'risk-entities',
+        title: `${tier.label} risk entities`,
+        subtitle: `${tier.count} entities in ${tier.label} tier`,
+        filters: { risk_level: tier.key },
+        breadcrumb: tier.label,
+      };
+      navigate(`/cybersio/ai-soc/drill-down?timeRange=${timeframeId}`, {
+        state: {
+          step,
+          stepKpi: { title: 'Risk Distribution', id: 'risk-distribution' },
+          dateFrom,
+          dateTo,
+          timeframeId,
+        },
+      });
+    },
+    [navigate, dateFrom, dateTo, timeframeId],
+  );
+
+  const dashboardContext = useMemo(
+    () => ({
+      incidents: incidentsMetrics,
+      efficiency: efficiencyMetrics,
+      incidentAging,
+      incidentByStatus,
+      incidentBySeverity: incidentSeverityCount,
+    }),
+    [incidentsMetrics, efficiencyMetrics, incidentAging, incidentByStatus, incidentSeverityCount],
+  );
 
   return (
     <div className="ai-soc-page theme-text-primary">
@@ -417,7 +485,7 @@ export default function AiSocDashboard() {
         lastUpdated={lastUpdated}
         onRefresh={handleRefresh}
         timeframeId={timeframeId}
-        onTimeframeChange={setTimeframeId}
+        onTimeframeChange={handleTimeframeChange}
         loading={metricsLoading}
       />
 
@@ -427,65 +495,35 @@ export default function AiSocDashboard() {
         </div> */}
 
         <div className="ai-soc-main space-y-3">
-          <UebaKpiGrid
-            kpis={uebaKpis}
-            uebaMetrics={{
-              extremelyRare: extremelyRareEvents,
-              rareUsers,
-              rareHosts,
-              rareProcesses,
-              rareIPs,
-            }}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onDetailSessionChange={handleDetailSessionChange}
-            silentRefreshTick={silentRefreshTick}
-            hardRefreshTick={hardRefreshTick}
-          />
+          <UebaKpiGrid kpis={uebaKpis} onKpiClick={handleKpiClick} />
 
           <DetectionKpiGrid
             kpis={detectionKpis}
             detectorPerformance={detectorPerformanceMetrics}
             metricsLoading={metricsLoading}
+            onKpiClick={handleKpiClick}
           />
 
           <RiskKpiGrid
             kpis={riskKpis}
-            riskMetrics={{
-              entities: topRiskEntities,
-              hosts: topRiskHosts,
-              users: topRiskUsers,
-              processes: topRiskProcesses,
-            }}
             riskDistribution={riskDistribution}
             metricsLoading={metricsLoading}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onDetailSessionChange={handleDetailSessionChange}
-            silentRefreshTick={silentRefreshTick}
-            hardRefreshTick={hardRefreshTick}
+            onKpiClick={handleKpiClick}
+            onRiskTierClick={handleRiskTierClick}
           />
 
           <BaselineAnomalyKpiGrid
             kpis={baselineAnomalyKpis}
-            baselineAnomalyMetrics={{
-              topAnomalousUsers,
-              topAnomalousHosts,
-              topAnomalousProcesses,
-              loginAttempts,
-            }}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onDetailSessionChange={handleDetailSessionChange}
-            silentRefreshTick={silentRefreshTick}
-            hardRefreshTick={hardRefreshTick}
+            onKpiClick={handleKpiClick}
           />
 
           <KpiGrid
+            data={incidentStatusMix}
             kpis={incidentKpis}
             metricsLoading={metricsLoading}
             mitreMetrics={mitreMetrics}
             freqRulesMetrics={freqRulesMetrics}
+            onKpiClick={handleKpiClick}
           />
 
           <IncidentsPerDayChart data={incidentsPerDay} loading={metricsLoading} />

@@ -218,6 +218,23 @@ export const fetchIncidentStatsByPeriod = async (period = '24h') => {
   };
 };
 
+/** @param {string} [period='24h'] dashboard timeframe id
+ *  @returns {Promise<{ period: string, new: number, open: number, closed: number, resolved: number, unresolved: number }|null>}
+ */
+export const fetchIncidentStatusMixByPeriod = async (period = '24h') => {
+  const raw = await getData(API.INCIDENT_STATUS_MIX_BY_PERIOD(period));
+  const payload = raw?.period != null || raw?.open != null ? raw : (raw?.data ?? raw);
+  if (!payload || typeof payload !== 'object') return null;
+  return {
+    period: payload.period ?? period,
+    new: Number(payload.new) || 0,
+    open: Number(payload.open) || 0,
+    closed: Number(payload.closed) || 0,
+    resolved: Number(payload.resolved ?? payload.closed) || 0,
+    unresolved: Number(payload.unresolved) || 0,
+  };
+};
+
 const EMPTY_AGING_COUNTS = Object.freeze({
   '0_5_hours': 0,
   '1_hour': 0,
@@ -728,6 +745,43 @@ export const fetchSocAiLoginAttempts = async (
 
   return null;
 };
+
+/** Paginated drill-down for AI SOC KPI cards. */
+export const fetchSocAiDrillDown = async (
+  date_from,
+  date_to,
+  { view, page = 1, limit = AI_SOC_PAGE_LIMIT, ...filters } = {},
+) => {
+  const raw = await getData(API.AI_SOC_DRILL_DOWN, {
+    date_from,
+    date_to,
+    view,
+    page,
+    limit,
+    ...filters,
+  });
+
+  if (!raw || typeof raw !== 'object') return null;
+
+  const payload = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const pagination = normalizePagination(extractPagination(raw), payload.total ?? rows.length);
+
+  return {
+    view: payload.view ?? view,
+    rows,
+    total: payload.total ?? pagination.total,
+    pagination: payload.pagination ?? pagination,
+    message: payload.message ?? null,
+    tiers: payload.tiers ?? null,
+    outsideTimeframe: Boolean(payload.outsideTimeframe),
+    summaryOnly: Boolean(payload.summaryOnly),
+  };
+};
+
+/** Entity lists grouped by risk tier for hover details on Risk Distribution. */
+export const fetchSocAiRiskDistributionDetails = (date_from, date_to) =>
+  fetchSocAiDrillDown(date_from, date_to, { view: 'risk-distribution-details', page: 1, limit: 1 });
 
 export const fetchUebaHighRiskUsersCount = (date_from, date_to) =>
   getData(API.UEBA_HIGH_RISK_USERS_COUNT, { date_from, date_to });

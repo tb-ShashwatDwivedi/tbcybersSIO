@@ -18,7 +18,11 @@ function tierMeta(key) {
   );
 }
 
-export default function RiskDistributionPanel({ distribution, loading }) {
+export default function RiskDistributionPanel({
+  distribution,
+  loading,
+  onTierClick,
+}) {
   const rows = useMemo(() => {
     const tierMap = new Map((distribution?.tiers || []).map((tier) => [tier.key, tier.count]));
     const ordered = RISK_DISTRIBUTION_TIERS.map((tier) => ({
@@ -38,7 +42,7 @@ export default function RiskDistributionPanel({ distribution, loading }) {
     rows.reduce((sum, row) => sum + row.count, 0);
 
   return (
-    <div className="mt-4 pt-4 border-t theme-border-primary min-w-0 overflow-hidden">
+    <div className="mt-4 pt-4 border-t theme-border-primary min-w-0">
       <div className="flex items-center gap-2 mb-1">
         <div className={`p-1.5 rounded-md shrink-0 ${iconWell}`}>
           <PieChart className="h-3.5 w-3.5 theme-text-secondary" />
@@ -46,13 +50,14 @@ export default function RiskDistributionPanel({ distribution, loading }) {
         <h4 className="text-[10px] font-semibold theme-text-primary">Risk Distribution</h4>
       </div>
       <p className="text-[10px] theme-text-secondary mb-3">
-        {loading ? 'Loading…' : `${total} entities by risk tier`}
+        {loading ? 'Loading…' : `${total} entities by risk tier · click for details`}
       </p>
       <PartitionBarList
         rows={rows}
         loading={loading}
         layout="stacked"
         showPercent
+        onRowClick={onTierClick}
         maxHeight="max-h-[180px]"
         emptyMessage="No distribution data"
         listClassName="space-y-2.5"

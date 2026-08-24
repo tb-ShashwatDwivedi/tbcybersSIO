@@ -100,13 +100,9 @@ export function buildUebaKpis(uebaMetrics = {}, loading = false) {
       id: 'avg-rarity-score',
       title: 'Average Rarity Score',
       value: loading ? placeholder : (avg != null ? Number(avg).toFixed(2) : '—'),
-      sub: formatEfficiencySub(
-        loading,
-        avg != null,
-        `${rarityTotalHits ?? 0} events analyzed`,
-      ),
+      sub: loading ? '…' : `click for breakdown · ${rarityTotalHits ?? 0} events`,
       showTrend: false,
-      clickable: false,
+      clickable: true,
     },
    
     clickableCard(
@@ -140,9 +136,10 @@ export function buildDetectionKpis(detectionMetrics = {}, loading = false) {
       sub: formatEfficiencySub(
         loading,
         confidence?.avgConfidence != null,
-        `${confidence?.totalHits ?? 0} events scored`,
+        `${confidence?.totalHits ?? 0} events · click for breakdown`,
       ),
       showTrend: false,
+      clickable: true,
     },
     {
       id: 'detection-efficiency',
@@ -153,9 +150,10 @@ export function buildDetectionKpis(detectionMetrics = {}, loading = false) {
       sub: formatEfficiencySub(
         loading,
         efficiency?.efficiency != null,
-        `${efficiency?.incidentCount ?? 0} incidents / ${efficiency?.anomalyCount ?? 0} anomalies`,
+        `${efficiency?.incidentCount ?? 0} high-conf / ${efficiency?.anomalyCount ?? 0} anomalies · click`,
       ),
       showTrend: false,
+      clickable: true,
     },
     {
       id: 'detector-coverage',
@@ -166,9 +164,10 @@ export function buildDetectionKpis(detectionMetrics = {}, loading = false) {
       sub: formatEfficiencySub(
         loading,
         coverage?.coverage != null,
-        `${coverage?.activeDetectors ?? 0} / ${coverage?.totalDetectors ?? 0} active`,
+        `${coverage?.activeDetectors ?? 0} / ${coverage?.totalDetectors ?? 0} active · click for list`,
       ),
       showTrend: false,
+      clickable: true,
     },
    
   ];
@@ -193,6 +192,7 @@ export function buildRiskKpis(riskMetrics = {}, loading = false) {
       sub: loading ? '…' : 'click for entity details',
       showTrend: false,
       detailType: 'entities',
+      clickable: true,
     },
     {
       id: 'top-risk-hosts',
@@ -201,6 +201,7 @@ export function buildRiskKpis(riskMetrics = {}, loading = false) {
       sub: loading ? '…' : 'click for host breakdown',
       showTrend: false,
       detailType: 'buckets',
+      clickable: true,
     },
     {
       id: 'top-risk-users',
@@ -209,6 +210,7 @@ export function buildRiskKpis(riskMetrics = {}, loading = false) {
       sub: loading ? '…' : 'click for user breakdown',
       showTrend: false,
       detailType: 'buckets',
+      clickable: true,
     },
     {
       id: 'top-risk-processes',
@@ -218,6 +220,7 @@ export function buildRiskKpis(riskMetrics = {}, loading = false) {
       showTrend: false,
       detailType: 'buckets',
       bucketLabel: 'process',
+      clickable: true,
     },
   ];
 }
@@ -225,13 +228,13 @@ export function buildRiskKpis(riskMetrics = {}, loading = false) {
 export function buildBaselineAnomalyKpis(metrics = {}, loading = false) {
   const placeholder = '…';
 
-  const countCard = (id, title, data, sub) => ({
+  const clickableInsightCard = (id, title, data, sub) => ({
     id,
     title,
     value: loading ? placeholder : (data?.count != null ? String(data.count) : '—'),
     sub: loading ? '…' : sub,
     showTrend: false,
-    clickable: false,
+    clickable: true,
   });
 
   const clickableBucketCard = (id, title, data, subLabel, bucketLabel) => ({
@@ -245,19 +248,19 @@ export function buildBaselineAnomalyKpis(metrics = {}, loading = false) {
   });
 
   return [
-    countCard('host-baselines', 'Host Baselines', metrics.hostBaselines, 'hosts with baseline'),
-    countCard('ip-baselines', 'IP Baselines', metrics.ipBaselines, 'IPs with baseline'),
-    countCard(
+    clickableInsightCard('host-baselines', 'Host Baselines', metrics.hostBaselines, 'click for host list'),
+    clickableInsightCard('ip-baselines', 'IP Baselines', metrics.ipBaselines, 'click for IP list'),
+    clickableInsightCard(
       'process-baselines',
       'Process Baselines',
       metrics.processBaselines,
-      'processes with baseline',
+      'click for process list',
     ),
-    countCard(
+    clickableInsightCard(
       'total-anomalies',
       'Total Anomalies Detected',
       metrics.totalAnomalies,
-      'anomalies detected',
+      'click for detector breakdown',
     ),
     {
       id: 'avg-anomaly-score',
@@ -267,15 +270,15 @@ export function buildBaselineAnomalyKpis(metrics = {}, loading = false) {
         : (metrics.avgAnomalyScore?.avgScore != null
           ? Number(metrics.avgAnomalyScore.avgScore).toFixed(2)
           : '—'),
-      sub: loading ? '…' : 'avg anomaly score',
+      sub: loading ? '…' : 'click for detector breakdown',
       showTrend: false,
-      clickable: false,
+      clickable: true,
     },
-    countCard(
+    clickableInsightCard(
       'high-confidence-anomalies',
       'High Confidence Anomalies',
       metrics.highConfidenceAnomalies,
-      'high confidence anomalies',
+      'click for breakdown',
     ),
     clickableBucketCard(
       'top-anomalous-users',
@@ -354,7 +357,11 @@ export function buildIncidentKpis(incidents, loading = false) {
     'incident-distribution': loading ? '…' : topAnalyst ? `top: ${topAnalyst.analyst_name}` : '—',
   };
 
-  return kpis.map((kpi) => ({ ...kpi, sub: subs[kpi.id] }));
+  return kpis.map((kpi) => ({
+    ...kpi,
+    sub: subs[kpi.id],
+    clickable: true,
+  }));
 }
 
 /** KPI metadata only — values come from APIs via buildMergedKpis(). */
