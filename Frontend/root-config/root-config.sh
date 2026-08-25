@@ -1,4 +1,3 @@
-
 #!/bin/bash
 
 # Exit on error
@@ -6,7 +5,6 @@ set -e
 
 APP_NAME="root-config"
 APP_PORT=9000
-HOST_IP=192.168.0.20
 # Deploy to a web-accessible location for nginx (avoid /root permissions issues)
 BUILD_DIR="$(pwd)/dist"
 WEB_ROOT="/var/www/${APP_NAME}"
