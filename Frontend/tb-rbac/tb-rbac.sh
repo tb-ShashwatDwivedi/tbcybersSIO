@@ -27,8 +27,7 @@ if [ ! -d "$BUILD_DIR" ]; then
   exit 1
 fi
 
-NGINX_SITE="/etc/nginx/sites-available/${APP_NAME}"
-NGINX_LINK="/etc/nginx/sites-enabled/${APP_NAME}"
+NGINX_SITE="/etc/nginx/conf.d/${APP_NAME}.conf"
 
 echo "📝 Writing Nginx site config to $NGINX_SITE"
 bash -c "cat > $NGINX_SITE" <<EOF
@@ -59,8 +58,9 @@ server {
     add_header 'Access-Control-Allow-Methods' 'GET, POST, PUT, DELETE, PATCH, OPTIONS' always;
     add_header 'Access-Control-Allow-Headers' 'X-Requested-With, Content-Type, Authorization' always;
 
-    # Basic CSP (loosen per app needs)
-    add_header Content-Security-Policy "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:" always;
+    # Clickjacking + basic CSP (loosen per app needs)
+    add_header X-Frame-Options "DENY" always;
+    add_header Content-Security-Policy "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'none'" always;
 
     location / {
         try_files \$uri /index.html;
@@ -87,13 +87,7 @@ chown -R www-data:www-data "${WEB_ROOT}"
 find "${WEB_ROOT}" -type d -exec chmod 755 {} +
 find "${WEB_ROOT}" -type f -exec chmod 644 {} +
 
-echo "🔗 Enabling Nginx site ${APP_NAME}"
-ln -sf "$NGINX_SITE" "$NGINX_LINK"
-
-echo "🧹 Disabling default Nginx site if present"
-if [ -f /etc/nginx/sites-enabled/default ]; then
-  rm -f /etc/nginx/sites-enabled/default
-fi
+rm -f /etc/nginx/conf.d/default.conf
 
 echo "🔎 Testing Nginx configuration"
 nginx -t

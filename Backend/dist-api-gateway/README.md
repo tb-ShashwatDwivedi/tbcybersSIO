@@ -1,1290 +1,233 @@
-# Cybersio API Gateway
+# CyberSIO API Gateway
 
-A comprehensive API Gateway for the Cybersio microservices architecture built with Node.js and Express.js. This gateway provides routing, authentication, rate limiting, health monitoring, and circuit breaker functionality for all microservices.
+Node.js / Express API gateway for the CyberSIO microservices platform. It terminates client traffic, handles authentication (local, LDAP/AD, TB IAM SSO, MFA), enforces licensing and JWT/RBAC checks, audits requests, and proxies product APIs to backend services.
 
 ## Features
 
-- 🚀 **High Performance**: Built with Express.js and optimized for production
-- 🔐 **Authentication & Authorization**: JWT-based authentication with RBAC integration
-- 🛡️ **Security**: Helmet.js security headers, CORS, and rate limiting
-- 🔄 **Service Discovery**: Automatic service discovery and health monitoring
-- ⚡ **Circuit Breaker**: Fault tolerance with circuit breaker pattern
-- 📊 **Health Monitoring**: Comprehensive health checks for all services
-- 🎯 **Load Balancing**: Round-robin load balancing strategy
-- 📝 **Logging**: Structured logging with Winston
-- 🐳 **Docker Ready**: Complete containerization with docker-compose
-- 📚 **API Documentation**: Built-in API documentation and health endpoints
-- 🔑 **IAM Realm Settings**: Database-backed Keycloak realm config — see [docs/IAM_REALM_SETTINGS.md](docs/IAM_REALM_SETTINGS.md)
+- JWT authentication with session validation
+- Local login, multi-AD/LDAP login & sync, TB IAM SSO, TOTP MFA
+- Product and platform license enforcement
+- Proxied routes to TBSIEM, TBIAM, TBPAM, TBSOAR, TBUEBA, TBVA, Syslog, NAC, Patch, Connector, Chatbot, Automation, Log Forwarding, RBAC, and AI-SOC
+- Rate limiting, Helmet security headers, CORS
+- Circuit breaker and service health monitoring
+- Structured logging (Winston)
+- Swagger docs at `/api/docs`
+- Optional HTTPS
+- Docker / docker-compose ready
 
-## Architecture
+## Requirements
 
-```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Frontend      │    │   Mobile App    │    │   External API  │
-└─────────┬───────┘    └─────────┬───────┘    └─────────┬───────┘
-          │                      │                      │
-          └──────────────────────┼──────────────────────┘
-                                 │
-                    ┌─────────────▼─────────────┐
-                    │      API Gateway          │
-                    │   (Port 3000)             │
-                    └─────────────┬─────────────┘
-                                  │
-          ┌───────────────────────┼───────────────────────┐
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐         ┌─────▼─────┐
-    │   RBAC    │         │   Auth    │         │   User    │
-    │ Service   │         │ Service   │         │ Service   │
-    │ (3002)    │         │ (3003)    │         │ (3004)    │
-    └───────────┘         └───────────┘         └───────────┘
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐
-    │Notification│         │   File    │
-    │ Service    │         │ Service   │
-    │ (3005)     │         │ (3006)    │
-    └───────────┘         └───────────┘
-```
+- Node.js >= 18
+- PostgreSQL (users, sessions, licenses, IAM realm settings, audit)
+- Downstream CyberSIO product services reachable via configured `*_SERVICE_URL` values
 
 ## Quick Start
 
-### 1. Using Docker Compose (Recommended)
+### Local development
 
 ```bash
-# Clone and navigate to the project
-cd api-gateway
-
-# Start all services
-docker-compose up -d
-
-# Check gateway health
-curl http://localhost:3000/api/v1/health
-
-# View logs
-docker-compose logs -f api-gateway
-```
-
-### 2. Local Development
-
-```bash
-# Install dependencies
+cd Backend/dist-api-gateway
 npm install
-
-# Set up environment variables
 cp .env.example .env
-# Edit .env with your settings
+# Fill PostgreSQL, JWT, service URLs, and optional LDAP/MFA settings
 
-# Start the gateway
-npm run dev
-
-# Or start in production mode
-npm start
+npm run dev    # nodemon
+# or
+npm start      # node src/index.js
 ```
 
-## API Endpoints
+Default listen port is `PORT` from env (docker-compose uses **9007**; code fallback is **8080**).
 
-### Gateway Management
-
-- `GET /` - Gateway information
-- `GET /api/v1/health` - Gateway health check
-- `GET /api/v1/stats` - Gateway statistics (requires auth)
-- `GET /api/v1/health/:service` - Individual service health check
-- `POST /api/v1/cache/clear` - Clear service health cache (requires auth)
-- `GET /api/v1/circuit-breakers` - Get circuit breaker status (requires auth)
-- `GET /api/docs` - API documentation
-
-### Proxied Routes
-
-The gateway automatically routes requests to the appropriate microservices:
-
-#### RBAC Service (Port 3002)
-- `POST /api/v1/auth/check` - Authorization check
-- `POST /api/v1/auth/check-bulk` - Bulk authorization checks
-- `GET /api/v1/auth/permissions/:userId` - Get user permissions
-- `GET /api/v1/rbac/roles` - List all roles
-- `POST /api/v1/rbac/roles` - Create new role
-- `DELETE /api/v1/rbac/roles/:role` - Delete role
-
-#### Authentication Service (Port 3003)
-- `POST /api/v1/login` - User login
-- `POST /api/v1/register` - User registration
-- `POST /api/v1/logout` - User logout
-- `POST /api/v1/refresh` - Refresh token
-
-#### User Service (Port 3004)
-- `GET /api/v1/users` - List users
-- `GET /api/v1/users/:id` - Get user by ID
-- `PUT /api/v1/users/:id` - Update user
-- `DELETE /api/v1/users/:id` - Delete user
-- `GET /api/v1/profile` - Get user profile
-
-#### Notification Service (Port 3005)
-- `GET /api/v1/notifications` - List notifications
-- `POST /api/v1/notifications` - Create notification
-- `PUT /api/v1/notifications/:id` - Update notification
-- `DELETE /api/v1/notifications/:id` - Delete notification
-
-#### File Service (Port 3006)
-- `GET /api/v1/files` - List files
-- `POST /api/v1/upload` - Upload file
-- `GET /api/v1/files/:id` - Get file
-- `DELETE /api/v1/files/:id` - Delete file
-
-## Configuration
-
-### Environment Variables
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `PORT` | Gateway port | 3000 |
-| `NODE_ENV` | Environment | development |
-| `JWT_SECRET` | JWT secret key | - |
-| `JWT_ALGORITHM` | JWT algorithm | HS256 |
-| `JWT_EXPIRES_IN` | JWT expiration | 24h |
-| `RATE_LIMIT_WINDOW_MS` | Rate limit window | 900000 |
-| `RATE_LIMIT_MAX_REQUESTS` | Max requests per window | 1000 |
-| `LOG_LEVEL` | Logging level | info |
-| `CACHE_TTL` | Cache TTL in seconds | 300 |
-| `RBAC_SERVICE_URL` | RBAC service URL | http://localhost:3002 |
-| `AUTH_SERVICE_URL` | Auth service URL | http://localhost:3003 |
-| `USER_SERVICE_URL` | User service URL | http://localhost:3004 |
-| `NOTIFICATION_SERVICE_URL` | Notification service URL | http://localhost:3005 |
-| `FILE_SERVICE_URL` | File service URL | http://localhost:3006 |
-
-### Service Configuration
-
-Each service can be configured with:
-
-```javascript
-{
-  name: 'service-name',
-  url: 'http://localhost:3002',
-  healthEndpoint: '/health',
-  timeout: 5000,
-  retries: 3
-}
-```
-
-## Authentication
-
-The gateway uses JWT tokens for authentication. Include the token in the Authorization header:
+### Docker Compose
 
 ```bash
-curl -H "Authorization: Bearer <your-jwt-token>" \
-     http://localhost:3000/api/v1/stats
+docker-compose up -d
+curl http://localhost:9007/health
+docker-compose logs -f dist-api-gateway
 ```
 
-### Authentication Flow
-
-1. Client sends login request to `/api/v1/login`
-2. Gateway proxies request to auth service
-3. Auth service validates credentials and returns JWT token
-4. Client includes JWT token in subsequent requests
-5. Gateway validates JWT token and proxies requests to services
-
-## Health Monitoring
-
-### Gateway Health Check
+### Production webpack bundle
 
 ```bash
-curl http://localhost:3000/api/v1/health
+npm run build
 ```
-
-Response:
-```json
-{
-  "service": "cybersio-api-gateway",
-  "version": "1.0.0",
-  "status": "OK",
-  "timestamp": "2024-01-01T00:00:00.000Z",
-  "uptime": 3600,
-  "environment": "production",
-  "checks": {
-    "memory": {
-      "used": 45,
-      "total": 128,
-      "unit": "MB"
-    },
-    "services": {
-      "totalServices": 5,
-      "healthyServices": 4,
-      "unhealthyServices": 1
-    }
-  }
-}
-```
-
-### Service Health Check
-
-```bash
-curl http://localhost:3000/api/v1/health/rbac
-```
-
-## Circuit Breaker
-
-The gateway implements circuit breaker pattern for fault tolerance:
-
-- **CLOSED**: Normal operation, requests pass through
-- **OPEN**: Service is failing, requests are blocked
-- **HALF_OPEN**: Testing if service has recovered
-
-### Circuit Breaker Configuration
-
-```javascript
-{
-  threshold: 5,        // Failures before opening
-  timeout: 60000,      // Time to wait before half-open
-  resetTimeout: 30000  // Time to wait before retry
-}
-```
-
-## Rate Limiting
-
-The gateway implements rate limiting to prevent abuse:
-
-- **Window**: 15 minutes (configurable)
-- **Max Requests**: 1000 per window (configurable)
-- **Headers**: Includes retry-after information
-
-## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged
-
-### Log Levels
-
-- `error`: Error conditions
-- `warn`: Warning conditions
-- `info`: Informational messages
-- `debug`: Debug-level messages
-
-## Development
-
-### Running Tests
-
-```bash
-npm test
-```
-
-### Linting
-
-```bash
-npm run lint
-```
-
-### Development Mode
-
-```bash
-npm run dev
-```
-
-## Production Deployment
-
-### 1. Environment Setup
-
-- Set strong JWT secrets
-- Configure proper CORS origins
-- Set appropriate log levels
-- Configure service URLs
-
-### 2. Security Considerations
-
-- Use HTTPS in production
-- Implement proper firewall rules
-- Monitor for suspicious activity
-- Regular security updates
-
-### 3. Scaling
-
-- Use load balancers for high availability
-- Implement Redis for distributed caching
-- Use container orchestration (Kubernetes)
-- Monitor performance metrics
-
-## Monitoring and Operations
-
-### Health Checks
-
-```bash
-# Gateway health
-curl http://localhost:3000/api/v1/health
-
-# Service health
-curl http://localhost:3000/api/v1/health/rbac
-
-# Circuit breaker status
-curl -H "Authorization: Bearer <token>" \
-     http://localhost:3000/api/v1/circuit-breakers
-```
-
-### Statistics
-
-```bash
-curl -H "Authorization: Bearer <token>" \
-     http://localhost:3000/api/v1/stats
-```
-
-### Clear Cache
-
-```bash
-curl -X POST \
-     -H "Authorization: Bearer <token>" \
-     -H "Content-Type: application/json" \
-     -d '{"service": "rbac"}' \
-     http://localhost:3000/api/v1/cache/clear
-```
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Service Unavailable**: Check if microservices are running
-2. **Authentication Failed**: Verify JWT secret configuration
-3. **Rate Limit Exceeded**: Check rate limiting configuration
-4. **Circuit Breaker Open**: Check service health and logs
-
-### Logs
-
-```bash
-# Docker logs
-docker-compose logs -f api-gateway
-
-# Local logs
-tail -f logs/combined.log
-tail -f logs/error.log
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create feature branch
-3. Add tests for new functionality
-4. Submit pull request
-
-## License
-
-This project is licensed under the ISC License.
-
-## Support
-
-For support and questions, please contact the Cybersio development team.
-
-
-# Cybersio API Gateway
-
-A comprehensive API Gateway for the Cybersio microservices architecture built with Node.js and Express.js. This gateway provides routing, authentication, rate limiting, health monitoring, and circuit breaker functionality for all microservices.
-
-## Features
-
-- 🚀 **High Performance**: Built with Express.js and optimized for production
-- 🔐 **Authentication & Authorization**: JWT-based authentication with RBAC integration
-- 🛡️ **Security**: Helmet.js security headers, CORS, and rate limiting
-- 🔄 **Service Discovery**: Automatic service discovery and health monitoring
-- ⚡ **Circuit Breaker**: Fault tolerance with circuit breaker pattern
-- 📊 **Health Monitoring**: Comprehensive health checks for all services
-- 🎯 **Load Balancing**: Round-robin load balancing strategy
-- 📝 **Logging**: Structured logging with Winston
-- 🐳 **Docker Ready**: Complete containerization with docker-compose
-- 📚 **API Documentation**: Built-in API documentation and health endpoints
-- 🔑 **IAM Realm Settings**: Database-backed Keycloak realm config — see [docs/IAM_REALM_SETTINGS.md](docs/IAM_REALM_SETTINGS.md)
 
 ## Architecture
 
-```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Frontend      │    │   Mobile App    │    │   External API  │
-└─────────┬───────┘    └─────────┬───────┘    └─────────┬───────┘
-          │                      │                      │
-          └──────────────────────┼──────────────────────┘
-                                 │
-                    ┌─────────────▼─────────────┐
-                    │      API Gateway          │
-                    │   (Port 3000)             │
-                    └─────────────┬─────────────┘
-                                  │
-          ┌───────────────────────┼───────────────────────┐
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐         ┌─────▼─────┐
-    │   RBAC    │         │   Auth    │         │   User    │
-    │ Service   │         │ Service   │         │ Service   │
-    │ (3002)    │         │ (3003)    │         │ (3004)    │
-    └───────────┘         └───────────┘         └───────────┘
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐
-    │Notification│         │   File    │
-    │ Service    │         │ Service   │
-    │ (3005)     │         │ (3006)    │
-    └───────────┘         └───────────┘
+```text
+Clients (UI / API)
+        │
+        ▼
+┌───────────────────────┐
+│  CyberSIO API Gateway │  auth, LDAP, MFA, license, audit, proxy
+└───────────┬───────────┘
+            │
+    ┌───────┼───────┬──────────┬─────────┐
+    ▼       ▼       ▼          ▼         ▼
+  TBSIEM  TBIAM   TBPAM     TBSOAR    AI-SOC
+  Syslog  TBUEBA  TBVA      RBAC      …
 ```
 
-## Quick Start
+Body parsers are applied only to local gateway routes. Proxied POSTs keep the raw stream so `http-proxy-middleware` can forward them correctly.
 
-### 1. Using Docker Compose (Recommended)
+## Local (gateway-owned) routes
+
+| Prefix | Purpose |
+|--------|---------|
+| `/api/auth` | Login, logout, refresh, users/roles, current user, LDAP provider list, TB IAM SSO, MFA |
+| `/api/v1/ldap` | LDAP test connection, sync users/groups (JWT required) |
+| `/api/v1/iam-realm-settings` | IAM realm settings |
+| `/api/v1/sso/tbiam/realms` | SSO realm list (registered before TBVA proxy) |
+| `/api/v1/sso/tbiam/logout-url` | SSO logout URL |
+| `/api/auditlogs`, `/api/auditlog` | Audit log APIs |
+| `/api/assets` | Asset APIs |
+| `/api/v1/license` | Platform / product licensing |
+| `/api/profile` | User profile |
+| `/third-party` | Third-party integrations |
+| `/health` | Lightweight health |
+| `/api/docs` | Swagger UI / JSON |
+
+### Auth highlights
 
 ```bash
-# Clone and navigate to the project
-cd api-gateway
+# Local login
+POST /api/auth/login
+{ "email": "...", "password": "..." }
 
-# Start all services
-docker-compose up -d
+# LDAP / AD login (multi-provider)
+GET  /api/auth/ldap-providers
+POST /api/auth/login
+{ "useLdap": true, "ldapProviderId": "india-ad", "username": "jdoe", "password": "..." }
 
-# Check gateway health
-curl http://localhost:3000/api/v1/health
-
-# View logs
-docker-compose logs -f api-gateway
+# MFA under /api/auth/mfa/*
 ```
 
-### 2. Local Development
+LDAP commissioning details: [docs/LDAP-INSTALLATION-COMMISSIONING.md](docs/LDAP-INSTALLATION-COMMISSIONING.md).  
+LDAP env templates: `.env.example`.
 
-```bash
-# Install dependencies
-npm install
+## Proxied product routes
 
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your settings
+| Gateway path | Env var | Notes |
+|--------------|---------|--------|
+| `/tbsiem` | `TBSIEM_SERVICE_URL` | Auth + audit; product license |
+| `/v1/tbiam` | `TBIAM_SERVICE_URL` | Auth; product license |
+| `/v1/tbpam` | `TBPAM_SERVICE_URL` | Forwards `pam_token`; product license |
+| `/tbsoar` | `TBSOAR_SERVICE_URL` | Product license |
+| `/tbueba` | `TBUEBA_SERVICE_URL` | Product license |
+| `/syslog` | `SYSLOG_SERVICE_URL` | Auth + audit; product license |
+| `/api/v1` | `TBVA_SERVICE_URL` | TBVA (SSO realm routes registered first) |
+| `/v1/tbnac` | `TBNAC_SERVICE_URL` | Product license |
+| `/v1/tbpatch` | `TBPATCH_SERVICE_URL` | Product license |
+| `/connect/api/v1` | `TBCONNECTOR_SERVICE_URL` | Audit |
+| `/ai-soc` | `AISOC_SERVICE_URL` | Proxies to AI-SOC (`/ai-soc/*`); audit |
+| `/api/logforwarder` | `LOG_FORWARDING_SERVICE_URL` | Audit |
+| `/api/v1/rbac` | `RBAC_SERVICE_URL` | Auth + audit |
+| `/auto` | `TBA_SERVICE_URL` | Automation (no product license check) |
+| `/mcp` | `TBCHATBOT_SERVICE_URL` | Chatbot / Astra AI |
 
-# Start the gateway
-npm run dev
+Gateway management (via main router):
 
-# Or start in production mode
-npm start
-```
-
-## API Endpoints
-
-### Gateway Management
-
-- `GET /` - Gateway information
-- `GET /api/v1/health` - Gateway health check
-- `GET /api/v1/stats` - Gateway statistics (requires auth)
-- `GET /api/v1/health/:service` - Individual service health check
-- `POST /api/v1/cache/clear` - Clear service health cache (requires auth)
-- `GET /api/v1/circuit-breakers` - Get circuit breaker status (requires auth)
-- `GET /api/docs` - API documentation
-
-### Proxied Routes
-
-The gateway automatically routes requests to the appropriate microservices:
-
-#### RBAC Service (Port 3002)
-- `POST /api/v1/auth/check` - Authorization check
-- `POST /api/v1/auth/check-bulk` - Bulk authorization checks
-- `GET /api/v1/auth/permissions/:userId` - Get user permissions
-- `GET /api/v1/rbac/roles` - List all roles
-- `POST /api/v1/rbac/roles` - Create new role
-- `DELETE /api/v1/rbac/roles/:role` - Delete role
-
-#### Authentication Service (Port 3003)
-- `POST /api/v1/login` - User login
-- `POST /api/v1/register` - User registration
-- `POST /api/v1/logout` - User logout
-- `POST /api/v1/refresh` - Refresh token
-
-#### User Service (Port 3004)
-- `GET /api/v1/users` - List users
-- `GET /api/v1/users/:id` - Get user by ID
-- `PUT /api/v1/users/:id` - Update user
-- `DELETE /api/v1/users/:id` - Delete user
-- `GET /api/v1/profile` - Get user profile
-
-#### Notification Service (Port 3005)
-- `GET /api/v1/notifications` - List notifications
-- `POST /api/v1/notifications` - Create notification
-- `PUT /api/v1/notifications/:id` - Update notification
-- `DELETE /api/v1/notifications/:id` - Delete notification
-
-#### File Service (Port 3006)
-- `GET /api/v1/files` - List files
-- `POST /api/v1/upload` - Upload file
-- `GET /api/v1/files/:id` - Get file
-- `DELETE /api/v1/files/:id` - Delete file
+- `GET /health` — detailed health with downstream service stats  
+- `POST /cache/clear` — clear service health cache  
+- `GET /circuit-breakers` — circuit breaker status  
 
 ## Configuration
 
-### Environment Variables
+Set variables in `.env`. Important groups:
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `PORT` | Gateway port | 3000 |
-| `NODE_ENV` | Environment | development |
-| `JWT_SECRET` | JWT secret key | - |
-| `JWT_ALGORITHM` | JWT algorithm | HS256 |
-| `JWT_EXPIRES_IN` | JWT expiration | 24h |
-| `RATE_LIMIT_WINDOW_MS` | Rate limit window | 900000 |
-| `RATE_LIMIT_MAX_REQUESTS` | Max requests per window | 1000 |
-| `LOG_LEVEL` | Logging level | info |
-| `CACHE_TTL` | Cache TTL in seconds | 300 |
-| `RBAC_SERVICE_URL` | RBAC service URL | http://localhost:3002 |
-| `AUTH_SERVICE_URL` | Auth service URL | http://localhost:3003 |
-| `USER_SERVICE_URL` | User service URL | http://localhost:3004 |
-| `NOTIFICATION_SERVICE_URL` | Notification service URL | http://localhost:3005 |
-| `FILE_SERVICE_URL` | File service URL | http://localhost:3006 |
+### Server & security
 
-### Service Configuration
+| Variable | Description |
+|----------|-------------|
+| `PORT` | Listen port |
+| `NODE_ENV` | `development` / `production` |
+| `GATEWAY_NAME` / `GATEWAY_VERSION` | Identity in health responses |
+| `JWT_SECRET` / `JWT_EXPIRES_IN` | Access token signing |
+| `ALLOWED_ORIGINS` | Comma-separated CORS origins |
+| `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX_REQUESTS` | Rate limit |
+| `HTTPS_CERT` / `HTTPS_KEY` | Optional TLS |
+| `LOG_LEVEL` / `LOG_FILE` | Winston logging |
 
-Each service can be configured with:
+### PostgreSQL
 
-```javascript
-{
-  name: 'service-name',
-  url: 'http://localhost:3002',
-  healthEndpoint: '/health',
-  timeout: 5000,
-  retries: 3
-}
+`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`
+
+### Downstream services
+
+`RBAC_SERVICE_URL`, `TBSIEM_SERVICE_URL`, `TBIAM_SERVICE_URL`, `TBPAM_SERVICE_URL`, `TBSOAR_SERVICE_URL`, `TBUEBA_SERVICE_URL`, `SYSLOG_SERVICE_URL`, `TBVA_SERVICE_URL`, `TBNAC_SERVICE_URL`, `TBPATCH_SERVICE_URL`, `TBCONNECTOR_SERVICE_URL`, `AISOC_SERVICE_URL`, `LOG_FORWARDING_SERVICE_URL`, `TBA_SERVICE_URL`, `TBCHATBOT_SERVICE_URL`
+
+### Licensing
+
+`LICENSE_HMAC_SECRET`, product IDs such as `TBSIEM_PRODUCT_ID`, `TBIAM_PRODUCT_ID`, `TBPAM_PRODUCT_ID`, `ASTRA_AI_PRODUCT_ID`, etc.
+
+### LDAP / MFA
+
+See `.env.example` for `LDAP_CONFIGS` (multi-AD JSON), legacy `LDAP_*` vars, and MFA (`MFA_CHALLENGE_JWT_SECRET`, `MFA_TOTP_ISSUER`, …).
+
+### Circuit breaker & discovery
+
+`CIRCUIT_BREAKER_THRESHOLD`, `CIRCUIT_BREAKER_TIMEOUT`, `CIRCUIT_BREAKER_RESET_TIMEOUT`, `HEALTH_CHECK_INTERVAL`, `CACHE_TTL`
+
+Service defaults and health endpoints live in `src/config/config.js`.
+
+## Authentication flow
+
+1. Client authenticates via `/api/auth/login` (local or LDAP) or TB IAM SSO.
+2. Gateway returns JWT (and MFA challenge when required).
+3. Subsequent requests send `Authorization: Bearer <token>`.
+4. Protected proxies validate the token (and often license) before forwarding.
+
+## Project layout
+
+```text
+dist-api-gateway/
+├── src/
+│   ├── index.js              # App bootstrap
+│   ├── config/               # Env + service config
+│   ├── routes/               # Auth, LDAP, license, proxies registry
+│   ├── middleware/           # JWT, license, audit, proxy helpers
+│   ├── services/             # Auth, LDAP, IAM, licensing integrations
+│   ├── controllers/
+│   ├── modules/              # MFA, IAM realm settings, …
+│   ├── ldap/
+│   ├── database/
+│   └── utils/
+├── docs/
+│   └── LDAP-INSTALLATION-COMMISSIONING.md
+├── migrations/
+├── docker-compose.yaml
+├── Dockerfile
+└── webpack.config.js
 ```
 
-## Authentication
+## Scripts
 
-The gateway uses JWT tokens for authentication. Include the token in the Authorization header:
+| Script | Description |
+|--------|-------------|
+| `npm start` | Production entry (`src/index.js`) |
+| `npm run dev` | Nodemon |
+| `npm test` | Legacy test util |
+| `npm run test:jest` | Jest |
+| `npm run lint` | ESLint on `src/` |
+| `npm run build` | Webpack bundle |
+| `npm run ldap:diagnose` | LDAP connectivity diagnostic |
+
+## Logging & troubleshooting
 
 ```bash
-curl -H "Authorization: Bearer <your-jwt-token>" \
-     http://localhost:3000/api/v1/stats
-```
-
-### Authentication Flow
-
-1. Client sends login request to `/api/v1/login`
-2. Gateway proxies request to auth service
-3. Auth service validates credentials and returns JWT token
-4. Client includes JWT token in subsequent requests
-5. Gateway validates JWT token and proxies requests to services
-
-## Health Monitoring
-
-### Gateway Health Check
-
-```bash
-curl http://localhost:3000/api/v1/health
-```
-
-Response:
-```json
-{
-  "service": "cybersio-api-gateway",
-  "version": "1.0.0",
-  "status": "OK",
-  "timestamp": "2024-01-01T00:00:00.000Z",
-  "uptime": 3600,
-  "environment": "production",
-  "checks": {
-    "memory": {
-      "used": 45,
-      "total": 128,
-      "unit": "MB"
-    },
-    "services": {
-      "totalServices": 5,
-      "healthyServices": 4,
-      "unhealthyServices": 1
-    }
-  }
-}
-```
-
-### Service Health Check
-
-```bash
-curl http://localhost:3000/api/v1/health/rbac
-```
-
-## Circuit Breaker
-
-The gateway implements circuit breaker pattern for fault tolerance:
-
-- **CLOSED**: Normal operation, requests pass through
-- **OPEN**: Service is failing, requests are blocked
-- **HALF_OPEN**: Testing if service has recovered
-
-### Circuit Breaker Configuration
-
-```javascript
-{
-  threshold: 5,        // Failures before opening
-  timeout: 60000,      // Time to wait before half-open
-  resetTimeout: 30000  // Time to wait before retry
-}
-```
-
-## Rate Limiting
-
-The gateway implements rate limiting to prevent abuse:
-
-- **Window**: 15 minutes (configurable)
-- **Max Requests**: 1000 per window (configurable)
-- **Headers**: Includes retry-after information
-
-## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged
-
-### Log Levels
-
-- `error`: Error conditions
-- `warn`: Warning conditions
-- `info`: Informational messages
-- `debug`: Debug-level messages
-
-## Development
-
-### Running Tests
-
-```bash
-npm test
-```
-
-### Linting
-
-```bash
-npm run lint
-```
-
-### Development Mode
-
-```bash
-npm run dev
-```
-
-## Production Deployment
-
-### 1. Environment Setup
-
-- Set strong JWT secrets
-- Configure proper CORS origins
-- Set appropriate log levels
-- Configure service URLs
-
-### 2. Security Considerations
-
-- Use HTTPS in production
-- Implement proper firewall rules
-- Monitor for suspicious activity
-- Regular security updates
-
-### 3. Scaling
-
-- Use load balancers for high availability
-- Implement Redis for distributed caching
-- Use container orchestration (Kubernetes)
-- Monitor performance metrics
-
-## Monitoring and Operations
-
-### Health Checks
-
-```bash
-# Gateway health
-curl http://localhost:3000/api/v1/health
-
-# Service health
-curl http://localhost:3000/api/v1/health/rbac
-
-# Circuit breaker status
-curl -H "Authorization: Bearer <token>" \
-     http://localhost:3000/api/v1/circuit-breakers
-```
-
-### Statistics
-
-```bash
-curl -H "Authorization: Bearer <token>" \
-     http://localhost:3000/api/v1/stats
-```
-
-### Clear Cache
-
-```bash
-curl -X POST \
-     -H "Authorization: Bearer <token>" \
-     -H "Content-Type: application/json" \
-     -d '{"service": "rbac"}' \
-     http://localhost:3000/api/v1/cache/clear
-```
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Service Unavailable**: Check if microservices are running
-2. **Authentication Failed**: Verify JWT secret configuration
-3. **Rate Limit Exceeded**: Check rate limiting configuration
-4. **Circuit Breaker Open**: Check service health and logs
-
-### Logs
-
-```bash
-# Docker logs
-docker-compose logs -f api-gateway
-
-# Local logs
 tail -f logs/combined.log
 tail -f logs/error.log
+docker-compose logs -f dist-api-gateway
 ```
 
-## Contributing
+Common issues:
 
-1. Fork the repository
-2. Create feature branch
-3. Add tests for new functionality
-4. Submit pull request
+1. **Upstream unavailable** — check `*_SERVICE_URL` and `/health` service stats  
+2. **Auth failures** — verify `JWT_SECRET` and token expiry  
+3. **LDAP login fails** — validate `LDAP_CONFIGS` / bind credentials; run `npm run ldap:diagnose`  
+4. **Proxied POST hangs** — ensure the path is not accidentally covered by a global JSON parser (local routes only)  
+5. **Rate limited** — adjust `RATE_LIMIT_*`  
 
 ## License
 
-This project is licensed under the ISC License.
-
-## Support
-
-For support and questions, please contact the Cybersio development team.
-# Cybersio API Gateway
-
-A comprehensive API Gateway for the Cybersio microservices architecture built with Node.js and Express.js. This gateway provides routing, authentication, rate limiting, health monitoring, and circuit breaker functionality for all microservices.
-
-## Features
-
-- 🚀 **High Performance**: Built with Express.js and optimized for production
-- 🔐 **Authentication & Authorization**: JWT-based authentication with RBAC integration
-- 🛡️ **Security**: Helmet.js security headers, CORS, and rate limiting
-- 🔄 **Service Discovery**: Automatic service discovery and health monitoring
-- ⚡ **Circuit Breaker**: Fault tolerance with circuit breaker pattern
-- 📊 **Health Monitoring**: Comprehensive health checks for all services
-- 🎯 **Load Balancing**: Round-robin load balancing strategy
-- 📝 **Logging**: Structured logging with Winston
-- 🐳 **Docker Ready**: Complete containerization with docker-compose
-- 📚 **API Documentation**: Built-in API documentation and health endpoints
-- 🔑 **IAM Realm Settings**: Database-backed Keycloak realm config — see [docs/IAM_REALM_SETTINGS.md](docs/IAM_REALM_SETTINGS.md)
-
-## Architecture
-
-```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Frontend      │    │   Mobile App    │    │   External API  │
-└─────────┬───────┘    └─────────┬───────┘    └─────────┬───────┘
-          │                      │                      │
-          └──────────────────────┼──────────────────────┘
-                                 │
-                    ┌─────────────▼─────────────┐
-                    │      API Gateway          │
-                    │   (Port 3000)             │
-                    └─────────────┬─────────────┘
-                                  │
-          ┌───────────────────────┼───────────────────────┐
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐         ┌─────▼─────┐
-    │   RBAC    │         │   Auth    │         │   User    │
-    │ Service   │         │ Service   │         │ Service   │
-    │ (3002)    │         │ (3003)    │         │ (3004)    │
-    └───────────┘         └───────────┘         └───────────┘
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐
-    │Notification│         │   File    │
-    │ Service    │         │ Service   │
-    │ (3005)     │         │ (3006)    │
-    └───────────┘         └───────────┘
-```
-
-## Quick Start
-
-### 1. Using Docker Compose (Recommended)
-
-```bash
-# Clone and navigate to the project
-cd api-gateway
-
-# Start all services
-docker-compose up -d
-
-# Check gateway health
-curl http://localhost:3000/api/v1/health
-
-# View logs
-docker-compose logs -f api-gateway
-```
-
-### 2. Local Development
-
-```bash
-# Install dependencies
-npm install
-
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your settings
-
-# Start the gateway
-npm run dev
-
-# Or start in production mode
-npm start
-```
-
-## API Endpoints
-
-### Gateway Management
-
-- `GET /` - Gateway information
-- `GET /api/v1/health` - Gateway health check
-- `GET /api/v1/stats` - Gateway statistics (requires auth)
-- `GET /api/v1/health/:service` - Individual service health check
-- `POST /api/v1/cache/clear` - Clear service health cache (requires auth)
-- `GET /api/v1/circuit-breakers` - Get circuit breaker status (requires auth)
-- `GET /api/docs` - API documentation
-
-### Proxied Routes
-
-The gateway automatically routes requests to the appropriate microservices:
-
-#### RBAC Service (Port 3002)
-- `POST /api/v1/auth/check` - Authorization check
-- `POST /api/v1/auth/check-bulk` - Bulk authorization checks
-- `GET /api/v1/auth/permissions/:userId` - Get user permissions
-- `GET /api/v1/rbac/roles` - List all roles
-- `POST /api/v1/rbac/roles` - Create new role
-- `DELETE /api/v1/rbac/roles/:role` - Delete role
-
-#### Authentication Service (Port 3003)
-- `POST /api/v1/login` - User login
-- `POST /api/v1/register` - User registration
-- `POST /api/v1/logout` - User logout
-- `POST /api/v1/refresh` - Refresh token
-
-#### User Service (Port 3004)
-- `GET /api/v1/users` - List users
-- `GET /api/v1/users/:id` - Get user by ID
-- `PUT /api/v1/users/:id` - Update user
-- `DELETE /api/v1/users/:id` - Delete user
-- `GET /api/v1/profile` - Get user profile
-
-#### Notification Service (Port 3005)
-- `GET /api/v1/notifications` - List notifications
-- `POST /api/v1/notifications` - Create notification
-- `PUT /api/v1/notifications/:id` - Update notification
-- `DELETE /api/v1/notifications/:id` - Delete notification
-
-#### File Service (Port 3006)
-- `GET /api/v1/files` - List files
-- `POST /api/v1/upload` - Upload file
-- `GET /api/v1/files/:id` - Get file
-- `DELETE /api/v1/files/:id` - Delete file
-
-## Configuration
-
-### Environment Variables
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `PORT` | Gateway port | 3000 |
-| `NODE_ENV` | Environment | development |
-| `JWT_SECRET` | JWT secret key | - |
-| `JWT_ALGORITHM` | JWT algorithm | HS256 |
-| `JWT_EXPIRES_IN` | JWT expiration | 24h |
-| `RATE_LIMIT_WINDOW_MS` | Rate limit window | 900000 |
-| `RATE_LIMIT_MAX_REQUESTS` | Max requests per window | 1000 |
-| `LOG_LEVEL` | Logging level | info |
-| `CACHE_TTL` | Cache TTL in seconds | 300 |
-| `RBAC_SERVICE_URL` | RBAC service URL | http://localhost:3002 |
-| `AUTH_SERVICE_URL` | Auth service URL | http://localhost:3003 |
-| `USER_SERVICE_URL` | User service URL | http://localhost:3004 |
-| `NOTIFICATION_SERVICE_URL` | Notification service URL | http://localhost:3005 |
-| `FILE_SERVICE_URL` | File service URL | http://localhost:3006 |
-
-### Service Configuration
-
-Each service can be configured with:
-
-```javascript
-{
-  name: 'service-name',
-  url: 'http://localhost:3002',
-  healthEndpoint: '/health',
-  timeout: 5000,
-  retries: 3
-}
-```
-
-## Authentication
-
-The gateway uses JWT tokens for authentication. Include the token in the Authorization header:
-
-```bash
-curl -H "Authorization: Bearer <your-jwt-token>" \
-     http://localhost:3000/api/v1/stats
-```
-
-### Authentication Flow
-
-1. Client sends login request to `/api/v1/login`
-2. Gateway proxies request to auth service
-3. Auth service validates credentials and returns JWT token
-4. Client includes JWT token in subsequent requests
-5. Gateway validates JWT token and proxies requests to services
-
-## Health Monitoring
-
-### Gateway Health Check
-
-```bash
-curl http://localhost:3000/api/v1/health
-```
-
-Response:
-```json
-{
-  "service": "cybersio-api-gateway",
-  "version": "1.0.0",
-  "status": "OK",
-  "timestamp": "2024-01-01T00:00:00.000Z",
-  "uptime": 3600,
-  "environment": "production",
-  "checks": {
-    "memory": {
-      "used": 45,
-      "total": 128,
-      "unit": "MB"
-    },
-    "services": {
-      "totalServices": 5,
-      "healthyServices": 4,
-      "unhealthyServices": 1
-    }
-  }
-}
-```
-
-### Service Health Check
-
-```bash
-curl http://localhost:3000/api/v1/health/rbac
-```
-
-## Circuit Breaker
-
-The gateway implements circuit breaker pattern for fault tolerance:
-
-- **CLOSED**: Normal operation, requests pass through
-- **OPEN**: Service is failing, requests are blocked
-- **HALF_OPEN**: Testing if service has recovered
-
-### Circuit Breaker Configuration
-
-```javascript
-{
-  threshold: 5,        // Failures before opening
-  timeout: 60000,      // Time to wait before half-open
-  resetTimeout: 30000  // Time to wait before retry
-}
-```
-
-## Rate Limiting
-
-The gateway implements rate limiting to prevent abuse:
-
-- **Window**: 15 minutes (configurable)
-- **Max Requests**: 1000 per window (configurable)
-- **Headers**: Includes retry-after information
-
-## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged
-- ## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged
-- ## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged
-## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged## Logging
-
-Structured logging with Winston:
-
-- **Console**: Colored output for development
-- **Files**: Separate files for errors and combined logs
-- **Request Logging**: All HTTP requests are logged
-- **Service Health**: Health check results are logged
-
-### Log Levels
-
-- `error`: Error conditions
-- `warn`: Warning conditions
-- `info`: Informational messages
-- `debug`: Debug-level messages
-
-## Development
-
-### Running Tests
-
-```bash
-npm test
-```
-
-### Linting
-
-```bash
-npm run lint
-```
-
-### Development Mode
-
-```bash
-npm run dev
-```
-
-## Production Deployment
-
-### 1. Environment Setup
-
-- Set strong JWT secrets
-- Configure proper CORS origins
-- Set appropriate log levels
-- Configure service URLs
-
-### 2. Security Considerations
-
-- Use HTTPS in production
-- Implement proper firewall rules
-- Monitor for suspicious activity
-- Regular security updates
-
-### 3. Scaling
-
-- Use load balancers for high availability
-- Implement Redis for distributed caching
-- Use container orchestration (Kubernetes)
-- Monitor performance metrics
-
-## Monitoring and Operations
-
-### Health Checks
-
-```bash
-# Gateway health
-curl http://localhost:3000/api/v1/health
-
-# Service health
-curl http://localhost:3000/api/v1/health/rbac
-
-# Circuit breaker status
-curl -H "Authorization: Bearer <token>" \
-     http://localhost:3000/api/v1/circuit-breakers
-```
-
-### Statistics
-
-```bash
-curl -H "Authorization: Bearer <token>" \
-     http://localhost:3000/api/v1/stats
-```
-
-### Clear Cache
-
-```bash
-curl -X POST \
-     -H "Authorization: Bearer <token>" \
-     -H "Content-Type: application/json" \
-     -d '{"service": "rbac"}' \
-     http://localhost:3000/api/v1/cache/clear
-```
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Service Unavailable**: Check if microservices are running
-2. **Authentication Failed**: Verify JWT secret configuration
-3. **Rate Limit Exceeded**: Check rate limiting configuration
-4. **Circuit Breaker Open**: Check service health and logs
-
-### Logs
-
-```bash
-# Docker logs
-docker-compose logs -f api-gateway
-
-# Local logs
-tail -f logs/combined.log
-tail -f logs/error.log
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create feature branch
-3. Add tests for new functionality
-4. Submit pull request
-
-## License
-
-This project is licensed under the ISC License.
-
-## Support
-
-For support and questions, please contact the Cybersio development team.
-
-Navigation Menu
-cybersio-microbackend
-
-Code
-Issues
-Pull requests
-cybersio-microbackend
-/README.md
-tb-ShashwatDwivedi
-tb-ShashwatDwivedi
-last month
-372 lines (281 loc) · 10.4 KB
-
-Preview
-
-Code
-
-Blame
-Cybersio API Gateway
-A comprehensive API Gateway for the Cybersio microservices architecture built with Node.js and Express.js. This gateway provides routing, authentication, rate limiting, health monitoring, and circuit breaker functionality for all microservices.
-
-Features
-🚀 High Performance: Built with Express.js and optimized for production
-🔐 Authentication & Authorization: JWT-based authentication with RBAC integration
-🛡️ Security: Helmet.js security headers, CORS, and rate limiting
-🔄 Service Discovery: Automatic service discovery and health monitoring
-⚡ Circuit Breaker: Fault tolerance with circuit breaker pattern
-📊 Health Monitoring: Comprehensive health checks for all services
-🎯 Load Balancing: Round-robin load balancing strategy
-📝 Logging: Structured logging with Winston
-🐳 Docker Ready: Complete containerization with docker-compose
-📚 API Documentation: Built-in API documentation and health endpoints
-Architecture
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Frontend      │    │   Mobile App    │    │   External API  │
-└─────────┬───────┘    └─────────┬───────┘    └─────────┬───────┘
-          │                      │                      │
-          └──────────────────────┼──────────────────────┘
-                                 │
-                    ┌─────────────▼─────────────┐
-                    │      API Gateway          │
-                    │   (Port 3000)             │
-                    └─────────────┬─────────────┘
-                                  │
-          ┌───────────────────────┼───────────────────────┐
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐         ┌─────▼─────┐
-    │   RBAC    │         │   Auth    │         │   User    │
-    │ Service   │         │ Service   │         │ Service   │
-    │ (3002)    │         │ (3003)    │         │ (3004)    │
-    └───────────┘         └───────────┘         └───────────┘
-          │                       │                       │
-    ┌─────▼─────┐         ┌─────▼─────┐
-    │Notification│         │   File    │
-    │ Service    │         │ Service   │
-    │ (3005)     │         │ (3006)    │
-    └───────────┘         └───────────┘
-Quick Start
-1. Using Docker Compose (Recommended)
-# Clone and navigate to the project
-cd api-gateway
-
-# Start all services
-docker-compose up -d
-
-# Check gateway health
-curl http://localhost:3000/api/v1/health
-
-# View logs
-docker-compose logs -f api-gateway
-2. Local Development
-# Install dependencies
-npm install
-
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your settings
-
-# Start the gateway
-npm run dev
-
-# Or start in production mode
-npm start
-API Endpoints
-Gateway Management
-GET / - Gateway information
-GET /api/v1/health - Gateway health check
-GET /api/v1/stats - Gateway statistics (requires auth)
-GET /api/v1/health/:service - Individual service health check
-POST /api/v1/cache/clear - Clear service health cache (requires auth)
-GET /api/v1/circuit-breakers - Get circuit breaker status (requires auth)
-GET /api/docs - API documentation
-Proxied Routes
-The gateway automatically routes requests to the appropriate microservices:
-
-RBAC Service (Port 3002)
-POST /api/v1/auth/check - Authorization check
-POST /api/v1/auth/check-bulk - Bulk authorization checks
-GET /api/v1/auth/permissions/:userId - Get user permissions
-GET /api/v1/rbac/roles - List all roles
-POST /api/v1/rbac/roles - Create new role
-DELETE /api/v1/rbac/roles/:role - Delete role
+ISC

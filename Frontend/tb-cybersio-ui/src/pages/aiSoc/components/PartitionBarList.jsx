@@ -14,6 +14,7 @@ export default function PartitionBarList({
   labelWidth = 'w-[88px]',
   valueWidth = 'w-10',
   showPercent = false,
+  onRowClick,
   maxHeight,
   emptyMessage = 'No data',
   barScale = 'total',
@@ -41,31 +42,41 @@ export default function PartitionBarList({
             row.displayValue != null ? row.displayValue : row.count;
           const pct =
             total > 0 ? ((Number(row.count) || 0) / total) * 100 : 0;
+          const clickable = Boolean(onRowClick) && row.count > 0;
+          const Tag = clickable ? 'button' : 'div';
 
           if (layout === 'stacked') {
             return (
               <li key={row.key}>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {row.dotClass && (
-                      <span className={`h-2 w-2 rounded-full shrink-0 ${row.dotClass}`} />
-                    )}
-                    <span className="text-[11px] theme-text-primary">{row.label}</span>
+                <Tag
+                  type={clickable ? 'button' : undefined}
+                  onClick={clickable ? () => onRowClick(row) : undefined}
+                  className={`text-left w-full rounded-md transition-colors ${
+                    clickable ? 'cursor-pointer hover:theme-bg-tertiary p-1 -m-1' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {row.dotClass && (
+                        <span className={`h-2 w-2 rounded-full shrink-0 ${row.dotClass}`} />
+                      )}
+                      <span className="text-[11px] theme-text-primary">{row.label}</span>
+                    </div>
+                    <span className="text-[11px] font-semibold theme-text-primary tabular-nums shrink-0">
+                      {loading ? '…' : displayValue}
+                      {showPercent && !loading && (
+                        <span className="text-[10px] font-normal theme-text-secondary ml-1">
+                          ({pct.toFixed(1)}%)
+                        </span>
+                      )}
+                    </span>
                   </div>
-                  <span className="text-[11px] font-semibold theme-text-primary tabular-nums shrink-0">
-                    {loading ? '…' : displayValue}
-                    {showPercent && !loading && (
-                      <span className="text-[10px] font-normal theme-text-secondary ml-1">
-                        ({pct.toFixed(1)}%)
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <PartitionBar
-                  widthPct={widthPct}
-                  barClass={barClass}
-                  loading={loading}
-                />
+                  <PartitionBar
+                    widthPct={widthPct}
+                    barClass={barClass}
+                    loading={loading}
+                  />
+                </Tag>
               </li>
             );
           }

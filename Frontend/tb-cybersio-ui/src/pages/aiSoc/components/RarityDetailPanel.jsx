@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { panelCard } from './themeClasses';
 import DetailMetricColumn from './DetailMetricColumn';
+import DetailPanelListFooter from './DetailPanelListFooter';
 
 function formatEntityLabel(value, entityType) {
   const text = String(value || '');
@@ -13,7 +14,15 @@ function formatEntityLabel(value, entityType) {
   return text;
 }
 
-export default function RarityDetailPanel({ detail, onClose }) {
+export default function RarityDetailPanel({
+  detail,
+  onClose,
+  onListScroll,
+  loadingMore = false,
+  hasMore = false,
+  listRef,
+  sentinelRef,
+}) {
   useEffect(() => {
     const handleEscape = (e) => {
       if (e.key === 'Escape') onClose();
@@ -48,8 +57,12 @@ export default function RarityDetailPanel({ detail, onClose }) {
             </button>
           </div>
 
-          <ul className="max-h-[360px] overflow-y-auto overflow-x-hidden space-y-2 border-t theme-border-primary pt-3">
-            {rows.length === 0 && (
+          <ul
+            ref={listRef}
+            className="max-h-[360px] overflow-y-auto overflow-x-hidden space-y-2 border-t theme-border-primary pt-3"
+            onScroll={onListScroll}
+          >
+            {rows.length === 0 && !loadingMore && (
               <li className="text-[11px] theme-text-secondary py-2">No details available</li>
             )}
             {rows.map((row) => (
@@ -81,6 +94,8 @@ export default function RarityDetailPanel({ detail, onClose }) {
                 </div>
               </li>
             ))}
+            {hasMore && <li ref={sentinelRef} className="h-1 list-none" aria-hidden />}
+            <DetailPanelListFooter loadingMore={loadingMore} />
           </ul>
         </div>
       </div>

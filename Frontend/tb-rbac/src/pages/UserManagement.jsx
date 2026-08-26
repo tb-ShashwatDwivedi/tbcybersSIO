@@ -790,9 +790,9 @@ export default function UserManagement() {
   const paginatedUsers = searchedUsers.slice(startIndex, startIndex + pageSize);
 
   return (
-    <div className="space-y-7">
-      <div className="flex items-center justify-between gap-4">
-        <div>
+    <div className="space-y-7 w-full min-w-0">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="min-w-0">
           <div className="flex items-center space-x-3">
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
               User Management
@@ -808,7 +808,7 @@ export default function UserManagement() {
           </p>
 
           {/* User Statistics */}
-          <div className="flex items-center space-x-4 mt-3">
+          <div className="flex items-center space-x-4 mt-3 flex-wrap gap-y-2">
             {loading ? (
               <div className="flex items-center space-x-2 text-sm text-gray-500 dark:text-gray-400">
                 <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-blue-500"></div>

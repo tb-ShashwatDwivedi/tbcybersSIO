@@ -286,7 +286,7 @@ const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 const https = require('https');
 const http = require('http');
-const fs = require('fs');
+const { buildHttpsOptions } = require('./utils/tlsOptions');
 const { initializeDatabase } = require('./database/db');
 const { startUserCountUpdate } = require('./services/tbiamIntegration');
 require('./utils/backgroundJobs');
@@ -310,10 +310,17 @@ const app = express();
 // Initialize service discovery
 initializeServiceDiscovery();
 
-// Security middleware
+// Security middleware — frameguard + CSP frame-ancestors block clickjacking
 app.use(helmet({
-  contentSecurityPolicy: false, // Disable for development
-  crossOriginEmbedderPolicy: false
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: helmet.contentSecurityPolicy.dangerouslyDisableDefaultSrc,
+      frameAncestors: ["'none'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  frameguard: { action: 'deny' },
 }));
 
 // CORS configuration
@@ -488,12 +495,9 @@ async function startServer() {
     let server;
     if (process.env.HTTPS_KEY && process.env.HTTPS_CERT) {
       try {
-        const options = {
-          key: fs.readFileSync(process.env.HTTPS_KEY),
-          cert: fs.readFileSync(process.env.HTTPS_CERT),
-        };
+        const options = buildHttpsOptions(process.env.HTTPS_KEY, process.env.HTTPS_CERT);
         server = https.createServer(options, app);
-        logger.info('HTTPS server initialized');
+        logger.info('HTTPS server initialized (TLS 1.2+ with strong ciphers; CCM_8 disabled)');
       } catch (error) {
         logger.error('Failed to initialize HTTPS server:', error);
         process.exit(1); // Exit if HTTPS setup fails

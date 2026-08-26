@@ -20,6 +20,13 @@ jest.mock('axios', () => ({
   post: jest.fn(),
 }));
 
+// Avoid loading otplib ESM chain during unit tests of getCurrentUser.
+jest.mock('../modules/mfa/mfa.service', () => ({
+  generateMfaSecret: jest.fn(),
+  verifyMfaToken: jest.fn(),
+  isMfaEnabled: jest.fn(),
+}));
+
 const { query } = require('../database/db');
 const jwt = require('jsonwebtoken');
 const axios = require('axios');

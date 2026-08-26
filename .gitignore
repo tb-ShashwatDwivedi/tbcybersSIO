@@ -22,3 +22,5 @@ Backend/tb-rbac-backend/logs/error.log
 /Backend/ai-soc/ai-soc-apis.json
 /Backend/ai-soc/logs
 /Backend/ai-soc/dist
+
+/Backend/dist-api-gateway/dist-vinay

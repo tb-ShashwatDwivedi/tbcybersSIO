@@ -154,9 +154,11 @@ function TbSoarDashboard() {
                   <XAxis
                     dataKey="date"
                     tick={axisTickStyle}
-                    tickFormatter={(d) =>
-                      typeof d === 'string' && d.length >= 10 ? d.slice(5, 10) : d
-                    }
+                    tickFormatter={(d) => {
+                      if (typeof d !== 'string' || d.length < 10) return d;
+                      if (d.length >= 16 && d.includes(' ')) return d.slice(11, 16);
+                      return d.slice(5, 10);
+                    }}
                     minTickGap={8}
                     angle={incidentsPerDaySeries.length > 12 ? -30 : 0}
                     textAnchor={incidentsPerDaySeries.length > 12 ? 'end' : 'middle'}
@@ -164,7 +166,17 @@ function TbSoarDashboard() {
                   />
                   <YAxis tick={axisTickStyle} width={28} allowDecimals={false} />
                   <Tooltip
-                    labelFormatter={(d) => d}
+                    labelFormatter={(d) => {
+                      if (typeof d !== 'string' || d.length < 16 || !d.includes(' ')) return d;
+                      const date = new Date(d.replace(' ', 'T'));
+                      if (Number.isNaN(date.getTime())) return d;
+                      return date.toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                    }}
                     formatter={(v) => [v, 'Incidents']}
                   />
                   <Line

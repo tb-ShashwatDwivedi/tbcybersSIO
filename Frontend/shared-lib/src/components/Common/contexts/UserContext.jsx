@@ -1571,7 +1571,9 @@ export const UserProvider = ({ children }) => {
 
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");
     const idTokenHint = localStorage.getItem("keycloak_id_token");
-    const postLogoutRedirect = `${window.location.origin}/login`;
+    const postLogoutRedirect =
+      configuration?.SSO_POST_LOGOUT_REDIRECT_URI ||
+      `${window.location.origin}/login`;
 
     const ssoBase =
       resolveSsoBackendUrl(configuration) || configuration?.BACKEND_URL;

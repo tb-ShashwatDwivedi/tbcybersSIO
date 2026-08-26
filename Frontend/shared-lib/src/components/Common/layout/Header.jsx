@@ -3,6 +3,7 @@ import {
   Bell,
   User,
   LogOut,
+  Loader2,
   Search,
   Command,
   Shield,
@@ -13,6 +14,7 @@ import {
   ExternalLink,
   Book,
   BadgeQuestionMark,
+  Menu,
 } from "lucide-react";
 import ThemeToggle from "../ThemeToggle";
 import CommandPalette from "../CommandPalette";
@@ -23,7 +25,7 @@ import { fetchConfig } from "../../../config";
 
 const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
 
-export default function Header({ onLogout, onNavigate, config, productName }) {
+export default function Header({ onLogout, onNavigate, config, productName, onMenuClick, isMobileNavOpen = false }) {
   const { user, logout, userProfile } = useUser();
   const logoutInProgressRef = useRef(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -449,6 +451,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
 
     logoutInProgressRef.current = true;
     setIsLoggingOut(true);
+    setIsUserDropdownOpen(false);
 
     try {
       if (onLogout) {
@@ -499,81 +502,83 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
 
   console.log("isSuperAdmin", isSuperAdmin, userProfile?.catalog_permissions, user, user?.roles?.includes("super_admin"));
 
+  const renderProductButtons = () =>
+    (products?.[selectedCategory] || []).map((product, index) => {
+      const route = getRouteForProduct(product);
+      const isDisabled = !route;
+      const isActive = !isDisabled && currentPath.startsWith(route);
+      const baseClasses =
+        "px-3 py-1 text-xs rounded-full transition-colors whitespace-nowrap border shrink-0";
+      const activeClasses =
+        "font-semibold text-white bg-indigo-600 dark:bg-indigo-500 border-indigo-600 dark:border-indigo-500";
+      const inactiveClasses =
+        "font-medium text-indigo-700 bg-indigo-100 dark:bg-indigo-900/20 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-200 dark:hover:bg-indigo-900/40";
+      const disabledClasses =
+        "font-medium text-gray-400 bg-gray-100 dark:bg-gray-800/40 border-gray-200 dark:border-gray-700 cursor-not-allowed pointer-events-none";
+      const finalClasses = `${baseClasses} ${
+        isDisabled ? disabledClasses : isActive ? activeClasses : inactiveClasses
+      }`;
+
+      return (
+        <button
+          key={`${selectedCategory}-${index}`}
+          onClick={() => {
+            if (!isDisabled && route && onNavigate) onNavigate(route);
+          }}
+          className={finalClasses}
+          disabled={isDisabled}
+          title={isDisabled ? "Unavailable" : isActive ? "Current" : "Open"}
+          aria-disabled={isDisabled}
+          aria-current={isActive ? "page" : undefined}
+        >
+          <span className="inline-flex items-center gap-2">
+            <span>{getProductMeta(product).label}</span>
+          </span>
+        </button>
+      );
+    });
+
+  const renderCategorySelect = () => (
+    <FormSelect
+      value={selectedCategory}
+      onChange={(e) => setSelectedCategory(e.target.value)}
+      options={categoryOptions}
+      size="sm"
+      className="font-semibold italic"
+      placeholder="Select category"
+    />
+  );
+
   return (
     <>
-      <header className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center px-6 py-4">
+      <header className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-700 relative z-50 overflow-visible">
+        <div className="flex items-center gap-2 rp-header-pad min-w-0">
+          <button
+            type="button"
+            className="rp-mobile-only p-2 rounded-md text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 shrink-0"
+            onClick={onMenuClick}
+            aria-label="Open navigation"
+            aria-expanded={isMobileNavOpen}
+          >
+            <Menu className="h-5 w-5" />
+          </button>
 
           {showProductSelection ? (
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-[17vw] shrink-0">
-                <FormSelect
-                  value={selectedCategory}
-                  onChange={(e) => {
-                    const newCategory = e.target.value;
-                    setSelectedCategory(newCategory);
-                  }}
-                  options={categoryOptions}
-                  size="sm"
-                  className="font-semibold italic"
-                  placeholder="Select category"
-                />
-              </div>
-              <div className="flex items-center gap-3 max-w-[40vw] overflow-x-auto">
-                {(products?.[selectedCategory] || []).map((product, index) => {
-                  const route = getRouteForProduct(product);
-                  const isDisabled = !route;
-                  const isActive = !isDisabled && currentPath.startsWith(route);
-                  const baseClasses =
-                    "px-3 py-1 text-xs rounded-full transition-colors whitespace-nowrap border";
-                  const activeClasses =
-                    "font-semibold text-white bg-indigo-600 dark:bg-indigo-500 border-indigo-600 dark:border-indigo-500";
-                  const inactiveClasses =
-                    "font-medium text-indigo-700 bg-indigo-100 dark:bg-indigo-900/20 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-200 dark:hover:bg-indigo-900/40";
-                  const disabledClasses =
-                    "font-medium text-gray-400 bg-gray-100 dark:bg-gray-800/40 border-gray-200 dark:border-gray-700 cursor-not-allowed pointer-events-none";
-                  const finalClasses = `${baseClasses} ${isDisabled
-                    ? disabledClasses
-                    : isActive
-                      ? activeClasses
-                      : inactiveClasses
-                    }`;
-
-                  return (
-                    <button
-                      key={`${selectedCategory}-${index}`}
-                      onClick={() => {
-                        if (!isDisabled && route && onNavigate) onNavigate(route);
-                      }}
-                      className={finalClasses}
-                      disabled={isDisabled}
-                      title={
-                        isDisabled ? "Unavailable" : isActive ? "Current" : "Open"
-                      }
-                      aria-disabled={isDisabled}
-                      aria-current={isActive ? "page" : undefined}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <span>{getProductMeta(product).label}</span>
-                      </span>
-                    </button>
-                  );
-                })}
+            <div className="rp-desktop-only items-center gap-2 min-w-0 flex-1">
+              <div className="rp-header-category">{renderCategorySelect()}</div>
+              <div className="rp-header-products">
+                {renderProductButtons()}
               </div>
             </div>
           ) : null}
 
-
-
           <div className="flex items-center space-x-2 ml-auto shrink-0">
-            {/* Selected category products row */}
-
             <ThemeToggle />
 
-            {/* Search Bar near notifications */}
+            {/* Full search (desktop) */}
             <button
               onClick={() => setIsCommandPaletteOpen(true)}
-              className="flex items-center px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 hover:border-gray-300 dark:hover:border-gray-600 transition-colors group min-w-[200px]"
+              className="rp-search-full items-center px-3 py-2 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 hover:border-gray-300 dark:hover:border-gray-600 transition-colors group"
               title="Search pages and actions (Ctrl+K)"
             >
               <Search className="h-4 w-4 mr-2 text-gray-700 dark:text-gray-300" />
@@ -584,6 +589,17 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
                 </kbd>
                 <span>K</span>
               </div>
+            </button>
+
+            {/* Icon search (mobile) */}
+            <button
+              type="button"
+              onClick={() => setIsCommandPaletteOpen(true)}
+              className="rp-search-icon p-2 text-gray-400 hover:text-gray-600 dark:text-gray-300 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors"
+              title="Search (Ctrl+K)"
+              aria-label="Search"
+            >
+              <Search className="h-5 w-5" />
             </button>
 
             <div className="flex  justify-center">
@@ -666,7 +682,7 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
                     }
                   ></div>
                 </div>
-                <div className="flex flex-col">
+                <div className="rp-user-meta">
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
                     {user?.username || user?.name || user?.user_name || "User"}
                   </span>
@@ -684,67 +700,93 @@ export default function Header({ onLogout, onNavigate, config, productName }) {
               </div>
 
               {/* User Dropdown Menu */}
-              {(isAdmin || isSuperAdmin) && isUserDropdownOpen && (
+              {isUserDropdownOpen && (
                 <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
                   <div className="py-2">
+                    {(isAdmin || isSuperAdmin) && (
+                      <>
+                        <button
+                          onClick={() => {
+                            setIsUserDropdownOpen(false);
+                            if (onNavigate) onNavigate("/settings");
+                          }}
+                          className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-2"
+                        >
+                          <Users className="h-4 w-4" />
+                          <span>User Settings</span>
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleTbWiki();
+                          }}
+                          title="tbWiki requires internet access"
+                          className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center justify-between"
+                        >
+                          <div className="flex items-center space-x-2">
+                            <BadgeQuestionMark className="h-4 w-4" />
+                            <span>tbWiki Config</span>
+                          </div>
+                          <span
+                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                              showTbWiki
+                                ? "bg-indigo-600"
+                                : "bg-gray-300 dark:bg-gray-600"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                showTbWiki ? "translate-x-5" : "translate-x-1"
+                              }`}
+                            />
+                          </span>
+                        </button>
+                        <div className="my-1 border-t border-gray-200 dark:border-gray-700" />
+                      </>
+                    )}
                     <button
-                      onClick={() => {
-                        setIsUserDropdownOpen(false);
-                        if (onNavigate) onNavigate("/settings");
-                      }}
-                      className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-2"
+                      onClick={handleLogout}
+                      disabled={isLoggingOut}
+                      className="w-full px-4 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-2 disabled:opacity-60 disabled:cursor-wait"
                     >
-                      <Users className="h-4 w-4" />
-                      <span>User Settings</span>
-                      <></>
+                      {isLoggingOut ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <LogOut className="h-4 w-4" />
+                      )}
+                      <span>{isLoggingOut ? "Logging out…" : "Logout"}</span>
                     </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTbWiki();
-                      }}
-                      title="tbWiki requires internet access"
-                      className="w-full px-4 py-2 text-left text-sm
-             text-gray-700 dark:text-gray-200
-             hover:bg-gray-100 dark:hover:bg-gray-700
-             flex items-center justify-between"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <BadgeQuestionMark className="h-4 w-4" />
-                        <span>tbWiki Config</span>
-                      </div>
-
-                      {/* Switch */}
-                      <span
-                        className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors
-      ${showTbWiki ? "bg-indigo-600" : "bg-gray-300 dark:bg-gray-600"}
-    `}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform
-        ${showTbWiki ? "translate-x-5" : "translate-x-1"}
-      `}
-                        />
-                      </span>
-                    </button>
-
-
                   </div>
                 </div>
               )}
-
-              <button
-                onClick={handleLogout}
-                disabled={isLoggingOut}
-                className="p-2 text-gray-400 hover:text-red-600 dark:text-gray-300 dark:hover:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors"
-                title="Logout"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
             </div>
           </div>
         </div>
+
+        {showProductSelection ? (
+          <div className="rp-header-mobile-products">
+            <div className="w-full min-w-0">{renderCategorySelect()}</div>
+            <div className="rp-header-products">
+              {renderProductButtons()}
+            </div>
+          </div>
+        ) : null}
       </header>
+
+      {isLoggingOut && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 dark:bg-black/60 backdrop-blur-[1px]"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <div className="flex items-center gap-3 rounded-lg bg-white dark:bg-gray-800 px-5 py-4 shadow-lg border border-gray-200 dark:border-gray-700">
+            <Loader2 className="h-5 w-5 animate-spin text-red-600 dark:text-red-400" />
+            <span className="text-sm font-medium text-gray-800 dark:text-gray-100">
+              Logging out…
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Command Palette */}
       <CommandPalette

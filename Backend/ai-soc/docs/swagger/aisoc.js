@@ -54,13 +54,15 @@
  *   get:
  *     tags: [Rarity]
  *     summary: Extremely rare events
- *     description: Returns events with `rarity_score >= 95` (top 20) for the given date range.
+ *     description: Returns events with `rarity_score >= 95` for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -71,13 +73,15 @@
  *   get:
  *     tags: [Rarity]
  *     summary: Rare users
- *     description: Top users ranked by rarity for the given date range.
+ *     description: Users ranked by rarity for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -88,13 +92,15 @@
  *   get:
  *     tags: [Rarity]
  *     summary: Rare processes
- *     description: Top processes ranked by rarity for the given date range.
+ *     description: Processes ranked by rarity for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -105,13 +111,15 @@
  *   get:
  *     tags: [Rarity]
  *     summary: Rare hosts
- *     description: Top hosts ranked by rarity for the given date range.
+ *     description: Hosts ranked by rarity for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -122,13 +130,15 @@
  *   get:
  *     tags: [Rarity]
  *     summary: Rare IPs
- *     description: Top IPs ranked by rarity for the given date range.
+ *     description: IPs ranked by rarity for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -241,13 +251,15 @@
  *   get:
  *     tags: [Anomalies]
  *     summary: Top anomalous users
- *     description: Users with the highest anomaly activity for the given date range.
+ *     description: Users with the highest anomaly activity for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -258,13 +270,15 @@
  *   get:
  *     tags: [Anomalies]
  *     summary: Top anomalous hosts
- *     description: Hosts with the highest anomaly activity for the given date range.
+ *     description: Hosts with the highest anomaly activity for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -275,13 +289,15 @@
  *   get:
  *     tags: [Anomalies]
  *     summary: Top anomalous processes
- *     description: Processes with the highest anomaly activity for the given date range.
+ *     description: Processes with the highest anomaly activity for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -309,13 +325,15 @@
  *   get:
  *     tags: [Risk]
  *     summary: Top risk users
- *     description: Users with the highest risk scores for the given date range.
+ *     description: Users with the highest risk scores for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -326,13 +344,15 @@
  *   get:
  *     tags: [Risk]
  *     summary: Top risk hosts
- *     description: Hosts with the highest risk scores for the given date range.
+ *     description: Hosts with the highest risk scores for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -343,13 +363,15 @@
  *   get:
  *     tags: [Risk]
  *     summary: Top risk processes
- *     description: Processes with the highest risk scores for the given date range.
+ *     description: Processes with the highest risk scores for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -360,13 +382,15 @@
  *   get:
  *     tags: [Risk]
  *     summary: Top risk entities
- *     description: Entities with the highest risk scores for the given date range.
+ *     description: Entities with the highest risk scores for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
@@ -445,13 +469,15 @@
  *   get:
  *     tags: [Auth Analytics]
  *     summary: Login attempts
- *     description: After-hours / login attempt analytics for the given date range.
+ *     description: After-hours / login attempt analytics for the given date range (paginated).
  *     parameters:
  *       - $ref: '#/components/parameters/DateFrom'
  *       - $ref: '#/components/parameters/DateTo'
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
  *     responses:
  *       200:
- *         $ref: '#/components/responses/Success'
+ *         $ref: '#/components/responses/PaginatedSuccess'
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */

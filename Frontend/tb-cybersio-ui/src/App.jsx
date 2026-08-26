@@ -28,6 +28,10 @@ const Assets = lazy(() => import('./pages/assets/Assets'));
 const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
 const DefaultDashboardMain = lazy(() => import('./pages/defaultDashboard/DefaultDashboardMain'));
 const AiSocDashboard = lazy(() => import('./pages/aiSoc/AiSocDashboard'));
+const KpiDrillDownPage = lazy(() => import('./pages/aiSoc/KpiDrillDownPage'));
+const GenerateReport = lazy(() => import('./pages/reports/GenerateReport'));
+const ScheduledReports = lazy(() => import('./pages/reports/ScheduledReports'));
+const ReportHistory = lazy(() => import('./pages/reports/ReportHistory'));
 
 function HomeRoute({ aiSocOnlyMode }) {
   const { user_info } = useUser();
@@ -120,10 +124,14 @@ function AppRoutes({ version }) {
         >
           <Routes>
             <Route path="/cybersio" element={<HomeRoute aiSocOnlyMode={aiSocOnlyMode} />} />
-            <Route path="/cybersio/ai-soc" element={<AiSocDashboard />} />
+            <Route path="/cybersio/ai-soc/" element={<AiSocDashboard />} />
+            <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
             {!aiSocOnlyMode && (
               <>
                 <Route path="/cybersio/auditlogs" element={<AuditLogs />} />
+                <Route path="/cybersio/reports" element={<GenerateReport />} />
+                <Route path="/cybersio/reports/scheduled" element={<ScheduledReports />} />
+                <Route path="/cybersio/reports/history" element={<ReportHistory />} />
                 <Route path="/cybersio/assets" element={<Assets />} />
                 <Route
                   path="/cybersio/platformAdministration"

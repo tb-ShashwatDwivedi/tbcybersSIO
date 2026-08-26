@@ -131,7 +131,6 @@ const verifyToken = async (req, res, next) => {
     await touchUserSession(userId, sessionId, accountType);
 
     attachUserToRequest(decoded, { accountType, userId, sessionId, jwtId });
-    console.log("req.user", req.user);
     
 
     logger.debug("Token verified successfully", {

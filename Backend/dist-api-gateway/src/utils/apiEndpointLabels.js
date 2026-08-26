@@ -134,6 +134,38 @@ const ENDPOINT_LABELS = {
   // 'PUT /api/': 'API Update',
   // 'PATCH /api/': 'API Patch',
   // 'DELETE /api/': 'API Delete',
+
+  // network inventory
+  "POST /tbsiem/host-name":"Add network source ",
+  "PUT /tbsiem/host-name":"Update network source ",
+  "DELETE /tbsiem/host-name":"DELTE network source ",
+  "POST /tbsiem/host-name/bulk-import":"Bulk import network source",
+  "GET /tbsiem/host-name/export":"Export network source",
+  "GET /tbsiem/ESMV/agent Sources/download" : "Source Report",
+
+  "GET /tbsiem/ESMV/agentSources/download" : "Source Report",
+  "GET /tbsiem/host-name/export": "Export network source",
+
+
+  //tbsiem policy 
+  "PUT /tbsiem/event-forwarding/policy": "Update Event Forwarding Policy",
+  "DELETE /tbsiem/event-forwarding/policy": "Delete Event Forwarding Policy",
+  "POST /tbsiem/event-forwarding/policy": "Create Event Forwarding Policy",
+
+  "POST /syslog/index-management/indices/:id/close": "Policy close",
+  "POST /syslog/index-management/apply-policy": "Policy applied",
+  // "POST /syslog/index-management/indices/:id/open": "Policy open",
+  "POST /syslog/index-management/indices/:id/open": "Index open",
+  "POST /syslog/index-management/indices/:id/close": "Index close",
+  "POST /syslog/index-management/indices/:id/remove": "Index remove",
+  "POST /syslog/index-management/indices/:id/remove-policy": "Policy remove",
+ 
+  "POST /syslog/index-management": "Policy create",
+  
+ 
+  "PUT /syslog/index-management/:id": "Policy update",
+  "DELETE /syslog/index-management/:id": "Policy Delete",
+
 }
 module.exports = {
   ENDPOINT_LABELS

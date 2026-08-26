@@ -218,6 +218,8 @@ pipeline {
                                 
                                 cp -r Backend/${service}/dist ${versionFolder}/
                                 cp Backend/${service}/Dockerfile ${versionFolder}/ 2>/dev/null || true
+                                cp Backend/${service}/system-packages.txt ${versionFolder}/ 2>/dev/null || true
+                                cp Backend/${service}/package*.json ${versionFolder}/ 2>/dev/null || true
                             """
                         }
                     }

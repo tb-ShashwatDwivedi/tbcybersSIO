@@ -27,7 +27,6 @@ const auditMiddleware = ({
 } = {}) => {
     console.log("auditMiddleware:::::::tt",productId, serviceName);
     return (req, res, next) => {
-        console.log("req.ip:::::::",req.ip);
        
 
         const start = Date.now();
@@ -58,7 +57,7 @@ const auditMiddleware = ({
 
                 const isGet = req.method === "GET";
                 const pathStr = (req.originalUrl || req.path || "").toLowerCase();
-                const isDownloadGet = isGet && pathStr.includes("download");
+                const isDownloadGet = isGet && (pathStr.includes("download") || pathStr.includes("export"));
 
                 // For GET, only log download-style endpoints
                 if (isGet && !isDownloadGet) {

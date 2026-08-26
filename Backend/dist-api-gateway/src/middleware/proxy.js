@@ -28,6 +28,7 @@ const createProxy = (routeConfig) => {
         secure: routeConfig.secure || false,
         timeout: config.services[serviceName]?.timeout || 5000,
         pathRewrite: routeConfig.pathRewrite || {},
+        logLevel: 'silent',
         // Handle self-signed certificates for HTTPS services
         ...(serviceUrl.startsWith('https://') && {
           agent: require('https').globalAgent,

@@ -42,10 +42,33 @@ export const getNacNodeData = async (ip, apiPath, params = {}) => {
   return response?.data?.data ?? response?.data ?? null;
 };
 
+/** True when pagination carries list meta (not an empty `{}` from dashboard APIs). */
+function hasPaginationMeta(pagination) {
+  if (pagination == null || typeof pagination !== 'object' || Array.isArray(pagination)) {
+    return false;
+  }
+  return (
+    pagination.page != null
+    || pagination.limit != null
+    || pagination.total != null
+    || pagination.totalPages != null
+    || pagination.offset != null
+    || pagination.size != null
+    || pagination.count != null
+  );
+}
+
 export const getData = async (apiUrl, params = {}) => {
     const backend = await getBackendAPI();
     const response = await api.get(`${backend}${apiUrl}`, { params });
-    return response?.data?.data || response?.data || null;
+    const body = response?.data;
+    if (!body) return null;
+    // Keep full envelope when list pagination meta is present: { success, data, pagination }
+    // Empty `pagination: {}` (common on SIEM dashboard endpoints) must not block unwrapping `data`.
+    if (hasPaginationMeta(body.pagination)) {
+      return body;
+    }
+    return body.data ?? body;
 }
 
 export const postData = async (apiUrl, payload = {}, headers = {}) => {
@@ -57,6 +80,12 @@ export const postData = async (apiUrl, payload = {}, headers = {}) => {
 export const deleteData = async (apiUrl, payload = {}, headers = {}) => {
     const backend = await getBackendAPI();
     const response = await api.delete(`${backend}${apiUrl}`, { data: payload, headers });
+    return response?.data?.data ?? response?.data ?? null;
+}
+
+export const putData = async (apiUrl, payload = {}, headers = {}) => {
+    const backend = await getBackendAPI();
+    const response = await api.put(`${backend}${apiUrl}`, payload, { headers });
     return response?.data?.data ?? response?.data ?? null;
 }
 
