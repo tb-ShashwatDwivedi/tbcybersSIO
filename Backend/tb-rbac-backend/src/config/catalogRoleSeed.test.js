@@ -25,7 +25,7 @@ describe('catalog role seed', () => {
       { label: 'tbpam', value: 'tbpam' },
     ]);
     await database.query(
-      `UPDATE roles SET product = $1::jsonb WHERE role_name = 'tbiam-admin'`,
+      `UPDATE rbac_roles SET product = $1::jsonb WHERE role_name = 'tbiam-admin'`,
       [customProducts],
       { isWrite: true }
     );
@@ -38,7 +38,7 @@ describe('catalog role seed', () => {
 
   it('does not overwrite tbiam-admin product when initializeSchema runs again', async () => {
     await database.query(
-      `UPDATE roles SET product = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE role_name = 'tbiam-admin'`,
+      `UPDATE rbac_roles SET product = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE role_name = 'tbiam-admin'`,
       [customProducts],
       { isWrite: true }
     );
@@ -53,7 +53,7 @@ describe('catalog role seed', () => {
     const permRows = await database.query(
       `
         SELECT p.permission_name
-        FROM roles r
+        FROM rbac_roles r
         INNER JOIN role_perms_mappings rpm ON rpm.role_id = r.id
         INNER JOIN permissions p ON p.id = rpm.perm_id
         WHERE r.role_name = 'tbiam-admin'

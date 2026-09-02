@@ -632,7 +632,7 @@ class AuthorizationService {
       if (meta.product && meta.product.length > 0) {
         await database.query(
           `
-            UPDATE roles
+            UPDATE rbac_roles
             SET product = $1::jsonb
             WHERE role_name = $2
               AND (

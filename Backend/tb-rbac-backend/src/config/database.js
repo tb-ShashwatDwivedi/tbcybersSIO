@@ -94,9 +94,68 @@ class Database {
         CREATE INDEX IF NOT EXISTS idx_casbin_abac_rule_v0 ON casbin_abac_rule(v0);
       `);
 
-      // Create roles table for extended role management
+      // Migrate legacy `roles` → `rbac_roles` (RBAC service DB only; never drop referenced tables)
       await client.query(`
-        CREATE TABLE IF NOT EXISTS roles (
+        DO $$
+        DECLARE
+          roles_exists boolean;
+          rbac_roles_exists boolean;
+          rbac_roles_has_id boolean;
+          rbac_roles_has_fks boolean;
+          roles_has_fks boolean;
+        BEGIN
+          SELECT EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'roles'
+          ) INTO roles_exists;
+
+          SELECT EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'rbac_roles'
+          ) INTO rbac_roles_exists;
+
+          IF NOT rbac_roles_exists AND roles_exists THEN
+            ALTER TABLE roles RENAME TO rbac_roles;
+            RETURN;
+          END IF;
+
+          IF NOT (roles_exists AND rbac_roles_exists) THEN
+            RETURN;
+          END IF;
+
+          SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'rbac_roles' AND column_name = 'id'
+          ) INTO rbac_roles_has_id;
+
+          SELECT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE confrelid = 'public.rbac_roles'::regclass
+          ) INTO rbac_roles_has_fks;
+
+          SELECT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE confrelid = 'public.roles'::regclass
+          ) INTO roles_has_fks;
+
+          -- RBAC service schema: rbac_roles(id) is canonical — remove duplicate roles if unused
+          IF rbac_roles_has_id AND rbac_roles_has_fks THEN
+            IF NOT roles_has_fks THEN
+              DROP TABLE roles;
+            END IF;
+            RETURN;
+          END IF;
+
+          -- Broken partial migration: empty rbac_roles, real data still in roles
+          IF rbac_roles_has_id AND NOT rbac_roles_has_fks THEN
+            DROP TABLE rbac_roles;
+            ALTER TABLE roles RENAME TO rbac_roles;
+          END IF;
+        END $$;
+      `);
+
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS rbac_roles (
           id SERIAL PRIMARY KEY,
           role_name VARCHAR(255) UNIQUE NOT NULL,
           product JSONB,
@@ -105,7 +164,7 @@ class Database {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
-      ` );
+      `);
 
       //CREATE PERMISSION SCHEMA
       await client.query( 
@@ -121,7 +180,7 @@ class Database {
       // Map catalog permissions to roles (by role id and permission id)
       await client.query(`
         CREATE TABLE IF NOT EXISTS role_perms_mappings (
-          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          role_id INT NOT NULL REFERENCES rbac_roles(id) ON DELETE CASCADE,
           perm_id INT NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (role_id, perm_id)
@@ -137,7 +196,7 @@ class Database {
         CREATE TABLE IF NOT EXISTS external_user_role_mappings (
           id SERIAL PRIMARY KEY,
           external_user_id VARCHAR(512) NOT NULL,
-          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          role_id INT NOT NULL REFERENCES rbac_roles(id) ON DELETE CASCADE,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (external_user_id, role_id)
         )
@@ -159,7 +218,7 @@ class Database {
           realm VARCHAR(255) NOT NULL,
           keycloak_id VARCHAR(255),
           username VARCHAR(255),
-          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          role_id INT NOT NULL REFERENCES rbac_roles(id) ON DELETE CASCADE,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (realm, sso_user_id, role_id)
         )
@@ -198,13 +257,13 @@ class Database {
 
       // Create indexes for roles table
       await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_roles_role_name ON roles(role_name);
+        CREATE INDEX IF NOT EXISTS idx_roles_role_name ON rbac_roles(role_name);
       `);
       await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_roles_product ON roles USING GIN (product);
+        CREATE INDEX IF NOT EXISTS idx_roles_product ON rbac_roles USING GIN (product);
       `);
       await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_roles_status ON roles(status);
+        CREATE INDEX IF NOT EXISTS idx_roles_status ON rbac_roles(status);
       `);
 
       // Create audit log table for tracking permission changes
@@ -260,7 +319,7 @@ class Database {
       await client.query(`
         INSERT INTO role_perms_mappings (role_id, perm_id)
         SELECT r.id, p.id
-        FROM roles r
+        FROM rbac_roles r
         INNER JOIN permissions p ON p.permission_name = 'cyb.user'
         WHERE r.role_name = 'tbpamadmin'
         ON CONFLICT (role_id, perm_id) DO NOTHING
@@ -283,7 +342,7 @@ class Database {
       await client.query(`
         INSERT INTO role_perms_mappings (role_id, perm_id)
         SELECT r.id, p.id
-        FROM roles r
+        FROM rbac_roles r
         INNER JOIN permissions p ON (
           (r.role_name = 'tbiam-admin' AND p.permission_name IN ('tbiam.admin', 'cyb.admin'))
           OR (r.role_name = 'tbiam-manager' AND p.permission_name = 'tbiam.manager')
@@ -300,7 +359,7 @@ class Database {
       // CyberSIO platform roles (Add User UI / dropdown-roles)
       const cybersioProduct = JSON.stringify([{ label: 'cybersio', value: 'cybersio' }]);
       await client.query(`
-        INSERT INTO roles (role_name, product, status, description)
+        INSERT INTO rbac_roles (role_name, product, status, description)
         VALUES
           ('admin', $1::jsonb, 'active', 'CyberSIO platform admin'),
           ('user', $1::jsonb, 'active', 'CyberSIO platform user'),
@@ -392,7 +451,7 @@ class Database {
   async seedCatalogRoleRow(client, { roleName, status, description, defaultProduct }) {
     await client.query(
       `
-        INSERT INTO roles (role_name, status, description)
+        INSERT INTO rbac_roles (role_name, status, description)
         VALUES ($1, $2, $3)
         ON CONFLICT (role_name) DO NOTHING
       `,
@@ -403,7 +462,7 @@ class Database {
 
     await client.query(
       `
-        UPDATE roles
+        UPDATE rbac_roles
         SET product = $1::jsonb
         WHERE role_name = $2
           AND (
@@ -426,7 +485,7 @@ class Database {
       await dbClient.query(`
         INSERT INTO role_perms_mappings (role_id, perm_id)
         SELECT r.id, p.id
-        FROM roles r
+        FROM rbac_roles r
         INNER JOIN permissions p ON p.permission_name IN ('tbiam.admin', 'cyb.admin')
         WHERE r.role_name = 'tbiam-admin'
         ON CONFLICT (role_id, perm_id) DO NOTHING
@@ -631,7 +690,7 @@ class Database {
       }
 
       const result = await this.query(`
-        INSERT INTO roles (role_name, product, status, description)
+        INSERT INTO rbac_roles (role_name, product, status, description)
         VALUES ($1, $2, $3, $4)
         RETURNING *
       `, [roleName, productArray ? JSON.stringify(productArray) : null, status, description], { isWrite: true });
@@ -649,7 +708,7 @@ class Database {
   async getRole(roleName) {
     try {
       const result = await this.query(`
-        SELECT * FROM roles WHERE role_name = $1
+        SELECT * FROM rbac_roles WHERE role_name = $1
       `, [roleName], { readFromPrimary: true });
       
       // Product field is already parsed by PostgreSQL JSONB type
@@ -664,7 +723,7 @@ class Database {
 
   async getAllRoles(filters = {}) {
     try {
-      let query = 'SELECT * FROM roles';
+      let query = 'SELECT * FROM rbac_roles';
       let params = [];
       let whereConditions = [];
       let paramIndex = 1;
@@ -757,7 +816,7 @@ class Database {
       params.push(roleName);
 
       const result = await this.query(`
-        UPDATE roles 
+        UPDATE rbac_roles 
         SET ${setClause.join(', ')}
         WHERE role_name = $${paramIndex}
         RETURNING *
@@ -776,7 +835,7 @@ class Database {
   async deleteRole(roleName) {
     try {
       const result = await this.query(`
-        DELETE FROM roles WHERE role_name = $1 RETURNING *
+        DELETE FROM rbac_roles WHERE role_name = $1 RETURNING *
       `, [roleName], { isWrite: true });
       return result.rows[0] || null;
     } catch (error) {
@@ -788,7 +847,7 @@ class Database {
   async getRoleById(roleId) {
     try {
       const result = await this.query(`
-        SELECT * FROM roles WHERE id = $1
+        SELECT * FROM rbac_roles WHERE id = $1
       `, [roleId], { readFromPrimary: true });
       return result.rows[0] || null;
     } catch (error) {
@@ -800,7 +859,7 @@ class Database {
   async getRoleByNameInsensitive(roleName) {
     try {
       const result = await this.query(
-        `SELECT * FROM roles WHERE LOWER(role_name) = LOWER($1) LIMIT 1`,
+        `SELECT * FROM rbac_roles WHERE LOWER(role_name) = LOWER($1) LIMIT 1`,
         [roleName],
         { readFromPrimary: true }
       );
@@ -1006,7 +1065,7 @@ class Database {
         SELECT m.id AS mapping_id, m.external_user_id, m.role_id, m.created_at,
                r.role_name, r.status, r.description
         FROM external_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         WHERE m.external_user_id = $1
         ORDER BY r.role_name
       `,
@@ -1034,7 +1093,7 @@ class Database {
           p.permission_name,
           p.description AS permission_description
         FROM external_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         LEFT JOIN role_perms_mappings rpm ON rpm.role_id = r.id
         LEFT JOIN permissions p ON p.id = rpm.perm_id
         WHERE m.external_user_id = $1
@@ -1064,7 +1123,7 @@ class Database {
         SELECT m.id, m.external_user_id, m.role_id, m.created_at,
                r.role_name, r.status AS role_status, r.description AS role_description
         FROM external_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         WHERE m.id = $1
       `,
       [id]
@@ -1093,7 +1152,7 @@ class Database {
       SELECT m.id, m.external_user_id, m.role_id, m.created_at,
              r.role_name, r.status AS role_status, r.description AS role_description
       FROM external_user_role_mappings m
-      INNER JOIN roles r ON r.id = m.role_id
+      INNER JOIN rbac_roles r ON r.id = m.role_id
     `;
     if (where.length) sql += ` WHERE ${where.join(' AND ')}`;
     sql += ` ORDER BY m.created_at DESC, m.id DESC LIMIT $${i++} OFFSET $${i++}`;
@@ -1178,7 +1237,7 @@ class Database {
         SELECT m.id, m.sso_user_id, m.realm, m.keycloak_id, m.username, m.role_id, m.created_at,
                r.role_name, r.status AS role_status, r.description AS role_description
         FROM sso_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         ${whereSql}
         ORDER BY m.created_at DESC
         LIMIT $${i++} OFFSET $${i++}
@@ -1207,7 +1266,7 @@ class Database {
           p.permission_name,
           p.description AS permission_description
         FROM sso_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         LEFT JOIN role_perms_mappings rpm ON rpm.role_id = r.id
         LEFT JOIN permissions p ON p.id = rpm.perm_id
         WHERE m.sso_user_id = $1 AND m.realm = $2
