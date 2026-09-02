@@ -71,14 +71,14 @@ const Popup = ({
 
     return (
         <>
-            {/* Backdrop */}
+            {/* Above layout header (z-50) so the dim covers Threat Management bar */}
             <div 
-                className="fixed inset-0 bg-black/50  z-40 transition-opacity duration-200" 
+                className="fixed inset-0 bg-black/50 z-[100] transition-opacity duration-200" 
                 onClick={onClose}
             />
             
             {/* Popup */}
-            <div className={`fixed z-50 ${getPositionClasses()} ${className}`} {...props}>
+            <div className={`fixed z-[110] ${getPositionClasses()} ${className}`} {...props}>
                 <div
                     ref={popupRef}
                     className={`${width} ${height} theme-bg-primary theme-border-primary border rounded-lg shadow-xl overflow-hidden flex flex-col`}

@@ -1,5 +1,4 @@
 import Axios from "axios";
-import * as ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import CryptoJS from "crypto-js";
 
@@ -78,7 +77,8 @@ export const getInterfaceDataChatYAxisLabel = (values) => {
   }
 };
 
-export const generateReport = (data) => {
+export const generateReport = async (data) => {
+  const ExcelJS = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   for (let i = 0; i < data.interface_data.length; i++) {
     const worksheet_overall = workbook.addWorksheet(
@@ -100,10 +100,9 @@ export const generateReport = (data) => {
       worksheet_overall.addRow(node); // Add data in worksheet
     });
   }
-  workbook.xlsx.writeBuffer().then(function (buffer) {
-    const blob = new Blob([buffer], { type: "applicationi/xlsx" });
-    saveAs(blob, `${data.interface_name} Report.xlsx`);
-  });
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: "applicationi/xlsx" });
+  saveAs(blob, `${data.interface_name} Report.xlsx`);
 };
 
 export const CapitalizeFirstLetter = (str) => {
