@@ -304,7 +304,7 @@ const Table = forwardRef(({
     
       // Handle different response formats (support both response.data.logs and response.data.data.logs)
       let fetchedData = responseDataKey
-        ? (response.data?.[responseDataKey] ?? response.data?.data?.[responseDataKey] ?? [])
+        ? response.data?.data?.[responseDataKey] ?? (response.data?.[responseDataKey] ?? [])
         : response.data?.data || response.data || [];
 
       // Convert object to array if needed (handle PAM API response format)
