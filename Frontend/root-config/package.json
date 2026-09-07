@@ -17,7 +17,6 @@
     "@babel/eslint-parser": "^7.23.3",
     "@babel/plugin-transform-runtime": "^7.23.3",
     "@babel/preset-env": "^7.23.3",
-    "@babel/runtime": "^7.23.3",
     "concurrently": "^6.2.1",
     "copy-webpack-plugin": "^13.0.1",
     "cross-env": "^7.0.3",
@@ -31,9 +30,9 @@
     "jest-cli": "^27.5.1",
     "prettier": "^2.3.2",
     "pretty-quick": "^3.1.1",
-    "scheduler": "0.23.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "scheduler": "0.23.2",
     "serve": "^13.0.0",
     "webpack": "^5.89.0",
     "webpack-cli": "^4.10.0",
@@ -42,10 +41,15 @@
     "webpack-merge": "^5.8.0"
   },
   "dependencies": {
+    "@babel/runtime": "^7.23.3",
     "@types/jest": "^27.0.1",
     "@types/systemjs": "^6.1.1",
     "dotenv": "^17.2.1",
+    "regenerator-runtime": "^0.14.1",
     "single-spa": "^5.9.3",
     "single-spa-layout": "^1.6.0"
+  },
+  "overrides": {
+    "standalone-single-spa-webpack-plugin": "5.0.0"
   }
 }

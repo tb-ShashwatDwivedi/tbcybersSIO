@@ -1,6 +1,8 @@
 // Anything exported from this file is importable by other in-browser modules.
 // export function publicApiFunction() {}
 
+import "regenerator-runtime/runtime";
+
 // Import CSS to ensure styles are loaded
 import "./index.css";
 import "./styles/responsive.css";

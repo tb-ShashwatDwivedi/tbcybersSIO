@@ -24,8 +24,12 @@ export default function Layout({
   onAddTeam,
   showVersionsFooter = false,
   version,
+  /** When true, main content has no padding (full-bleed). Default: padded via rp-main-pad. */
+  overlay = false,
+  /** @deprecated use `overlay` */
   isOverlay = false,
 }) {
+  const noMainPad = Boolean(overlay || isOverlay);
   const [isChatBot, setIsChatBot] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
@@ -95,7 +99,9 @@ export default function Layout({
           />
           <main id="scroll-container" className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
             <div
-              className={`${isOverlay ? "" : "rp-main-pad"} min-h-full bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-700`}
+              data-testid="layout-main-inner"
+              data-overlay={noMainPad ? "true" : "false"}
+              className={`${noMainPad ? "" : "rp-main-pad"} min-h-full bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-700`}
             >
               {children}
             </div>

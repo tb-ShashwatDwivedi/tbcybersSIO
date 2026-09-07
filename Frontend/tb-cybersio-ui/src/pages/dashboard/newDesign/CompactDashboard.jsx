@@ -42,7 +42,7 @@ function CompactDashboard() {
   }));
 
   return (
-    <div className="-m-6 -mt-7 px-3 pt-0 pb-1 space-y-1 [&&_.accordion]:gap-1 [&&_.accordion]:!h-auto [&&_.accordion_.mb-4]:!mb-0.5 [&&_.accordion_button]:!px-2.5 [&&_.accordion_button]:!py-0.5 [&&_.accordion_button]:!text-xs">
+    <div className="space-y-1 [&&_.accordion]:gap-1 [&&_.accordion]:!h-auto [&&_.accordion_.mb-4]:!mb-0.5 [&&_.accordion_button]:!px-2.5 [&&_.accordion_button]:!py-0.5 [&&_.accordion_button]:!text-xs">
       <style>
         {`
           .accordion button {

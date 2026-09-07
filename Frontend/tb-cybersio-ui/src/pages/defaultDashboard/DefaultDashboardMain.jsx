@@ -40,7 +40,7 @@ function DefaultDashboardInner() {
   );
 
   return (
-    <div className="-m-6 -mt-3 px-3 pt-0 pb-2 max-w-[1920px] mx-auto space-y-3">
+    <div className="max-w-[1920px] mx-auto space-y-3">
       <header className="mb-0.5 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h1 className="text-base font-semibold leading-tight theme-text-primary">CyberSio</h1>
