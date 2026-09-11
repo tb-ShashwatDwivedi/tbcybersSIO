@@ -95,64 +95,64 @@ class Database {
       `);
 
       // Migrate legacy `roles` → `rbac_roles` (RBAC service DB only; never drop referenced tables)
-      await client.query(`
-        DO $$
-        DECLARE
-          roles_exists boolean;
-          rbac_roles_exists boolean;
-          rbac_roles_has_id boolean;
-          rbac_roles_has_fks boolean;
-          roles_has_fks boolean;
-        BEGIN
-          SELECT EXISTS (
-            SELECT 1 FROM information_schema.tables
-            WHERE table_schema = 'public' AND table_name = 'roles'
-          ) INTO roles_exists;
+      // await client.query(`
+      //   DO $$
+      //   DECLARE
+      //     roles_exists boolean;
+      //     rbac_roles_exists boolean;
+      //     rbac_roles_has_id boolean;
+      //     rbac_roles_has_fks boolean;
+      //     roles_has_fks boolean;
+      //   BEGIN
+      //     SELECT EXISTS (
+      //       SELECT 1 FROM information_schema.tables
+      //       WHERE table_schema = 'public' AND table_name = 'roles'
+      //     ) INTO roles_exists;
 
-          SELECT EXISTS (
-            SELECT 1 FROM information_schema.tables
-            WHERE table_schema = 'public' AND table_name = 'rbac_roles'
-          ) INTO rbac_roles_exists;
+      //     SELECT EXISTS (
+      //       SELECT 1 FROM information_schema.tables
+      //       WHERE table_schema = 'public' AND table_name = 'rbac_roles'
+      //     ) INTO rbac_roles_exists;
 
-          IF NOT rbac_roles_exists AND roles_exists THEN
-            ALTER TABLE roles RENAME TO rbac_roles;
-            RETURN;
-          END IF;
+      //     IF NOT rbac_roles_exists AND roles_exists THEN
+      //       ALTER TABLE roles RENAME TO rbac_roles;
+      //       RETURN;
+      //     END IF;
 
-          IF NOT (roles_exists AND rbac_roles_exists) THEN
-            RETURN;
-          END IF;
+      //     IF NOT (roles_exists AND rbac_roles_exists) THEN
+      //       RETURN;
+      //     END IF;
 
-          SELECT EXISTS (
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'rbac_roles' AND column_name = 'id'
-          ) INTO rbac_roles_has_id;
+      //     SELECT EXISTS (
+      //       SELECT 1 FROM information_schema.columns
+      //       WHERE table_schema = 'public' AND table_name = 'rbac_roles' AND column_name = 'id'
+      //     ) INTO rbac_roles_has_id;
 
-          SELECT EXISTS (
-            SELECT 1 FROM pg_constraint
-            WHERE confrelid = 'public.rbac_roles'::regclass
-          ) INTO rbac_roles_has_fks;
+      //     SELECT EXISTS (
+      //       SELECT 1 FROM pg_constraint
+      //       WHERE confrelid = 'public.rbac_roles'::regclass
+      //     ) INTO rbac_roles_has_fks;
 
-          SELECT EXISTS (
-            SELECT 1 FROM pg_constraint
-            WHERE confrelid = 'public.roles'::regclass
-          ) INTO roles_has_fks;
+      //     SELECT EXISTS (
+      //       SELECT 1 FROM pg_constraint
+      //       WHERE confrelid = 'public.roles'::regclass
+      //     ) INTO roles_has_fks;
 
-          -- RBAC service schema: rbac_roles(id) is canonical — remove duplicate roles if unused
-          IF rbac_roles_has_id AND rbac_roles_has_fks THEN
-            IF NOT roles_has_fks THEN
-              DROP TABLE roles;
-            END IF;
-            RETURN;
-          END IF;
+      //     -- RBAC service schema: rbac_roles(id) is canonical — remove duplicate roles if unused
+      //     IF rbac_roles_has_id AND rbac_roles_has_fks THEN
+      //       IF NOT roles_has_fks THEN
+      //         DROP TABLE roles;
+      //       END IF;
+      //       RETURN;
+      //     END IF;
 
-          -- Broken partial migration: empty rbac_roles, real data still in roles
-          IF rbac_roles_has_id AND NOT rbac_roles_has_fks THEN
-            DROP TABLE rbac_roles;
-            ALTER TABLE roles RENAME TO rbac_roles;
-          END IF;
-        END $$;
-      `);
+      //     -- Broken partial migration: empty rbac_roles, real data still in roles
+      //     IF rbac_roles_has_id AND NOT rbac_roles_has_fks THEN
+      //       DROP TABLE rbac_roles;
+      //       ALTER TABLE roles RENAME TO rbac_roles;
+      //     END IF;
+      //   END $$;
+      // `);
 
       await client.query(`
         CREATE TABLE IF NOT EXISTS rbac_roles (
