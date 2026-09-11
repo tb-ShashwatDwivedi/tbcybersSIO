@@ -128,10 +128,16 @@ const verifyToken = async (req, res, next) => {
       });
     }
 
-    await touchUserSession(userId, sessionId, accountType);
+    // Don't await — last_seen writes have been taking 1–27s and block every
+    // authenticated route (e.g. /api/v1/license/platform-license) as "pending".
+    touchUserSession(userId, sessionId, accountType).catch((err) => {
+      logger.warn("Failed to touch user session", {
+        userId,
+        error: err.message,
+      });
+    });
 
     attachUserToRequest(decoded, { accountType, userId, sessionId, jwtId });
-    
 
     logger.debug("Token verified successfully", {
       userId: req.user.userId,

@@ -26,6 +26,7 @@ const startLicenseCron=require('./utils/licenseEngine');
 const logger = require('./utils/logger');
 const routes = require('./routes');
 const swaggerRoutes = require('./routes/swagger');
+const internalTbpamRoutes = require('./routes/internalTbpam');
 const { createRouteProxies } = require('./middleware/proxy');
 const { initializeServiceDiscovery } = require('./services/ServiceDiscovery');
 const { 
@@ -173,6 +174,7 @@ app.get('/cybersio/version', (req, res) => {
 
 // OpenAPI documentation (UI + JSON spec)
 app.use('/api/docs', swaggerRoutes);
+app.use('/api/internal/tbpam', internalTbpamRoutes);
 
 // Gateway routes
 app.use('', routes);

@@ -68,4 +68,23 @@ describe("Layout responsive drawer", () => {
     );
     expect(screen.getByTestId("sidebar-open")).toHaveTextContent("false");
   });
+
+  it("applies main padding by default and skips it when overlay is set", () => {
+    const { rerender } = render(
+      <Layout currentPath="/pam" navigation={[]}>
+        <div>child</div>
+      </Layout>
+    );
+    const inner = screen.getByTestId("layout-main-inner");
+    expect(inner).toHaveClass("rp-main-pad");
+    expect(inner).toHaveAttribute("data-overlay", "false");
+
+    rerender(
+      <Layout currentPath="/pam" navigation={[]} overlay>
+        <div>child</div>
+      </Layout>
+    );
+    expect(screen.getByTestId("layout-main-inner")).not.toHaveClass("rp-main-pad");
+    expect(screen.getByTestId("layout-main-inner")).toHaveAttribute("data-overlay", "true");
+  });
 });

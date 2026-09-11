@@ -32,6 +32,7 @@ const mfaService = require('../modules/mfa/mfa.service');
 const tbiamIntegration = require('./tbiamIntegration');
 const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
+const { isTbpamPeerConfigured, tbpamInternalRequest, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -210,7 +211,9 @@ const formatUser = (user) => ({
 
 const formatUserBasic = (user) => ({
   user_id: user.user_id,
+  user_name: user.user_name,
   user_email: user.user_email,
+  email: user.user_email,
   created_at: user.created_at
 });
 
@@ -1975,14 +1978,7 @@ const registerUser = async (userData) => {
       admin_id
     } = userData;
 
-    // Keep TBPAM identity in sync with local user registration flow.
-    await createTbpamUserSafe({
-      username,
-      email,
-      password,
-      disabled: user_active_status === false
-    });
-
+    const skipTbpamSync = Boolean(userData?.skipTbpamSync);
 
     // ==============================
     // DEFAULTS
@@ -2020,7 +2016,7 @@ const registerUser = async (userData) => {
     if (policyError) {
       const err = new Error(policyError);
       err.status = 400;
-      throw err5
+      throw err;
     }
 
     // Hash once and only persist the hash in the DB transaction below.
@@ -2133,12 +2129,14 @@ const registerUser = async (userData) => {
 
       await client.query('COMMIT');
 
-      // await createTbpamUserSafe({
-      //   username,
-      //   email,
-      //   password,
-      //   disabled: user_active_status === false
-      // });
+      if (!skipTbpamSync) {
+        await createTbpamUserSafe({
+          username,
+          email,
+          password,
+          disabled: user_active_status === false
+        });
+      }
 
       user.roles = userRoles;
       user.groups = userGroups;
@@ -2720,6 +2718,32 @@ const finalizeUserLogin = async (user, credentials, options = {}) => {
 };
 
 /**
+ * Normalize TBPAM getAuthToken body so finalizeUserLogin always has
+ * tbpamresponse.authToken for the CyberSIO UI localStorage path.
+ */
+const resolveTbpamLoginBundle = (tbpamresponse) => {
+  const authToken = extractTbpamAuthToken(tbpamresponse);
+  if (!authToken) {
+    return { tbpamToken: null, tbpamresponse: tbpamresponse || null };
+  }
+  const normalized =
+    tbpamresponse && typeof tbpamresponse === 'object'
+      ? { ...tbpamresponse, authToken }
+      : { authToken, status: 200 };
+  return { tbpamToken: normalized, tbpamresponse: normalized };
+};
+
+const fetchTbpamLoginBundle = async (credentials) => {
+  const username = credentials.username || credentials.email;
+  const tbpamresponse = await getTbpamToken(username, credentials.password, {
+    guacTotp: credentials.guacTotp,
+    forwardedFor: credentials.tbpamForwardedFor,
+    nonFatal: true
+  });
+  return resolveTbpamLoginBundle(tbpamresponse);
+};
+
+/**
  * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
  */
 const loginLdapUser = async (credentials) => {
@@ -2737,17 +2761,23 @@ const loginLdapUser = async (credentials) => {
     email: credentials.email
   });
 
-  const mfaBlock = await gateMfaIfRequired(user, credentials, { useLdap: true });
+  const { tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials);
+
+  const mfaBlock = await gateMfaIfRequired(user, credentials, {
+    useLdap: true,
+    tbpamToken,
+    tbpamresponse,
+  });
   if (mfaBlock) {
     return mfaBlock;
   }
 
-  return finalizeUserLogin(user, credentials, { useLdap: true });
+  return finalizeUserLogin(user, credentials, { useLdap: true, tbpamToken, tbpamresponse });
 };
 
 const loginUser = async (credentials) => {
   try {
-    const { username, password, useLdap, guacTotp, tbpamForwardedFor } = credentials;
+    const { username, password, useLdap } = credentials;
     let user;
     let tbpamToken = null;
     let tbpamresponse = null;
@@ -2757,18 +2787,7 @@ const loginUser = async (credentials) => {
     }
 
     {
-
-      tbpamresponse = await getTbpamToken(username, password, {
-        guacTotp,
-        forwardedFor: tbpamForwardedFor,
-        nonFatal: true
-      });
-      console.log('tbpamresponse in loginUser>>>>>>>', tbpamresponse);
-      if (tbpamresponse?.status === 200) {
-        tbpamToken = tbpamresponse.data ?? tbpamresponse;
-      } else if (tbpamresponse?.authToken) {
-        tbpamToken = tbpamresponse;
-      }
+      ({ tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials));
 
       const userResult = await query(
         `SELECT 
@@ -3141,6 +3160,12 @@ const changePassword = async (token, oldPassword, newPassword) => {
 
     logger.info('Password changed successfully', { userId });
 
+    await updateTbpamUserPasswordSafe({
+      username: user.user_name,
+      password: newPassword,
+      email: user.user_email,
+    });
+
     return { message: 'Password changed successfully', user: { user_id: userId } };
   } catch (error) {
     logger.error('Failed to change password', { error: error.message });
@@ -3160,7 +3185,7 @@ const getUserBasicInfoByUsername = async (username) => {
   let userResult;
   try {
     userResult = await query(
-      `SELECT user_id, user_email, created_at
+      `SELECT user_id, user_name, user_email, created_at
        FROM users
        WHERE user_name = $1 AND is_deleted = false
        LIMIT 1`,
@@ -3227,7 +3252,9 @@ const updateUserByUsername = async (username, userData = {}) => {
     if (userData.password !== undefined) mergedData.password = userData.password;
     if (userData.roles !== undefined) mergedData.roles = userData.roles;
 
-    return updateUser(existing.user_id, mergedData, null);
+    return updateUser(existing.user_id, mergedData, null, {
+      skipTbpamSync: Boolean(userData.skipTbpamSync),
+    });
   } catch (error) {
     if (error.status) throw error;
     logger.error('Failed to update user by username', {
@@ -3390,28 +3417,8 @@ const fetchRbacCatalogSsoUserProfile = async (ssoUserId, realm) => {
   return response.data;
 };
 
-const resolveTbpamServiceBaseUrl = () => {
-  const raw = (process.env.TBPAM_SERVICE_URL || 'https://192.168.0.19:4002').trim();
-  if (!raw) return 'https://192.168.0.19:4002';
-
-  if (raw.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return String(parsed[0]).trim().replace(/\/+$/, '');
-      }
-    } catch (e) {
-      logger.warn('Failed to parse TBPAM_SERVICE_URL JSON array', { error: e.message });
-    }
-  }
-
-  if (raw.includes(',')) {
-    const first = raw.split(',')[0].trim();
-    if (first) return first.replace(/\/+$/, '');
-  }
-
-  return raw.replace(/\/+$/, '');
-};
+const resolveTbpamServiceBaseUrlForAuth = () =>
+  resolveTbpamServiceBaseUrl('https://192.168.0.19:4002');
 
 /** First client IP from X-Forwarded-For; strips ::ffff: IPv4-mapped prefix. */
 const normalizeForwardedFor = (forwardedFor) => {
@@ -3471,62 +3478,38 @@ const getTbpamAuthHeaders = async () => {
 };
 
 /**
- * Best-effort TBPAM user provisioning via gateway POST /v1/tbpam/users.
+ * Best-effort TBPAM user provisioning via HMAC POST /internal/users/upsert.
  * Never throws — registration must succeed even when TBPAM is unavailable.
  */
 const createTbpamUserSafe = async ({ username, password, email, disabled = false }) => {
   if ((process.env.TBPAM_SYNC_ON_REGISTER || 'true').toLowerCase() === 'false') {
     return { synced: false, reason: 'disabled' };
   }
-  console.log("inside createTbpamUserSafe>>>>>>>");
+  if (!isTbpamPeerConfigured()) {
+    return { synced: false, reason: 'peer_not_configured' };
+  }
 
+  const payload = { username, password, email, disabled };
   try {
-    console.log('createTbpamUserSafe>>>>>>>>>>>>>>>');
-    const tbpamUrl = `${resolveTbpamServiceBaseUrl()}/v1/tbpam/users/create`;
-    console.log('tbpamUrl>>>>>>>>>>>>>>>', tbpamUrl);
-    const requestOptions = {
+    const response = await tbpamInternalRequest({
       method: 'POST',
-      url: tbpamUrl,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(await getTbpamAuthHeaders())
-      },
-      data: {
-        username,
-        password,
-        email
-      },
-      timeout: 20000,
-      validateStatus: () => true
-    };
-
-    if (tbpamUrl.startsWith('https://')) {
-      requestOptions.httpsAgent = httpsAgent;
-    }
-
-    const response = await axios(requestOptions);
-    console.log('response in createTbpamUserSafe>>>>>>>', response);
+      path: '/internal/users/upsert',
+      body: payload,
+    });
     if (response.status >= 200 && response.status < 300) {
- 
       logger.info('TBPAM user created during registration', {
         username,
         status: response.status
       });
       return { synced: true, status: response.status, data: response.data };
     }
-   
 
     logger.warn('TBPAM user creation returned non-success status', {
       username,
       status: response.status,
       message: response.data?.message || response.statusText
     });
-    await enqueueTbpamSyncJob('tbpam_create_user', {
-      username,
-      email,
-      password
-    });
+    await enqueueTbpamSyncJob('tbpam_create_user', payload);
     return {
       synced: false,
       reason: 'api_error',
@@ -3538,25 +3521,19 @@ const createTbpamUserSafe = async ({ username, password, email, disabled = false
       username,
       error: error.message
     });
-    await enqueueTbpamSyncJob('tbpam_create_user', {
-      username,
-      email,
-      password
-    });
+    await enqueueTbpamSyncJob('tbpam_create_user', payload);
     return { synced: false, reason: 'exception', error: error.message };
   }
 };
 
-/**
- * Best-effort TBPAM password/email sync via POST /v1/tbpam/users/password.
- * Never throws — user update must succeed even when TBPAM is unavailable.
- */
-const updateTbpamUserPasswordSafe = async ({ username, password ,email}) => {
-  console.log('updateTbpamUserPasswordSafe>>>>>>>>>>>>>>>' , username, password, email);
+const updateTbpamUserPasswordSafe = async ({ username, password, email }) => {
   if ((process.env.TBPAM_SYNC_ON_UPDATE || 'true').toLowerCase() === 'false') {
     return { synced: false, reason: 'disabled' };
   }
-  
+  if (!isTbpamPeerConfigured()) {
+    return { synced: false, reason: 'peer_not_configured' };
+  }
+
   const tbpamUsername = String(username || '').trim();
   if (!tbpamUsername) {
     return { synced: false, reason: 'missing_fields' };
@@ -3564,38 +3541,16 @@ const updateTbpamUserPasswordSafe = async ({ username, password ,email}) => {
 
   const queuePayload = {
     username: tbpamUsername,
-    email: email,
-    password:password
+    email,
+    password
   };
 
   try {
-  
-    const url = `${resolveTbpamServiceBaseUrl()}/v1/tbpam/users/cyb-update`;
-    console.log('url>>>>>>>>>>>>>>>', url);
-    const requestOptions = {
+    const response = await tbpamInternalRequest({
       method: 'POST',
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(await getTbpamAuthHeaders())
-      },
-      data: {
-        username: tbpamUsername,
-        password:password,
-        email:email
-      },
-      timeout: 20000,
-      validateStatus: () => true
-    };
-
-    if (url.startsWith('https://')) {
-      requestOptions.httpsAgent = httpsAgent;
-     
-    }
-
-    const response = await axios(requestOptions);
-    console.log('response>>>>>>>>>>>>>>>', response);
+      path: '/internal/users/upsert',
+      body: queuePayload,
+    });
     if (response.status >= 200 && response.status < 300) {
       logger.info('TBPAM user password updated', {
         username: tbpamUsername,
@@ -3610,7 +3565,6 @@ const updateTbpamUserPasswordSafe = async ({ username, password ,email}) => {
       message: response.data?.message || response.statusText
     });
     await enqueueTbpamSyncJob('tbpam_update_user_password', queuePayload);
-
     return {
       synced: false,
       reason: 'api_error',
@@ -3627,13 +3581,12 @@ const updateTbpamUserPasswordSafe = async ({ username, password ,email}) => {
   }
 };
 
-/**
- * Best-effort TBPAM user removal via DELETE /v1/tbpam/users/by-username.
- * Never throws — user deletion must succeed even when TBPAM is unavailable.
- */
-const deleteTbpamUserSafe = async ({ username, jwtToken }) => {
+const deleteTbpamUserSafe = async ({ username }) => {
   if ((process.env.TBPAM_SYNC_ON_DELETE || 'true').toLowerCase() === 'false') {
     return { synced: false, reason: 'disabled' };
+  }
+  if (!isTbpamPeerConfigured()) {
+    return { synced: false, reason: 'peer_not_configured' };
   }
 
   const tbpamUsername = String(username || '').trim();
@@ -3644,38 +3597,11 @@ const deleteTbpamUserSafe = async ({ username, jwtToken }) => {
   const queuePayload = { username: tbpamUsername };
 
   try {
-    // const tbpamToken = await resolveTbpamAdminToken();
-    // if (!tbpamToken) {
-    //   await enqueueTbpamSyncJob('tbpam_delete_user', queuePayload);
-    //   return { synced: false, reason: 'no_admin_token' };
-    // }
-
-    const url = `${resolveTbpamServiceBaseUrl()}/v1/tbpam/users/by-username`;
-    const headers = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...(await getTbpamAuthHeaders())
-    };
-
-    const bearer = String(jwtToken || '').trim();
-    if (bearer) {
-      headers.Authorization = bearer.startsWith('Bearer ') ? bearer : `Bearer ${bearer}`;
-    }
-
-    const requestOptions = {
+    const response = await tbpamInternalRequest({
       method: 'DELETE',
-      url,
-      headers,
-      data: { username: tbpamUsername },
-      timeout: 20000,
-      validateStatus: () => true
-    };
-
-    if (url.startsWith('https://')) {
-      requestOptions.httpsAgent = httpsAgent;
-    }
-
-    const response = await axios(requestOptions);
+      path: '/internal/users/by-username',
+      body: queuePayload,
+    });
 
     if (response.status >= 200 && response.status < 300) {
       logger.info('TBPAM user deleted', {
@@ -3726,7 +3652,7 @@ const getTbpamToken = async (username, password, options = {}) => {
     throw err;
   }
 
-  const baseUrl = resolveTbpamServiceBaseUrl();
+  const baseUrl = resolveTbpamServiceBaseUrlForAuth();
   const tbpamUrl = `${baseUrl}/v1/tbpam/getAuthToken`;
 
   const params = {
@@ -3833,7 +3759,7 @@ const updateUserStatus = async (userId, status, token) => {
 /**
  * Update user
  */
-const updateUser = async (userId, userData, token) => {
+const updateUser = async (userId, userData, token, options = {}) => {
   const { username, email, password, user_active_status } = userData || {};
   try {
     await query('BEGIN', [], { isWrite: true });
@@ -3956,8 +3882,7 @@ const updateUser = async (userId, userData, token) => {
     await query('COMMIT', [], { isWrite: true });
 
    
-    if (password || email) {
-      console.log('updateTbpamUserPasswordSafe>>>>>>>>>>>>>>>', userResult.rows[0].user_name, password ,email);
+    if (!options.skipTbpamSync && (password || email)) {
       await updateTbpamUserPasswordSafe({
         username: userResult.rows[0].user_name,
         password,
@@ -3992,7 +3917,7 @@ const updateUser = async (userId, userData, token) => {
 /**
  * Delete user
  */
-const deleteUser = async (userId, roles, token) => {
+const deleteUser = async (userId, roles, token, options = {}) => {
   try {
     await query('BEGIN', [], { isWrite: true });
 
@@ -4024,10 +3949,11 @@ const deleteUser = async (userId, roles, token) => {
 
     await query('COMMIT', [], { isWrite: true });
 
-    await deleteTbpamUserSafe({
-      username: result.rows[0].user_name,
-      jwtToken: token
-    });
+    if (!options.skipTbpamSync) {
+      await deleteTbpamUserSafe({
+        username: result.rows[0].user_name,
+      });
+    }
 
     logger.info('User deleted successfully', {
       userId,
@@ -4046,6 +3972,25 @@ const deleteUser = async (userId, roles, token) => {
     });
     throw error;
   }
+};
+
+const deleteUserByUsername = async (username, options = {}) => {
+  const normalized = String(username || '').trim();
+  if (!normalized) {
+    const err = new Error('Username is required');
+    err.status = 400;
+    throw err;
+  }
+  const userResult = await query(
+    `SELECT user_id FROM users WHERE user_name = $1 AND is_deleted = false LIMIT 1`,
+    [normalized]
+  );
+  if (!userResult.rows[0]) {
+    const err = new Error('User not found');
+    err.status = 404;
+    throw err;
+  }
+  return deleteUser(userResult.rows[0].user_id, [], null, options);
 };
 
 
@@ -4190,6 +4135,7 @@ module.exports = {
   updateUserStatus,
   updateUser,
   deleteUser,
+  deleteUserByUsername,
   getCurrentUser,
   // Keycloak SSO functions
   getKeycloakAuthUrl,

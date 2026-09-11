@@ -207,8 +207,8 @@ export default function KpiDrillDownPage() {
     }, [stack.length, navigateTo, handleBackToDashboard]);
 
     return (
-        <div className="-m-6 -mt-3 px-3 pt-0 pb-4 min-h-full w-full theme-text-primary">
-            <header className="sticky top-0 z-40 -mx-3 px-3 py-3 mb-3 backdrop-blur-md theme-bg-primary/80 border-b theme-border-primary">
+        <div className="min-h-full w-full theme-text-primary">
+            <header className="sticky top-0 z-40 py-3 mb-3 backdrop-blur-md theme-bg-primary/80 border-b theme-border-primary">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                         {stack.length > 0 && (

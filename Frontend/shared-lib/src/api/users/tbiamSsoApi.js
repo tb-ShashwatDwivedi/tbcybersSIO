@@ -1,5 +1,6 @@
 import axios from "axios";
 import { fetchConfig } from "../../config";
+import { resolvePamTokenFromLogin } from "../../helper/pamLoginToken";
 import {
   resolveSsoBackendUrl,
   getKeycloakSsoLoginRedirect,
@@ -339,7 +340,7 @@ export function persistTbiamLoginResponse(payload) {
 
   localStorage.setItem("access_token", d.token);
   localStorage.setItem("refresh_token", d.refreshToken || "");
-  localStorage.setItem("pam_token", d.tbpamToken || "");
+  localStorage.setItem("pam_token", resolvePamTokenFromLogin(d));
   localStorage.setItem("keycloakAccessToken", d.keycloakAccessToken || "");
   localStorage.setItem("keycloakRefreshToken", d.keycloakRefreshToken || "");
 

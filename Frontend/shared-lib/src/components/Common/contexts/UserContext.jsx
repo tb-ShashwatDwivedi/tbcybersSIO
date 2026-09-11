@@ -825,6 +825,7 @@ import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
 import { fetchConfig, parseConfiguration } from "../../../config";
 import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
+import { resolvePamTokenFromLogin } from "../../../helper/pamLoginToken";
 
 const UserContext = createContext();
 
@@ -1247,7 +1248,7 @@ export const UserProvider = ({ children }) => {
     }
 
     localStorage.setItem('access_token', data.token);
-    localStorage.setItem('pam_token', data?.tbpamresponse?.authToken || '');
+    localStorage.setItem('pam_token', resolvePamTokenFromLogin(data));
     localStorage.setItem('refresh_token', data.refreshToken);
     localStorage.setItem('isAdmin', data.user.roles?.includes('admin'));
     localStorage.setItem('user_info', JSON.stringify(data.user));
@@ -1429,7 +1430,7 @@ export const UserProvider = ({ children }) => {
           }
           // Store all tokens from ROPC response
           localStorage.setItem("access_token", data?.token);
-          localStorage.setItem("pam_token", data?.tbpamresponse?.authToken || "");
+          localStorage.setItem("pam_token", resolvePamTokenFromLogin(data));
           localStorage.setItem("refresh_token", data?.refreshToken);
           localStorage.setItem(
             "keycloakAccessToken",

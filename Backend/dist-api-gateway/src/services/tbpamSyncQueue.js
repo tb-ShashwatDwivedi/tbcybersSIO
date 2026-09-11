@@ -1,41 +1,12 @@
 require('../config/loadEnv');
 const cron = require('node-cron');
-const axios = require('axios');
-const https = require('https');
 const { query } = require('../database/db');
 const logger = require('../utils/logger');
+const { tbpamInternalRequest, isTbpamPeerConfigured } = require('./tbpamHmacClient');
 
 const TBPAM_SYNC_CRON = process.env.TBPAM_SYNC_CRON || '*/1 * * * *';
 const MAX_ATTEMPTS = Number.parseInt(process.env.TBPAM_SYNC_MAX_ATTEMPTS || '8', 10);
 const MAX_DELAY_MS = Number.parseInt(process.env.TBPAM_SYNC_MAX_DELAY_MS || String(24 * 60 * 60 * 1000), 10);
-
-const resolveTbpamServiceBaseUrl = () => {
-  const raw = (process.env.TBPAM_SERVICE_URL || 'https://192.168.0.19:4002').trim();
-  if (!raw) return 'https://192.168.0.19:4002';
-
-  if (raw.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return String(parsed[0]).trim().replace(/\/+$|\s+$/g, '');
-      }
-    } catch (e) {
-      logger.warn('Failed to parse TBPAM_SERVICE_URL JSON array', { error: e.message });
-    }
-  }
-
-  if (raw.includes(',')) {
-    const first = raw.split(',')[0].trim();
-    if (first) return first.replace(/\/+$|\s+$/g, '');
-  }
-
-  return raw.replace(/\/+$|\s+$/g, '');
-};
-
-const getHttpsAgent = (url) => {
-  if (typeof url !== 'string' || !url.startsWith('https://')) return undefined;
-  return new https.Agent({ rejectUnauthorized: false });
-};
 
 const getNextAttemptMs = (attemptCount) => {
   const delay = Math.min(MAX_DELAY_MS, Math.pow(2, attemptCount) * 60 * 1000);
@@ -90,27 +61,25 @@ const markTbpamSyncJobFailure = async (id, attemptCount, errorMessage) => {
 };
 
 const executeTbpamSyncJob = async (job) => {
-  const baseUrl = resolveTbpamServiceBaseUrl();
-  const urlConfig = {
-    timeout: 20000,
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' }
-  };
-  if (baseUrl.startsWith('https://')) {
-    urlConfig.httpsAgent = getHttpsAgent(baseUrl);
+  if (!isTbpamPeerConfigured()) {
+    throw new Error('TBPAM peer is not configured');
   }
 
-  let response;
   const payload = job.payload || {};
+  let response;
 
-  if (job.action === 'tbpam_create_user') {
-    const url = `${baseUrl}/v1/tbpam/users`;
-    response = await axios.post(url, payload, urlConfig);
-  } else if (job.action === 'tbpam_update_user_password') {
-    const url = `${baseUrl}/v1/tbpam/users/password`;
-    response = await axios.post(url, payload, urlConfig);
+  if (job.action === 'tbpam_create_user' || job.action === 'tbpam_update_user_password') {
+    response = await tbpamInternalRequest({
+      method: 'POST',
+      path: '/internal/users/upsert',
+      body: payload,
+    });
   } else if (job.action === 'tbpam_delete_user') {
-    const url = `${baseUrl}/v1/tbpam/users/by-username`;
-    response = await axios.delete(url, { ...urlConfig, data: payload });
+    response = await tbpamInternalRequest({
+      method: 'DELETE',
+      path: '/internal/users/by-username',
+      body: payload,
+    });
   } else {
     throw new Error(`Unsupported TBPAM sync action: ${job.action}`);
   }
