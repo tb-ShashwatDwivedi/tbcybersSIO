@@ -29,6 +29,7 @@ export default function useKpiDrillDown({
   const loadingRef = useRef(false);
   const stackRef = useRef([]);
   const paginationRef = useRef(null);
+  const previousSearchRef = useRef(search);
   const lastSilentTickRef = useRef(silentRefreshTick);
   const lastHardTickRef = useRef(hardRefreshTick);
 
@@ -38,12 +39,13 @@ export default function useKpiDrillDown({
   const currentStep = stack[stack.length - 1] ?? null;
 
   const loadStep = useCallback(
-    async (step, page = 1, { append = false } = {}) => {
+    async (step, page = 1, { append = false, searchOverride } = {}) => {
       if (!step) return;
+      const activeSearch = searchOverride ?? search;
 
       if (step.clientView) {
         const clientData = buildClientDrillData(step, dashboardContext);
-        const query = search.trim().toLowerCase();
+        const query = activeSearch.trim().toLowerCase();
         const clientRows = query
           ? (clientData.rows ?? []).filter((row) =>
               Object.values(row).some((value) =>
@@ -64,7 +66,7 @@ export default function useKpiDrillDown({
           view: step.view,
           page,
           limit: AI_SOC_PAGE_LIMIT,
-          search: search.trim() || undefined,
+          search: activeSearch.trim() || undefined,
           ...step.filters,
         });
 
@@ -155,10 +157,18 @@ export default function useKpiDrillDown({
       const next = getRowDrillNext(step, row);
       if (!next) return;
 
+      // A child level is a new search scope. Clear both the displayed input and
+      // the request state before loading it so parent matches never carry over.
+      previousSearchRef.current = '';
+      setSearch('');
+      setRows([]);
+      setTotal(null);
+      setPagination(null);
+      setDrillNotice(null);
       setStack((prev) => [...prev, next]);
-      loadStep(next, 1);
+      loadStep(next, 1, { searchOverride: '' });
     },
-    [loadStep],
+    [loadStep, setSearch],
   );
 
   const navigateTo = useCallback(
@@ -209,7 +219,6 @@ export default function useKpiDrillDown({
 
   // A changed query always restarts at page one. This also makes browser back / a
   // breadcrumb navigation retain the active search for every drill level.
-  const previousSearchRef = useRef(search);
   useEffect(() => {
     if (!open || !currentStep || previousSearchRef.current === search) return;
     previousSearchRef.current = search;

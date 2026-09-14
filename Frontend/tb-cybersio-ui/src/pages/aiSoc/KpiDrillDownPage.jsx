@@ -302,7 +302,8 @@ export default function KpiDrillDownPage() {
                 <div className="mb-3 relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 theme-text-secondary pointer-events-none" />
                     <input
-                        type="search"
+                        type="text"
+                        inputMode="search"
                         value={searchInput}
                         onChange={(event) => setSearchInput(event.target.value)}
                         placeholder="Search..."
