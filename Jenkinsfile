@@ -80,6 +80,7 @@ pipeline {
     environment {
         FRONTEND_WORKSPACE = "/home/jenkins/workspace/tb-CyberSIO/Frontend"
         BACKEND_WORKSPACE = "/home/jenkins/workspace/tb-CyberSIO/Backend"
+        INFRA_WORKSPACE = "/home/jenkins/workspace/tb-CyberSIO/Infra"
         DOCKER_COMPOSE_FILE = "/home/jenkins/workspace/tb-CyberSIO/docker-compose.yaml"
         
         VERSION = "${params.VERSION}"
@@ -223,6 +224,85 @@ pipeline {
                             """
                         }
                     }
+                }
+            }
+        }
+
+        stage('Copy to Infra Directory') {
+            when {
+                expression { env.BUILD_TYPE == 'Default' || env.BUILD_TYPE == 'Backend' || env.BUILD_TYPE == 'Frontend' }
+            }
+            steps {
+                script {
+                    def infraCopyMap = [
+                        "root-config": [
+                            baseDir: "Frontend",
+                            items: [
+                                [source: "config.json", dest: "config.json"],
+                                [source: "config.txt", dest: "config.txt"],
+                                [source: "microfrontends.json", dest: "microfrontends.json"],
+                                [source: "generate_microfrontends.sh", dest: "generate_microfrontends.sh"]
+                            ]
+                        ],
+                        "tb-rbac-backend": [
+                            baseDir: "Backend",
+                            items: [
+                                [source: "rbac.conf", dest: "rbac_model.conf"],
+                                [source: "abac.conf", dest: "abac_model.conf"]
+                            ]
+                        ]
+                    ]
+        
+                    sh """
+                        set -e
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Copying services to Infra directory..."
+        
+                        rm -rf ${env.INFRA_WORKSPACE}
+                        mkdir -p ${env.INFRA_WORKSPACE}
+        
+                        for service in ${infraCopyMap.keySet().join(' ')}; do
+                            mkdir -p ${env.INFRA_WORKSPACE}/\$service
+                            echo "📁 Created directory: ${env.INFRA_WORKSPACE}/\$service"
+                        done
+                    """
+        
+                    infraCopyMap.each { service, config ->
+                        def baseDir = config.baseDir
+                        def items = config.items
+        
+                        sh """
+                            if [ ! -d "${baseDir}/${service}" ]; then
+                                echo "⚠️ ${service} directory not found in ${baseDir}/"
+                                exit 0
+                            fi
+                        """
+        
+                        items.each { item ->
+                            sh """
+                                SOURCE="${baseDir}/${service}/${item.source}"
+                                DEST="${env.INFRA_WORKSPACE}/${service}/${item.dest}"
+        
+                                if [ -e "\$SOURCE" ]; then
+                                    if [ -d "\$SOURCE" ]; then
+                                        cp -r "\$SOURCE" "\$DEST"
+                                    else
+                                        cp "\$SOURCE" "\$DEST"
+                                    fi
+                                    echo "✅ Copied ${baseDir}/${service}/${item.source} to Infra/${service}/${item.dest}"
+                                else
+                                    echo "⚠️ ${baseDir}/${service}/${item.source} not found, skipping..."
+                                fi
+                            """
+                        }
+                    }
+        
+                    sh """
+                        echo ""
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] 📁 Infra directory contents:"
+                        ls -laR ${env.INFRA_WORKSPACE}/
+                        echo ""
+                        echo "[\\\$(date +%Y-%m-%d_%H:%M:%S)] ✅ Copy to Infra completed successfully"
+                    """
                 }
             }
         }
