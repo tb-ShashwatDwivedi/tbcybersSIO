@@ -25,6 +25,7 @@ export default function useKpiDrillDown({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [drillNotice, setDrillNotice] = useState(null);
+  const [search, setSearch] = useState('');
   const loadingRef = useRef(false);
   const stackRef = useRef([]);
   const paginationRef = useRef(null);
@@ -42,9 +43,17 @@ export default function useKpiDrillDown({
 
       if (step.clientView) {
         const clientData = buildClientDrillData(step, dashboardContext);
+        const query = search.trim().toLowerCase();
+        const clientRows = query
+          ? (clientData.rows ?? []).filter((row) =>
+              Object.values(row).some((value) =>
+                String(value ?? '').toLowerCase().includes(query),
+              ),
+            )
+          : (clientData.rows ?? []);
         setInsight(clientData.insight ?? null);
-        setRows(clientData.rows ?? []);
-        setTotal(clientData.total ?? clientData.rows?.length ?? 0);
+        setRows(clientRows);
+        setTotal(query ? clientRows.length : (clientData.total ?? clientRows.length));
         setPagination(clientData.pagination ?? null);
         return;
       }
@@ -55,6 +64,7 @@ export default function useKpiDrillDown({
           view: step.view,
           page,
           limit: AI_SOC_PAGE_LIMIT,
+          search: search.trim() || undefined,
           ...step.filters,
         });
 
@@ -91,7 +101,7 @@ export default function useKpiDrillDown({
         loadingRef.current = false;
       }
     },
-    [dateFrom, dateTo, dashboardContext],
+    [dateFrom, dateTo, dashboardContext, search],
   );
 
   const openKpi = useCallback(
@@ -197,6 +207,15 @@ export default function useKpiDrillDown({
     loadStep(currentStep, page);
   }, [silentRefreshTick, open, currentStep, loadStep]);
 
+  // A changed query always restarts at page one. This also makes browser back / a
+  // breadcrumb navigation retain the active search for every drill level.
+  const previousSearchRef = useRef(search);
+  useEffect(() => {
+    if (!open || !currentStep || previousSearchRef.current === search) return;
+    previousSearchRef.current = search;
+    loadStep(currentStep, 1);
+  }, [search, open, currentStep, loadStep]);
+
   useEffect(() => {
     const notify = onSessionChange;
     if (!notify || !open || !currentStep?.view) return undefined;
@@ -228,6 +247,8 @@ export default function useKpiDrillDown({
     navigateTo,
     loadMore,
     drillNotice,
+    search,
+    setSearch,
     hasMore:
       Boolean(currentStep?.view)
       && Boolean(pagination)

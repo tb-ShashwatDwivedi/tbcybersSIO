@@ -3,6 +3,8 @@ import {
     ChevronRight,
     ChevronLeft,
     ArrowLeft,
+    Search,
+    X,
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { buildDateRangeParams } from '../../hooks/dashboardTimeframe';
@@ -79,6 +81,7 @@ export default function KpiDrillDownPage() {
     const location = useLocation();
     const listRef = useRef(null);
     const sentinelRef = useRef(null);
+    const [searchInput, setSearchInput] = React.useState('');
 
     const state = location.state || {};
     const initialKpi = state.kpi;
@@ -139,7 +142,21 @@ export default function KpiDrillDownPage() {
         navigateTo,
         loadMore,
         kpi,
+        search,
+        setSearch,
     } = drillDown;
+
+    useEffect(() => {
+        const timeout = window.setTimeout(() => setSearch(searchInput), 300);
+        return () => window.clearTimeout(timeout);
+    }, [searchInput, setSearch]);
+
+    // Keep the input in sync if the hook state is changed by a future route restore.
+    useEffect(() => {
+        if (search !== searchInput) setSearchInput(search);
+        // Only route-driven changes should update the input; typing is handled above.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
 
     useEffect(() => {
         if (!hasMore) {
@@ -282,6 +299,27 @@ export default function KpiDrillDownPage() {
             </header>
 
             <div className="w-full">
+                <div className="mb-3 relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 theme-text-secondary pointer-events-none" />
+                    <input
+                        type="search"
+                        value={searchInput}
+                        onChange={(event) => setSearchInput(event.target.value)}
+                        placeholder="Search this drill-down"
+                        aria-label="Search this drill-down"
+                        className="w-full rounded-lg border theme-border-primary theme-bg-primary py-2 pl-9 pr-9 text-sm theme-text-primary placeholder:theme-text-secondary outline-none focus:ring-1 focus:ring-cyan-500"
+                    />
+                    {searchInput && (
+                        <button
+                            type="button"
+                            onClick={() => setSearchInput('')}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 theme-text-secondary hover:theme-bg-tertiary"
+                            aria-label="Clear search"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    )}
+                </div>
                 {drillNotice && (
                     <div className="mb-3 rounded-lg border theme-border-primary theme-bg-primary/60 px-3 py-2">
                         <p className="text-[10px] theme-text-secondary">
@@ -366,7 +404,7 @@ export default function KpiDrillDownPage() {
                         {rows.length === 0 &&
                             !loadingMore && (
                                 <li className="text-[11px] theme-text-secondary py-4 rounded-lg border theme-border-primary theme-bg-primary/60 px-3">
-                                    No details available
+                                    {search ? 'No matching details found' : 'No details available'}
                                 </li>
                             )}
 

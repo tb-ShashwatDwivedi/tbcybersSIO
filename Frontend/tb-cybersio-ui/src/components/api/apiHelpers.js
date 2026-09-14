@@ -750,7 +750,7 @@ export const fetchSocAiLoginAttempts = async (
 export const fetchSocAiDrillDown = async (
   date_from,
   date_to,
-  { view, page = 1, limit = AI_SOC_PAGE_LIMIT, ...filters } = {},
+  { view, page = 1, limit = AI_SOC_PAGE_LIMIT, search, ...filters } = {},
 ) => {
   const raw = await getData(API.AI_SOC_DRILL_DOWN, {
     date_from,
@@ -758,6 +758,7 @@ export const fetchSocAiDrillDown = async (
     view,
     page,
     limit,
+    ...(search ? { search } : {}),
     ...filters,
   });
 

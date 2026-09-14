@@ -30,7 +30,7 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
       {/* Above layout header (z-50) so the dim covers Threat Management bar */}
       <div className="flex min-h-screen items-center justify-center p-4">
         <div 
-          className="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-gray-900 dark:bg-opacity-75 transition-opacity" 
+          className="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-black/30 transition-opacity"
           onClick={onClose}
           data-testid="modal-backdrop"
         />
