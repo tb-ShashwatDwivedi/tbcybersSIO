@@ -247,8 +247,8 @@ pipeline {
                         "tb-rbac-backend": [
                             baseDir: "Backend",
                             items: [
-                                [source: "rbac.conf", dest: "rbac_model.conf"],
-                                [source: "abac.conf", dest: "abac_model.conf"]
+                                [source: "config/rbac.conf", dest: "rbac_model.conf"],
+                                [source: "config/abac.conf", dest: "abac_model.conf"]
                             ]
                         ]
                     ]
