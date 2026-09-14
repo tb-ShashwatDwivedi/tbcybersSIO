@@ -305,8 +305,8 @@ export default function KpiDrillDownPage() {
                         type="search"
                         value={searchInput}
                         onChange={(event) => setSearchInput(event.target.value)}
-                        placeholder="Search this drill-down"
-                        aria-label="Search this drill-down"
+                        placeholder="Search..."
+                        aria-label="Search..."
                         className="w-full rounded-lg border theme-border-primary theme-bg-primary py-2 pl-9 pr-9 text-sm theme-text-primary placeholder:theme-text-secondary outline-none focus:ring-1 focus:ring-cyan-500"
                     />
                     {searchInput && (

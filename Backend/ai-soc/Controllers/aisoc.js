@@ -360,7 +360,7 @@ aisocController.LoginAttemptsCount = async (req, res) => {
 };
 
 aisocController.DrillDown = async (req, res) => {
-    const { date_from, date_to, view, ...filters } = req.query;
+    const { date_from, date_to, view, search, q, ...filters } = req.query;
     const pagination = parsePagination(req.query);
 
     if (!view) {
@@ -372,7 +372,7 @@ aisocController.DrillDown = async (req, res) => {
             view,
             date_from,
             date_to,
-            filters,
+            { ...filters, search: search ?? q },
             pagination
         );
         sendSuccess(res, result);

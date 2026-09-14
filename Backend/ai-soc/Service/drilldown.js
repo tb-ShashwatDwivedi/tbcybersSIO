@@ -58,6 +58,28 @@ function withPagination(body, pagination) {
     };
 }
 
+/** Apply a case-insensitive query to normalized rows from every drill view. */
+function searchDrillResult(result, search, pagination) {
+    const term = String(search || '').trim().toLowerCase();
+    if (!term) return result;
+
+    const payload = result?.data || result;
+    if (!payload || !Array.isArray(payload.rows)) return result;
+
+    const matchingRows = payload.rows.filter((row) =>
+        Object.values(row).some((value) =>
+            String(value ?? '').toLowerCase().includes(term)
+        )
+    );
+    const { page = 1, limit = matchingRows.length || 1 } = pagination;
+    const from = (page - 1) * limit;
+    return withPagination({
+        ...payload,
+        rows: matchingRows.slice(from, from + limit),
+        total: matchingRows.length
+    }, { page, limit, total: matchingRows.length });
+}
+
 function getDetectorCatalogIndex() {
     return process.env.DETECTOR_CATALOG_INDEX_NAME || process.env.DETECTORS_INDEX_NAME;
 }
@@ -1161,46 +1183,56 @@ drilldownService.efficiencyBreakdown = async () => ({
 
 drilldownService.dispatch = async (view, date_from, date_to, query = {}, pagination = {}) => {
     const { page, limit, from } = pagination;
-    const filters = { ...query, page, limit, from };
+    // Search must filter before paginating, or results beyond page one vanish.
+    const hasSearch = Boolean(String(query.search || '').trim());
+    const filters = {
+        ...query,
+        page: hasSearch ? 1 : page,
+        limit: hasSearch ? MAX_TERMS_FETCH : limit,
+        from: hasSearch ? 0 : from
+    };
 
+    let result;
     switch (view) {
         case 'rarity-breakdown':
-            return drilldownService.rarityBreakdown(date_from, date_to);
+            result = await drilldownService.rarityBreakdown(date_from, date_to); break;
         case 'rarity-entities':
-            return drilldownService.rarityEntities(date_from, date_to, filters);
+            result = await drilldownService.rarityEntities(date_from, date_to, filters); break;
         case 'rarity-records':
-            return drilldownService.rarityRecords(date_from, date_to, filters);
+            result = await drilldownService.rarityRecords(date_from, date_to, filters); break;
         case 'rarity-occurrences':
-            return drilldownService.rarityOccurrences(date_from, date_to, filters);
+            result = await drilldownService.rarityOccurrences(date_from, date_to, filters); break;
         case 'anomaly-breakdown':
-            return drilldownService.anomalyBreakdown(date_from, date_to, filters);
+            result = await drilldownService.anomalyBreakdown(date_from, date_to, filters); break;
         case 'anomaly-entities':
-            return drilldownService.anomalyEntities(date_from, date_to, filters);
+            result = await drilldownService.anomalyEntities(date_from, date_to, filters); break;
         case 'anomaly-records':
-            return drilldownService.anomalyRecords(date_from, date_to, filters);
+            result = await drilldownService.anomalyRecords(date_from, date_to, filters); break;
         case 'risk-breakdown':
-            return drilldownService.riskBreakdown(date_from, date_to);
+            result = await drilldownService.riskBreakdown(date_from, date_to); break;
         case 'risk-distribution-details':
-            return drilldownService.riskDistributionDetails(date_from, date_to);
+            result = await drilldownService.riskDistributionDetails(date_from, date_to); break;
         case 'risk-entities':
-            return drilldownService.riskEntities(date_from, date_to, filters);
+            result = await drilldownService.riskEntities(date_from, date_to, filters); break;
         case 'risk-records':
-            return drilldownService.riskRecords(date_from, date_to, filters);
+            result = await drilldownService.riskRecords(date_from, date_to, filters); break;
         case 'entity-risk-list':
-            return drilldownService.entityRiskList(date_from, date_to, filters);
+            result = await drilldownService.entityRiskList(date_from, date_to, filters); break;
         case 'baseline-list':
-            return drilldownService.baselineList(date_from, date_to, filters);
+            result = await drilldownService.baselineList(date_from, date_to, filters); break;
         case 'baseline-record':
-            return drilldownService.baselineRecord(date_from, date_to, filters);
+            result = await drilldownService.baselineRecord(date_from, date_to, filters); break;
         case 'detector-list':
-            return drilldownService.detectorList(date_from, date_to, filters);
+            result = await drilldownService.detectorList(date_from, date_to, filters); break;
         case 'login-users':
-            return drilldownService.loginUsers(date_from, date_to, filters);
+            result = await drilldownService.loginUsers(date_from, date_to, filters); break;
         case 'login-records':
-            return drilldownService.loginRecords(date_from, date_to, filters);
+            result = await drilldownService.loginRecords(date_from, date_to, filters); break;
         default:
             throw new Error(`Unknown drill-down view: ${view}`);
     }
+
+    return searchDrillResult(result, query.search, pagination);
 };
 
 module.exports = drilldownService;
