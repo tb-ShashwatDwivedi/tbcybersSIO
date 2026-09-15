@@ -795,6 +795,35 @@ const normalizeLoginRecordRow = (row) => {
   };
 };
 
+const normalizeEntityRiskRow = (row) => {
+  const hostname = row?.hostname || row?.hostName;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    drillValue: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.entityValue ?? row.key,
+    id: isMissingIdentifier(row.id) ? hostname : row.id,
+    key: isMissingIdentifier(row.key) ? hostname : row.key,
+    label: isMissingIdentifier(row.label) ? hostname : row.label,
+    entityValue: isMissingIdentifier(row.entityValue) ? hostname : row.entityValue,
+  };
+};
+
+const normalizeRiskRecordRow = (row) => {
+  const hostname = row?.hostname || row?.hostName;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    drillValue: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.entityValue,
+    entityValue: isMissingIdentifier(row.entityValue) ? hostname : row.entityValue,
+  };
+};
+
 /** Paginated drill-down for AI SOC KPI cards. */
 export const fetchSocAiDrillDown = async (
   date_from,
@@ -818,6 +847,8 @@ export const fetchSocAiDrillDown = async (
     ? payload.rows.map((row) => {
       if (view === 'login-users') return normalizeLoginUserRow(row);
       if (view === 'login-records') return normalizeLoginRecordRow(row);
+      if (view === 'entity-risk-list') return normalizeEntityRiskRow(row);
+      if (view === 'risk-records') return normalizeRiskRecordRow(row);
       return row;
     })
     : [];

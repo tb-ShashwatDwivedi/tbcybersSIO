@@ -212,7 +212,7 @@ export function buildDrillDetailFields(row, view, { omitType = false } = {}) {
   if (row.featureName) {
     lines.push({
       label: 'Feature',
-      value: `${row.featureName}: ${row.featureValue ?? '—'}`,
+      value: `${row.featureName}`,
     });
   }
 

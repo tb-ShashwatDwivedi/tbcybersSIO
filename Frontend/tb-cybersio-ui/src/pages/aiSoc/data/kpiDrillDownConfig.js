@@ -245,11 +245,14 @@ export function getRowDrillNext(currentStep, row) {
   }
 
   if (view === 'risk-entities' || view === 'entity-risk-list') {
+    const entityValue = Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.entityValue || row.key;
     return {
       view: 'risk-records',
       title: row.label || row.entityValue,
       filters: {
-        entity_value: row.entityValue || row.key,
+        entity_value: entityValue,
         entity_type: row.entityType || filters.entity_type,
       },
       breadcrumb: row.label || row.entityValue,
