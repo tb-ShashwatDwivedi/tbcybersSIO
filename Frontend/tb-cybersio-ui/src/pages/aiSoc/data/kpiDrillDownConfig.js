@@ -281,7 +281,13 @@ export function getRowDrillNext(currentStep, row) {
     return {
       view: 'login-records',
       title: row.label || row.key,
-      filters: { username: row.key },
+      // `key` can be a hostname display fallback; keep the original value for
+      // the API query, including an intentional null-like value.
+      filters: {
+        username: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+          ? row.drillValue
+          : row.key,
+      },
       breadcrumb: row.label || row.key,
     };
   }

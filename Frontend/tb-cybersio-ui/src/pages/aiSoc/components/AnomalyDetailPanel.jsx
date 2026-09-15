@@ -87,9 +87,7 @@ export default function AnomalyDetailPanel({
             )}
             {rows.map((row) => {
               const latestLogin = formatLatestLogin(row.latestLogin);
-              const showLoginStats =
-                isLogin
-                && (row.failedAttempts != null || row.successfulAttempts != null || latestLogin);
+              const showLatestLogin = isLogin && latestLogin;
 
               return (
                 <li
@@ -104,10 +102,9 @@ export default function AnomalyDetailPanel({
                       >
                         {formatRowLabel(row.key, detail.bucketLabel)}
                       </p>
-                      {showLoginStats && (
+                      {showLatestLogin && (
                         <p className="text-[10px] theme-text-secondary mt-1 tabular-nums">
-                          {row.successfulAttempts ?? 0} ok / {row.failedAttempts ?? 0} failed
-                          {latestLogin ? ` · ${latestLogin}` : ''}
+                          {latestLogin}
                         </p>
                       )}
                     </div>

@@ -29,6 +29,10 @@ const DETECTOR_DISPLAY = {
     ueba_process_activity_v2 : 'Unusual Process Activity',
     ueba_source_ip_activity_v2 : 'Unusual Source IP Activity',
   };
+
+function hasUsableIdentifier(value) {
+    return value != null && !['null', 'undefined', ''].includes(String(value).trim().toLowerCase());
+}
 function normalizeDateBound(value, bound) {
     if (value == null || value === '') return value;
     const raw = String(value).trim();
@@ -1134,11 +1138,12 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
                 users: {
                     terms: { field: 'user.name', size: termsSize, order: { _count: 'desc' } },
                     aggs: {
-                        failed_attempts: {
-                            filter: loginFailedFilter()
-                        },
-                        successful_attempts: {
-                            filter: loginSuccessFilter()
+                        latest_event: {
+                            top_hits: {
+                                size: 1,
+                                sort: [{ '@timestamp': { order: 'desc' } }],
+                                _source: ['hostname', 'host.name']
+                            }
                         },
                         last_seen: { max: { field: '@timestamp' } }
                     }
@@ -1151,18 +1156,26 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
     const total = response.body.aggregations?.unique_users?.value ?? allBuckets.length;
     const pageBuckets = allBuckets.slice(from, from + limit);
 
-    const rows = pageBuckets.map((user) => ({
-        id: user.key,
-        key: user.key,
-        label: user.key,
-        entityValue: user.key,
-        count: user.doc_count,
-        docCount: user.doc_count,
-        failedAttempts: user.failed_attempts?.doc_count || 0,
-        successfulAttempts: user.successful_attempts?.doc_count || 0,
-        lastSeen: user.last_seen?.value_as_string || null,
-        drillable: true
-    }));
+    const rows = pageBuckets.map((user) => {
+        const source = user.latest_event?.hits?.hits?.[0]?._source || {};
+        const hostname = source.hostname || source.host?.name || null;
+        const identifier = hasUsableIdentifier(user.key) ? user.key : hostname;
+
+        return {
+            id: identifier,
+            key: identifier,
+            label: identifier,
+            entityValue: identifier,
+            // Display fields may fall back to hostname; this is the original
+            // aggregation key used by the follow-up login-records request.
+            drillValue: user.key,
+            hostname,
+            count: user.doc_count,
+            docCount: user.doc_count,
+            lastSeen: user.last_seen?.value_as_string || null,
+            drillable: true
+        };
+    });
 
     return withPagination({ view: 'login-users', rows, total }, { page, limit, total });
 };
@@ -1182,6 +1195,7 @@ drilldownService.loginRecords = async (
             _source: [
                 '@timestamp',
                 'user.name',
+                'hostname',
                 'host.name',
                 'authentication.status',
                 'detection.message',
@@ -1193,18 +1207,25 @@ drilldownService.loginRecords = async (
     });
 
     const total = response.body.hits?.total?.value ?? 0;
-    const rows = (response.body.hits?.hits || []).map((hit) => ({
-        id: hit._id,
-        key: hit._id,
-        label: hit._source?.['user.name'] ?? username,
-        timestamp: hit._source?.['@timestamp'] ?? null,
-        username: hit._source?.['user.name'] ?? username,
-        hostName: hit._source?.host?.name ?? '',
-        authStatus: hit._source?.authentication?.status ?? '',
-        message: hit._source?.detection?.message ?? '',
-        hour: hit._source?.feature?.hour ?? null,
-        drillable: false
-    }));
+    const rows = (response.body.hits?.hits || []).map((hit) => {
+        const source = hit._source || {};
+        const rawUsername = source['user.name'] ?? username;
+        const hostName = source.host?.name || source.hostname || '';
+
+        return {
+            id: hit._id,
+            key: hit._id,
+            label: hasUsableIdentifier(rawUsername) ? rawUsername : (hostName || rawUsername),
+            timestamp: source['@timestamp'] ?? null,
+            // Preserve the queried value even if the display label uses hostName.
+            username: rawUsername,
+            hostName,
+            authStatus: source.authentication?.status ?? '',
+            message: source.detection?.message ?? '',
+            hour: source.feature?.hour ?? null,
+            drillable: false
+        };
+    });
 
     return withPagination({ view: 'login-records', rows, total }, { page, limit, total });
 };

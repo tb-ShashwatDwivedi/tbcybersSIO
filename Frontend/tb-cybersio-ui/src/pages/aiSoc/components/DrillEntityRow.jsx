@@ -62,12 +62,6 @@ export default function DrillEntityRow({
             </div>
           )}
 
-          {row.failedAttempts != null && (
-            <p className="text-[10px] theme-text-secondary mt-1 tabular-nums">
-              {row.successfulAttempts ?? 0} ok / {row.failedAttempts ?? 0}{' '}
-              failed
-            </p>
-          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

@@ -763,6 +763,38 @@ export const fetchSocAiLoginAttempts = async (
   return null;
 };
 
+const isMissingIdentifier = (value) =>
+  value == null || ['null', 'undefined', ''].includes(String(value).trim().toLowerCase());
+
+const normalizeLoginUserRow = (row) => {
+  const hostname = row?.hostname;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    // Preserve the source identifier for the follow-up drill-down. The visible
+    // fields may use hostname, but the request must retain the original value.
+    drillValue: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.key,
+    id: isMissingIdentifier(row.id) ? hostname : row.id,
+    key: isMissingIdentifier(row.key) ? hostname : row.key,
+    label: isMissingIdentifier(row.label) ? hostname : row.label,
+    entityValue: isMissingIdentifier(row.entityValue) ? hostname : row.entityValue,
+  };
+};
+
+const normalizeLoginRecordRow = (row) => {
+  const hostname = row?.hostName || row?.hostname;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    // Keep `username` untouched: it is the value used to fetch these records.
+    label: isMissingIdentifier(row.label) ? hostname : row.label,
+  };
+};
+
 /** Paginated drill-down for AI SOC KPI cards. */
 export const fetchSocAiDrillDown = async (
   date_from,
@@ -782,7 +814,13 @@ export const fetchSocAiDrillDown = async (
   if (!raw || typeof raw !== 'object') return null;
 
   const payload = raw.data && typeof raw.data === 'object' ? raw.data : raw;
-  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const rows = Array.isArray(payload.rows)
+    ? payload.rows.map((row) => {
+      if (view === 'login-users') return normalizeLoginUserRow(row);
+      if (view === 'login-records') return normalizeLoginRecordRow(row);
+      return row;
+    })
+    : [];
   const pagination = normalizePagination(extractPagination(raw), payload.total ?? rows.length);
 
   return {
