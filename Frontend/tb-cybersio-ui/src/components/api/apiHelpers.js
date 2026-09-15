@@ -559,14 +559,31 @@ export const fetchSocAiTopRiskProcesses = async (
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
 export const fetchSocAiRiskDistribution = async (date_from, date_to) => {
   const raw = await getData(API.AI_SOC_RISK_DISTRIBUTION, { date_from, date_to });
-  const data = unwrapElasticsearchAggPayload(raw);
+  const data = unwrapAiSocDataPayload(raw);
   if (!data) return null;
-  const tiers = (data.aggregations?.risk_distribution?.buckets ?? []).map((bucket) => ({
-    key: bucket.key,
-    count: Number(bucket.doc_count) || 0,
-  }));
+
+  // RiskDistribution now returns `{ total, docTotal, tiers }` instead of an
+  // Elasticsearch aggregation payload. Keep the aggregation fallback while
+  // deployments transition to the new API response.
+  const tiers = Array.isArray(data.tiers)
+    ? data.tiers.map((tier) => ({
+      key: tier.key,
+      count: Number(tier.count) || 0,
+      docCount: Number(tier.docCount) || 0,
+    }))
+    : (data.aggregations?.risk_distribution?.buckets ?? []).map((bucket) => ({
+      key: bucket.key,
+      count: Number(bucket.doc_count) || 0,
+      docCount: Number(bucket.doc_count) || 0,
+    }));
+
   return {
-    count: tiers.reduce((sum, tier) => sum + tier.count, 0),
+    count: data.total != null
+      ? Number(data.total) || 0
+      : tiers.reduce((sum, tier) => sum + tier.count, 0),
+    docCount: data.docTotal != null
+      ? Number(data.docTotal) || 0
+      : tiers.reduce((sum, tier) => sum + tier.docCount, 0),
     tiers,
   };
 };
