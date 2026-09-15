@@ -1,5 +1,12 @@
 const aiSocOpenSearchClient = require("../Utils/opensearch");
 const { buildPaginationMeta } = require("../Utils/pagination");
+const {
+    RISK_CONFIDENCE_FIELD,
+    highConfidenceAnomalyClause,
+    anomalyConfidenceAvgAgg,
+    loginSuccessFilter,
+    loginFailedFilter
+} = require("../Utils/fieldMappings");
 const logger = console;
 const RARE_SCORE_THRESHOLD = 80;
 const EXTREME_RARE_SCORE_THRESHOLD = 95;
@@ -396,13 +403,7 @@ aisocService.HighConfidenceAnomalies = async (date_from, date_to) => {
         index: process.env.ANOMALIES_INDEX_NAME,
         body: {
             query: withDateFilter(
-                {
-                    range: {
-                        confidence_score: {
-                            gte: 80
-                        }
-                    }
-                },
+                highConfidenceAnomalyClause(80),
                 date_from,
                 date_to
             )
@@ -570,17 +571,9 @@ aisocService.DetectorPerformance = async (date_from, date_to) => {
                                 field: "anomaly_score"
                             }
                         },
-                        avg_conf: {
-                            avg: {
-                                field: "confidence"
-                            }
-                        },
+                        avg_conf: anomalyConfidenceAvgAgg(),
                         high_conf: {
-                            filter: {
-                                range: {
-                                    confidence: { gte: 80 }
-                                }
-                            }
+                            filter: highConfidenceAnomalyClause(80)
                         }
                     }
                 }
@@ -708,7 +701,7 @@ aisocService.AICconfidenceScore = async (date_from, date_to) => {
                 aggs: {
                     avg_confidence: {
                         avg: {
-                            field: "confidence_score"
+                            field: RISK_CONFIDENCE_FIELD
                         }
                     }
                 }
@@ -718,10 +711,12 @@ aisocService.AICconfidenceScore = async (date_from, date_to) => {
 };
 
 aisocService.DetectionEfficiency = async (date_from, date_to) => {
-    // efficiency = (high-confidence anomalies / total anomalies) * 100
-    const highConfidenceQuery = withDateFilter({
-        range: { confidence: { gte: 80 } }
-    }, date_from, date_to);
+    // efficiency = (high-confidence_score anomalies / total anomalies) * 100
+    const highConfidenceQuery = withDateFilter(
+        highConfidenceAnomalyClause(80),
+        date_from,
+        date_to
+    );
     const anomaliesQuery = withDateFilter(null, date_from, date_to);
 
     const highConfidence = await aiSocOpenSearchClient.count({
@@ -853,18 +848,10 @@ aisocService.LoginAttempts = async (date_from, date_to, pagination = {}) => {
                     },
                     aggs: {
                         failed_attempts: {
-                            filter: {
-                                term: {
-                                    'authentication.status': 'Failed'
-                                }
-                            }
+                            filter: loginFailedFilter()
                         },
                         successful_attempts: {
-                            filter: {
-                                term: {
-                                    'authentication.status': 'Success'
-                                }
-                            }
+                            filter: loginSuccessFilter()
                         },
                         last_seen: {
                             max: {
@@ -931,18 +918,10 @@ aisocService.LoginAttemptsCount = async (date_from, date_to, pagination = {}) =>
                     },
                     aggs: {
                         failed_attempts: {
-                            filter: {
-                                term: {
-                                    'authentication.status': 'Failed'
-                                }
-                            }
+                            filter: loginFailedFilter()
                         },
                         successful_attempts: {
-                            filter: {
-                                term: {
-                                    'authentication.status': 'Success'
-                                }
-                            }
+                            filter: loginSuccessFilter()
                         },
                         last_seen: {
                             max: {

@@ -201,8 +201,8 @@ export function buildDrillDetailFields(row, view, { omitType = false } = {}) {
     lines.push({ label: 'Risk level', value: row.riskLevel });
   }
 
-  if (row.confidence != null) {
-    lines.push({ label: 'Confidence', value: Number(row.confidence).toFixed(1) });
+  if (row.confidence_score != null) {
+    lines.push({ label: 'Confidence', value: Number(row.confidence_score).toFixed(1) });
   }
 
   if (row.confidenceScore != null) {

@@ -1,5 +1,15 @@
 const aiSocOpenSearchClient = require('../Utils/opensearch');
 const { buildPaginationMeta } = require('../Utils/pagination');
+const {
+    ANOMALY_CONFIDENCE_FIELD,
+    ANOMALY_CONFIDENCE_LEGACY_FIELD,
+    RISK_CONFIDENCE_FIELD,
+    highConfidenceAnomalyClause,
+    readAnomalyConfidence,
+    loginSuccessFilter,
+    loginFailedFilter,
+    baselineEventCount
+} = require('../Utils/fieldMappings');
 
 const logger = console;
 const RARE_SCORE_THRESHOLD = 80;
@@ -534,7 +544,7 @@ drilldownService.anomalyBreakdown = async (date_from, date_to, { high_confidence
     let query = null;
     if (high_confidence === 'true' || high_confidence === true) {
         query = withDateFilter(
-            { range: { confidence: { gte: HIGH_CONFIDENCE_THRESHOLD } } },
+            highConfidenceAnomalyClause(HIGH_CONFIDENCE_THRESHOLD),
             date_from,
             date_to
         );
@@ -590,7 +600,7 @@ drilldownService.anomalyEntities = async (
     if (detector_id) must.push({ term: { detector_id } });
     if (entity_type) must.push({ term: { entity_type } });
     if (high_confidence === 'true' || high_confidence === true) {
-        must.push({ range: { confidence: { gte: HIGH_CONFIDENCE_THRESHOLD } } });
+        must.push(highConfidenceAnomalyClause(HIGH_CONFIDENCE_THRESHOLD));
     }
 
     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
@@ -647,7 +657,7 @@ drilldownService.anomalyRecords = async (
     if (entity_value) must.push({ term: { entity_value } });
     if (entity_type) must.push({ term: { entity_type } });
     if (high_confidence === 'true' || high_confidence === true) {
-        must.push({ range: { confidence: { gte: HIGH_CONFIDENCE_THRESHOLD } } });
+        must.push(highConfidenceAnomalyClause(HIGH_CONFIDENCE_THRESHOLD));
     }
 
     const response = await aiSocOpenSearchClient.search({
@@ -663,7 +673,8 @@ drilldownService.anomalyRecords = async (
                 'detector_id',
                 'detector_name',
                 'anomaly_score',
-                'confidence',
+                ANOMALY_CONFIDENCE_FIELD,
+                ANOMALY_CONFIDENCE_LEGACY_FIELD,
                 'feature_name',
                 'feature_value'
             ],
@@ -682,7 +693,7 @@ drilldownService.anomalyRecords = async (
         entityType: hit._source?.entity_type ?? '',
         detectorName: DETECTOR_DISPLAY[hit._source?.detector_name] || '',
         anomalyScore: hit._source?.anomaly_score ?? null,
-        confidence: hit._source?.confidence ?? null,
+        confidence_score: readAnomalyConfidence(hit._source),
         featureName: hit._source?.feature_name ?? '',
         featureValue: hit._source?.feature_value ?? null,
         drillable: false
@@ -702,7 +713,7 @@ drilldownService.riskBreakdown = async (date_from, date_to) => {
                 by_level: {
                     terms: { field: 'risk_level', size: 10 },
                     aggs: {
-                        avg_confidence: { avg: { field: 'confidence_score' } },
+                        avg_confidence: { avg: { field: RISK_CONFIDENCE_FIELD } },
                         avg_risk: { avg: { field: 'risk_score' } },
                         distinct_entities: { cardinality: { field: 'entity_value' } }
                     }
@@ -960,7 +971,15 @@ drilldownService.baselineList = async (
             from,
             size: limit,
             track_total_hits: true,
-            _source: [nameField, 'first_seen', 'last_seen', 'event_count', 'execution_count'],
+            _source: [
+                nameField,
+                'first_seen',
+                'last_seen',
+                'event_count',
+                'execution_count',
+                '_doc_count',
+                'transform._doc_count'
+            ],
             query,
             // One row per baseline entity; keep the latest snapshot per name field.
             collapse: { field: nameField },
@@ -978,7 +997,7 @@ drilldownService.baselineList = async (
         ?? getTotalHits(response.body.hits?.total);
     const rows = (response.body.hits?.hits || []).map((hit) => {
         const name = hit._source?.[nameField] ?? '';
-        const count = hit._source?.event_count ?? hit._source?.execution_count ?? null;
+        const count = baselineEventCount(hit._source, baseline_type);
         return {
             id: hit._id,
             key: name,
@@ -1114,21 +1133,20 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
                 unique_users: { cardinality: { field: 'user.name' } },
                 users: {
                     terms: { field: 'user.name', size: termsSize, order: { _count: 'desc' } },
-                    // aggs: {
-                    //     failed_attempts: {
-                    //         filter: { term: { 'authentication.status': 'Failed' } }
-                    //     },
-                    //     successful_attempts: {
-                    //         filter: { term: { 'authentication.status': 'Success' } }
-                    //     },
-                    //     last_seen: { max: { field: '@timestamp' } }
-                    // }
+                    aggs: {
+                        failed_attempts: {
+                            filter: loginFailedFilter()
+                        },
+                        successful_attempts: {
+                            filter: loginSuccessFilter()
+                        },
+                        last_seen: { max: { field: '@timestamp' } }
+                    }
                 }
             }
         }
     });
 
-    console.log("unusual login attempts",JSON.stringify(response.body,null,2));
     const allBuckets = response.body.aggregations?.users?.buckets || [];
     const total = response.body.aggregations?.unique_users?.value ?? allBuckets.length;
     const pageBuckets = allBuckets.slice(from, from + limit);
@@ -1140,8 +1158,8 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
         entityValue: user.key,
         count: user.doc_count,
         docCount: user.doc_count,
-        // failedAttempts: user.failed_attempts?.doc_count || 0,
-        // successfulAttempts: user.successful_attempts?.doc_count || 0,
+        failedAttempts: user.failed_attempts?.doc_count || 0,
+        successfulAttempts: user.successful_attempts?.doc_count || 0,
         lastSeen: user.last_seen?.value_as_string || null,
         drillable: true
     }));
