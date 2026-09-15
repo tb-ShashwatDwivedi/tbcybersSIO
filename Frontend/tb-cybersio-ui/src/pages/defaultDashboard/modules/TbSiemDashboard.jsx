@@ -376,7 +376,7 @@ function TbSiemDashboard() {
                 </ResponsiveContainer>
               ) : (
                 <div className="flex h-full items-center justify-center text-sm theme-text-secondary">
-                  No data available for this range
+                  No data available 
                 </div>
               )}
             </ChartBox>

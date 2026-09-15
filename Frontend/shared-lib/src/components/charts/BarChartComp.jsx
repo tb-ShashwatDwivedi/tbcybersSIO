@@ -126,7 +126,7 @@ function BarChartComp({ styles={}, showPopover = false, popoverContent = '', dat
                     style={{ height }}
                 >
                     <p className="text-sm theme-text-secondary text-center">
-                        No data available for this range
+                        No data available 
                     </p>
                 </div>
             )}

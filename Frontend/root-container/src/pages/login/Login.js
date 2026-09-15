@@ -330,7 +330,7 @@ function Login(props) {
  
   const openCybersioMfaVerify = (mfaToken) => {
     setCybersioMfaMode("verify");
-    setCybersioMfaPurpose(mfaPurpose || "login");
+    setCybersioMfaPurpose(cybersioMfaPurpose || "login");
     setCybersioMfaToken(mfaToken);
     setCybersioMfaError("");
     setCybersioMfaOtp("");
