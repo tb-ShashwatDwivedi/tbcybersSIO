@@ -1123,6 +1123,54 @@ drilldownService.detectorList = async (date_from, date_to, { page, limit, from }
     return withPagination({ view: 'detector-list', rows, total }, { page, limit, total });
 };
 
+// drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } = {}) => {
+//     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
+//     const query = withDateFilter(null, date_from, date_to);
+
+//     const response = await aiSocOpenSearchClient.search({
+//         index: process.env.LOGIN_ATTEMPTS_INDEX_NAME,
+//         body: {
+//             size: 0,
+//             track_total_hits: true,
+//             ...(query && { query }),
+//             aggs: {
+//                 unique_users: { cardinality: { field: 'user.name' } },
+//                 users: {
+//                     terms: { field: 'user.name', size: termsSize, order: { _count: 'desc' } },
+//                     aggs: {
+//                         failed_attempts: {
+//                             filter: loginFailedFilter()
+//                         },
+//                         successful_attempts: {
+//                             filter: loginSuccessFilter()
+//                         },
+//                         last_seen: { max: { field: '@timestamp' } }
+//                     }
+//                 }
+//             }
+//         }
+//     });
+
+//     const allBuckets = response.body.aggregations?.users?.buckets || [];
+//     const total = response.body.aggregations?.unique_users?.value ?? allBuckets.length;
+//     const pageBuckets = allBuckets.slice(from, from + limit);
+
+//     const rows = pageBuckets.map((user) => ({
+//         id: user.key,
+//         key: user.key,
+//         label: user.key,
+//         entityValue: user.key,
+//         count: user.doc_count,
+//         docCount: user.doc_count,
+//         failedAttempts: user.failed_attempts?.doc_count || 0,
+//         successfulAttempts: user.successful_attempts?.doc_count || 0,
+//         lastSeen: user.last_seen?.value_as_string || null,
+//         drillable: true
+//     }));
+
+//     return withPagination({ view: 'login-users', rows, total }, { page, limit, total });
+// };
+
 drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } = {}) => {
     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
     const query = withDateFilter(null, date_from, date_to);
@@ -1134,9 +1182,17 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
             track_total_hits: true,
             ...(query && { query }),
             aggs: {
-                unique_users: { cardinality: { field: 'user.name' } },
+                unique_users: {
+                    cardinality: {
+                        field: 'user.name'
+                    }
+                },
                 users: {
-                    terms: { field: 'user.name', size: termsSize, order: { _count: 'desc' } },
+                    terms: {
+                        field: 'user.name',
+                        size: termsSize,
+                        order: { _count: 'desc' }
+                    },
                     aggs: {
                         latest_event: {
                             top_hits: {
@@ -1145,7 +1201,24 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
                                 _source: ['hostname', 'host.name']
                             }
                         },
-                        last_seen: { max: { field: '@timestamp' } }
+                        last_seen: {
+                            max: {
+                                field: '@timestamp'
+                            }
+                        },
+                        hostname: {
+                            top_hits: {
+                                size: 1,
+                                sort: [
+                                    {
+                                        '@timestamp': {
+                                            order: 'desc'
+                                        }
+                                    }
+                                ],
+                                _source: ['host.name']
+                            }
+                        }
                     }
                 }
             }
@@ -1153,7 +1226,10 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
     });
 
     const allBuckets = response.body.aggregations?.users?.buckets || [];
-    const total = response.body.aggregations?.unique_users?.value ?? allBuckets.length;
+    const total =
+        response.body.aggregations?.unique_users?.value ??
+        allBuckets.length;
+
     const pageBuckets = allBuckets.slice(from, from + limit);
 
     const rows = pageBuckets.map((user) => {
@@ -1177,7 +1253,10 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
         };
     });
 
-    return withPagination({ view: 'login-users', rows, total }, { page, limit, total });
+    return withPagination(
+        { view: 'login-users', rows, total },
+        { page, limit, total }
+    );
 };
 
 drilldownService.loginRecords = async (
