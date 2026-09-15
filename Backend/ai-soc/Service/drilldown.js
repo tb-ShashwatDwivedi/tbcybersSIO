@@ -58,6 +58,12 @@ function withPagination(body, pagination) {
     };
 }
 
+function getTotalHits(total) {
+    if (total == null) return 0;
+    if (typeof total === 'number') return total;
+    return total.value ?? 0;
+}
+
 /** Apply a case-insensitive query to normalized rows from every drill view. */
 function searchDrillResult(result, search, pagination) {
     const term = String(search || '').trim().toLowerCase();
@@ -946,6 +952,8 @@ drilldownService.baselineList = async (
         return withPagination({ view: 'baseline-list', rows: [], total: 0 }, { page, limit, total: 0 });
     }
 
+    const query = withDateFilter(null, date_from, date_to, 'last_seen');
+
     const response = await aiSocOpenSearchClient.search({
         index,
         body: {
@@ -953,12 +961,21 @@ drilldownService.baselineList = async (
             size: limit,
             track_total_hits: true,
             _source: [nameField, 'first_seen', 'last_seen', 'event_count', 'execution_count'],
-            query: withDateFilter(null, date_from, date_to, 'last_seen'),
-            sort: [{ last_seen: { order: 'desc' } }]
+            query,
+            // One row per baseline entity; keep the latest snapshot per name field.
+            collapse: { field: nameField },
+            sort: [
+                { last_seen: { order: 'desc' } },
+                { _id: { order: 'asc' } }
+            ],
+            aggs: {
+                unique_baselines: { cardinality: { field: nameField } }
+            }
         }
     });
 
-    const total = response.body.hits?.total?.value ?? 0;
+    const total = response.body.aggregations?.unique_baselines?.value
+        ?? getTotalHits(response.body.hits?.total);
     const rows = (response.body.hits?.hits || []).map((hit) => {
         const name = hit._source?.[nameField] ?? '';
         const count = hit._source?.event_count ?? hit._source?.execution_count ?? null;

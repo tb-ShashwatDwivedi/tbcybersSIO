@@ -71,6 +71,25 @@ function withPagination(body, pagination) {
     };
 }
 
+async function countUniqueBaselines(indexName, nameField, date_from, date_to) {
+    const query = withDateFilter(null, date_from, date_to, 'last_seen');
+    const response = await aiSocOpenSearchClient.search({
+        index: indexName,
+        body: {
+            size: 0,
+            ...(query && { query }),
+            aggs: {
+                unique_baselines: { cardinality: { field: nameField } }
+            }
+        }
+    });
+
+    return {
+        count: response.body.aggregations?.unique_baselines?.value ?? 0,
+        _shards: response.body._shards
+    };
+}
+
 // Rarity entity cards: apply dashboard date range to @timestamp, collapse to
 // one hit per entity, and return distinct count via cardinality agg.
 async function searchRareEntities(entityType, date_from, date_to, { page, limit, from } = {}) {
@@ -317,35 +336,29 @@ aisocService.RareProcesses = async (date_from, date_to, pagination) =>
 aisocService.RareIPs = async (date_from, date_to, pagination) =>
     searchRareEntities('source_ip', date_from, date_to, pagination);
 
-aisocService.HostBaselines = async (date_from, date_to) => {
-    const query = withDateFilter(null, date_from, date_to, 'last_seen');
-    return (
-        await aiSocOpenSearchClient.count({
-            index: process.env.HOST_BASELINE_INDEX_NAME,
-            ...(query && { body: { query } })
-        })
-    ).body;
-};
+aisocService.HostBaselines = async (date_from, date_to) =>
+    countUniqueBaselines(
+        process.env.HOST_BASELINE_INDEX_NAME,
+        'host_name',
+        date_from,
+        date_to
+    );
 
-aisocService.IPBaselines = async (date_from, date_to) => {
-    const query = withDateFilter(null, date_from, date_to, 'last_seen');
-    return (
-        await aiSocOpenSearchClient.count({
-            index: process.env.IP_BASELINE_INDEX_NAME,
-            ...(query && { body: { query } })
-        })
-    ).body;
-};
+aisocService.IPBaselines = async (date_from, date_to) =>
+    countUniqueBaselines(
+        process.env.IP_BASELINE_INDEX_NAME,
+        'source_ip',
+        date_from,
+        date_to
+    );
 
-aisocService.ProcessBaselines = async (date_from, date_to) => {
-    const query = withDateFilter(null, date_from, date_to, 'last_seen');
-    return (
-        await aiSocOpenSearchClient.count({
-            index: process.env.PROCESS_BASELINE_INDEX_NAME,
-            ...(query && { body: { query } })
-        })
-    ).body;
-};
+aisocService.ProcessBaselines = async (date_from, date_to) =>
+    countUniqueBaselines(
+        process.env.PROCESS_BASELINE_INDEX_NAME,
+        'process_name',
+        date_from,
+        date_to
+    );
 
 aisocService.TotalAnomaliesDetected = async (date_from, date_to) => {
     const query = withDateFilter(null, date_from, date_to);
@@ -410,24 +423,49 @@ aisocService.TopAnomalousProcesses = async (date_from, date_to, pagination) =>
 
 aisocService.RiskDistribution = async (date_from, date_to) => {
     const query = withDateFilter(null, date_from, date_to);
-    return (
-        await aiSocOpenSearchClient.search({
-            index: process.env.RISK_INDEX_NAME,
-            body: {
-                size: 0,
-                track_total_hits: true,
-                ...(query && { query }),
-                aggs: {
-                    risk_distribution: {
-                        terms: {
-                            field: "risk_level",
-                            size: 10
+    const response = await aiSocOpenSearchClient.search({
+        index: process.env.RISK_INDEX_NAME,
+        body: {
+            size: 0,
+            track_total_hits: true,
+            ...(query && { query }),
+            aggs: {
+                unique_entities: {
+                    cardinality: { field: 'entity_value' }
+                },
+                risk_distribution: {
+                    terms: {
+                        field: 'risk_level',
+                        size: 10
+                    },
+                    aggs: {
+                        distinct_entities: {
+                            cardinality: { field: 'entity_value' }
                         }
                     }
                 }
             }
-        })
-    ).body;
+        }
+    });
+
+    const body = response.body;
+    const buckets = body.aggregations?.risk_distribution?.buckets ?? [];
+    const tiers = buckets.map((bucket) => ({
+        key: bucket.key,
+        // Unique entities in this tier — matches DrillDown risk-entities total.
+        count: bucket.distinct_entities?.value ?? bucket.doc_count ?? 0,
+        docCount: bucket.doc_count ?? 0
+    }));
+    const hitsTotal = body.hits?.total;
+    const docTotal = typeof hitsTotal === 'number'
+        ? hitsTotal
+        : (hitsTotal?.value ?? 0);
+
+    return {
+        total: body.aggregations?.unique_entities?.value ?? 0,
+        docTotal,
+        tiers
+    };
 };
 
 aisocService.TopRiskUsers = async (date_from, date_to, pagination) =>
