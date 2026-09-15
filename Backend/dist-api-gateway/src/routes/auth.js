@@ -805,16 +805,38 @@ router.put('/:userId',
       }
     });
 
-    const result = await authIntegration.updateUser(userId, userData, token);
+    try {
+      const result = await authIntegration.updateUser(userId, userData, token);
 
-    logger.info('User updated via gateway', {
-      userId,
-      username,
-      email,
-      updatedBy: 'user'
-    });
+      logger.info('User updated via gateway', {
+        userId,
+        username,
+        email,
+        updatedBy: 'user'
+      });
 
-    res.json(result);
+      res.json(result);
+    } catch (error) {
+      if (
+        error.code === 'EMAIL_ALREADY_EXISTS'
+        || error.code === 'USERNAME_ALREADY_EXISTS'
+        || (error.code === '23505' && error.constraint === 'users_user_email_key')
+      ) {
+        const isEmailConflict =
+          error.code === 'EMAIL_ALREADY_EXISTS'
+          || error.constraint === 'users_user_email_key';
+
+        return res.status(error.status || 409).json({
+          success: false,
+          message: isEmailConflict
+            ? 'This email is already in use by another account'
+            : (error.message || 'Username already exists'),
+          code: error.code || (isEmailConflict ? 'EMAIL_ALREADY_EXISTS' : 'USERNAME_ALREADY_EXISTS')
+        });
+      }
+
+      throw error;
+    }
   })
 );
 
