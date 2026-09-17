@@ -1,0 +1,205 @@
+
+import {
+    UserRound,
+    X,
+} from "lucide-react";
+export function StatusBadge({ status }) {
+    const isActive = status === "Active";
+
+    return (
+        <span
+            className={`
+          inline-flex items-center gap-1.5
+          rounded-md border
+          px-2 py-0.5
+          text-[11px] font-medium
+          ${isActive
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                    : "border-slate-600 bg-slate-700/30 text-slate-400"
+                }
+        `}
+        >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+            {status}
+        </span>
+    );
+}
+export function Badge({ children, muted = false }) {
+    return (
+        <span
+            className={`
+        inline-flex items-center
+        rounded-md border
+        px-2 py-0.5
+        text-[11px] font-medium
+        whitespace-nowrap
+        ${muted
+                    ? "border-slate-700 bg-slate-800/70 text-slate-400"
+                    : "border-blue-500/30 bg-blue-500/10 text-blue-400"
+                }
+      `}
+        >
+            {children}
+        </span>
+    );
+}
+export function Info({ label, children }) {
+    return (
+        <div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                {label}
+            </p>
+
+            <div className="mt-2 text-sm text-slate-200">
+                {children}
+            </div>
+        </div>
+    );
+}
+export default function UserDetails({ user, onClose }) {
+    const initials = user.name
+        ?.split(" ")
+        .map((name) => name[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase();
+
+    return (
+        <div className="space-y-5 p-5 text-slate-300">
+
+            {/* User Header */}
+            <div className="flex items-start gap-3">
+
+                <div
+                    className="
+              flex h-16 w-16 shrink-0
+              items-center justify-center
+              rounded-xl
+              bg-blue-600
+              text-xl font-semibold
+              text-white
+            "
+                >
+                    {initials}
+                </div>
+
+                <div className="min-w-0">
+
+                    <div className="flex flex-wrap items-center gap-2">
+
+                        <h2 className="text-lg font-semibold text-white">
+                            {user.name}
+                        </h2>
+
+                        <StatusBadge status={user.status} />
+
+                    </div>
+
+                    <p className="mt-1 text-xs text-slate-400">
+                        {user.email}
+                    </p>
+
+                    <p className="mt-2 text-xs text-slate-500">
+                        CyberSIO ID: {user.id}
+                    </p>
+
+                </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center gap-3">
+
+                <button
+                    className="
+                            btn-primary flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-2 text-xs
+                        "
+                >
+                    <UserRound size={14} />
+                    Manage Access
+                </button>
+
+                <button
+                    className="
+              px-2 py-2
+              text-xs
+              text-slate-400
+              transition
+              hover:text-white
+            "
+                >
+                    Disable User
+                </button>
+
+            </div>
+
+            {/* Identity */}
+            <section>
+
+                <h3
+                    className="
+              mb-3
+              text-xs
+              font-semibold
+              uppercase
+              tracking-wider
+              text-slate-500
+            "
+                >
+                    Identity
+                </h3>
+
+                <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+
+                    <Info label="Identity Source">
+                        <Badge muted>{user.source}</Badge>
+                    </Info>
+
+                    <Info label="External ID">
+                        {user.email}
+                    </Info>
+
+                    <Info label="CyberSIO User ID">
+                        {user.id}
+                    </Info>
+
+                    <Info label="Tenant">
+                        {user.tenant}
+                    </Info>
+
+                    <Info label="Groups">
+                        <Badge>{user.groups}</Badge>
+                    </Info>
+
+                    <Info label="Role">
+                        <Badge>{user.role}</Badge>
+                    </Info>
+
+                    <Info label="Last Activity">
+                        {user.lastActivity}
+                    </Info>
+
+                    <Info label="Status">
+                        <StatusBadge status={user.status} />
+                    </Info>
+
+                </div>
+
+            </section>
+
+            {/* Close */}
+            <button
+                onClick={onClose}
+                className="
+            flex items-center gap-2
+            text-sm text-slate-400
+            transition
+            hover:text-white
+          "
+            >
+                <X size={16} />
+                Close details
+            </button>
+
+        </div>
+    );
+}

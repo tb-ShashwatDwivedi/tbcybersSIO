@@ -21,7 +21,7 @@
 
   "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
   "TB_SIEM_UI_URLS": [
-    "https://192.168.0.23:8082/tb-siem-ui.js"
+    "https://192.168.0.20:8082/tb-siem-ui.js"
   ],
   "TB_PAM_UI_URL": "https://192.168.0.23:8083/tb-pam-ui.js",
   "TB_PAM_UI_URLS": [
@@ -59,10 +59,10 @@
     "https://192.168.0.61:8089/tb-nac-ui.js",
     "https://192.168.0.191:1001/tb-nac-ui.js"
   ],
-  "TB_SOAR_UI_URL": "https://192.168.0.23:9005/tb-soar-ui.js",
+  "TB_SOAR_UI_URL": "https://192.168.0.19:9005/tb-soar-ui.js",
   "TB_SOAR_UI_URLS": [
     
-    "https://192.168.0.23:9005/tb-soar-ui.js"
+    "https://192.168.0.19:9005/tb-soar-ui.js"
   ],
   "TB_PATCH_UI_URL": "https://192.168.0.23:8070/tb-patch-ui.js",
   "TB_PATCH_UI_URLS": [
