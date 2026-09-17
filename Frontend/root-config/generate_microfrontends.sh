@@ -463,13 +463,13 @@ JSON_CONTENT="$JSON_CONTENT}"
 
 # Write to file
 
-echo "$JSON_CONTENT" | jq '.' > ./Infra/root-config/microfrontends.json 2>/dev/null || echo "$JSON_CONTENT" > ./Infra/root-config/microfrontends.json
+echo "$JSON_CONTENT" | jq '.' > microfrontends.json 2>/dev/null || echo "$JSON_CONTENT" > microfrontends.json
 
 echo "✓ microfrontends.json created successfully!"
 
 echo
 echo "=== Generated microfrontends.json ==="
-cat ./Infra/root-config/microfrontends.json
+cat microfrontends.json
 
 echo
 echo "✅ Done."
