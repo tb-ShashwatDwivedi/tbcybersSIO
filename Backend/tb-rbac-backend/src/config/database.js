@@ -1,5 +1,15 @@
 const logger = require('../utils/logger');
-const { getPrimaryDatabase, getSecondaryDatabase, updatePrimaryAndSecondary } = require('./ha_config');
+const {
+  getPrimaryDatabase,
+  getSecondaryDatabase,
+  getReadDatabase,
+  initialize: initializeHaPools,
+  closeAllConnections,
+  shouldRefreshPoolsOnError,
+  refreshPoolsIfAllowed,
+  healthCheck,
+  requiresPrimaryDatabase,
+} = require('./ha_config');
 
 // Load environment variables directly from .env
 require('dotenv').config();
@@ -13,9 +23,9 @@ class Database {
 
   async initialize() {
     try {
-      await updatePrimaryAndSecondary();
+      await initializeHaPools();
       this.primaryPool = await getPrimaryDatabase();
-      this.secondaryPool = await getSecondaryDatabase();
+      this.secondaryPool = await getReadDatabase();
 
       // Test primary connection
       const client = await this.primaryPool.connect();
@@ -23,7 +33,10 @@ class Database {
       client.release();
 
       this.isConnected = true;
-      logger.info('HA PostgreSQL pools established successfully');
+      logger.info('HA PostgreSQL pools established successfully', {
+        primary: this.primaryPool?.options?.host,
+        replicas: this.secondaryPool?.options?.host,
+      });
       
       // Initialize database schema
       await this.initializeSchema();
@@ -459,13 +472,15 @@ class Database {
 
   async query(text, params = [], options = {}) {
     const start = Date.now();
-    const { isWrite = false, readFromPrimary = false } = options;
+    const usePrimary = requiresPrimaryDatabase(text, options);
+    const isWrite = options.isWrite === true;
+    const readFromPrimary = options.readFromPrimary === true;
 
     let pool;
     let client;
 
     try {
-      pool = isWrite || readFromPrimary
+      pool = usePrimary
         ? await getPrimaryDatabase()
         : await getSecondaryDatabase();
 
@@ -509,16 +524,12 @@ class Database {
         paramCount: Array.isArray(params) ? params.length : 0
       });
 
-      if (
-        error.message.includes('too many clients') ||
-        error.message.includes('connection') ||
-        error.code === 'ECONNRESET'
-      ) {
+      if (shouldRefreshPoolsOnError(error)) {
         logger.info('Attempting to refresh database connections due to connection error');
-        await updatePrimaryAndSecondary();
+        await refreshPoolsIfAllowed();
 
         try {
-          pool = isWrite || readFromPrimary
+          pool = requiresPrimaryDatabase(text, options)
             ? await getPrimaryDatabase()
             : await getSecondaryDatabase();
           if (!pool) {
@@ -542,7 +553,7 @@ class Database {
   }
 
   async getClient(readOnly = false) {
-    const pool = readOnly && this.secondaryPool ? this.secondaryPool : this.primaryPool;
+    const pool = readOnly ? await getReadDatabase() : await getPrimaryDatabase();
     return await pool.connect();
   }
 
@@ -602,14 +613,7 @@ class Database {
 
   async close() {
     try {
-      const pools = [this.primaryPool, this.secondaryPool].filter(Boolean);
-      for (const pool of pools) {
-        try {
-          await pool.end();
-        } catch (e) {
-          logger.error('Error closing pool:', e);
-        }
-      }
+      await closeAllConnections();
       this.primaryPool = null;
       this.secondaryPool = null;
       this.isConnected = false;
@@ -617,6 +621,10 @@ class Database {
     } catch (error) {
       logger.error('Error closing database connection:', error);
     }
+  }
+
+  async checkHealth() {
+    return healthCheck();
   }
 
   // Role management methods

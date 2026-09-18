@@ -1,6 +1,8 @@
 const { Helper } = require('casbin');
 const logger = require('../utils/logger');
 
+const DB_WRITE = { isWrite: true };
+
 class PgAdapter {
   constructor(database, tableName = 'casbin_rule') {
     this.database = database;
@@ -38,7 +40,7 @@ class PgAdapter {
   async savePolicy(model) {
     try {
       // Clear existing policies
-      await this.database.query(`DELETE FROM ${this.tableName}`);
+      await this.database.query(`DELETE FROM ${this.tableName}`, [], DB_WRITE);
       
       const policies = [];
       
@@ -86,7 +88,7 @@ class PgAdapter {
           }
         }
 
-        await this.database.query(insertQuery, params);
+        await this.database.query(insertQuery, params, DB_WRITE);
         logger.debug(`Saved ${policies.length} policy rules to ${this.tableName}`);
       }
       
@@ -125,7 +127,7 @@ class PgAdapter {
         params.push(rule[i] || null);
       }
       
-      await this.database.query(query, params);
+      await this.database.query(query, params, DB_WRITE);
       
       // Log the action
       await this.database.logAction('ADD_POLICY', rule[0], rule[1], {
@@ -157,7 +159,7 @@ class PgAdapter {
         }
       }
 
-      const result = await this.database.query(query, params);
+      const result = await this.database.query(query, params, DB_WRITE);
       
       if (result.rowCount > 0) {
         // Log the action
@@ -191,7 +193,7 @@ class PgAdapter {
         }
       }
 
-      const result = await this.database.query(query, params);
+      const result = await this.database.query(query, params, DB_WRITE);
       
       if (result.rowCount > 0) {
         // Log the action
@@ -294,7 +296,7 @@ class PgAdapter {
 
   async clearPolicy() {
     try {
-      const result = await this.database.query(`DELETE FROM ${this.tableName}`);
+      const result = await this.database.query(`DELETE FROM ${this.tableName}`, [], DB_WRITE);
       
       // Reset filtered state
       this.filtered = false;
@@ -360,7 +362,7 @@ class PgAdapter {
         VALUES ('g', $1, $2, NULL, NULL, NULL, NULL)
       `;
       
-      await this.database.query(query, [role, inheritedRole]);
+      await this.database.query(query, [role, inheritedRole], DB_WRITE);
       
       // Log the action
       await this.database.logAction('ADD_ROLE_INHERITANCE', role, inheritedRole, {

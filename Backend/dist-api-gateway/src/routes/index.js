@@ -15,7 +15,6 @@ const auditLogsRoutes = require('./auditlogs');
 const auditLogRoutes = require('./auditLog');
 const assetsRoutes = require('./assets');
 const profileRoutes = require('./profile');
-const brandingRoutes = require('./branding');
 
 const requestContext = require('../utils/requestContext');
 
@@ -416,8 +415,6 @@ router.use(
 );
 
 router.use('/third-party', thirdPartyRoutes);
-
-router.use('/api/branding', brandingRoutes);
 
 /**
  * TBPAM
