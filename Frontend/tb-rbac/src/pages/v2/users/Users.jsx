@@ -14,6 +14,7 @@ import {
 
 import CreateUser from "./CreateUser";
 import UserDetails, { Badge, StatusBadge } from "./UserDetails";
+import ManageAccessModal, { availableRoles } from "./ManageAccessModal";
 import { usersTableColumns } from "./UsersTableCoulms";
 import PageHeader from "../common/PageHeader";
 
@@ -51,6 +52,7 @@ export default function Users() {
     const [status, setStatus] = useState("all");
     const [source, setSource] = useState("all");
     const [drawer, setDrawer] = useState(null);
+    const [accessUser, setAccessUser] = useState(null);
     const filteredUsers = useMemo(() => {
         const search = query.trim().toLowerCase();
 
@@ -116,6 +118,22 @@ export default function Users() {
         setDrawer(null);
     };
 
+    const saveAccess = (roles) => {
+        const roleLabels = roles.map((role) =>
+            availableRoles.find((item) => item.value === role)?.label || role
+        );
+        const updatedRole = roleLabels.join(", ") || "Unassigned";
+
+        setUsers((current) => current.map((user) =>
+            user.id === accessUser.id ? { ...user, role: updatedRole, roles } : user
+        ));
+        setDrawer((current) =>
+            current && typeof current === "object" && current.id === accessUser.id
+                ? { ...current, role: updatedRole, roles }
+                : current
+        );
+    };
+
 
 
     const columns = usersTableColumns;
@@ -123,14 +141,14 @@ export default function Users() {
 
 
     return (
-        <div className="min-h-full text-slate-300">
+        <div className="min-h-full text-slate-700 dark:text-slate-300">
             <PageHeader
                 title="Users"
-                description="Manage CyberSIO user identities and their authorization context"
+                description="Create and manage user identities, roles, groups, and access status."
                 action={(
                     <button
                         onClick={() => setDrawer("create")}
-                        className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold"
+                        className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
                     >
                         <Plus size={17} />
                         Create User
@@ -139,7 +157,7 @@ export default function Users() {
             />
 
 
-            <div className="mb-9 grid grid-cols-[1.7fr_1fr_.8fr_.9fr] items-center gap-3">
+            <div className="users-filter-toolbar mb-6">
 
                 {/* Search */}
                 <div className="min-w-0">
@@ -147,63 +165,58 @@ export default function Users() {
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder="Search users..."
-                        // icon={Search}
                         size="sm"
-                        className="h-11 rounded-lg border-slate-700 bg-slate-800/80 pl-10 text-sm shadow-none"
-                      
+                        // icon={Search}
+                        className="h-10 rounded-lg border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
+
                     />
                 </div>
 
-                {/* Tenant */}
-
-                <div className="min-w-0 mt-1">
+                <div className="users-filter-selects mt-2">
+                    {/* Tenant */}
                     <FormSelect
-                        className="w-full h-11 rounded-lg border-slate-700 bg-slate-800/80 text-sm shadow-none"
+                        className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm transition-colors focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-800/80"
                         value={tenant}
                         options={tenants}
                         size="sm"
                         onChange={(event) => setTenant(event.target.value)}
                     />
-                </div>
 
-                {/* Status */}
-                <div className="min-w-0 mt-1">
+                    {/* Status */}
                     <FormSelect
-                        className="w-full h-11 rounded-lg border-slate-700 bg-slate-800/80 text-sm shadow-none"
+                        className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm transition-colors focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-800/80"
                         value={status}
-                        size="sm"
                         options={[
                             { value: "all", label: "All Status" },
                             { value: "Active", label: "Active" },
                             { value: "Inactive", label: "Inactive" },
                         ]}
+                        size="sm"
                         onChange={(event) => setStatus(event.target.value)}
                     />
-                </div>
 
-                {/* Source */}
-                <div className="min-w-0 mt-1">
+                    {/* Source */}
                     <FormSelect
-                        className="w-full h-11 rounded-lg border-slate-700 bg-slate-800/80 text-sm shadow-none"
+                        className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm transition-colors focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-800/80"
                         value={source}
-                        size="sm"
                         options={sources}
+                        size="sm"
                         onChange={(event) => setSource(event.target.value)}
                     />
                 </div>
 
             </div>
-                <Table
-                    data={filteredUsers}
-                    columns={columns}
-                    total={filteredUsers.length}
-                    max={20}
-                    pagination={true}
-                    showColumnSelector={false}
-                    onRowClick={(user) =>
-                        setDrawer(user)
-                    }
-                />
+            <Table
+                data={filteredUsers}
+                columns={columns}
+                total={filteredUsers.length}
+                max={20}
+                pagination={true}
+                showColumnSelector={false}
+                onRowClick={(user) =>
+                    setDrawer(user)
+                }
+            />
 
             {drawer &&
                 typeof drawer === "object" && (
@@ -216,6 +229,7 @@ export default function Users() {
                     >
                         <UserDetails
                             user={drawer}
+                            onManageAccess={() => setAccessUser(drawer)}
                             onClose={() =>
                                 setDrawer(null)
                             }
@@ -237,6 +251,14 @@ export default function Users() {
                         onSave={saveUser}
                     />
                 </Modal>
+            )}
+
+            {accessUser && (
+                <ManageAccessModal
+                    user={accessUser}
+                    onClose={() => setAccessUser(null)}
+                    onSave={saveAccess}
+                />
             )}
 
         </div>

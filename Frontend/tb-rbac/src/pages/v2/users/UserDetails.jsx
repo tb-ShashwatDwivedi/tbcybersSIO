@@ -11,11 +11,11 @@ export function StatusBadge({ status }) {
             className={`
           inline-flex items-center gap-1.5
           rounded-md border
-          px-2 py-0.5
-          text-[11px] font-medium
+          px-1.5 py-0.5
+          text-[10px] font-medium
           ${isActive
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                    : "border-slate-600 bg-slate-700/30 text-slate-400"
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                    : "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-700/30 dark:text-slate-400"
                 }
         `}
         >
@@ -30,12 +30,12 @@ export function Badge({ children, muted = false }) {
             className={`
         inline-flex items-center
         rounded-md border
-        px-2 py-0.5
-        text-[11px] font-medium
+        px-1.5 py-0.5
+        text-[10px] font-medium
         whitespace-nowrap
         ${muted
-                    ? "border-slate-700 bg-slate-800/70 text-slate-400"
-                    : "border-blue-500/30 bg-blue-500/10 text-blue-400"
+                    ? "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400"
+                    : "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400"
                 }
       `}
         >
@@ -50,13 +50,13 @@ export function Info({ label, children }) {
                 {label}
             </p>
 
-            <div className="mt-2 text-sm text-slate-200">
+            <div className="mt-1.5 text-sm text-slate-800 dark:text-slate-200">
                 {children}
             </div>
         </div>
     );
 }
-export default function UserDetails({ user, onClose }) {
+export default function UserDetails({ user, onClose, onManageAccess }) {
     const initials = user.name
         ?.split(" ")
         .map((name) => name[0])
@@ -65,7 +65,7 @@ export default function UserDetails({ user, onClose }) {
         .toUpperCase();
 
     return (
-        <div className="space-y-5 p-5 text-slate-300">
+        <div className="space-y-5 p-5 text-slate-700 dark:text-slate-300">
 
             {/* User Header */}
             <div className="flex items-start gap-3">
@@ -87,7 +87,7 @@ export default function UserDetails({ user, onClose }) {
 
                     <div className="flex flex-wrap items-center gap-2">
 
-                        <h2 className="text-lg font-semibold text-white">
+                        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                             {user.name}
                         </h2>
 
@@ -95,11 +95,11 @@ export default function UserDetails({ user, onClose }) {
 
                     </div>
 
-                    <p className="mt-1 text-xs text-slate-400">
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                         {user.email}
                     </p>
 
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-1.5 text-xs text-slate-500">
                         CyberSIO ID: {user.id}
                     </p>
 
@@ -110,6 +110,8 @@ export default function UserDetails({ user, onClose }) {
             <div className="flex items-center gap-3">
 
                 <button
+                    type="button"
+                    onClick={onManageAccess}
                     className="
                             btn-primary flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-2 text-xs
                         "
@@ -122,9 +124,9 @@ export default function UserDetails({ user, onClose }) {
                     className="
               px-2 py-2
               text-xs
-              text-slate-400
+              text-slate-600 dark:text-slate-400
               transition
-              hover:text-white
+              hover:text-slate-900 dark:hover:text-white
             "
                 >
                     Disable User
@@ -191,9 +193,9 @@ export default function UserDetails({ user, onClose }) {
                 onClick={onClose}
                 className="
             flex items-center gap-2
-            text-sm text-slate-400
+            text-sm text-slate-600 dark:text-slate-400
             transition
-            hover:text-white
+            hover:text-slate-900 dark:hover:text-white
           "
             >
                 <X size={16} />

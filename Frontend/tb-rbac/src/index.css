@@ -2,6 +2,102 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Keep the Users search and filters in a predictable single-row layout.
+   This is explicit CSS because this microfrontend can load after the shared
+   stylesheet, which otherwise makes utility-based grid rules reflow. */
+.users-filter-toolbar {
+  display: grid;
+  width: 70%;
+  min-width: 0;
+  grid-template-columns: minmax(220px, 1.15fr) minmax(0, 1.85fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.users-filter-toolbar > * {
+  min-width: 0;
+}
+
+.users-filter-selects {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.users-filter-selects > * {
+  min-width: 0;
+}
+
+.roles-filter-toolbar {
+  display: grid;
+  width: 62%;
+  min-width: 0;
+  grid-template-columns: minmax(220px, 1.15fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.roles-filter-selects {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.roles-filter-selects > * {
+  min-width: 0;
+}
+
+.permissions-filter-toolbar {
+  display: grid;
+  width: 76%;
+  min-width: 0;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.permissions-filter-selects {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  gap: 0.5rem;
+}
+
+.permissions-filter-selects > * {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .users-filter-toolbar {
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+
+  .users-filter-selects {
+    grid-template-columns: 1fr;
+  }
+
+  .roles-filter-toolbar {
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+
+  .roles-filter-selects {
+    grid-template-columns: 1fr;
+  }
+
+  .permissions-filter-toolbar {
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+
+  .permissions-filter-selects {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Enhanced Form Input Styles for consistent sizing across the app */
 @layer components {
   /* Base input styling */

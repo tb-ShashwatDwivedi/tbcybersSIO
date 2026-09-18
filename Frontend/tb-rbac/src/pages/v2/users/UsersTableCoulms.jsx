@@ -16,7 +16,7 @@ export const usersTableColumns = [
                 .toUpperCase();
 
             return (
-                <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
 
                     <div
                         className="
@@ -33,11 +33,11 @@ export const usersTableColumns = [
 
                     <div className="min-w-0">
 
-                        <p className="font-semibold text-slate-200">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">
                             {user.name}
                         </p>
 
-                        <p className="mt-0.5 text-sm text-slate-500">
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                             {user.email}
                         </p>
 
@@ -64,7 +64,7 @@ export const usersTableColumns = [
         header: "Groups",
 
         renderCell: ({ value }) => (
-            <span className="text-sm text-slate-400">
+            <span className="text-sm text-slate-700 dark:text-slate-300">
                 {value}
             </span>
         ),
@@ -86,7 +86,7 @@ export const usersTableColumns = [
         header: "Tenant",
 
         renderCell: ({ value }) => (
-            <span className="text-sm text-slate-400">
+            <span className="text-sm text-slate-700 dark:text-slate-300">
                 {value}
             </span>
         ),
@@ -106,7 +106,7 @@ export const usersTableColumns = [
         header: "Last Activity",
 
         renderCell: ({ value }) => (
-            <span className="font-mono text-xs text-slate-500">
+            <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
                 {value}
             </span>
         ),

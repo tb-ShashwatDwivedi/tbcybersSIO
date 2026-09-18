@@ -29,17 +29,17 @@ export default function CreateUser({ onClose, onSave }) {
 
     return (
         <div className="flex flex-col">
-            <div className="grid gap-4 sm:grid-cols-2">
-                <FormInput label="Full Name" required placeholder="John Smith" value={form.name} onChange={update("name")} />
-                <FormInput label="Email" required placeholder="john@company.com" value={form.email} onChange={update("email")} />
-                <FormSelect label="Tenant" value={form.tenant} options={tenants} onChange={update("tenant")} />
-                <FormSelect label="Identity Source" value={form.source} options={sources} onChange={update("source")} />
-                <FormInput label="Department" icon={Building2} placeholder="Security" value={form.department} onChange={update("department")} />
-                <FormInput label="Location" icon={MapPin} placeholder="Delhi" value={form.location} onChange={update("location")} />
+            <div className="grid gap-3 sm:grid-cols-2">
+                <FormInput size="sm" label="Full Name" required placeholder="John Smith" value={form.name} onChange={update("name")} />
+                <FormInput size="sm" label="Email" required placeholder="john@company.com" value={form.email} onChange={update("email")} />
+                <FormSelect size="sm" label="Tenant" value={form.tenant} options={tenants} onChange={update("tenant")} />
+                <FormSelect size="sm" label="Identity Source" value={form.source} options={sources} onChange={update("source")} />
+                <FormInput size="sm" label="Department" icon={Building2} placeholder="Security" value={form.department} onChange={update("department")} />
+                <FormInput size="sm" label="Location" icon={MapPin} placeholder="Delhi" value={form.location} onChange={update("location")} />
             </div>
-            <div className="mt-5 flex justify-end gap-3 border-t border-slate-800 pt-5">
-                <button onClick={onClose} className="px-4 py-2 text-slate-400">Cancel</button>
-                <button onClick={() => onSave(form)} className="btn-primary">Create User</button>
+            <div className="mt-4 flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                <button onClick={onClose} className="rounded-lg px-3 py-2 text-sm text-slate-600 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">Cancel</button>
+                <button onClick={() => onSave(form)} className="btn-primary px-4 py-2 text-sm">Create User</button>
             </div>
         </div>
     );
