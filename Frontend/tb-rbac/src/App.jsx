@@ -1,35 +1,27 @@
-import React, { lazy, Suspense } from "react"
-import { CommonLayout, Loader, SharedThemeProvider, useSharedUser as useUser, SharedUserProvider, SharedConfigProvider } from "@tb/cybersio-platform-shared"
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
+import React, { Suspense } from "react";
 import {
-  ShieldAlert, User,
-  UserCircle,
-  ShieldCheck,
-  KeyRound,
-} from 'lucide-react';
-const Settings = lazy(() => import('./pages/Settings'));
-import "./index.css"
+  CommonLayout,
+  Loader,
+  SharedThemeProvider,
+  useSharedUser as useUser,
+  SharedUserProvider,
+  SharedConfigProvider,
+} from "@tb/cybersio-platform-shared";
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
+import { User, UserCircle, ShieldCheck, KeyRound } from "lucide-react";
+import "./index.css";
+import { RbacMockProvider } from "./mock/RbacMockContext";
 import Permissions from "./pages/v2/permissions/Permissions";
 import Profile from "./pages/v2/profile/Profile";
 import Roles from "./pages/v2/roles/Roles";
+import RolesHub from "./pages/v2/roles/RolesHub";
 import Users from "./pages/v2/users/Users";
-
-
-// const navigation = [
-//   // { id: 1, name: 'Settings', href: '/settings', icon: ShieldAlert, roles: ["admin", "super_admin"] },
-//   { id: 1, name: 'Users', href: '/settings', icon: User, roles: ["admin", "super_admin"] },
-//     // { id: 2, name: 'Groups', href: '/settings/groups', icon: , roles: ["admin", "super_admin"] },
-
-//       { id: 3, name: 'Profile', href: '/settings/profile', icon : User, roles: ["admin", "super_admin"] },
-
-//         { id: 1, name: 'Roles', href: '/settings', icon: ShieldAlert, roles: ["admin", "super_admin"] },
-
-//           { id: 1, name: 'Permissions', href: '/settings', icon: ShieldAlert, roles: ["admin", "super_admin"] },
-
-
-// ];
-
-
+import UsersHub from "./pages/v2/users/UsersHub";
+import Dashboard from "./pages/v2/dashboard/Dashboard";
+import Groups from "./pages/v2/groups/Groups";
+import Profiles from "./pages/v2/profiles/Profiles";
+import Scopes from "./pages/v2/scopes/Scopes";
+import Policies from "./pages/v2/policies/Policies";
 
 const navigation = [
   {
@@ -103,44 +95,47 @@ function LayoutWithContext({ children }) {
 function AppRoutes() {
   const { user_info, userProfile } = useUser();
   const isAdminUser = hasSettingsAccess(userProfile, user_info);
+  const deny = <Navigate to="/cybersio" replace />;
 
   return (
-    // wrap the app with theme provider
     <LayoutWithContext>
-      <Suspense fallback={
-        <div className="flex items-center justify-center min-h-screen">
-          <Loader />
-        </div>
-      }>
+      <Suspense
+        fallback={
+          <div className="flex items-center justify-center min-h-screen">
+            <Loader />
+          </div>
+        }
+      >
         <Routes>
-          {/* <Route
-            path="/settings"
-            element={isAdminUser ? <Settings /> : <Navigate to="/cybersio" replace />}
-          // element={<Settings/>}
-          /> */}
-          <Route
-            path="/settings"
-            element={<Navigate to="/settings/users" replace />}
-          // element={<Settings/>}
-          />
+          <Route path="/settings" element={<Navigate to="/settings/users/dashboard" replace />} />
+
           <Route
             path="/settings/users"
-            element={isAdminUser ? <Users /> : <Navigate to="/cybersio" replace />}
-          />
+            element={isAdminUser ? <UsersHub /> : deny}
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="list" element={<Users />} />
+            <Route path="groups" element={<Groups />} />
+            <Route path="profiles" element={<Profiles />} />
+          </Route>
 
           <Route
             path="/settings/roles"
-            element={isAdminUser ? <Roles /> : <Navigate to="/cybersio" replace />}
-          />
+            element={isAdminUser ? <RolesHub /> : deny}
+          >
+            <Route index element={<Roles />} />
+            <Route path="scopes" element={<Scopes />} />
+            <Route path="policies" element={<Policies />} />
+          </Route>
 
           <Route
             path="/settings/permissions"
-            element={isAdminUser ? <Permissions /> : <Navigate to="/cybersio" replace />}
+            element={isAdminUser ? <Permissions /> : deny}
           />
-
           <Route
             path="/settings/profile"
-            element={isAdminUser ? <Profile /> : <Navigate to="/cybersio" replace />}
+            element={isAdminUser ? <Profile /> : deny}
           />
         </Routes>
       </Suspense>
@@ -150,18 +145,18 @@ function AppRoutes() {
 
 function App() {
   return (
-    <>
-      <SharedThemeProvider>
-        <SharedUserProvider>
-          <SharedConfigProvider>
+    <SharedThemeProvider>
+      <SharedUserProvider>
+        <SharedConfigProvider>
+          <RbacMockProvider>
             <BrowserRouter>
               <AppRoutes />
             </BrowserRouter>
-          </SharedConfigProvider>
-        </SharedUserProvider>
-      </SharedThemeProvider>
-    </>
-  )
+          </RbacMockProvider>
+        </SharedConfigProvider>
+      </SharedUserProvider>
+    </SharedThemeProvider>
+  );
 }
 
-export default App
+export default App;

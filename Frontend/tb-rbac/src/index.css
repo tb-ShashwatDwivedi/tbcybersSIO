@@ -69,6 +69,35 @@
   min-width: 0;
 }
 
+.scopes-filter-toolbar,
+.policies-filter-toolbar {
+  display: grid;
+  width: 76%;
+  min-width: 0;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scopes-filter-selects {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  gap: 0.5rem;
+}
+
+.policies-filter-selects {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(160px, 1fr));
+  gap: 0.5rem;
+}
+
+.scopes-filter-selects > *,
+.policies-filter-selects > * {
+  min-width: 0;
+}
+
 @media (max-width: 767px) {
   .users-filter-toolbar {
     width: 100%;
@@ -94,6 +123,17 @@
   }
 
   .permissions-filter-selects {
+    grid-template-columns: 1fr;
+  }
+
+  .scopes-filter-toolbar,
+  .policies-filter-toolbar {
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+
+  .scopes-filter-selects,
+  .policies-filter-selects {
     grid-template-columns: 1fr;
   }
 }

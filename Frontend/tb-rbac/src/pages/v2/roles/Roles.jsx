@@ -5,73 +5,12 @@ import {
   FormSelect,
   Table,
 } from "@tb/cybersio-platform-shared";
-import { MoreHorizontal, Plus, Search, ShieldCheck } from "lucide-react";
+import { MoreHorizontal, Plus, ShieldCheck } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import CreateRoleModal from "./CreateRoleModal";
 import RoleDetails from "./RoleDetails";
+import { useRbacMock } from "../../../mock/RbacMockContext";
 
-const initialRoles = [
-  {
-    id: "role-1",
-    name: "SUPER_ADMIN",
-    description: "Full system access",
-    permissions: 18,
-    users: 1,
-    groups: 0,
-    scopes: 6,
-    policies: 1,
-    product: "All",
-    status: "Active",
-  },
-  {
-    id: "role-2",
-    name: "SOC_ANALYST",
-    description: "Security Operations Analyst",
-    permissions: 5,
-    users: 3,
-    groups: 1,
-    scopes: 2,
-    policies: 1,
-    product: "tbSOAR",
-    status: "Active",
-  },
-  {
-    id: "role-3",
-    name: "AUDITOR",
-    description: "Read-only audit access",
-    permissions: 6,
-    users: 2,
-    groups: 0,
-    scopes: 4,
-    policies: 1,
-    product: "All",
-    status: "Active",
-  },
-  {
-    id: "role-4",
-    name: "PATCH_ADMIN",
-    description: "Patch management administrator",
-    permissions: 3,
-    users: 1,
-    groups: 0,
-    scopes: 2,
-    policies: 0,
-    product: "tbPatchManager",
-    status: "Active",
-  },
-  {
-    id: "role-5",
-    name: "IT_ADMIN",
-    description: "IT Infrastructure Admin",
-    permissions: 5,
-    users: 2,
-    groups: 1,
-    scopes: 3,
-    policies: 1,
-    product: "tbPAM",
-    status: "Active",
-  },
-];
 const Status = ({ value }) => (
   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
     <span className="h-1.5 w-1.5 rounded-full bg-current" />
@@ -85,11 +24,11 @@ const Product = ({ value }) => (
 );
 
 export default function Roles() {
+  const { roles: roleList, addRole, products } = useRbacMock();
   const [query, setQuery] = useState("");
   const [product, setProduct] = useState("all");
   const [status, setStatus] = useState("all");
   const [selectedRole, setSelectedRole] = useState(null);
-  const [roleList, setRoleList] = useState(initialRoles);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const filteredRoles = useMemo(
     () =>
@@ -106,18 +45,10 @@ export default function Roles() {
   );
 
   const createRole = (form) => {
-    setRoleList((current) => [
-      ...current,
-      {
-        id: `role-${current.length + 1}`,
-        ...form,
-        users: 0,
-        groups: 0,
-        scopes: 0,
-        policies: 0,
-        status: "Active",
-      },
-    ]);
+    addRole({
+      ...form,
+      permissions: form.permissions ?? 0,
+    });
   };
   const columns = [
     {
@@ -209,9 +140,8 @@ export default function Roles() {
             onChange={(event) => setProduct(event.target.value)}
             options={[
               { value: "all", label: "All Products" },
-              { value: "tbSOAR", label: "tbSOAR" },
-              { value: "tbPAM", label: "tbPAM" },
-              { value: "tbPatchManager", label: "tbPatchManager" },
+              { value: "All", label: "All" },
+              ...products.map((p) => ({ value: p, label: p })),
             ]}
             size="sm"
             className="h-10 border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
