@@ -65,7 +65,8 @@ const fetchCaptcha = async () => {
     responseType: 'blob',
     withCredentials: true,
   });
-  return res.data;
+  const captchaId = res.headers['x-captcha-id'] || '';
+  return { blob: res.data, captchaId };
 };
 
 const getLdapProviders = async () => {

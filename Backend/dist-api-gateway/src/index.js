@@ -36,6 +36,7 @@ const {
   validationErrorHandler,
   rateLimitErrorHandler
 } = require('./middleware/errorHandler');
+const captchaStore = require('./utils/captchaStore');
 
 const app = express();
 
@@ -69,7 +70,11 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS ?
 //   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 // }));
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({
+  origin: true,
+  credentials: true,
+  exposedHeaders: [captchaStore.ID_HEADER]
+}));
 app.use('/health', (req, res) => {
   res.json({
     data: 'OK',
@@ -178,7 +183,6 @@ app.use('/api/internal/tbpam', internalTbpamRoutes);
  
 const cookie = require('cookie');
 const svgCaptcha = require('svg-captcha');
-const captchaStore = require('./utils/captchaStore');
 
 app.get('/api/captcha', (req, res) => {
   const captcha = svgCaptcha.create({
@@ -186,6 +190,7 @@ app.get('/api/captcha', (req, res) => {
     color: true,
   });
   const id = captchaStore.issueCaptcha(captcha.text);
+  res.setHeader(captchaStore.ID_HEADER, id);
   res.setHeader(
     'Set-Cookie',
     cookie.serialize(captchaStore.COOKIE_NAME, id, {

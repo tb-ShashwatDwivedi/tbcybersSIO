@@ -4,6 +4,7 @@ const NodeCache = require('node-cache');
 const store = new NodeCache({ stdTTL: 300, checkperiod: 60, useClones: false });
 
 const COOKIE_NAME = 'captcha_id';
+const ID_HEADER = 'X-Captcha-Id';
 const TTL_SEC = 300;
 
 function issueCaptcha(text) {
@@ -26,6 +27,7 @@ function consumeCaptcha(id, answer) {
 
 module.exports = {
   COOKIE_NAME,
+  ID_HEADER,
   TTL_SEC,
   issueCaptcha,
   consumeCaptcha

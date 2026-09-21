@@ -26,6 +26,7 @@ function Login(props) {
   const navigate = useNavigate();
   const location = useLocation();
   const [captchaSvgUrl, setCaptchaSvgUrl] = useState("");
+  const [captchaId, setCaptchaId] = useState("");
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [inputCaptcha, setInputCaptcha] = useState("");
   const [isLoginLoading, setIsLoginLoading] = useState(false);
@@ -215,7 +216,8 @@ function Login(props) {
   const loadCaptcha = async () => {
     try {
       setCaptchaLoading(true);
-      const blob = await fetchCaptcha();
+      const { blob, captchaId: id } = await fetchCaptcha();
+      setCaptchaId(id || "");
       setCaptchaSvgUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return URL.createObjectURL(blob);
@@ -415,6 +417,7 @@ function Login(props) {
         setError,
         null,
         inputCaptcha,
+        captchaId,
         localIP,
         setErrorMessage,
         hideQr ? totpValue : undefined,
@@ -477,6 +480,7 @@ function Login(props) {
         setError,
         null,
         inputCaptcha,
+        captchaId,
         localIP,
         setErrorMessage,
         totpCode,

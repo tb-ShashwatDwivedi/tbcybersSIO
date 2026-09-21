@@ -1277,6 +1277,7 @@ export const UserProvider = ({ children }) => {
     setError,
     captchaValue,
     inputCaptcha,
+    captchaId,
     localIP,
     setErrorMessage,
     totpCode,
@@ -1311,6 +1312,7 @@ export const UserProvider = ({ children }) => {
         username: login,
         password,
         captcha: String(inputCaptcha).trim(),
+        ...(captchaId ? { captchaId: String(captchaId).trim() } : {}),
         ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
       };
       if (totpCode) {

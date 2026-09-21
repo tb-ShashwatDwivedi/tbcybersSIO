@@ -587,14 +587,17 @@ router.post('/login',
     body('captcha')
       .trim()
       .notEmpty()
-      .withMessage('Captcha is required')
+      .withMessage('Captcha is required'),
+    body('captchaId').optional().trim().isLength({ max: 64 })
   ],
   validateRequest,
   platformLicenseMiddleware(),
   asyncHandler(async (req, res) => {
     const cookies = cookie.parse(req.headers.cookie || '');
+    const captchaKey =
+      req.body.captchaId || cookies[captchaStore.COOKIE_NAME];
     const captchaOk = captchaStore.consumeCaptcha(
-      cookies[captchaStore.COOKIE_NAME],
+      captchaKey,
       req.body.captcha
     );
     if (!captchaOk) {
