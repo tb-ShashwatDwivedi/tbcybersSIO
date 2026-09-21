@@ -76,8 +76,9 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     # VAPT Point 12: Hardened Content-Security-Policy
-    # NOTE: Replace <api-gateway> below with the real API gateway host/IP and port.
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://cybersio.tech-bridge.biz:9007; object-src 'none'; base-uri 'self'; frame-ancestors 'self';" always;
+    # - Bootstrap is external (/app-bootstrap.js). 'unsafe-inline' only for dynamic importmap (HA URLs).
+    # - No 'unsafe-eval'. https: required for cross-host MFEs/APIs (microfrontends.json).
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';" always;
 
     location / {
         try_files \$uri /index.html;

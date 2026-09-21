@@ -126,6 +126,10 @@ module.exports = (webpackConfigEnv, argv) => {
             to: "ha-resolve.js"
           },
           {
+            from: "public/app-bootstrap.js",
+            to: "app-bootstrap.js"
+          },
+          {
             from: "react@18.3.1/**",
             context: "public",
             noErrorOnMissing: true,
