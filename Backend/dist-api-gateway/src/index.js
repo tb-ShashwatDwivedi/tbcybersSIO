@@ -69,7 +69,7 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS ?
 //   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 // }));
 
-app.use(cors());
+app.use(cors({ origin: true, credentials: true }));
 app.use('/health', (req, res) => {
   res.json({
     data: 'OK',
@@ -175,7 +175,29 @@ app.get('/cybersio/version', (req, res) => {
 // OpenAPI documentation (UI + JSON spec)
 app.use('/api/docs', swaggerRoutes);
 app.use('/api/internal/tbpam', internalTbpamRoutes);
+ 
+const cookie = require('cookie');
+const svgCaptcha = require('svg-captcha');
+const captchaStore = require('./utils/captchaStore');
 
+app.get('/api/captcha', (req, res) => {
+  const captcha = svgCaptcha.create({
+    background: '#ffffff',
+    color: true,
+  });
+  const id = captchaStore.issueCaptcha(captcha.text);
+  res.setHeader(
+    'Set-Cookie',
+    cookie.serialize(captchaStore.COOKIE_NAME, id, {
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: captchaStore.TTL_SEC,
+      path: '/'
+    })
+  );
+  res.type('svg');
+  res.status(200).send(captcha.data);
+});
 // Gateway routes
 app.use('', routes);
 

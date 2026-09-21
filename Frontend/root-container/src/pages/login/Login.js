@@ -7,7 +7,7 @@ import {
   InfoCircledIcon,
 } from "@radix-ui/react-icons";
 import {
-  generateCaptcha,
+  fetchCaptcha,
   tb_logo,
   FormInput,
   useSharedUser,
@@ -25,7 +25,8 @@ function Login(props) {
   const { login, applyCyberSioLoginSession } = useSharedUser();
   const navigate = useNavigate();
   const location = useLocation();
-  const [captchaValue, setCaptchaValue] = useState(generateCaptcha());
+  const [captchaSvgUrl, setCaptchaSvgUrl] = useState("");
+  const [captchaLoading, setCaptchaLoading] = useState(false);
   const [inputCaptcha, setInputCaptcha] = useState("");
   const [isLoginLoading, setIsLoginLoading] = useState(false);
   const [isSsoLoading, setIsSsoLoading] = useState(false);
@@ -211,9 +212,35 @@ function Login(props) {
   const [realmsLoading, setRealmsLoading] = useState(false);
   const [realmsError, setRealmsError] = useState(null);
  
+  const loadCaptcha = async () => {
+    try {
+      setCaptchaLoading(true);
+      const blob = await fetchCaptcha();
+      setCaptchaSvgUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(blob);
+      });
+      setInputCaptcha("");
+    } catch (err) {
+      console.error("Failed to load captcha:", err);
+    } finally {
+      setCaptchaLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCaptcha();
+    return () => {
+      setCaptchaSvgUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return "";
+      });
+    };
+  }, []);
+
   useEffect(() => {
     if (loginError) {
-      setCaptchaValue(generateCaptcha());
+      loadCaptcha();
     }
   }, [loginError]);
  
@@ -308,8 +335,7 @@ function Login(props) {
  
   // Refresh captcha
   const refreshCaptcha = () => {
-    setCaptchaValue(generateCaptcha());
-    setInputCaptcha("");
+    loadCaptcha();
   };
  
   const openCybersioMfaEnrollment = async (mfaToken, mfaPurpose = "enroll") => {
@@ -387,7 +413,7 @@ function Login(props) {
         navigate,
         setIsLoginLoading,
         setError,
-        captchaValue.answer,
+        null,
         inputCaptcha,
         localIP,
         setErrorMessage,
@@ -449,7 +475,7 @@ function Login(props) {
         navigate,
         setIsLoginLoading,
         setError,
-        captchaValue.answer,
+        null,
         inputCaptcha,
         localIP,
         setErrorMessage,
@@ -667,18 +693,28 @@ function Login(props) {
                   </label>
                   <div className="flex items-center gap-2 mb-2">
                     <div
-                      className={`flex-1 rounded-lg border px-3 py-2 font-mono text-base font-bold text-center ${
+                      className={`flex-1 rounded-lg border overflow-hidden min-h-[50px] flex items-center justify-center bg-white ${
                         isFormDisabled
-                          ? "bg-gray-800/40 border-gray-700 text-gray-500"
-                          : "bg-gray-800 border-gray-600 text-gray-200"
+                          ? "border-gray-700 opacity-60"
+                          : "border-gray-300"
                       }`}
                     >
-                      {captchaValue.question} = ?
+                      {captchaLoading ? (
+                        <span className="text-sm text-gray-500">Loading…</span>
+                      ) : captchaSvgUrl ? (
+                        <img
+                          src={captchaSvgUrl}
+                          alt="Captcha"
+                          className="h-[50px] w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-sm text-gray-500">Captcha unavailable</span>
+                      )}
                     </div>
                     <button
                       type="button"
                       onClick={refreshCaptcha}
-                      disabled={isFormDisabled}
+                      disabled={isFormDisabled || captchaLoading}
                       className="p-2 text-gray-400 hover:text-gray-200 hover:bg-gray-800 rounded-lg transition-colors disabled:cursor-not-allowed disabled:text-gray-600 disabled:hover:bg-transparent"
                       title="Refresh captcha"
                     >
@@ -689,7 +725,7 @@ function Login(props) {
                     id="login-captcha"
                     name="captchaInput"
                     type="text"
-                    placeholder="Enter the answer"
+                    placeholder="Enter the characters shown"
                     value={inputCaptcha}
                     onChange={handleInputChange}
                     required

@@ -1,5 +1,7 @@
 const express = require('express');
+const cookie = require('cookie');
 const { body, param, query, validationResult } = require('express-validator');
+const captchaStore = require('../utils/captchaStore');
 const { asyncHandler } = require('../middleware/errorHandler');
 const authIntegration = require('../services/authIntegration');
 const iamRealmSettingsService = require('../services/iamRealmSettingsService');
@@ -581,11 +583,28 @@ router.post('/login',
       .isLength({ max: 256 })
       .withMessage('Password exceeds maximum length'),
     body('guacTotp').optional(),
-    body('guac-totp').optional()
+    body('guac-totp').optional(),
+    body('captcha')
+      .trim()
+      .notEmpty()
+      .withMessage('Captcha is required')
   ],
   validateRequest,
   platformLicenseMiddleware(),
   asyncHandler(async (req, res) => {
+    const cookies = cookie.parse(req.headers.cookie || '');
+    const captchaOk = captchaStore.consumeCaptcha(
+      cookies[captchaStore.COOKIE_NAME],
+      req.body.captcha
+    );
+    if (!captchaOk) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid captcha',
+        code: 'CAPTCHA_INVALID'
+      });
+    }
+
     const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel, realm } = req.body;
     // Local login resolves by user_name; email is optional (username-only is supported).
     const loginUsername = useLdap

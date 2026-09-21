@@ -51,8 +51,21 @@ const userLogin = async (user_data) => {
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${backendUrl}/api/auth/login`, user_data);
+  return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
   // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
+};
+
+const fetchCaptcha = async () => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  const res = await axios.get(`${backendUrl}/api/captcha`, {
+    responseType: 'blob',
+    withCredentials: true,
+  });
+  return res.data;
 };
 
 const getLdapProviders = async () => {
@@ -198,6 +211,7 @@ const ssoLogout = async (refreshToken) => {
 export {
   pamUserLogin,
   userLogin,
+  fetchCaptcha,
   getLdapProviders,
   userSignup,
   userROPC,
