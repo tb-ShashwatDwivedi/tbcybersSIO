@@ -47,20 +47,37 @@ server {
 
     # Fix/add MIME types
     types {
-        text/javascript js mjs;
+        text/javascript mjs;
     }
 
     # Allow large assets
     client_max_body_size 50m;
+
+    # Hide Nginx version (VAPT Point 13)
+    server_tokens off;
 
     # CORS headers (adjust as needed)
     add_header 'Access-Control-Allow-Origin' '*' always;
     add_header 'Access-Control-Allow-Methods' 'GET, POST, PUT, DELETE, PATCH, OPTIONS' always;
     add_header 'Access-Control-Allow-Headers' 'X-Requested-With, Content-Type, Authorization' always;
 
-    # Clickjacking + basic CSP (loosen per app needs)
-    add_header X-Frame-Options "DENY" always;
-    add_header Content-Security-Policy "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'none'" always;
+    # ---- Security headers (VAPT remediation) ----
+
+    # VAPT Point 16: HSTS
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # VAPT Point 17: Prevent MIME sniffing
+    add_header X-Content-Type-Options "nosniff" always;
+
+    # VAPT Point 18: Prevent clickjacking
+    add_header X-Frame-Options "SAMEORIGIN" always;
+
+    # VAPT Point 19: Referrer policy
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # VAPT Point 12: Hardened Content-Security-Policy
+    # NOTE: Replace <api-gateway> below with the real API gateway host/IP and port.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://cybersio.tech-bridge.biz:9007; object-src 'none'; base-uri 'self'; frame-ancestors 'self';" always;
 
     location / {
         try_files \$uri /index.html;
