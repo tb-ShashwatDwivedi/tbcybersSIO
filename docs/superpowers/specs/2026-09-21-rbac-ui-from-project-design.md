@@ -43,8 +43,16 @@ Bring the UX patterns from `project/` into the live RBAC microfrontend while kee
 
 **Nested paths (bookmarkable):**
 
-- Users hub: `/settings/users/dashboard` (default for `/settings/users`), `/settings/users` (Users list), `/settings/users/groups`, `/settings/users/profiles`
-- Roles hub: `/settings/roles` (Roles), `/settings/roles/scopes`, `/settings/roles/policies`
+- Users hub:
+  - `/settings/users` → redirect → `/settings/users/dashboard`
+  - `/settings/users/dashboard` — Dashboard tab
+  - `/settings/users/list` — Users tab
+  - `/settings/users/groups` — Groups tab
+  - `/settings/users/profiles` — Profiles (entities) tab
+- Roles hub:
+  - `/settings/roles` — Roles tab
+  - `/settings/roles/scopes` — Scopes tab
+  - `/settings/roles/policies` — Policies tab
 - Redirect: `/settings` → `/settings/users/dashboard`
 
 **Default tab:** Users hub opens on Dashboard; Roles hub opens on Roles.
