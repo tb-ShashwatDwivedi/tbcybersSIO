@@ -67,6 +67,7 @@ const Table = forwardRef(({
   pageOneBased = false,
   // When set (e.g. "logs"), use response.data[responseDataKey] as the rows array instead of response.data.data / response.data
   responseDataKey = null,
+  setDataLength,
   ...props
 }, ref) => {
     const [apiData, setApiData] = useState([]);
@@ -326,6 +327,7 @@ const Table = forwardRef(({
         const paginationData = response.data?.pagination ?? response.data?.data?.pagination;
 
           if (paginationData) {
+            setDataLength?.(paginationData?.total ?? 0);
 
             setApiPagination(paginationData);
             if (onTotalChange) {
