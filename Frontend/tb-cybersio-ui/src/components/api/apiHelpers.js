@@ -559,14 +559,31 @@ export const fetchSocAiTopRiskProcesses = async (
 /** @param {string} date_from ISO date @param {string} date_to ISO date */
 export const fetchSocAiRiskDistribution = async (date_from, date_to) => {
   const raw = await getData(API.AI_SOC_RISK_DISTRIBUTION, { date_from, date_to });
-  const data = unwrapElasticsearchAggPayload(raw);
+  const data = unwrapAiSocDataPayload(raw);
   if (!data) return null;
-  const tiers = (data.aggregations?.risk_distribution?.buckets ?? []).map((bucket) => ({
-    key: bucket.key,
-    count: Number(bucket.doc_count) || 0,
-  }));
+
+  // RiskDistribution now returns `{ total, docTotal, tiers }` instead of an
+  // Elasticsearch aggregation payload. Keep the aggregation fallback while
+  // deployments transition to the new API response.
+  const tiers = Array.isArray(data.tiers)
+    ? data.tiers.map((tier) => ({
+      key: tier.key,
+      count: Number(tier.count) || 0,
+      docCount: Number(tier.docCount) || 0,
+    }))
+    : (data.aggregations?.risk_distribution?.buckets ?? []).map((bucket) => ({
+      key: bucket.key,
+      count: Number(bucket.doc_count) || 0,
+      docCount: Number(bucket.doc_count) || 0,
+    }));
+
   return {
-    count: tiers.reduce((sum, tier) => sum + tier.count, 0),
+    count: data.total != null
+      ? Number(data.total) || 0
+      : tiers.reduce((sum, tier) => sum + tier.count, 0),
+    docCount: data.docTotal != null
+      ? Number(data.docTotal) || 0
+      : tiers.reduce((sum, tier) => sum + tier.docCount, 0),
     tiers,
   };
 };
@@ -746,11 +763,72 @@ export const fetchSocAiLoginAttempts = async (
   return null;
 };
 
+const isMissingIdentifier = (value) =>
+  value == null || ['null', 'undefined', ''].includes(String(value).trim().toLowerCase());
+
+const normalizeLoginUserRow = (row) => {
+  const hostname = row?.hostname;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    // Preserve the source identifier for the follow-up drill-down. The visible
+    // fields may use hostname, but the request must retain the original value.
+    drillValue: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.key,
+    id: isMissingIdentifier(row.id) ? hostname : row.id,
+    key: isMissingIdentifier(row.key) ? hostname : row.key,
+    label: isMissingIdentifier(row.label) ? hostname : row.label,
+    entityValue: isMissingIdentifier(row.entityValue) ? hostname : row.entityValue,
+  };
+};
+
+const normalizeLoginRecordRow = (row) => {
+  const hostname = row?.hostName || row?.hostname;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    // Keep `username` untouched: it is the value used to fetch these records.
+    label: isMissingIdentifier(row.label) ? hostname : row.label,
+  };
+};
+
+const normalizeEntityRiskRow = (row) => {
+  const hostname = row?.hostname || row?.hostName;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    drillValue: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.entityValue ?? row.key,
+    id: isMissingIdentifier(row.id) ? hostname : row.id,
+    key: isMissingIdentifier(row.key) ? hostname : row.key,
+    label: isMissingIdentifier(row.label) ? hostname : row.label,
+    entityValue: isMissingIdentifier(row.entityValue) ? hostname : row.entityValue,
+  };
+};
+
+const normalizeRiskRecordRow = (row) => {
+  const hostname = row?.hostname || row?.hostName;
+  if (!hostname || isMissingIdentifier(hostname)) return row;
+
+  return {
+    ...row,
+    drillValue: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.entityValue,
+    entityValue: isMissingIdentifier(row.entityValue) ? hostname : row.entityValue,
+  };
+};
+
 /** Paginated drill-down for AI SOC KPI cards. */
 export const fetchSocAiDrillDown = async (
   date_from,
   date_to,
-  { view, page = 1, limit = AI_SOC_PAGE_LIMIT, ...filters } = {},
+  { view, page = 1, limit = AI_SOC_PAGE_LIMIT, search, ...filters } = {},
 ) => {
   const raw = await getData(API.AI_SOC_DRILL_DOWN, {
     date_from,
@@ -758,13 +836,22 @@ export const fetchSocAiDrillDown = async (
     view,
     page,
     limit,
+    ...(search ? { search } : {}),
     ...filters,
   });
 
   if (!raw || typeof raw !== 'object') return null;
 
   const payload = raw.data && typeof raw.data === 'object' ? raw.data : raw;
-  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const rows = Array.isArray(payload.rows)
+    ? payload.rows.map((row) => {
+      if (view === 'login-users') return normalizeLoginUserRow(row);
+      if (view === 'login-records') return normalizeLoginRecordRow(row);
+      if (view === 'entity-risk-list') return normalizeEntityRiskRow(row);
+      if (view === 'risk-records') return normalizeRiskRecordRow(row);
+      return row;
+    })
+    : [];
   const pagination = normalizePagination(extractPagination(raw), payload.total ?? rows.length);
 
   return {

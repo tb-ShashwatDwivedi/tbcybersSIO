@@ -95,8 +95,7 @@ const processPendingTbpamSyncJobs = async (limit = 50) => {
      WHERE status = 'pending' AND next_attempt_at <= NOW()
      ORDER BY next_attempt_at ASC
      LIMIT $1`,
-    [limit],
-    { isWrite: true }
+    [limit]
   );
 
   for (const job of result.rows) {

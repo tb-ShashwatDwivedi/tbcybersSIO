@@ -18,10 +18,14 @@ const { errorConverter, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
 
+
+app.disable("x-powered-by");
+
 // Security middleware
 app.use(helmet({
   contentSecurityPolicy: false, // Disable for development
-  crossOriginEmbedderPolicy: false
+  crossOriginEmbedderPolicy: false,
+  xXssProtection: false
 }));
 
 // CORS configuration

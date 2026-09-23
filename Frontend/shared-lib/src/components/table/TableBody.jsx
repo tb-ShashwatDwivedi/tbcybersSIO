@@ -92,7 +92,7 @@ divide-y divide-gray-200 dark:divide-gray-800">
             colSpan={filteredColumns.length + (enableRowSelection ? 1 : 0)}
             className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100"
           >
-            No data available for this range
+            No data available 
           </td>
         </tr>
       )}

@@ -141,7 +141,8 @@ assetService.createAsset = async (assetData) => {
     const encryptedPassword = encryptData.encrypt(password);
     const asset = await query(
         `INSERT INTO cybersio_assets (asset_name, user_name, ip_address, mac_address, asset_type, password, operating_system, protocol) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-        [asset_name, user_name, ip_address, mac_address, asset_type, encryptedPassword, operating_system, protocol]
+        [asset_name, user_name, ip_address, mac_address, asset_type, encryptedPassword, operating_system, protocol],
+        { isWrite: true }
     );
     return asset;
 };
@@ -203,7 +204,8 @@ assetService.deleteAsset = async (assetIds = []) => {
     }
     const result = await query(
         `DELETE FROM cybersio_assets WHERE asset_id = ANY($1) RETURNING *`,
-        [assetIds]
+        [assetIds],
+        { isWrite: true }
     );
     return result.rows;
 };
@@ -273,7 +275,7 @@ assetService.updateAsset = async (assetId, assetData) => {
       ];
     }
   
-    const result = await query(queryText, values);
+    const result = await query(queryText, values, { isWrite: true });
     return result.rows[0];
   };
 module.exports = assetService;

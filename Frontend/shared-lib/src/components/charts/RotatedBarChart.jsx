@@ -92,7 +92,7 @@ function RotatedBarChart({showPopover=false , popoverContent='', onBarClick = ()
                     </ResponsiveContainer>
                 ) : (
                     <div className="flex justify-center items-center h-full">
-                        <p className="text-gray-500">No data available for this range</p>
+                        <p className="text-gray-500">No data available </p>
                     </div>
                 )}
             </div>

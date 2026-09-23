@@ -76,7 +76,7 @@ const DoughnutChart = ({ styles={}, title, data = [], colors = COLORS, nested = 
             <Card fullHeight fullWidth className="flex flex-col min-h-[300px]">
                 <h3 className="text-lg font-semibold theme-text-primary mb-4">{title}</h3>
                 <div className="flex justify-center items-center h-full">
-                    <p className="text-gray-500">No data available for this range</p>
+                    <p className="text-gray-500">No data available </p>
                 </div>
             </Card>
         );

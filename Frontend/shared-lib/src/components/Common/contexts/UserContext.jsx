@@ -1277,6 +1277,7 @@ export const UserProvider = ({ children }) => {
     setError,
     captchaValue,
     inputCaptcha,
+    captchaId,
     localIP,
     setErrorMessage,
     totpCode,
@@ -1286,12 +1287,11 @@ export const UserProvider = ({ children }) => {
     setError(false);
     setIsLoading(true);
 
-    // --- CAPTCHA CHECK ---
-    if (captchaValue !== inputCaptcha) {
+    if (!String(inputCaptcha || '').trim()) {
       Swal.fire({
         ...TOAST_ERROR_CONFIG,
         icon: "error",
-        title: "Enter correct captcha value",
+        title: "Enter captcha value",
         iconColor: "#ef4444",
         color: "#1f2937",
       });
@@ -1311,6 +1311,8 @@ export const UserProvider = ({ children }) => {
       const loginPayload = {
         username: login,
         password,
+        captcha: String(inputCaptcha).trim(),
+        ...(captchaId ? { captchaId: String(captchaId).trim() } : {}),
         ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
       };
       if (totpCode) {

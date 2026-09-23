@@ -130,7 +130,7 @@ const AreaChartComp = ({ title, data, colors = COLORS, xAxisDataKey, areaChartDe
                 ) : (
                     <div className="flex items-center justify-center h-full w-full">
                         <p className="text-sm theme-text-secondary text-center">
-                            No data available for this range
+                            No data available 
                         </p>
                     </div>
                 )}

@@ -1,5 +1,7 @@
 const express = require('express');
+const cookie = require('cookie');
 const { body, param, query, validationResult } = require('express-validator');
+const captchaStore = require('../utils/captchaStore');
 const { asyncHandler } = require('../middleware/errorHandler');
 const authIntegration = require('../services/authIntegration');
 const iamRealmSettingsService = require('../services/iamRealmSettingsService');
@@ -581,11 +583,31 @@ router.post('/login',
       .isLength({ max: 256 })
       .withMessage('Password exceeds maximum length'),
     body('guacTotp').optional(),
-    body('guac-totp').optional()
+    body('guac-totp').optional(),
+    body('captcha')
+      .trim()
+      .notEmpty()
+      .withMessage('Captcha is required'),
+    body('captchaId').optional().trim().isLength({ max: 64 })
   ],
   validateRequest,
   platformLicenseMiddleware(),
   asyncHandler(async (req, res) => {
+    const cookies = cookie.parse(req.headers.cookie || '');
+    const captchaKey =
+      req.body.captchaId || cookies[captchaStore.COOKIE_NAME];
+    const captchaOk = captchaStore.consumeCaptcha(
+      captchaKey,
+      req.body.captcha
+    );
+    if (!captchaOk) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid captcha',
+        code: 'CAPTCHA_INVALID'
+      });
+    }
+
     const { email, password, useLdap, username, ldapProviderId, guacTotp: guacTotpCamel, realm } = req.body;
     // Local login resolves by user_name; email is optional (username-only is supported).
     const loginUsername = useLdap
@@ -805,16 +827,38 @@ router.put('/:userId',
       }
     });
 
-    const result = await authIntegration.updateUser(userId, userData, token);
+    try {
+      const result = await authIntegration.updateUser(userId, userData, token);
 
-    logger.info('User updated via gateway', {
-      userId,
-      username,
-      email,
-      updatedBy: 'user'
-    });
+      logger.info('User updated via gateway', {
+        userId,
+        username,
+        email,
+        updatedBy: 'user'
+      });
 
-    res.json(result);
+      res.json(result);
+    } catch (error) {
+      if (
+        error.code === 'EMAIL_ALREADY_EXISTS'
+        || error.code === 'USERNAME_ALREADY_EXISTS'
+        || (error.code === '23505' && error.constraint === 'users_user_email_key')
+      ) {
+        const isEmailConflict =
+          error.code === 'EMAIL_ALREADY_EXISTS'
+          || error.constraint === 'users_user_email_key';
+
+        return res.status(error.status || 409).json({
+          success: false,
+          message: isEmailConflict
+            ? 'This email is already in use by another account'
+            : (error.message || 'Username already exists'),
+          code: error.code || (isEmailConflict ? 'EMAIL_ALREADY_EXISTS' : 'USERNAME_ALREADY_EXISTS')
+        });
+      }
+
+      throw error;
+    }
   })
 );
 

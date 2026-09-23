@@ -245,11 +245,14 @@ export function getRowDrillNext(currentStep, row) {
   }
 
   if (view === 'risk-entities' || view === 'entity-risk-list') {
+    const entityValue = Object.prototype.hasOwnProperty.call(row, 'drillValue')
+      ? row.drillValue
+      : row.entityValue || row.key;
     return {
       view: 'risk-records',
       title: row.label || row.entityValue,
       filters: {
-        entity_value: row.entityValue || row.key,
+        entity_value: entityValue,
         entity_type: row.entityType || filters.entity_type,
       },
       breadcrumb: row.label || row.entityValue,
@@ -281,7 +284,13 @@ export function getRowDrillNext(currentStep, row) {
     return {
       view: 'login-records',
       title: row.label || row.key,
-      filters: { username: row.key },
+      // `key` can be a hostname display fallback; keep the original value for
+      // the API query, including an intentional null-like value.
+      filters: {
+        username: Object.prototype.hasOwnProperty.call(row, 'drillValue')
+          ? row.drillValue
+          : row.key,
+      },
       breadcrumb: row.label || row.key,
     };
   }

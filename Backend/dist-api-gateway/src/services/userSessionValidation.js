@@ -4,6 +4,48 @@ const {
   isConcurrentSessionLimitEnabled
 } = require('../utils/sessionConcurrency');
 
+const DEFAULT_SESSION_TOUCH_INTERVAL_SECONDS = 60;
+const TOUCH_CACHE_PRUNE_THRESHOLD = 5000;
+
+/** In-process throttle: one last_seen write per session per interval. */
+const sessionTouchCache = new Map();
+
+const parseSessionTouchIntervalSeconds = () => {
+  const raw = process.env.SESSION_TOUCH_INTERVAL_SECONDS;
+  if (raw == null || String(raw).trim() === '') {
+    return DEFAULT_SESSION_TOUCH_INTERVAL_SECONDS;
+  }
+  const seconds = Number.parseInt(String(raw).trim(), 10);
+  return Number.isFinite(seconds) && seconds >= 0
+    ? seconds
+    : DEFAULT_SESSION_TOUCH_INTERVAL_SECONDS;
+};
+
+const getSessionTouchIntervalMs = () =>
+  parseSessionTouchIntervalSeconds() * 1000;
+
+const pruneSessionTouchCache = () => {
+  if (sessionTouchCache.size <= TOUCH_CACHE_PRUNE_THRESHOLD) {
+    return;
+  }
+  const cutoff = Date.now() - getSessionTouchIntervalMs() * 2;
+  for (const [sessionId, touchedAt] of sessionTouchCache) {
+    if (touchedAt < cutoff) {
+      sessionTouchCache.delete(sessionId);
+    }
+  }
+};
+
+const markSessionTouched = (sessionId) => {
+  sessionTouchCache.set(sessionId, Date.now());
+  pruneSessionTouchCache();
+};
+
+const wasSessionTouchedRecently = (sessionId) => {
+  const touchedAt = sessionTouchCache.get(sessionId);
+  return touchedAt != null && Date.now() - touchedAt < getSessionTouchIntervalMs();
+};
+
 const sessionTableForAccount = (accountType) =>
   accountType === 'sso' ? 'sso_user_sessions' : 'user_sessions';
 
@@ -65,19 +107,31 @@ async function isRefreshTokenSessionValid(userId, sessionId, jwtId, accountType 
 
 /** Update last_seen after a successful authenticated request. */
 async function touchUserSession(userId, sessionId, accountType = 'local') {
+  const touchIntervalSeconds = parseSessionTouchIntervalSeconds();
+  if (touchIntervalSeconds === 0) {
+    return;
+  }
+  if (wasSessionTouchedRecently(sessionId)) {
+    return;
+  }
+
   const table = sessionTableForAccount(accountType);
-  const userCol = userIdColumnForAccount(accountType);
 
   await query(
     `UPDATE ${table}
      SET last_seen = CURRENT_TIMESTAMP
-     WHERE ${userCol} = $1::uuid
-       AND session_id = $2::uuid
+     WHERE session_id = $1::uuid
        AND is_active = true
-       AND revoked = false`,
-    [userId, sessionId],
+       AND revoked = false
+       AND (
+         last_seen IS NULL
+         OR last_seen < CURRENT_TIMESTAMP - ($2::int * INTERVAL '1 second')
+       )`,
+    [sessionId, touchIntervalSeconds],
     { isWrite: true }
   );
+
+  markSessionTouched(sessionId);
 }
 
 /**
@@ -175,5 +229,7 @@ module.exports = {
   touchUserSession,
   trimActiveSessionsForNewLogin,
   revokeExpiredSessions,
-  getSessionRemainingSeconds
+  getSessionRemainingSeconds,
+  resetSessionTouchCache: () => sessionTouchCache.clear(),
+  getSessionTouchIntervalSeconds: parseSessionTouchIntervalSeconds
 };

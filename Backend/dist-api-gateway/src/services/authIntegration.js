@@ -3761,6 +3761,33 @@ const updateUserStatus = async (userId, status, token) => {
  */
 const updateUser = async (userId, userData, token, options = {}) => {
   const { username, email, password, user_active_status } = userData || {};
+
+  if (username !== undefined) {
+    const dupUser = await query(
+      `SELECT 1 FROM users WHERE user_name = $1 AND user_id != $2 AND is_deleted = false LIMIT 1`,
+      [username, userId]
+    );
+    if (dupUser.rowCount > 0) {
+      const err = new Error('Username already exists');
+      err.status = 409;
+      err.code = 'USERNAME_ALREADY_EXISTS';
+      throw err;
+    }
+  }
+
+  if (email !== undefined) {
+    const dupEmail = await query(
+      `SELECT 1 FROM users WHERE user_email = $1 AND user_id != $2 AND is_deleted = false LIMIT 1`,
+      [email, userId]
+    );
+    if (dupEmail.rowCount > 0) {
+      const err = new Error('Email already exists');
+      err.status = 409;
+      err.code = 'EMAIL_ALREADY_EXISTS';
+      throw err;
+    }
+  }
+
   try {
     await query('BEGIN', [], { isWrite: true });
 
@@ -3905,6 +3932,14 @@ const updateUser = async (userId, userData, token, options = {}) => {
     };
   } catch (error) {
     await query('ROLLBACK', [], { isWrite: true }).catch(() => { });
+
+    if (error.code === '23505' && error.constraint === 'users_user_email_key') {
+      const err = new Error('Email already exists');
+      err.status = 409;
+      err.code = 'EMAIL_ALREADY_EXISTS';
+      throw err;
+    }
+
     logger.error('Failed to update user', {
       error: error.message,
       userId,

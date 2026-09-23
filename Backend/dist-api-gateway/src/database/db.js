@@ -6,6 +6,9 @@ const {
   getSecondaryDatabase,
   shouldRefreshPoolsOnError,
   refreshPoolsIfAllowed,
+  initialize: initializeHaPools,
+  healthCheck,
+  requiresPrimaryDatabase,
 } = require('../config/ha_config');
 
 let schemaInitPromise = null;
@@ -992,8 +995,7 @@ const ensureSchemaInitialized = async () => {
 
 /** Initialize DB pools and run all table migrations (including SSO). */
 const initializeDatabase = async () => {
-  await getPrimaryDatabase();
-  await getSecondaryDatabase();
+  await initializeHaPools();
   await ensureSchemaInitialized();
   console.info('Database connections and schema initialized successfully');
 };
@@ -1035,7 +1037,7 @@ const initializeTables = initializeDatabase;
 
 const query = async (text, params = [], options = {}) => {
   const start = Date.now();
-  const { isWrite = false } = options;
+  const isWrite = requiresPrimaryDatabase(text, options);
 
   let pool;
   let client;
@@ -1178,15 +1180,16 @@ const getStreamingClient = async () => {
 // Health check function
 const checkDatabaseHealth = async () => {
   try {
-    const primary = await getPrimaryDatabase();
-    const secondary = await getSecondaryDatabase();
-
-    const primaryHealth = await primary.query('SELECT 1');
-    const secondaryHealth = secondary ? await secondary.query('SELECT 1') : null;
+    const status = await healthCheck();
+    const primaryStatus = status.statuses.find((s) => s.isPrimary && s.healthy);
+    const replicaStatus = status.statuses.find((s) => !s.isPrimary && s.healthy);
 
     return {
-      primary: primaryHealth ? true : false,
-      secondary: secondaryHealth ? true : false
+      primary: Boolean(primaryStatus),
+      secondary: Boolean(replicaStatus),
+      deploymentMode: status.deploymentMode,
+      healthyDatabases: status.healthyDatabases,
+      statuses: status.statuses,
     };
   } catch (error) {
     console.error('Database health check failed:', error);

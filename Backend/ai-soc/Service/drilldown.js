@@ -1,5 +1,15 @@
 const aiSocOpenSearchClient = require('../Utils/opensearch');
 const { buildPaginationMeta } = require('../Utils/pagination');
+const {
+    ANOMALY_CONFIDENCE_FIELD,
+    ANOMALY_CONFIDENCE_LEGACY_FIELD,
+    RISK_CONFIDENCE_FIELD,
+    highConfidenceAnomalyClause,
+    readAnomalyConfidence,
+    loginSuccessFilter,
+    loginFailedFilter,
+    baselineEventCount
+} = require('../Utils/fieldMappings');
 
 const logger = console;
 const RARE_SCORE_THRESHOLD = 80;
@@ -19,6 +29,10 @@ const DETECTOR_DISPLAY = {
     ueba_process_activity_v2 : 'Unusual Process Activity',
     ueba_source_ip_activity_v2 : 'Unusual Source IP Activity',
   };
+
+function hasUsableIdentifier(value) {
+    return value != null && !['null', 'undefined', ''].includes(String(value).trim().toLowerCase());
+}
 function normalizeDateBound(value, bound) {
     if (value == null || value === '') return value;
     const raw = String(value).trim();
@@ -56,6 +70,34 @@ function withPagination(body, pagination) {
         data: body,
         pagination: buildPaginationMeta(pagination.page, pagination.limit, total)
     };
+}
+
+function getTotalHits(total) {
+    if (total == null) return 0;
+    if (typeof total === 'number') return total;
+    return total.value ?? 0;
+}
+
+/** Apply a case-insensitive query to normalized rows from every drill view. */
+function searchDrillResult(result, search, pagination) {
+    const term = String(search || '').trim().toLowerCase();
+    if (!term) return result;
+
+    const payload = result?.data || result;
+    if (!payload || !Array.isArray(payload.rows)) return result;
+
+    const matchingRows = payload.rows.filter((row) =>
+        Object.values(row).some((value) =>
+            String(value ?? '').toLowerCase().includes(term)
+        )
+    );
+    const { page = 1, limit = matchingRows.length || 1 } = pagination;
+    const from = (page - 1) * limit;
+    return withPagination({
+        ...payload,
+        rows: matchingRows.slice(from, from + limit),
+        total: matchingRows.length
+    }, { page, limit, total: matchingRows.length });
 }
 
 function getDetectorCatalogIndex() {
@@ -506,7 +548,7 @@ drilldownService.anomalyBreakdown = async (date_from, date_to, { high_confidence
     let query = null;
     if (high_confidence === 'true' || high_confidence === true) {
         query = withDateFilter(
-            { range: { confidence: { gte: HIGH_CONFIDENCE_THRESHOLD } } },
+            highConfidenceAnomalyClause(HIGH_CONFIDENCE_THRESHOLD),
             date_from,
             date_to
         );
@@ -562,7 +604,7 @@ drilldownService.anomalyEntities = async (
     if (detector_id) must.push({ term: { detector_id } });
     if (entity_type) must.push({ term: { entity_type } });
     if (high_confidence === 'true' || high_confidence === true) {
-        must.push({ range: { confidence: { gte: HIGH_CONFIDENCE_THRESHOLD } } });
+        must.push(highConfidenceAnomalyClause(HIGH_CONFIDENCE_THRESHOLD));
     }
 
     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
@@ -619,7 +661,7 @@ drilldownService.anomalyRecords = async (
     if (entity_value) must.push({ term: { entity_value } });
     if (entity_type) must.push({ term: { entity_type } });
     if (high_confidence === 'true' || high_confidence === true) {
-        must.push({ range: { confidence: { gte: HIGH_CONFIDENCE_THRESHOLD } } });
+        must.push(highConfidenceAnomalyClause(HIGH_CONFIDENCE_THRESHOLD));
     }
 
     const response = await aiSocOpenSearchClient.search({
@@ -635,7 +677,8 @@ drilldownService.anomalyRecords = async (
                 'detector_id',
                 'detector_name',
                 'anomaly_score',
-                'confidence',
+                ANOMALY_CONFIDENCE_FIELD,
+                ANOMALY_CONFIDENCE_LEGACY_FIELD,
                 'feature_name',
                 'feature_value'
             ],
@@ -654,7 +697,7 @@ drilldownService.anomalyRecords = async (
         entityType: hit._source?.entity_type ?? '',
         detectorName: DETECTOR_DISPLAY[hit._source?.detector_name] || '',
         anomalyScore: hit._source?.anomaly_score ?? null,
-        confidence: hit._source?.confidence ?? null,
+        confidence_score: readAnomalyConfidence(hit._source),
         featureName: hit._source?.feature_name ?? '',
         featureValue: hit._source?.feature_value ?? null,
         drillable: false
@@ -674,7 +717,7 @@ drilldownService.riskBreakdown = async (date_from, date_to) => {
                 by_level: {
                     terms: { field: 'risk_level', size: 10 },
                     aggs: {
-                        avg_confidence: { avg: { field: 'confidence_score' } },
+                        avg_confidence: { avg: { field: RISK_CONFIDENCE_FIELD } },
                         avg_risk: { avg: { field: 'risk_score' } },
                         distinct_entities: { cardinality: { field: 'entity_value' } }
                     }
@@ -924,22 +967,41 @@ drilldownService.baselineList = async (
         return withPagination({ view: 'baseline-list', rows: [], total: 0 }, { page, limit, total: 0 });
     }
 
+    const query = withDateFilter(null, date_from, date_to, 'last_seen');
+
     const response = await aiSocOpenSearchClient.search({
         index,
         body: {
             from,
             size: limit,
             track_total_hits: true,
-            _source: [nameField, 'first_seen', 'last_seen', 'event_count', 'execution_count'],
-            query: withDateFilter(null, date_from, date_to, 'last_seen'),
-            sort: [{ last_seen: { order: 'desc' } }]
+            _source: [
+                nameField,
+                'first_seen',
+                'last_seen',
+                'event_count',
+                'execution_count',
+                '_doc_count',
+                'transform._doc_count'
+            ],
+            query,
+            // One row per baseline entity; keep the latest snapshot per name field.
+            collapse: { field: nameField },
+            sort: [
+                { last_seen: { order: 'desc' } },
+                { _id: { order: 'asc' } }
+            ],
+            aggs: {
+                unique_baselines: { cardinality: { field: nameField } }
+            }
         }
     });
 
-    const total = response.body.hits?.total?.value ?? 0;
+    const total = response.body.aggregations?.unique_baselines?.value
+        ?? getTotalHits(response.body.hits?.total);
     const rows = (response.body.hits?.hits || []).map((hit) => {
         const name = hit._source?.[nameField] ?? '';
-        const count = hit._source?.event_count ?? hit._source?.execution_count ?? null;
+        const count = baselineEventCount(hit._source, baseline_type);
         return {
             id: hit._id,
             key: name,
@@ -1061,6 +1123,54 @@ drilldownService.detectorList = async (date_from, date_to, { page, limit, from }
     return withPagination({ view: 'detector-list', rows, total }, { page, limit, total });
 };
 
+// drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } = {}) => {
+//     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
+//     const query = withDateFilter(null, date_from, date_to);
+
+//     const response = await aiSocOpenSearchClient.search({
+//         index: process.env.LOGIN_ATTEMPTS_INDEX_NAME,
+//         body: {
+//             size: 0,
+//             track_total_hits: true,
+//             ...(query && { query }),
+//             aggs: {
+//                 unique_users: { cardinality: { field: 'user.name' } },
+//                 users: {
+//                     terms: { field: 'user.name', size: termsSize, order: { _count: 'desc' } },
+//                     aggs: {
+//                         failed_attempts: {
+//                             filter: loginFailedFilter()
+//                         },
+//                         successful_attempts: {
+//                             filter: loginSuccessFilter()
+//                         },
+//                         last_seen: { max: { field: '@timestamp' } }
+//                     }
+//                 }
+//             }
+//         }
+//     });
+
+//     const allBuckets = response.body.aggregations?.users?.buckets || [];
+//     const total = response.body.aggregations?.unique_users?.value ?? allBuckets.length;
+//     const pageBuckets = allBuckets.slice(from, from + limit);
+
+//     const rows = pageBuckets.map((user) => ({
+//         id: user.key,
+//         key: user.key,
+//         label: user.key,
+//         entityValue: user.key,
+//         count: user.doc_count,
+//         docCount: user.doc_count,
+//         failedAttempts: user.failed_attempts?.doc_count || 0,
+//         successfulAttempts: user.successful_attempts?.doc_count || 0,
+//         lastSeen: user.last_seen?.value_as_string || null,
+//         drillable: true
+//     }));
+
+//     return withPagination({ view: 'login-users', rows, total }, { page, limit, total });
+// };
+
 drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } = {}) => {
     const termsSize = Math.min(from + limit, MAX_TERMS_FETCH);
     const query = withDateFilter(null, date_from, date_to);
@@ -1072,42 +1182,81 @@ drilldownService.loginUsers = async (date_from, date_to, { page, limit, from } =
             track_total_hits: true,
             ...(query && { query }),
             aggs: {
-                unique_users: { cardinality: { field: 'user.name' } },
+                unique_users: {
+                    cardinality: {
+                        field: 'user.name'
+                    }
+                },
                 users: {
-                    terms: { field: 'user.name', size: termsSize, order: { _count: 'desc' } },
-                    // aggs: {
-                    //     failed_attempts: {
-                    //         filter: { term: { 'authentication.status': 'Failed' } }
-                    //     },
-                    //     successful_attempts: {
-                    //         filter: { term: { 'authentication.status': 'Success' } }
-                    //     },
-                    //     last_seen: { max: { field: '@timestamp' } }
-                    // }
+                    terms: {
+                        field: 'user.name',
+                        size: termsSize,
+                        order: { _count: 'desc' }
+                    },
+                    aggs: {
+                        latest_event: {
+                            top_hits: {
+                                size: 1,
+                                sort: [{ '@timestamp': { order: 'desc' } }],
+                                _source: ['hostname', 'host.name']
+                            }
+                        },
+                        last_seen: {
+                            max: {
+                                field: '@timestamp'
+                            }
+                        },
+                        hostname: {
+                            top_hits: {
+                                size: 1,
+                                sort: [
+                                    {
+                                        '@timestamp': {
+                                            order: 'desc'
+                                        }
+                                    }
+                                ],
+                                _source: ['host.name']
+                            }
+                        }
+                    }
                 }
             }
         }
     });
 
-    console.log("unusual login attempts",JSON.stringify(response.body,null,2));
     const allBuckets = response.body.aggregations?.users?.buckets || [];
-    const total = response.body.aggregations?.unique_users?.value ?? allBuckets.length;
+    const total =
+        response.body.aggregations?.unique_users?.value ??
+        allBuckets.length;
+
     const pageBuckets = allBuckets.slice(from, from + limit);
 
-    const rows = pageBuckets.map((user) => ({
-        id: user.key,
-        key: user.key,
-        label: user.key,
-        entityValue: user.key,
-        count: user.doc_count,
-        docCount: user.doc_count,
-        // failedAttempts: user.failed_attempts?.doc_count || 0,
-        // successfulAttempts: user.successful_attempts?.doc_count || 0,
-        lastSeen: user.last_seen?.value_as_string || null,
-        drillable: true
-    }));
+    const rows = pageBuckets.map((user) => {
+        const source = user.latest_event?.hits?.hits?.[0]?._source || {};
+        const hostname = source.hostname || source.host?.name || null;
+        const identifier = hasUsableIdentifier(user.key) ? user.key : hostname;
 
-    return withPagination({ view: 'login-users', rows, total }, { page, limit, total });
+        return {
+            id: identifier,
+            key: identifier,
+            label: identifier,
+            entityValue: identifier,
+            // Display fields may fall back to hostname; this is the original
+            // aggregation key used by the follow-up login-records request.
+            drillValue: user.key,
+            hostname,
+            count: user.doc_count,
+            docCount: user.doc_count,
+            lastSeen: user.last_seen?.value_as_string || null,
+            drillable: true
+        };
+    });
+
+    return withPagination(
+        { view: 'login-users', rows, total },
+        { page, limit, total }
+    );
 };
 
 drilldownService.loginRecords = async (
@@ -1125,6 +1274,7 @@ drilldownService.loginRecords = async (
             _source: [
                 '@timestamp',
                 'user.name',
+                'hostname',
                 'host.name',
                 'authentication.status',
                 'detection.message',
@@ -1136,18 +1286,25 @@ drilldownService.loginRecords = async (
     });
 
     const total = response.body.hits?.total?.value ?? 0;
-    const rows = (response.body.hits?.hits || []).map((hit) => ({
-        id: hit._id,
-        key: hit._id,
-        label: hit._source?.['user.name'] ?? username,
-        timestamp: hit._source?.['@timestamp'] ?? null,
-        username: hit._source?.['user.name'] ?? username,
-        hostName: hit._source?.host?.name ?? '',
-        authStatus: hit._source?.authentication?.status ?? '',
-        message: hit._source?.detection?.message ?? '',
-        hour: hit._source?.feature?.hour ?? null,
-        drillable: false
-    }));
+    const rows = (response.body.hits?.hits || []).map((hit) => {
+        const source = hit._source || {};
+        const rawUsername = source['user.name'] ?? username;
+        const hostName = source.host?.name || source.hostname || '';
+
+        return {
+            id: hit._id,
+            key: hit._id,
+            label: hasUsableIdentifier(rawUsername) ? rawUsername : (hostName || rawUsername),
+            timestamp: source['@timestamp'] ?? null,
+            // Preserve the queried value even if the display label uses hostName.
+            username: rawUsername,
+            hostName,
+            authStatus: source.authentication?.status ?? '',
+            message: source.detection?.message ?? '',
+            hour: source.feature?.hour ?? null,
+            drillable: false
+        };
+    });
 
     return withPagination({ view: 'login-records', rows, total }, { page, limit, total });
 };
@@ -1161,46 +1318,56 @@ drilldownService.efficiencyBreakdown = async () => ({
 
 drilldownService.dispatch = async (view, date_from, date_to, query = {}, pagination = {}) => {
     const { page, limit, from } = pagination;
-    const filters = { ...query, page, limit, from };
+    // Search must filter before paginating, or results beyond page one vanish.
+    const hasSearch = Boolean(String(query.search || '').trim());
+    const filters = {
+        ...query,
+        page: hasSearch ? 1 : page,
+        limit: hasSearch ? MAX_TERMS_FETCH : limit,
+        from: hasSearch ? 0 : from
+    };
 
+    let result;
     switch (view) {
         case 'rarity-breakdown':
-            return drilldownService.rarityBreakdown(date_from, date_to);
+            result = await drilldownService.rarityBreakdown(date_from, date_to); break;
         case 'rarity-entities':
-            return drilldownService.rarityEntities(date_from, date_to, filters);
+            result = await drilldownService.rarityEntities(date_from, date_to, filters); break;
         case 'rarity-records':
-            return drilldownService.rarityRecords(date_from, date_to, filters);
+            result = await drilldownService.rarityRecords(date_from, date_to, filters); break;
         case 'rarity-occurrences':
-            return drilldownService.rarityOccurrences(date_from, date_to, filters);
+            result = await drilldownService.rarityOccurrences(date_from, date_to, filters); break;
         case 'anomaly-breakdown':
-            return drilldownService.anomalyBreakdown(date_from, date_to, filters);
+            result = await drilldownService.anomalyBreakdown(date_from, date_to, filters); break;
         case 'anomaly-entities':
-            return drilldownService.anomalyEntities(date_from, date_to, filters);
+            result = await drilldownService.anomalyEntities(date_from, date_to, filters); break;
         case 'anomaly-records':
-            return drilldownService.anomalyRecords(date_from, date_to, filters);
+            result = await drilldownService.anomalyRecords(date_from, date_to, filters); break;
         case 'risk-breakdown':
-            return drilldownService.riskBreakdown(date_from, date_to);
+            result = await drilldownService.riskBreakdown(date_from, date_to); break;
         case 'risk-distribution-details':
-            return drilldownService.riskDistributionDetails(date_from, date_to);
+            result = await drilldownService.riskDistributionDetails(date_from, date_to); break;
         case 'risk-entities':
-            return drilldownService.riskEntities(date_from, date_to, filters);
+            result = await drilldownService.riskEntities(date_from, date_to, filters); break;
         case 'risk-records':
-            return drilldownService.riskRecords(date_from, date_to, filters);
+            result = await drilldownService.riskRecords(date_from, date_to, filters); break;
         case 'entity-risk-list':
-            return drilldownService.entityRiskList(date_from, date_to, filters);
+            result = await drilldownService.entityRiskList(date_from, date_to, filters); break;
         case 'baseline-list':
-            return drilldownService.baselineList(date_from, date_to, filters);
+            result = await drilldownService.baselineList(date_from, date_to, filters); break;
         case 'baseline-record':
-            return drilldownService.baselineRecord(date_from, date_to, filters);
+            result = await drilldownService.baselineRecord(date_from, date_to, filters); break;
         case 'detector-list':
-            return drilldownService.detectorList(date_from, date_to, filters);
+            result = await drilldownService.detectorList(date_from, date_to, filters); break;
         case 'login-users':
-            return drilldownService.loginUsers(date_from, date_to, filters);
+            result = await drilldownService.loginUsers(date_from, date_to, filters); break;
         case 'login-records':
-            return drilldownService.loginRecords(date_from, date_to, filters);
+            result = await drilldownService.loginRecords(date_from, date_to, filters); break;
         default:
             throw new Error(`Unknown drill-down view: ${view}`);
     }
+
+    return searchDrillResult(result, query.search, pagination);
 };
 
 module.exports = drilldownService;

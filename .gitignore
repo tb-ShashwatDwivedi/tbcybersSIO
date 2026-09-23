@@ -24,3 +24,10 @@ Backend/tb-rbac-backend/logs/error.log
 /Backend/ai-soc/dist
 
 /Backend/dist-api-gateway/dist-vinay
+/Backend/ai-soc/aisoc-deploy
+/Backend/ai-soc/docs
+
+/Backend/ai-soc/scripts
+
+/Backend/ai-soc/aisoc-deploy
+/project

@@ -145,7 +145,7 @@ describe('Modal', () => {
       render(<Modal {...defaultProps} />);
       
       const modalContainer = screen.getByText('Modal content').closest('.fixed.inset-0');
-      expect(modalContainer).toHaveClass('fixed', 'inset-0', 'z-50');
+      expect(modalContainer).toHaveClass('fixed', 'inset-0', 'z-[100]');
     });
 
     it('applies overflow handling', () => {
@@ -166,7 +166,7 @@ describe('Modal', () => {
       render(<Modal {...defaultProps} />);
       
       const backdrop = screen.getByTestId('modal-backdrop');
-      expect(backdrop).toHaveClass('dark:bg-gray-900', 'dark:bg-opacity-75');
+      expect(backdrop).toHaveClass('dark:bg-black/30');
     });
 
     it('applies modal content styling', () => {
@@ -399,7 +399,7 @@ describe('Modal', () => {
     it('maintains proper DOM structure', () => {
       const { container } = render(<Modal {...defaultProps} />);
       
-      const modalStructure = container.querySelector('.fixed.inset-0.z-50');
+      const modalStructure = container.querySelector('.fixed.inset-0.z-\\[100\\]');
       expect(modalStructure).toBeInTheDocument();
       
       const modalContent = modalStructure.querySelector('.relative.bg-white');

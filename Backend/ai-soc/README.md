@@ -8,7 +8,7 @@ OpenSearch analytics microservice for CyberSIO AI-SOC. Exposes rarity, anomaly, 
 - Host / IP / process baseline queries
 - Anomaly detection metrics and top anomalous entities
 - Risk distribution and top-risk entities
-- Detector performance, coverage, AI confidence, and detection efficiency
+- Detector performance, coverage, AI confidence_score, and detection efficiency
 - After-hours / login attempt analytics
 - Optional HTTPS via TLS cert paths
 - Swagger UI at `/api/docs`
@@ -73,7 +73,7 @@ Base path: `/ai-soc`
 | GET | `/ai-soc/ProcessBaselines` | Process baselines |
 | GET | `/ai-soc/TotalAnomaliesDetected` | Total anomalies |
 | GET | `/ai-soc/AverageAnomalyScore` | Average anomaly score |
-| GET | `/ai-soc/HighConfidenceAnomalies` | High-confidence anomalies |
+| GET | `/ai-soc/HighConfidenceAnomalies` | High-confidence_score anomalies |
 | GET | `/ai-soc/TopAnomalousUsers` | Top anomalous users |
 | GET | `/ai-soc/TopAnomalousHosts` | Top anomalous hosts |
 | GET | `/ai-soc/TopAnomalousProcesses` | Top anomalous processes |
@@ -84,7 +84,7 @@ Base path: `/ai-soc`
 | GET | `/ai-soc/TopRiskEntities` | Top risk entities |
 | GET | `/ai-soc/DetectorPerformance` | Detector performance |
 | GET | `/ai-soc/DetectorCoverage` | Detector coverage |
-| GET | `/ai-soc/AICconfidenceScore` | AI confidence score |
+| GET | `/ai-soc/AICconfidenceScore` | AI confidence_score score |
 | GET | `/ai-soc/DetectionEfficiency` | Detection efficiency |
 | GET | `/ai-soc/LoginAttempts` | Login attempts (paginated) |
 | GET | `/ai-soc/LoginAttemptsCount` | Login attempts count |

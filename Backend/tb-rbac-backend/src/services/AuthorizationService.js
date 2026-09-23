@@ -1912,7 +1912,8 @@ class AuthorizationService {
       for (const [role, inheritedRole] of roleHierarchy) {
         await database.query(
           'INSERT INTO casbin_rule (ptype, v0, v1) VALUES ($1, $2, $3)',
-          ['g', role, inheritedRole]
+          ['g', role, inheritedRole],
+          { isWrite: true }
         );
       }
       
@@ -1920,7 +1921,8 @@ class AuthorizationService {
       for (const [subject, object, action, effect] of permissions) {
         await database.query(
           'INSERT INTO casbin_rule (ptype, v0, v1, v2, v3) VALUES ($1, $2, $3, $4, $5)',
-          ['p', subject, object, action, effect]
+          ['p', subject, object, action, effect],
+          { isWrite: true }
         );
       }
       
