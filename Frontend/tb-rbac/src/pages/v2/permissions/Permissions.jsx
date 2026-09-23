@@ -1,250 +1,154 @@
 import React, { useMemo, useState } from "react";
-import { FormInput, FormSelect, Modal, Table } from "@tb/cybersio-platform-shared";
-import { KeyRound, MoreHorizontal, Plus } from "lucide-react";
+import { FormSelect, Table, SearchInput } from "@tb/cybersio-platform-shared";
+import { KeyRound } from "lucide-react";
 import PageHeader from "../common/PageHeader";
-import { useRbacMock } from "../../../mock/RbacMockContext";
+import { Endpoints } from "../../../utils/api/Endpoints";
 
-const Product = ({ value }) => (
-  <span className="inline-flex rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400">
-    {value}
+const Product = ({ name, code }) => (
+  <span className="inline-flex flex-col gap-0.5">
+    <span className="inline-flex rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400">
+      {name || code || "—"}
+    </span>
+    {code && name ? (
+      <span className="font-mono text-[10px] text-slate-500">{code}</span>
+    ) : null}
   </span>
 );
+
 const Action = ({ value }) => (
-  <span className="inline-flex rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-    {value}
+  <span className="inline-flex rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+    {value || "—"}
   </span>
 );
-const Status = ({ value }) => (
-  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-    <span className="h-1.5 w-1.5 rounded-full bg-current" />
-    {value}
-  </span>
-);
+
+const EnabledBadge = ({ enabled }) => {
+  const isEnabled = enabled === true || enabled === "true";
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+        isEnabled
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          : "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-700/30 dark:text-slate-400"
+      }`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {isEnabled ? "Enabled" : "Disabled"}
+    </span>
+  );
+};
 
 export default function Permissions() {
-  const { permissions, products, addPermission } = useRbacMock();
-  const [query, setQuery] = useState("");
-  const [product, setProduct] = useState("all");
-  const [resource, setResource] = useState("all");
-  const [action, setAction] = useState("all");
-  const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({
-    id: "",
-    product: products[0] || "tbSIEM",
-    resource: "",
-    action: "READ",
-    description: "",
-  });
+  const [inputValue, setInputValue] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [enabledFilter, setEnabledFilter] = useState("all");
 
-  const visible = useMemo(
-    () =>
-      permissions.filter(
-        (p) =>
-          (!query ||
-            `${p.id} ${p.canonicalId || ""} ${p.description}`
-              .toLowerCase()
-              .includes(query.toLowerCase())) &&
-          (product === "all" || p.product === product) &&
-          (resource === "all" || p.resource === resource) &&
-          (action === "all" || p.action === action)
-      ),
-    [permissions, query, product, resource, action]
-  );
+  const tableFilters = useMemo(() => {
+    const params = {};
+    if (enabledFilter === "enabled") params.is_enabled = true;
+    if (enabledFilter === "disabled") params.is_enabled = false;
+    return params;
+  }, [enabledFilter]);
 
-  const resourceOptions = useMemo(() => {
-    const set = new Set(permissions.map((p) => p.resource).filter(Boolean));
-    return [{ value: "all", label: "All Resources" }, ...[...set].map((r) => ({ value: r, label: r }))];
-  }, [permissions]);
+  const handleSearch = (term) => {
+    setSearchQuery(term || "");
+    setInputValue(term || "");
+  };
 
   const columns = [
     {
-      key: "id",
-      header: "Permission ID",
-      width: 380,
+      key: "permission_key",
+      header: "Permission",
       renderCell: ({ row }) => (
-        <span className="flex items-center gap-3 font-mono text-base text-cyan-700 dark:text-cyan-400">
-          <KeyRound size={18} />
-          {row.canonicalId || row.id}
+        <span className="flex min-w-0 items-center gap-3">
+          <KeyRound size={18} className="shrink-0 text-cyan-600 dark:text-cyan-400" />
+          <span className="min-w-0">
+            <span className="block font-mono text-sm text-cyan-700 dark:text-cyan-400">
+              {row.permission_key || "—"}
+            </span>
+            {/* <span className="mt-0.5 block truncate text-xs text-slate-500">{row.id}</span> */}
+          </span>
         </span>
       ),
     },
     {
-      key: "product",
+      key: "product_name",
       header: "Product",
-      width: 155,
-      renderCell: ({ value }) => <Product value={value} />,
+      renderCell: ({ row }) => <Product name={row.product_name}  />,
     },
-    { key: "resource", header: "Resource", width: 150 },
     {
-      key: "action",
+      key: "resource_name",
+      header: "Resource",
+      renderCell: ({ row }) => (
+        <span className="text-sm text-slate-700 dark:text-slate-300">
+          {row.resource_name || row.resource_code || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "action_code",
       header: "Action",
-      width: 155,
       renderCell: ({ value }) => <Action value={value} />,
     },
     {
       key: "description",
       header: "Description",
-      width: 260,
       renderCell: ({ value }) => (
-        <span className="text-slate-600 dark:text-slate-400">{value}</span>
+        <span className="text-sm text-slate-600 dark:text-slate-400">{value || "—"}</span>
       ),
     },
     {
-      key: "status",
+      key: "is_enabled",
       header: "Status",
-      width: 145,
-      renderCell: ({ value }) => <Status value={value} />,
-    },
-    {
-      key: "menu",
-      header: "",
-      width: 55,
-      renderCell: () => (
-        <button
-          type="button"
-          aria-label="Permission actions"
-          className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          <MoreHorizontal size={19} />
-        </button>
-      ),
+      renderCell: ({ row }) => <EnabledBadge enabled={row.is_enabled} />,
     },
   ];
 
   const selectClass =
     "h-10 border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80";
 
-  const save = () => {
-    if (!form.id.trim() || !form.resource.trim()) return;
-    addPermission({
-      ...form,
-      canonicalId: form.id.trim(),
-      id: form.id.trim(),
-    });
-    setShowCreate(false);
-    setForm({
-      id: "",
-      product: products[0] || "tbSIEM",
-      resource: "",
-      action: "READ",
-      description: "",
-    });
-  };
-
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
       <PageHeader
         title="Permissions"
         description="Define granular product, resource, and action rights used to compose access roles."
-        action={
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
-          >
-            <Plus size={17} />
-            Create Permission
-          </button>
-        }
       />
+
       <div className="permissions-filter-toolbar mb-6">
-        <FormInput
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search permissions..."
-          size="sm"
-          className={selectClass}
-        />
-        <div className="permissions-filter-selects mt-2">
-          <FormSelect
-            value={product}
-            onChange={(event) => setProduct(event.target.value)}
-            options={[
-              { value: "all", label: "All Products" },
-              ...products.map((p) => ({ value: p, label: p })),
-            ]}
-            size="sm"
-            className={selectClass}
+        <div className="min-w-0 max-w-md">
+          <SearchInput
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={handleSearch}
+            placeholder="Search permissions..."
+            dynamicButton={false}
+            searchHistory="rbacPermissionsRecentSearches"
           />
+        </div>
+        <div className="permissions-filter-selects ">
           <FormSelect
-            value={resource}
-            onChange={(event) => setResource(event.target.value)}
-            options={resourceOptions}
-            size="sm"
-            className={selectClass}
-          />
-          <FormSelect
-            value={action}
-            onChange={(event) => setAction(event.target.value)}
+            value={enabledFilter}
+            onChange={(event) => setEnabledFilter(event.target.value)}
             options={[
-              { value: "all", label: "All Actions" },
-              { value: "READ", label: "READ" },
-              { value: "UPDATE", label: "UPDATE" },
-              { value: "DELETE", label: "DELETE" },
-              { value: "EXECUTE", label: "EXECUTE" },
-              { value: "CONNECT", label: "CONNECT" },
-              { value: "ROTATE", label: "ROTATE" },
-              { value: "DEPLOY", label: "DEPLOY" },
+              { value: "all", label: "All Status" },
+              { value: "enabled", label: "Enabled" },
+              { value: "disabled", label: "Disabled" },
             ]}
             size="sm"
             className={selectClass}
           />
         </div>
       </div>
-      <Table
-        data={visible}
-        columns={columns}
-        total={visible.length}
-        max={20}
-        pagination
-        showColumnSelector={false}
-      />
 
-      {showCreate && (
-        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Permission" size="md">
-          <div className="space-y-3">
-            <FormInput
-              label="Permission ID"
-              value={form.id}
-              onChange={(e) => setForm((f) => ({ ...f, id: e.target.value }))}
-              placeholder="product.resource.action"
-            />
-            <FormSelect
-              label="Product"
-              value={form.product}
-              onChange={(e) => setForm((f) => ({ ...f, product: e.target.value }))}
-              options={products.map((p) => ({ value: p, label: p }))}
-            />
-            <FormInput
-              label="Resource"
-              value={form.resource}
-              onChange={(e) => setForm((f) => ({ ...f, resource: e.target.value }))}
-            />
-            <FormSelect
-              label="Action"
-              value={form.action}
-              onChange={(e) => setForm((f) => ({ ...f, action: e.target.value }))}
-              options={["READ", "UPDATE", "DELETE", "EXECUTE", "CONNECT", "ROTATE", "DEPLOY"].map((a) => ({
-                value: a,
-                label: a,
-              }))}
-            />
-            <FormInput
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg px-3 py-2 text-sm">
-                Cancel
-              </button>
-              <button type="button" onClick={save} className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold">
-                Create
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      <Table
+        apiEndpoint={Endpoints.PERMISSIONS}
+        columns={columns}
+        max={20}
+        // pagination
+        externalPagination
+        showColumnSelector={false}
+        searchQuery={searchQuery}
+        extraParams={tableFilters}
+      />
     </div>
   );
 }

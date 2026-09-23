@@ -1,60 +1,84 @@
 import React, { useMemo, useState } from "react";
 import {
   DetailsDrawer,
-  FormInput,
   FormSelect,
+  Modal,
   Table,
+  SearchInput,
 } from "@tb/cybersio-platform-shared";
-import { MoreHorizontal, Plus, ShieldCheck } from "lucide-react";
+import { Plus, ShieldCheck } from "lucide-react";
 import PageHeader from "../common/PageHeader";
-import CreateRoleModal from "./CreateRoleModal";
+import CreateRole from "./CreateRole";
 import RoleDetails from "./RoleDetails";
-import { useRbacMock } from "../../../mock/RbacMockContext";
+import { Endpoints } from "../../../utils/api/Endpoints";
 
-const Status = ({ value }) => (
-  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-    <span className="h-1.5 w-1.5 rounded-full bg-current" />
-    {value}
-  </span>
-);
-const Product = ({ value }) => (
-  <span className="inline-flex rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400">
-    {value}
+const formatDateTime = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString();
+};
+
+const StatusBadge = ({ status }) => {
+  const normalized = String(status || "").toLowerCase();
+  const isActive = normalized === "active";
+  const label = status
+    ? String(status).charAt(0).toUpperCase() + String(status).slice(1).toLowerCase()
+    : "—";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+        isActive
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          : "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-700/30 dark:text-slate-400"
+      }`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {label}
+    </span>
+  );
+};
+
+const SystemBadge = ({ isSystem }) => (
+  <span
+    className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+      isSystem
+        ? "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400"
+        : "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+    }`}
+  >
+    {isSystem ? "System" : "Custom"}
   </span>
 );
 
 export default function Roles() {
-  const { roles: roleList, addRole, products } = useRbacMock();
-  const [query, setQuery] = useState("");
-  const [product, setProduct] = useState("all");
+  const [inputValue, setInputValue] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selectedRole, setSelectedRole] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const filteredRoles = useMemo(
-    () =>
-      roleList.filter(
-        (role) =>
-          (!query ||
-            `${role.name} ${role.description}`
-              .toLowerCase()
-              .includes(query.toLowerCase())) &&
-          (product === "all" || role.product === product) &&
-          (status === "all" || role.status === status)
-      ),
-    [roleList, query, product, status]
-  );
+  const [refreshTable, setRefreshTable] = useState(false);
 
-  const createRole = (form) => {
-    addRole({
-      ...form,
-      permissions: form.permissions ?? 0,
-    });
+  const tableFilters = useMemo(() => {
+    const params = {};
+    if (status !== "all") params.status = status;
+    return params;
+  }, [status]);
+
+  const handleSearch = (term) => {
+    setSearchQuery(term || "");
+    setInputValue(term || "");
   };
+
+  const saveRole = () => {
+    setRefreshTable((current) => !current);
+  };
+
   const columns = [
     {
       key: "name",
       header: "Role",
-      width: 360,
       renderCell: ({ row }) => (
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -62,53 +86,52 @@ export default function Roles() {
           </span>
           <span>
             <span className="block font-semibold text-slate-900 dark:text-slate-100">
-              {row.name}
+              {row.name || "—"}
             </span>
             <span className="mt-0.5 block text-sm text-slate-600 dark:text-slate-400">
-              {row.description}
+              {row.description || "—"}
             </span>
           </span>
         </div>
       ),
     },
     {
-      key: "permissions",
-      header: "Permissions",
-      width: 145,
+      key: "status",
+      header: "Status",
+      renderCell: ({ value }) => <StatusBadge status={value} />,
+    },
+    {
+      key: "is_system",
+      header: "Type",
+      renderCell: ({ row }) => <SystemBadge isSystem={row.is_system} />,
+    },
+    {
+      key: "tenant_id",
+      header: "Tenant ID",
       renderCell: ({ value }) => (
-        <span className="inline-flex rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-          {value}
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">{value || "—"}</span>
+      ),
+    },
+    {
+      key: "created_at",
+      header: "Created",
+      renderCell: ({ value }) => (
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+          {formatDateTime(value)}
         </span>
       ),
     },
-    { key: "users", header: "Users", width: 95 },
     {
-      key: "product",
-      header: "Product",
-      width: 155,
-      renderCell: ({ value }) => <Product value={value} />,
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: 130,
-      renderCell: ({ value }) => <Status value={value} />,
-    },
-    {
-      key: "actions",
-      header: "",
-      width: 56,
-      renderCell: () => (
-        <button
-          type="button"
-          aria-label="Role actions"
-          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
-        >
-          <MoreHorizontal size={19} />
-        </button>
+      key: "updated_at",
+      header: "Updated",
+      renderCell: ({ value }) => (
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+          {formatDateTime(value)}
+        </span>
       ),
     },
   ];
+
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
       <PageHeader
@@ -125,48 +148,46 @@ export default function Roles() {
           </button>
         }
       />
+
       <div className="roles-filter-toolbar mb-6">
-        <FormInput
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search roles..."
-          // icon={Search}
-          size="sm"
-          className="h-10 border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
-        />
-        <div className="roles-filter-selects mt-2">
-          <FormSelect
-            value={product}
-            onChange={(event) => setProduct(event.target.value)}
-            options={[
-              { value: "all", label: "All Products" },
-              { value: "All", label: "All" },
-              ...products.map((p) => ({ value: p, label: p })),
-            ]}
-            size="sm"
-            className="h-10 border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
+        <div className="min-w-0 max-w-md">
+          <SearchInput
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={handleSearch}
+            placeholder="Search roles..."
+            dynamicButton={false}
+            searchHistory="rbacRolesRecentSearches"
           />
+        </div>
+        <div className="roles-filter-selects ">
           <FormSelect
             value={status}
             onChange={(event) => setStatus(event.target.value)}
             options={[
               { value: "all", label: "All Status" },
-              { value: "Active", label: "Active" },
+              { value: "active", label: "Active" },
+              { value: "inactive", label: "Inactive" },
             ]}
             size="sm"
             className="h-10 border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
           />
         </div>
       </div>
+
       <Table
-        data={filteredRoles}
+        apiEndpoint={Endpoints.ROLES}
         columns={columns}
-        total={filteredRoles.length}
         max={20}
         pagination
+        externalPagination
         showColumnSelector={false}
+        searchQuery={searchQuery}
+        extraParams={tableFilters}
+        refreshTrigger={refreshTable}
         onRowClick={setSelectedRole}
       />
+
       {selectedRole && (
         <DetailsDrawer
           isOpen
@@ -178,11 +199,11 @@ export default function Roles() {
           <RoleDetails role={selectedRole} />
         </DetailsDrawer>
       )}
+
       {isCreateOpen && (
-        <CreateRoleModal
-          onClose={() => setIsCreateOpen(false)}
-          onSave={createRole}
-        />
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create Role" size="lg">
+          <CreateRole onClose={() => setIsCreateOpen(false)} onSave={saveRole} />
+        </Modal>
       )}
     </div>
   );

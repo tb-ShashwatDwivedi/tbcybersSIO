@@ -115,3 +115,28 @@ export const activity = [
   { id: "a5", text: "Off-Hours Credential Rotation policy disabled", at: "2026-09-16 15:20", kind: "policy" },
   { id: "a6", text: "Amit Sharma account disabled", at: "2026-09-15 16:20", kind: "user" },
 ];
+
+export const authLogs = [
+  { id: "al1", requestId: "REQ-20260917-00124", timestamp: "2026-09-17 10:42:31", user: "John Smith", tenant: "Acme Corp", product: "tbSOAR", resource: "Playbook: block-ip", action: "EXECUTE", role: "SOC_ANALYST", permission: "tbsoar.playbook.execute", scope: "SOC-East", policy: "High Risk Playbook Protection", conditions: ["Risk = High"], decision: "REQUIRE APPROVAL" },
+  { id: "al2", requestId: "REQ-20260917-00123", timestamp: "2026-09-17 10:38:15", user: "Ravi Kumar", tenant: "Acme Corp", product: "tbPAM", resource: "Credential: db-admin", action: "ROTATE", role: "IT_ADMIN", permission: "tbpam.credential.rotate", scope: "PAM-Prod", policy: "Off-Hours Credential Rotation", conditions: ["Time = 22:38"], decision: "DENY" },
+  { id: "al3", requestId: "REQ-20260917-00122", timestamp: "2026-09-17 10:31:08", user: "Lisa Wang", tenant: "Acme Corp", product: "tbVA", resource: "Scan: full-scan-01", action: "EXECUTE", role: "AUDITOR", permission: "tbva.scan.execute", scope: "VA-India", policy: "None", conditions: [], decision: "ALLOW" },
+  { id: "al4", requestId: "REQ-20260917-00121", timestamp: "2026-09-17 10:25:42", user: "John Smith", tenant: "Acme Corp", product: "tbSOAR", resource: "Playbook: isolate-host", action: "EXECUTE", role: "SOC_ANALYST", permission: "tbsoar.playbook.execute", scope: "SOC-East", policy: "High Risk Playbook Protection", conditions: ["Risk = Medium"], decision: "ALLOW" },
+  { id: "al5", requestId: "REQ-20260917-00120", timestamp: "2026-09-17 09:15:03", user: "Sarah Chen", tenant: "Globex Inc", product: "tbPAM", resource: "Connection: prod-db-01", action: "CONNECT", role: "IT_ADMIN", permission: "tbpam.connection.connect", scope: "PAM-Prod", policy: "Admin MFA Enforcement", conditions: ["Network = External"], decision: "REQUIRE MFA" },
+  { id: "al6", requestId: "REQ-20260917-00119", timestamp: "2026-09-17 08:50:27", user: "Marcus Lee", tenant: "Acme Corp", product: "tbPatchManager", resource: "Patch: KB5034441", action: "DEPLOY", role: "PATCH_ADMIN", permission: "tbpatchmanager.patch.deploy", scope: "Patch-Prod", policy: "Production Patch Restriction", conditions: ["Environment = Production"], decision: "REQUIRE APPROVAL" },
+];
+
+export const accessRequests = [
+  { id: "ar1", requestId: "REQ-20260917-00124", requester: "John Smith", resource: "tbSOAR / Playbook: block-ip", action: "EXECUTE", reason: "Block malicious IP detected in SIEM alert", status: "pending", submittedAt: "2026-09-17 10:42", approver: "Security Manager" },
+  { id: "ar2", requestId: "REQ-20260917-00119", requester: "Marcus Lee", resource: "tbPatchManager / Patch: KB5034441", action: "DEPLOY", reason: "Critical security patch for production", status: "pending", submittedAt: "2026-09-17 08:50", approver: "IT Director" },
+  { id: "ar3", requestId: "REQ-20260917-00120", requester: "Sarah Chen", resource: "tbPAM / Connection: prod-db-01", action: "CONNECT", reason: "Emergency database maintenance", status: "approved", submittedAt: "2026-09-17 09:15", approver: "IT Director" },
+  { id: "ar4", requestId: "REQ-20260916-00998", requester: "David Park", resource: "tbSOAR / Playbook: forensic-capture", action: "EXECUTE", reason: "Capture forensic data", status: "rejected", submittedAt: "2026-09-16 14:30", approver: "Security Manager" },
+];
+
+export const auditEntries = [
+  { id: "a1", timestamp: "2026-09-17 10:42:31", actor: "John Smith", action: "ACCESS_REQUEST", target: "tbSOAR / Playbook: block-ip", details: "Submitted approval request for high-risk playbook", tenant: "Acme Corp", severity: "warning" },
+  { id: "a2", timestamp: "2026-09-17 09:15:03", actor: "Sarah Chen", action: "MFA_CHALLENGE", target: "tbPAM / Connection: prod-db-01", details: "MFA challenge issued for external network access", tenant: "Globex Inc", severity: "info" },
+  { id: "a3", timestamp: "2026-09-17 08:50:27", actor: "Marcus Lee", action: "ACCESS_REQUEST", target: "tbPatchManager / Patch: KB5034441", details: "Submitted approval for production patch", tenant: "Acme Corp", severity: "warning" },
+  { id: "a4", timestamp: "2026-09-16 18:45:12", actor: "Lisa Wang", action: "ROLE_MODIFIED", target: "Role: AUDITOR", details: "Added permission tbsiem.alert.update to AUDITOR", tenant: "Acme Corp", severity: "critical" },
+  { id: "a5", timestamp: "2026-09-16 15:20:08", actor: "System", action: "POLICY_EVALUATION", target: "Policy: Off-Hours Credential Rotation", details: "Policy disabled by administrator", tenant: "Acme Corp", severity: "warning" },
+  { id: "a6", timestamp: "2026-09-15 16:20:00", actor: "System", action: "USER_DISABLED", target: "User: Amit Sharma", details: "User account disabled due to policy violation", tenant: "Acme Corp", severity: "critical" },
+];

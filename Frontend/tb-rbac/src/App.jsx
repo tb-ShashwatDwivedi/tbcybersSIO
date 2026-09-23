@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React, { Suspense, useMemo } from "react";
 import {
   CommonLayout,
   Loader,
@@ -6,84 +6,134 @@ import {
   useSharedUser as useUser,
   SharedUserProvider,
   SharedConfigProvider,
+  getEffectivePermissions,
+  hasAnyPermission,
+  filterNavigation,
 } from "@tb/cybersio-platform-shared";
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
-import { User, UserCircle, ShieldCheck, KeyRound } from "lucide-react";
+import {
+  LayoutDashboard,
+  Users,
+  UsersRound,
+  IdCard,
+  ShieldCheck,
+  KeyRound,
+  Target,
+  FileText,
+  Gavel,
+  ClipboardList,
+  ScrollText,
+  History,
+  UserCircle,
+} from "lucide-react";
+import { Toaster } from "react-hot-toast";
 import "./index.css";
 import { RbacMockProvider } from "./mock/RbacMockContext";
 import Permissions from "./pages/v2/permissions/Permissions";
 import Profile from "./pages/v2/profile/Profile";
 import Roles from "./pages/v2/roles/Roles";
-import RolesHub from "./pages/v2/roles/RolesHub";
-import Users from "./pages/v2/users/Users";
-import UsersHub from "./pages/v2/users/UsersHub";
+import UsersPage from "./pages/v2/users/Users";
 import Dashboard from "./pages/v2/dashboard/Dashboard";
 import Groups from "./pages/v2/groups/Groups";
 import Profiles from "./pages/v2/profiles/Profiles";
 import Scopes from "./pages/v2/scopes/Scopes";
 import Policies from "./pages/v2/policies/Policies";
+import Evaluation from "./pages/v2/evaluation/Evaluation";
+import Requests from "./pages/v2/requests/Requests";
+import AuthLogs from "./pages/v2/logs/AuthLogs";
+import Audit from "./pages/v2/audit/Audit";
 
+/** Matches /root/tb-CyberSIO/project Layout.tsx navSections — permission-gated sidebar. */
 const navigation = [
   {
-    id: 1,
-    name: "Users",
-    href: "/settings/users",
-    icon: User,
-    roles: ["admin", "super_admin"],
+    id: "dashboard",
+    name: "Dashboard",
+    href: "/settings/dashboard",
+    icon: LayoutDashboard,
+    permissions: ["cybersio.dashboard.read"],
   },
   {
-    id: 2,
-    name: "Roles",
-    href: "/settings/roles",
-    icon: ShieldCheck,
-    roles: ["admin", "super_admin"],
+    id: "identity",
+    keyparameter: "Identity & Access",
+    defaultOpen: true,
+    childList: [
+      { id: "users", name: "Users", href: "/settings/users", icon: Users, permissions: ["cybersio.user.read"] },
+      { id: "groups", name: "Groups", href: "/settings/groups", icon: UsersRound, permissions: ["cybersio.group.read"] },
+      { id: "profiles", name: "Profiles", href: "/settings/profiles", icon: IdCard, permissions: ["cybersio.profile.read"] },
+      { id: "roles", name: "Roles", href: "/settings/roles", icon: ShieldCheck, permissions: ["cybersio.role.read"] },
+      { id: "permissions", name: "Permissions", href: "/settings/permissions", icon: KeyRound, permissions: ["cybersio.permission.read"] },
+      { id: "scopes", name: "Scopes", href: "/settings/scopes", icon: Target, permissions: ["cybersio.scope.read"] },
+      { id: "policies", name: "Policies", href: "/settings/policies", icon: FileText, permissions: ["cybersio.policy.read"] },
+    ],
   },
   {
-    id: 3,
-    name: "Permissions",
-    href: "/settings/permissions",
-    icon: KeyRound,
-    roles: ["admin", "super_admin"],
+    id: "authorization",
+    keyparameter: "Authorization",
+    defaultOpen: true,
+    childList: [
+      { id: "evaluation", name: "Access Evaluation", href: "/settings/evaluation", icon: Gavel, permissions: ["cybersio.authorization.read"] },
+      { id: "requests", name: "Access Requests", href: "/settings/requests", icon: ClipboardList, permissions: ["cybersio.authorization.read"] },
+      { id: "logs", name: "Authorization Logs", href: "/settings/logs", icon: ScrollText, permissions: ["cybersio.audit_log.read"] },
+    ],
   },
   {
-    id: 4,
-    name: "Profile",
+    id: "audit-section",
+    keyparameter: "Audit",
+    defaultOpen: true,
+    childList: [
+      { id: "audit", name: "Authorization Audit", href: "/settings/audit", icon: History, permissions: ["cybersio.audit_log.read"] },
+    ],
+  },
+  {
+    id: "profile",
+    name: "My Profile",
     href: "/settings/profile",
     icon: UserCircle,
-    roles: ["admin", "super_admin"],
   },
 ];
 
-const SETTINGS_ACCESS_ROLES = ["admin", "super_admin"];
+const ROUTE_PERMISSIONS = {
+  "/settings/dashboard": ["cybersio.dashboard.read"],
+  "/settings/users": ["cybersio.user.read"],
+  "/settings/groups": ["cybersio.group.read"],
+  "/settings/profiles": ["cybersio.profile.read"],
+  "/settings/roles": ["cybersio.role.read"],
+  "/settings/permissions": ["cybersio.permission.read"],
+  "/settings/scopes": ["cybersio.scope.read"],
+  "/settings/policies": ["cybersio.policy.read"],
+  "/settings/evaluation": ["cybersio.authorization.read"],
+  "/settings/requests": ["cybersio.authorization.read"],
+  "/settings/logs": ["cybersio.audit_log.read"],
+  "/settings/audit": ["cybersio.audit_log.read"],
+};
 
 const getEffectiveRoles = (userProfile, user_info) => {
   const catalogRoles =
     userProfile?.catalog_permissions
       ?.map((itm) => itm?.permission_name?.replace(/^cyb\./, ""))
       .filter(Boolean) ?? [];
-  const legacyRoles = Array.isArray(user_info?.roles) ? user_info.roles : [];
+  const legacyRoles = Array.isArray(user_info?.roles)
+    ? user_info.roles.map((role) => (typeof role === "string" ? role : role?.name)).filter(Boolean)
+    : [];
   return [...new Set([...catalogRoles, ...legacyRoles])];
 };
-
-const hasSettingsAccess = (userProfile, user_info) =>
-  getEffectiveRoles(userProfile, user_info).some((role) =>
-    SETTINGS_ACCESS_ROLES.includes(role)
-  );
 
 function LayoutWithContext({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user_info, userProfile } = useUser();
+  const { user_info, userProfile, user } = useUser();
   const roles = getEffectiveRoles(userProfile, user_info);
-  const handleNavigate = (path) => {
-    navigate(path);
-  };
+  const userPermissions = getEffectivePermissions(user || user_info);
+  const visibleNavigation = useMemo(
+    () => filterNavigation(navigation, roles, userPermissions),
+    [roles, userPermissions]
+  );
 
   return (
     <CommonLayout
-      toolName="Settings"
-      navigation={navigation}
-      onNavigate={handleNavigate}
+      toolName="RBAC"
+      navigation={visibleNavigation}
+      onNavigate={(path) => navigate(path)}
       currentPath={location.pathname}
       userRole={roles}
     >
@@ -92,11 +142,34 @@ function LayoutWithContext({ children }) {
   );
 }
 
-function AppRoutes() {
-  const { user_info, userProfile } = useUser();
-  const isAdminUser = hasSettingsAccess(userProfile, user_info);
-  const deny = <Navigate to="/cybersio" replace />;
+function getFirstAllowedSettingsPath(userPermissions) {
+  return (
+    Object.keys(ROUTE_PERMISSIONS).find((path) =>
+      hasAnyPermission(userPermissions, ROUTE_PERMISSIONS[path])
+    ) || "/settings/profile"
+  );
+}
 
+function SettingsRedirect() {
+  const { user_info, user } = useUser();
+  const userPermissions = getEffectivePermissions(user || user_info);
+  return <Navigate to={getFirstAllowedSettingsPath(userPermissions)} replace />;
+}
+
+function Guard({ children }) {
+  const location = useLocation();
+  const { user_info, user } = useUser();
+  const userPermissions = getEffectivePermissions(user || user_info);
+  const required = ROUTE_PERMISSIONS[location.pathname];
+
+  if (required && !hasAnyPermission(userPermissions, required)) {
+    return <Navigate to={getFirstAllowedSettingsPath(userPermissions)} replace />;
+  }
+
+  return children;
+}
+
+function AppRoutes() {
   return (
     <LayoutWithContext>
       <Suspense
@@ -107,36 +180,29 @@ function AppRoutes() {
         }
       >
         <Routes>
-          <Route path="/settings" element={<Navigate to="/settings/users/dashboard" replace />} />
+          <Route path="/settings" element={<SettingsRedirect />} />
 
-          <Route
-            path="/settings/users"
-            element={isAdminUser ? <UsersHub /> : deny}
-          >
-            <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="list" element={<Users />} />
-            <Route path="groups" element={<Groups />} />
-            <Route path="profiles" element={<Profiles />} />
-          </Route>
+          {/* Legacy hub/tab URLs → flat sidebar routes */}
+          <Route path="/settings/users/dashboard" element={<Navigate to="/settings/dashboard" replace />} />
+          <Route path="/settings/users/list" element={<Navigate to="/settings/users" replace />} />
+          <Route path="/settings/users/groups" element={<Navigate to="/settings/groups" replace />} />
+          <Route path="/settings/users/profiles" element={<Navigate to="/settings/profiles" replace />} />
+          <Route path="/settings/roles/scopes" element={<Navigate to="/settings/scopes" replace />} />
+          <Route path="/settings/roles/policies" element={<Navigate to="/settings/policies" replace />} />
 
-          <Route
-            path="/settings/roles"
-            element={isAdminUser ? <RolesHub /> : deny}
-          >
-            <Route index element={<Roles />} />
-            <Route path="scopes" element={<Scopes />} />
-            <Route path="policies" element={<Policies />} />
-          </Route>
-
-          <Route
-            path="/settings/permissions"
-            element={isAdminUser ? <Permissions /> : deny}
-          />
-          <Route
-            path="/settings/profile"
-            element={isAdminUser ? <Profile /> : deny}
-          />
+          <Route path="/settings/dashboard" element={<Guard><Dashboard /></Guard>} />
+          <Route path="/settings/users" element={<Guard><UsersPage /></Guard>} />
+          <Route path="/settings/groups" element={<Guard><Groups /></Guard>} />
+          <Route path="/settings/profiles" element={<Guard><Profiles /></Guard>} />
+          <Route path="/settings/roles" element={<Guard><Roles /></Guard>} />
+          <Route path="/settings/permissions" element={<Guard><Permissions /></Guard>} />
+          <Route path="/settings/scopes" element={<Guard><Scopes /></Guard>} />
+          <Route path="/settings/policies" element={<Guard><Policies /></Guard>} />
+          <Route path="/settings/evaluation" element={<Guard><Evaluation /></Guard>} />
+          <Route path="/settings/requests" element={<Guard><Requests /></Guard>} />
+          <Route path="/settings/logs" element={<Guard><AuthLogs /></Guard>} />
+          <Route path="/settings/audit" element={<Guard><Audit /></Guard>} />
+          <Route path="/settings/profile" element={<Guard><Profile /></Guard>} />
         </Routes>
       </Suspense>
     </LayoutWithContext>
@@ -152,6 +218,15 @@ function App() {
             <BrowserRouter>
               <AppRoutes />
             </BrowserRouter>
+            <Toaster
+              position="top-right"
+              toastOptions={{
+                duration: 4000,
+                style: { zIndex: 999999 },
+                className:
+                  "bg-white text-slate-900 dark:bg-slate-900 dark:text-white shadow-lg rounded-lg",
+              }}
+            />
           </RbacMockProvider>
         </SharedConfigProvider>
       </SharedUserProvider>

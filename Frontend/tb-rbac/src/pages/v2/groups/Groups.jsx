@@ -1,96 +1,120 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   DetailsDrawer,
-  FormInput,
-  FormSelect,
   Modal,
   Table,
+  SearchInput,
 } from "@tb/cybersio-platform-shared";
 import { Plus, Users as UsersIcon } from "lucide-react";
 import PageHeader from "../common/PageHeader";
-import { useRbacMock } from "../../../mock/RbacMockContext";
-import { filterBySearch } from "../../../mock/filters.mjs";
+import CreateGroup from "./CreateGroup";
+import { Endpoints } from "../../../utils/api/Endpoints";
 
-const Status = ({ value }) => (
-  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-    <span className="h-1.5 w-1.5 rounded-full bg-current" />
-    {value}
-  </span>
-);
+const formatSource = (source) => {
+  const labels = {
+    local: "Local DB",
+    "ad/ldap": "AD/LDAP",
+    saml: "SAML",
+    oidc: "OIDC",
+  };
+  const key = String(source || "").toLowerCase();
+  return labels[key] || source || "—";
+};
+
+const formatDateTime = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString();
+};
+
+const EnabledBadge = ({ enabled }) => {
+  const isEnabled = enabled === true || enabled === "true";
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+        isEnabled
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          : "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-700/30 dark:text-slate-400"
+      }`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {isEnabled ? "Enabled" : "Disabled"}
+    </span>
+  );
+};
 
 export default function Groups() {
-  const { groups, roles, addGroup, updateGroup } = useRbacMock();
-  const [query, setQuery] = useState("");
+  const [inputValue, setInputValue] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({ name: "", description: "", source: "Local DB" });
-  const [assignRole, setAssignRole] = useState("");
-
-  const filtered = useMemo(
-    () => filterBySearch(groups, query, ["name", "description"]),
-    [groups, query]
-  );
+  const [refreshTable, setRefreshTable] = useState(false);
 
   const columns = [
     {
       key: "name",
-      header: "Group Name",
+      header: "Group",
       renderCell: ({ row }) => (
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">
             <UsersIcon size={15} className="text-slate-500" />
           </span>
           <span>
-            <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">{row.name}</span>
-            <span className="block text-xs text-slate-500">{row.description}</span>
+            <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">
+              {row.name || "—"}
+            </span>
+            <span className="block text-xs text-slate-500">{row.description || "—"}</span>
           </span>
         </div>
       ),
     },
     {
-      key: "members",
-      header: "Members",
-      renderCell: ({ row }) => row.members?.length ?? 0,
-    },
-    {
-      key: "roles",
-      header: "Assigned Roles",
-      renderCell: ({ row }) => (
-        <div className="flex flex-wrap gap-1">
-          {(row.roles || []).map((role) => (
-            <span key={role} className="rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-700 dark:text-blue-400">
-              {role}
-            </span>
-          ))}
-        </div>
+      key: "source",
+      header: "Source",
+      renderCell: ({ value }) => (
+        <span className="text-sm text-slate-700 dark:text-slate-300">{formatSource(value)}</span>
       ),
     },
-    { key: "source", header: "Source" },
     {
-      key: "status",
+      key: "is_enabled",
       header: "Status",
-      renderCell: ({ value }) => <Status value={value} />,
+      renderCell: ({ row }) => <EnabledBadge enabled={row.is_enabled} />,
+    },
+    {
+      key: "tenant_id",
+      header: "Tenant ID",
+      renderCell: ({ value }) => (
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">{value || "—"}</span>
+      ),
+    },
+    {
+      key: "created_at",
+      header: "Created",
+      renderCell: ({ value }) => (
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+          {formatDateTime(value)}
+        </span>
+      ),
+    },
+    {
+      key: "updated_at",
+      header: "Updated",
+      renderCell: ({ value }) => (
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+          {formatDateTime(value)}
+        </span>
+      ),
     },
   ];
 
-  const saveGroup = () => {
-    if (!form.name.trim()) return;
-    addGroup({
-      name: form.name.trim(),
-      description: form.description.trim(),
-      source: form.source,
-    });
-    setForm({ name: "", description: "", source: "Local DB" });
-    setShowCreate(false);
+  const handleSearch = (term) => {
+    setSearchQuery(term || "");
+    setInputValue(term || "");
   };
 
-  const onAssignRole = () => {
-    if (!selected || !assignRole) return;
-    if ((selected.roles || []).includes(assignRole)) return;
-    const nextRoles = [...(selected.roles || []), assignRole];
-    updateGroup(selected.id, { roles: nextRoles });
-    setSelected({ ...selected, roles: nextRoles });
-    setAssignRole("");
+  const saveGroup = () => {
+    setRefreshTable((current) => !current);
   };
 
   return (
@@ -111,21 +135,24 @@ export default function Groups() {
       />
 
       <div className="mb-6 max-w-md">
-        <FormInput
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+        <SearchInput
+          value={inputValue}
+          onChange={setInputValue}
+          onSearch={handleSearch}
           placeholder="Search groups..."
-          size="sm"
-          className="h-10 rounded-lg border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
+          dynamicButton={false}
+          searchHistory="rbacGroupsRecentSearches"
         />
       </div>
 
       <Table
-        data={filtered}
+        apiEndpoint={Endpoints.GROUPS}
         columns={columns}
-        total={filtered.length}
         max={20}
         pagination
+        externalPagination
+        searchQuery={searchQuery}
+        refreshTrigger={refreshTable}
         showColumnSelector={false}
         onRowClick={setSelected}
       />
@@ -138,40 +165,29 @@ export default function Groups() {
           width="40vw"
           minWidth="420px"
         >
-          <div className="space-y-4 text-sm">
-            <p className="text-slate-600 dark:text-slate-400">{selected.description}</p>
-            <Status value={selected.status} />
-            <div>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Members</h4>
-              <ul className="space-y-1 text-slate-700 dark:text-slate-300">
-                {(selected.members || []).map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Roles</h4>
-              <div className="mb-2 flex flex-wrap gap-1">
-                {(selected.roles || []).map((role) => (
-                  <span key={role} className="rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-700 dark:text-blue-400">
-                    {role}
-                  </span>
-                ))}
+          <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300">
+            <p className="text-slate-600 dark:text-slate-400">{selected.description || "—"}</p>
+            <EnabledBadge enabled={selected.is_enabled} />
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Group ID</p>
+                <p className="mt-1 font-mono text-xs">{selected.id || "—"}</p>
               </div>
-              <div className="flex gap-2">
-                <FormSelect
-                  value={assignRole}
-                  onChange={(e) => setAssignRole(e.target.value)}
-                  options={[
-                    { value: "", label: "Select role" },
-                    ...roles.map((r) => ({ value: r.name, label: r.name })),
-                  ]}
-                  size="sm"
-                  className="h-9 flex-1 border-slate-300 dark:border-slate-700 dark:bg-slate-800/80"
-                />
-                <button type="button" onClick={onAssignRole} className="btn-primary rounded-lg px-3 text-sm font-semibold">
-                  Assign
-                </button>
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Source</p>
+                <p className="mt-1">{formatSource(selected.source)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Tenant ID</p>
+                <p className="mt-1 font-mono text-xs">{selected.tenant_id || "—"}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Created</p>
+                <p className="mt-1 font-mono text-xs">{formatDateTime(selected.created_at)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Updated</p>
+                <p className="mt-1 font-mono text-xs">{formatDateTime(selected.updated_at)}</p>
               </div>
             </div>
           </div>
@@ -179,40 +195,8 @@ export default function Groups() {
       )}
 
       {showCreate && (
-        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Group" size="md">
-          <div className="space-y-3">
-            <FormInput
-              label="Name"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder="Group name"
-            />
-            <FormInput
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              placeholder="Short description"
-            />
-            <FormSelect
-              label="Source"
-              value={form.source}
-              onChange={(e) => setForm((f) => ({ ...f, source: e.target.value }))}
-              options={[
-                { value: "Local DB", label: "Local DB" },
-                { value: "AD/LDAP", label: "AD/LDAP" },
-                { value: "OIDC", label: "OIDC" },
-                { value: "SAML", label: "SAML" },
-              ]}
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg px-3 py-2 text-sm text-slate-600 dark:text-slate-300">
-                Cancel
-              </button>
-              <button type="button" onClick={saveGroup} className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold">
-                Create
-              </button>
-            </div>
-          </div>
+        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Group" size="lg">
+          <CreateGroup onClose={() => setShowCreate(false)} onSave={saveGroup} />
         </Modal>
       )}
     </div>

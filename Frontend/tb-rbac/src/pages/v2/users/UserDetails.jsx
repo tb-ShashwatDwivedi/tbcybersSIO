@@ -4,7 +4,11 @@ import {
     X,
 } from "lucide-react";
 export function StatusBadge({ status }) {
-    const isActive = status === "Active";
+    const normalized = String(status || "").toLowerCase();
+    const isActive = normalized === "active";
+    const label = status
+        ? String(status).charAt(0).toUpperCase() + String(status).slice(1).toLowerCase()
+        : "—";
 
     return (
         <span
@@ -20,10 +24,28 @@ export function StatusBadge({ status }) {
         `}
         >
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
-            {status}
+            {label}
         </span>
     );
 }
+
+const formatIdentitySource = (source) => {
+    const labels = {
+        local: "Local DB",
+        "ad/ldap": "AD/LDAP",
+        saml: "SAML",
+        oidc: "OIDC",
+    };
+    const key = String(source || "").toLowerCase();
+    return labels[key] || source || "—";
+};
+
+const formatDateTime = (value) => {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString();
+};
 export function Badge({ children, muted = false }) {
     return (
         <span
@@ -57,8 +79,9 @@ export function Info({ label, children }) {
     );
 }
 export default function UserDetails({ user, onClose, onManageAccess }) {
-    const initials = user.name
-        ?.split(" ")
+    const displayName = user.display_name || user.username || "—";
+    const initials = displayName
+        .split(" ")
         .map((name) => name[0])
         .join("")
         .slice(0, 2)
@@ -88,7 +111,7 @@ export default function UserDetails({ user, onClose, onManageAccess }) {
                     <div className="flex flex-wrap items-center gap-2">
 
                         <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                            {user.name}
+                            {displayName}
                         </h2>
 
                         <StatusBadge status={user.status} />
@@ -152,32 +175,32 @@ export default function UserDetails({ user, onClose, onManageAccess }) {
 
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4">
 
+                    <Info label="Username">
+                        {user.username || "—"}
+                    </Info>
+
                     <Info label="Identity Source">
-                        <Badge muted>{user.source}</Badge>
+                        <Badge muted>{formatIdentitySource(user.identity_source)}</Badge>
                     </Info>
 
-                    <Info label="External ID">
-                        {user.email}
+                    <Info label="Email">
+                        {user.email || "—"}
                     </Info>
 
-                    <Info label="CyberSIO User ID">
-                        {user.id}
+                    <Info label="User ID">
+                        {user.id || "—"}
                     </Info>
 
-                    <Info label="Tenant">
-                        {user.tenant}
+                    <Info label="Tenant ID">
+                        {user.tenant_id || "—"}
                     </Info>
 
-                    <Info label="Groups">
-                        <Badge>{user.groups}</Badge>
+                    <Info label="Last Login">
+                        {formatDateTime(user.last_login_at)}
                     </Info>
 
-                    <Info label="Role">
-                        <Badge>{user.role}</Badge>
-                    </Info>
-
-                    <Info label="Last Activity">
-                        {user.lastActivity}
+                    <Info label="Created">
+                        {formatDateTime(user.created_at)}
                     </Info>
 
                     <Info label="Status">

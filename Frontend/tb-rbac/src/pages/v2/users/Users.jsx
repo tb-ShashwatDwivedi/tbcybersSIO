@@ -4,64 +4,52 @@ import {
   Modal,
   FormSelect,
   Table,
-  FormInput,
+  SearchInput,
 } from "@tb/cybersio-platform-shared";
 import { Plus } from "lucide-react";
 import CreateUser from "./CreateUser";
 import UserDetails from "./UserDetails";
-import ManageAccessModal, { availableRoles } from "./ManageAccessModal";
+import ManageAccessModal from "./ManageAccessModal";
 import { usersTableColumns } from "./UsersTableCoulms";
 import PageHeader from "../common/PageHeader";
-import { useRbacMock } from "../../../mock/RbacMockContext";
-import { filterUsers } from "../../../mock/filters.mjs";
+import { Endpoints } from "../../../utils/api/Endpoints";
 
 const sources = [
   { value: "all", label: "All Sources" },
-  { value: "Local DB", label: "Local DB" },
+  { value: "local", label: "Local DB" },
   { value: "AD/LDAP", label: "AD/LDAP" },
   { value: "SAML", label: "SAML" },
   { value: "OIDC", label: "OIDC" },
 ];
 
 export default function Users() {
-  const { users, addUser, setUserRoles, tenants } = useRbacMock();
-  const [query, setQuery] = useState("");
-  const [tenant, setTenant] = useState("all");
+  const [inputValue, setInputValue] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [source, setSource] = useState("all");
   const [drawer, setDrawer] = useState(null);
   const [accessUser, setAccessUser] = useState(null);
+  const [refreshTable, setRefreshTable] = useState(false);
 
-  const tenantOptions = useMemo(
-    () => [{ value: "all", label: "All Tenants" }, ...tenants.map((t) => ({ value: t, label: t }))],
-    [tenants]
-  );
+  const tableFilters = useMemo(() => {
+    const params = {};
+    if (status !== "all") params.status = status;
+    if (source !== "all") params.identity_source = source;
+    return params;
+  }, [status, source]);
 
-  const filteredUsers = useMemo(
-    () =>
-      filterUsers(users, { query, tenant, status, source }).map((user) => ({
-        ...user,
-        groups: Array.isArray(user.groups) ? user.groups.join(", ") : user.groups,
-      })),
-    [users, query, tenant, status, source]
-  );
+  const handleSearch = (term) => {
+    setSearchQuery(term || "");
+    setInputValue(term || "");
+  };
 
-  const saveUser = (form) => {
-    if (!form.name || !form.email) return;
-    addUser(form);
+  const saveUser = () => {
+    setRefreshTable((current) => !current);
     setDrawer(null);
   };
 
-  const saveAccess = (roles) => {
-    const roleLabels = roles.map(
-      (role) => availableRoles.find((item) => item.value === role)?.label || role
-    );
-    setUserRoles(accessUser.id, roleLabels);
-    setDrawer((current) =>
-      current && typeof current === "object" && current.id === accessUser.id
-        ? { ...current, role: roleLabels.join(", ") || "Unassigned", roles: roleLabels }
-        : current
-    );
+  const saveAccess = () => {
+    setRefreshTable((current) => !current);
     setAccessUser(null);
   };
 
@@ -82,31 +70,25 @@ export default function Users() {
       />
 
       <div className="users-filter-toolbar mb-6">
-        <div className="min-w-0">
-          <FormInput
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+        <div className="min-w-0 max-w-md">
+          <SearchInput
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={handleSearch}
             placeholder="Search users..."
-            size="sm"
-            className="h-10 rounded-lg border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
+            dynamicButton={false}
+            searchHistory="rbacUsersRecentSearches"
           />
         </div>
 
-        <div className="users-filter-selects mt-2">
-          <FormSelect
-            className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm transition-colors focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-800/80"
-            value={tenant}
-            options={tenantOptions}
-            size="sm"
-            onChange={(event) => setTenant(event.target.value)}
-          />
+        <div className="users-filter-selects">
           <FormSelect
             className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm transition-colors focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-800/80"
             value={status}
             options={[
               { value: "all", label: "All Status" },
-              { value: "Active", label: "Active" },
-              { value: "Inactive", label: "Inactive" },
+              { value: "active", label: "Active" },
+              { value: "inactive", label: "Inactive" },
             ]}
             size="sm"
             onChange={(event) => setStatus(event.target.value)}
@@ -122,12 +104,15 @@ export default function Users() {
       </div>
 
       <Table
-        data={filteredUsers}
+        apiEndpoint={Endpoints.CREATE_USER}
         columns={usersTableColumns}
-        total={filteredUsers.length}
         max={20}
-        pagination={true}
+        pagination
+        externalPagination
         showColumnSelector={false}
+        searchQuery={searchQuery}
+        extraParams={tableFilters}
+        refreshTrigger={refreshTable}
         onRowClick={(user) => setDrawer(user)}
       />
 
@@ -135,7 +120,7 @@ export default function Users() {
         <DetailsDrawer
           isOpen
           onClose={() => setDrawer(null)}
-          title={`${drawer.name} · User`}
+          title={`${drawer.display_name || drawer.username} · User`}
           width="40vw"
           minWidth="420px"
         >

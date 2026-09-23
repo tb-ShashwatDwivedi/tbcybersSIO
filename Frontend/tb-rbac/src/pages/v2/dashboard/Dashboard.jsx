@@ -31,12 +31,12 @@ export default function Dashboard() {
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Active Users" value={activeUsers} sub={`${users.length} total`} onClick={() => navigate("/settings/users/list")} />
+        <StatCard label="Active Users" value={activeUsers} sub={`${users.length} total`} onClick={() => navigate("/settings/users")} />
         <StatCard label="Roles" value={roles.length} onClick={() => navigate("/settings/roles")} />
         <StatCard label="Permissions" value={permissions.length} onClick={() => navigate("/settings/permissions")} />
-        <StatCard label="Scopes" value={scopes.length} onClick={() => navigate("/settings/roles/scopes")} />
-        <StatCard label="Active Policies" value={activePolicies} sub={`${policies.length} total`} onClick={() => navigate("/settings/roles/policies")} />
-        <StatCard label="Groups" value={groups.length} onClick={() => navigate("/settings/users/groups")} />
+        <StatCard label="Scopes" value={scopes.length} onClick={() => navigate("/settings/scopes")} />
+        <StatCard label="Active Policies" value={activePolicies} sub={`${policies.length} total`} onClick={() => navigate("/settings/policies")} />
+        <StatCard label="Groups" value={groups.length} onClick={() => navigate("/settings/groups")} />
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900/60">
