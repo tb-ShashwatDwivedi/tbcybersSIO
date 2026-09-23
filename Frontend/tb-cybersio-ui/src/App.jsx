@@ -15,6 +15,7 @@ import {
   Loader,
   NotFound,
   CommonLayout,
+  normalizeRoleNames,
 } from '@tb/cybersio-platform-shared';
 import { Toaster } from 'react-hot-toast';
 import { menuItems } from './components/menuItems';
@@ -37,8 +38,8 @@ const ScheduledReports = lazy(() => import('./pages/reports/ScheduledReports'));
 const ReportHistory = lazy(() => import('./pages/reports/ReportHistory'));
 
 function HomeRoute({ aiSocOnlyMode }) {
-  const { user_info } = useUser();
-  const userRoles = user_info?.roles || [];
+  const { user_info, user } = useUser();
+  const userRoles = normalizeRoleNames(user_info?.roles || user?.roles || []);
   const isSuperAdmin = userRoles.includes('super_admin');
 
   if (aiSocOnlyMode) {
@@ -82,11 +83,15 @@ function AiSocAccessGuard({ aiSocOnlyMode, hasAiSoc, loading, children }) {
 function LayoutWithContext({ children, version, navigation }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user_info, userProfile } = useUser();
+  const { user_info, userProfile, user } = useUser();
 
-  const roles = userProfile?.catalog_permissions?.map(
+  const catalogRoles = userProfile?.catalog_permissions?.map(
     (itm) => itm?.permission_name?.replace('cyb.', ''),
-  );
+  ) ?? [];
+  const roles = [
+    ...catalogRoles,
+    ...normalizeRoleNames(user_info?.roles || user?.roles || []),
+  ];
 
   return (
     <CommonLayout
@@ -94,7 +99,7 @@ function LayoutWithContext({ children, version, navigation }) {
       onNavigate={(path) => navigate(path)}
       currentPath={location.pathname}
       toolName="CyberSIO"
-      userRole={roles ?? user_info?.roles ?? []}
+      userRole={roles}
       productName=""
       showVersionsFooter
       version={version}
