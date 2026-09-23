@@ -25,6 +25,13 @@ export const menuItems = [
         roles: ['admin', 'user'],
     },
     {
+        id: 7,
+        name: 'AI SOC Dashboard v2',
+        href: '/cybersio/ai-soc/v2',
+        icon: Brain,
+        roles: ['admin', 'user'],
+    },
+    {
         id: 2,
         name: 'Audit Logs',
         href: '/cybersio/auditlogs',

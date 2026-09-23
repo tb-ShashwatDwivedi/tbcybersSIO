@@ -10,9 +10,10 @@ const { buildHttpsOptions } = require('./Utils/tlsOptions');
 dotenv.config();
 
 const aisocRouter = require('./Routes/aisoc');
+const aisoc2Router = require('./Routes/aisoc2');
 const swaggerRouter = require('./Routes/swagger');
 
-const port = process.env.PORT || 9008;
+const port = process.env.PORT || 9010;
 const sslKeyPath = process.env.SSL_KEY_PATH;
 const sslCertPath = process.env.SSL_CERT_PATH;
 const isHttpsEnabled =
@@ -41,6 +42,8 @@ app.use((req, res, next) => {
 });
 
 app.use('/ai-soc', aisocRouter);
+app.use('/ai-soc/v2', aisoc2Router);
+
 app.use('/api/docs', swaggerRouter);
 
 app.use((err, req, res, next) => {

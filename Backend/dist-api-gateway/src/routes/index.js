@@ -631,6 +631,17 @@ registerProxyRoute({
   healthPath: '/health'
 });
 
+/**
+ * TBSIEM
+ */
+registerProxyRoute({
+  route: '/v2/api',
+  serviceName: 'AUTH',
+  envVarName: 'TBAUTH_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.20:5001',
+  verifyAuth: true,
+  healthPath: '/health'
+});
 // registerProxyRoute({
 //   route: '/aisoc',
 //   serviceName: 'AISOC',

@@ -28,6 +28,7 @@ const Assets = lazy(() => import('./pages/assets/Assets'));
 const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
 const DefaultDashboardMain = lazy(() => import('./pages/defaultDashboard/DefaultDashboardMain'));
 const AiSocDashboard = lazy(() => import('./pages/aiSoc/AiSocDashboard'));
+const AiSocV2Dashboard = lazy(() => import('./pages/aiSoc/AiSocV2Dashboard'));
 const KpiDrillDownPage = lazy(() => import('./pages/aiSoc/KpiDrillDownPage'));
 const GenerateReport = lazy(() => import('./pages/reports/GenerateReport'));
 const ScheduledReports = lazy(() => import('./pages/reports/ScheduledReports'));
@@ -58,11 +59,14 @@ function AiSocAccessGuard({ aiSocOnlyMode, hasAiSoc, loading, children }) {
     );
   }
 
-  if (aiSocOnlyMode && location.pathname !== '/cybersio/ai-soc') {
+  const isAiSocRoute =
+    location.pathname === '/cybersio/ai-soc' || location.pathname.startsWith('/cybersio/ai-soc/');
+
+  if (aiSocOnlyMode && !isAiSocRoute) {
     return <Navigate to="/cybersio/ai-soc" replace />;
   }
 
-  if (!hasAiSoc && location.pathname === '/cybersio/ai-soc') {
+  if (!hasAiSoc && isAiSocRoute) {
     return <Navigate to="/cybersio" replace />;
   }
 
@@ -100,10 +104,12 @@ function AppRoutes({ version }) {
   const navigation = useMemo(() => {
     if (loading) return [];
     if (aiSocOnlyMode) {
-      return menuItems.filter((item) => item.href === '/cybersio/ai-soc');
+      return menuItems.filter(
+        (item) => item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2',
+      );
     }
     return menuItems.filter((item) => {
-      if (item.href === '/cybersio/ai-soc') return hasAiSoc;
+      if (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') return hasAiSoc;
       return true;
     });
   }, [aiSocOnlyMode, hasAiSoc, loading]);
@@ -125,6 +131,7 @@ function AppRoutes({ version }) {
           <Routes>
             <Route path="/cybersio" element={<HomeRoute aiSocOnlyMode={aiSocOnlyMode} />} />
             <Route path="/cybersio/ai-soc/" element={<AiSocDashboard />} />
+            <Route path="/cybersio/ai-soc/v2" element={<AiSocV2Dashboard />} />
             <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
             {!aiSocOnlyMode && (
               <>

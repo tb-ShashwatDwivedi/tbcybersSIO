@@ -1,0 +1,25 @@
+const aisoc2Router = require('express').Router();
+const aisoc2Controller = require('../Controllers/aisoc2');
+const { requireAuth } = require('../Service/aisoc2/auth');
+
+// aisoc2Router.get('/health', aisoc2Controller.apiHealth);
+
+// aisoc2Router.get('/health', aisoc2Controller.health);
+aisoc2Router.use('/api', aisoc2Controller.noCacheHeaders);
+
+aisoc2Router.get('/api/ingest/status', aisoc2Controller.ingestStatus);
+aisoc2Router.get('/api/ingest/logs', aisoc2Controller.ingestLogs);
+aisoc2Router.get('/api/dashboard', aisoc2Controller.dashboard);
+aisoc2Router.get('/api/alerts', aisoc2Controller.alerts);
+aisoc2Router.get('/api/incidents', aisoc2Controller.incidents);
+aisoc2Router.get('/api/incidents/:id', aisoc2Controller.incidentById);
+aisoc2Router.get('/api/alerts/:id', aisoc2Controller.alertById);
+aisoc2Router.get('/api/hosts/:hostname', aisoc2Controller.hostContext);
+aisoc2Router.get('/api/users/:username', aisoc2Controller.userContext);
+aisoc2Router.get('/api/ips/:ip', aisoc2Controller.ipContext);
+aisoc2Router.get('/api/baselines', aisoc2Controller.baselines);
+aisoc2Router.get('/api/baselines/:type/:value', aisoc2Controller.baselineByTypeValue);
+aisoc2Router.get('/api/peer-groups', aisoc2Controller.peerGroups);
+aisoc2Router.get('/api/peer-groups/:id', aisoc2Controller.peerGroupById);
+
+module.exports = aisoc2Router;

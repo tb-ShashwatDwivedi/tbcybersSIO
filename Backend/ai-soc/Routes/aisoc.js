@@ -57,10 +57,10 @@ aisocRouter.get('/LoginAttemptsCount', aisocController.LoginAttemptsCount);
 
 aisocRouter.get('/DrillDown', aisocController.DrillDown);
 
-aisocRouter.get('/health',(req,res)=>{  
+aisocRouter.get('/health', (req, res) => {
   res.json({
     status: 'healthy',
-    message: 'AI-SOC is running'
+    message: 'AI-SOC is running',
   });
 });
 
