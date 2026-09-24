@@ -18,15 +18,29 @@ function loadEnvFile(file) {
 loadEnvFile(path.join(__dirname, "..", "..", ".env"));
 loadEnvFile(path.join(__dirname, ".env"));
 
+const { parseOpenSearchNodes } = require("../../Utils/opensearch");
+
+function primaryOpenSearchEndpoint() {
+  const raw = String(process.env.OPENSEARCH_URL || "").trim();
+  const nodes = parseOpenSearchNodes(raw);
+  const u = new URL(nodes[0]);
+  const port = u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80;
+  return {
+    host: u.hostname,
+    port,
+    user: process.env.OPENSEARCH_USERNAME,
+    pass: process.env.OPENSEARCH_PASSWORD,
+  };
+}
+
+const osEp = primaryOpenSearchEndpoint();
 
 module.exports = {
   PORT: Number(process.env.PORT || 4177),
-  BIND: process.env.BIND || "127.0.0.1",
-  OS_HOST: process.env.OS_HOST,
-  OS_PORT: Number(process.env.OS_PORT || 9200),
-  OS_USER: process.env.OS_USER,
-  OS_PASS: process.env.OS_PASS,
-  API_TOKEN: process.env.DASHBOARD_API_TOKEN,
+  OS_HOST: osEp.host,
+  OS_PORT: osEp.port,
+  OS_USER: osEp.user,
+  OS_PASS: osEp.pass,
   REVIEWER: process.env.DASHBOARD_REVIEWER || "bearer-analyst",
   SUPPRESS_TTL_SEC: Number(process.env.SUPPRESS_TTL_SEC || 3600),
   SIEM_DISCOVER_URL: String(process.env.SIEM_DISCOVER_URL || "").trim(),

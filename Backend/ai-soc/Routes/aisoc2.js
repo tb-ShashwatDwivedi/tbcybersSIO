@@ -1,6 +1,5 @@
 const aisoc2Router = require('express').Router();
 const aisoc2Controller = require('../Controllers/aisoc2');
-const { requireAuth } = require('../Service/aisoc2/auth');
 
 aisoc2Router.use('/api', aisoc2Controller.noCacheHeaders);
 aisoc2Router.get('/api/health', aisoc2Controller.apiHealth);

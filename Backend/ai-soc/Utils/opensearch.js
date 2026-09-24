@@ -56,3 +56,4 @@ const aiSocOpenSearchClient = new Client({
 });
 
 module.exports = aiSocOpenSearchClient;
+module.exports.parseOpenSearchNodes = parseOpenSearchNodes;

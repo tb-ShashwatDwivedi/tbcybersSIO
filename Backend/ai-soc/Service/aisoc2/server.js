@@ -1,7 +1,8 @@
 /** Standalone dev entry — read-only OpenSearch dashboard API. */
 const express = require("express");
 const cors = require("cors");
-const { PORT, BIND } = require("./config");
+const { PORT } = require("./config");
+const BIND = "127.0.0.1";
 const router = require("./router");
 
 function requireEnv(keys) {
@@ -14,7 +15,7 @@ function requireEnv(keys) {
   }
 }
 
-requireEnv(["OS_HOST", "OS_USER", "OS_PASS", "DASHBOARD_API_TOKEN"]);
+requireEnv(["OPENSEARCH_URL", "OPENSEARCH_USERNAME", "OPENSEARCH_PASSWORD"]);
 
 const app = express();
 

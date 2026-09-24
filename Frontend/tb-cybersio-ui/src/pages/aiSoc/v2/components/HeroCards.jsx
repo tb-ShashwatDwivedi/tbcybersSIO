@@ -78,7 +78,7 @@ export function HeroCards({
         value={formatCompactCount(hero.highAlerts ?? 0)}
         trend={hero.highAlertsTrend}
         trendUp={highTrendUp}
-        subtitle="High · unreviewed"
+        subtitle="High Severity Alerts"
         icon={<AlertTriangle className="w-5 h-5 text-orange-400" />}
         accent="orange"
         actionText="View high alerts"

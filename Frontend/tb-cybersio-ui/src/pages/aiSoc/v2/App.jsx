@@ -526,7 +526,6 @@ export default function App() {
         subtitle={top?.timeSliceSubtitle}
         filter={top?.timeSliceFilter}
         range={timeRange}
-        windowTotal={dashboard?.header?.openAlerts}
         onAlertClick={openReviewForAlert}
       />
 

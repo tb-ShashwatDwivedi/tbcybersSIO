@@ -59,7 +59,6 @@ export function TimeSliceDrawer({
   subtitle,
   filter,
   range,
-  windowTotal,
   onAlertClick,
 }) {
   const [severityOverride, setSeverityOverride] = useState(null);
@@ -258,7 +257,6 @@ export function TimeSliceDrawer({
             {serverReady
               ? `Showing ${fetched.length}${pageSize ? ` on page ${page}` : ""}${osTotal != null ? ` · ${osTotal.toLocaleString("en-IN")} total` : ""}`
               : "Fetching live detections…"}
-            {windowTotal != null ? ` · ${windowTotal} in dashboard window` : ""}
           </div>
         </div>
       </div>
