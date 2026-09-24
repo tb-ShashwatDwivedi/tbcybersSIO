@@ -17,12 +17,19 @@ export const menuItems = [
         icon: LayoutDashboard,
         roles: ['admin', 'user'],
     },
+    // {
+    //     id: 5,
+    //     name: 'AI SOC Dashboard',
+    //     href: '/cybersio/ai-soc',
+    //     icon: Brain,
+    //     roles: ['admin', 'user'],
+    // },
     {
-        id: 5,
-        name: 'AI SOC Dashboard',
+        id: 7,
+        name: 'AI SOC Dashboard ',
         href: '/cybersio/ai-soc',
         icon: Brain,
-        roles: ['admin', 'user'],
+        roles: ['admin', 'user' ,'ai-soc-user'],
     },
     {
         id: 2,
