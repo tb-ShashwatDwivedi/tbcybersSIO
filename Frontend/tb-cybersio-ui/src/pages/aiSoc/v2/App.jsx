@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Header } from './components/Header';
 import { HeroCards } from './components/HeroCards';
 import { RecentAlertsSection } from './components/RecentAlerts';
@@ -6,6 +6,7 @@ import { KPIGrid } from './components/KPICard';
 import { DetailPanels } from './components/DetailPanels';
 import { ReviewDrawer } from './components/ReviewDrawer';
 import { TimeSliceDrawer } from './components/TimeSliceDrawer';
+import { RuleBasedDrawer } from './components/RuleBasedDrawer';
 import {
   BaselineDrawer,
   PeerGroupDrawer,
@@ -14,70 +15,58 @@ import {
   MitrePickDrawer,
 } from './components/SpecialDrawers';
 import { mapDrillUsers, mapDrillHosts, mapDrillIps } from './kpiDrill';
-import { api, SECURITY_KPI_CARD_IDS } from './api';
+import { api, rangeToIsoFrom } from './api';
+import { usePolling } from './polling';
+import { fetchIncidentStatusMixByPeriod, fetchThreatHuntingAlertCount } from '../../../components/api/apiHelpers';
 import {
   mapAlert,
   recentStripFromWindow,
   recentAlertWindowMinutes,
   buildPanelData,
   buildAiSummary,
+  filterSecurityKpis,
   heroStats,
-  headerStats,
   isHiddenAlertModule,
 } from './adapter';
 
-const DATA_SOURCES = [
-  'tbsiem-incidents-v8',
-  'tbsiem-detections-v8',
-  'tbsiem-entity-risk-v8',
-  'tbsiem-baselines-v8',
-  'tbsiem-peer-groups-v8',
-];
+function formatTime(date) {
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+}
 
 export default function App() {
-  const [connected, setConnected] = useState(false);
-  const [ingestLive, setIngestLive] = useState(false);
   const [timeRange, setTimeRange] = useState('24h');
-  const [tenant, setTenant] = useState('NG SIEM');
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(() => formatTime(new Date()));
   const [error, setError] = useState(null);
   const [dashboard, setDashboard] = useState(null);
   const [peerGroups, setPeerGroups] = useState(null);
   const [alerts, setAlerts] = useState([]);
   const [recentAlerts, setRecentAlerts] = useState([]);
   const [verdictFlash, setVerdictFlash] = useState(false);
-  const [activeDrawer, setActiveDrawer] = useState(null);
-  const [reviewAlert, setReviewAlert] = useState();
-  const [reviewKpiTitle, setReviewKpiTitle] = useState();
-  const [reviewMitre, setReviewMitre] = useState();
-  const [reviewEntity, setReviewEntity] = useState();
-  const [reviewEntityType, setReviewEntityType] = useState();
-  const [reviewEntityDetail, setReviewEntityDetail] = useState();
-  const [timeSliceTitle, setTimeSliceTitle] = useState('');
-  const [timeSliceSubtitle, setTimeSliceSubtitle] = useState();
-  const [timeSliceFilter, setTimeSliceFilter] = useState();
-  const [baselineEntity, setBaselineEntity] = useState('');
-  const [peerGroupId, setPeerGroupId] = useState('');
-  const [entityDrawer, setEntityDrawer] = useState(null);
-  const [incidentsDrawer, setIncidentsDrawer] = useState(null);
-  const [mitrePickDrawer, setMitrePickDrawer] = useState(null);
+  /** Nested drill-down stack — Back pops; X / backdrop clears. */
+  const [drawerStack, setDrawerStack] = useState([]);
   const [securityKpis, setSecurityKpis] = useState([]);
+  const [highHero, setHighHero] = useState(null);
   const [kpisLoading, setKpisLoading] = useState(true);
+  const [incidentStatusMix, setIncidentStatusMix] = useState(null);
+  const [ruleBasedCount, setRuleBasedCount] = useState(null);
+  const [ruleBasedLoading, setRuleBasedLoading] = useState(true);
   const rangeRef = useRef(timeRange);
   rangeRef.current = timeRange;
   const load = useCallback(async (opts) => {
     const range = rangeRef.current;
+    const silent = Boolean(opts?.silent);
     try {
-      const [dash, alertRes, liveFeed, health, ingest, peers] = await Promise.all([
+      const [dash, alertRes, liveFeed, peers, highHeroData] = await Promise.all([
         api.dashboard(range, { fresh: opts?.fresh }),
         api.alertsPage(range, { page: 1, limit: 25 }).then(({ items }) => items),
         api.alerts(range, 80, { recentMinutes: recentAlertWindowMinutes }),
-        api.health().catch(() => null),
-        api.ingestStatus().catch(() => null),
         api.peerGroups(range, { fresh: opts?.fresh }).catch(() => null),
+        api.heroHighAlerts(range, { fresh: opts?.fresh }).catch(() => null),
       ]);
       if (range !== rangeRef.current) return;
       setDashboard(dash);
+      setHighHero(highHeroData);
       setPeerGroups(peers);
       const mapped = alertRes
         .filter((a) => !isHiddenAlertModule(a.module, a.detector_name))
@@ -87,41 +76,97 @@ export default function App() {
         .filter((a) => !isHiddenAlertModule(a.module, a.detector_name))
         .map(mapAlert);
       setRecentAlerts(recentStripFromWindow(windowLive));
-      setConnected(health?.os?.cluster !== 'red');
-      setIngestLive(ingest != null && (ingest.ingestLagSec ?? 999) < 120);
       setError(null);
+      setLastUpdated(formatTime(new Date()));
     } catch (e) {
-      if (range === rangeRef.current) setError(e instanceof Error ? e.message : 'Load failed');
+      if (range === rangeRef.current && !silent) {
+        setError(e instanceof Error ? e.message : 'Load failed');
+      }
     } finally {
-      if (range === rangeRef.current) setLoading(false);
+      if (range === rangeRef.current && !silent) setLoading(false);
     }
   }, []);
+
+  const loadSecurityKpis = useCallback(async (opts) => {
+    const range = rangeRef.current;
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setKpisLoading(true);
+      setSecurityKpis([]);
+    }
+    try {
+      const data = await api.securityKpis(range, { fresh: true });
+      if (range !== rangeRef.current) return;
+      const cards = Array.isArray(data?.cards) ? data.cards : Array.isArray(data) ? data : [];
+      setSecurityKpis(filterSecurityKpis(cards));
+    } catch {
+      if (range === rangeRef.current && !silent) setSecurityKpis([]);
+    } finally {
+      if (range === rangeRef.current && !silent) setKpisLoading(false);
+    }
+  }, []);
+
+  const loadIncidentStatusMix = useCallback(async (opts) => {
+    const range = rangeRef.current;
+    const silent = Boolean(opts?.silent);
+    if (!silent) setIncidentStatusMix(null);
+    try {
+      const mix = await fetchIncidentStatusMixByPeriod(range);
+      if (range === rangeRef.current) setIncidentStatusMix(mix);
+    } catch {
+      if (range === rangeRef.current && !silent) setIncidentStatusMix(null);
+    }
+  }, []);
+
+  const loadRuleBasedCount = useCallback(async (opts) => {
+    const range = rangeRef.current;
+    const silent = Boolean(opts?.silent);
+    if (!silent) setRuleBasedLoading(true);
+    try {
+      const date_to = new Date().toISOString();
+      const date_from = rangeToIsoFrom(range);
+      const n = await fetchThreatHuntingAlertCount(date_from, date_to);
+      if (range === rangeRef.current) setRuleBasedCount(n);
+    } catch {
+      if (range === rangeRef.current && !silent) setRuleBasedCount(null);
+    } finally {
+      if (range === rangeRef.current && !silent) setRuleBasedLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setLoading(true);
     setDashboard(null);
+    setHighHero(null);
     load({ fresh: true });
   }, [timeRange, load]);
 
   useEffect(() => {
-    let cancelled = false;
-    setKpisLoading(true);
-    setSecurityKpis([]);
-    Promise.all(
-      SECURITY_KPI_CARD_IDS.map((id) =>
-        api.securityKpi(timeRange, id, { fresh: true }).catch(() => null)
-      )
-    ).then((rows) => {
-      if (cancelled) return;
-      setSecurityKpis(
-        rows.filter(Boolean).sort((a, b) => String(a.number).localeCompare(String(b.number)))
-      );
-    }).finally(() => {
-      if (!cancelled) setKpisLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [timeRange]);
+    loadSecurityKpis({ fresh: true });
+  }, [timeRange, loadSecurityKpis]);
+
+  useEffect(() => {
+    loadIncidentStatusMix();
+  }, [timeRange, loadIncidentStatusMix]);
+
+  // Rule-based count — paused while hero card is commented out
+  // useEffect(() => {
+  //   loadRuleBasedCount();
+  // }, [timeRange, loadRuleBasedCount]);
+
+  /** Silent refresh of every dashboard GET every 45s (see polling.js). */
+  usePolling(
+    async () => {
+      await Promise.all([
+        load({ fresh: true, silent: true }),
+        loadSecurityKpis({ fresh: true, silent: true }),
+        loadIncidentStatusMix({ silent: true }),
+        // loadRuleBasedCount({ silent: true }),
+      ]);
+    },
+    [timeRange, load, loadSecurityKpis, loadIncidentStatusMix]
+  );
+
   const alertItems = alerts.map(a => ({
     id: a.id,
     time: a.timestamp,
@@ -137,92 +182,152 @@ export default function App() {
     verdict: null,
     reviewed: a.status === 'closed'
   }));
-  const panelData = dashboard ? buildPanelData(dashboard, alertItems, peerGroups, recentAlerts) : null;
+  const panelData = useMemo(() => {
+    if (!dashboard) return null;
+    const base = buildPanelData(dashboard, alertItems, peerGroups, recentAlerts);
+    if (!base) return null;
+    if (!incidentStatusMix) return base;
+    // Same SOAR status-mix as v1 KpiGrid: open vs resolved/closed
+    const open = Number(incidentStatusMix.open) || 0;
+    const closed = Number(incidentStatusMix.resolved ?? incidentStatusMix.closed) || 0;
+    const total = open + closed;
+    return {
+      ...base,
+      openIncidents: open,
+      closedIncidents: closed,
+      openIncidentPct: total > 0 ? Math.round((open / total) * 100) : 0,
+    };
+  }, [dashboard, alertItems, peerGroups, recentAlerts, incidentStatusMix]);
   const hero = dashboard ? heroStats(dashboard, alertItems) : null;
-  const header = dashboard ? headerStats(dashboard) : null;
+  const heroForCards =
+    hero && highHero
+      ? {
+          ...hero,
+          highAlerts: highHero.highAlerts ?? 0,
+          highAlertsTrend: (() => {
+            const n = highHero.highAlerts ?? 0;
+            if (!n) return null;
+            const pct = highHero.highAlertsTrendPercent;
+            if (pct == null || !Number.isFinite(Number(pct)) || !Number(pct)) return null;
+            return `${Number(pct) > 0 ? '+' : ''}${pct}%`;
+          })(),
+          highHeroDrill: highHero.drillDown,
+        }
+      : hero;
   const aiSummary = dashboard ? buildAiSummary(dashboard, alertItems) : null;
-  const openReviewForAlert = useCallback(alert => {
-    setReviewAlert(alert);
-    setReviewKpiTitle(undefined);
-    setReviewMitre(undefined);
-    setReviewEntity(undefined);
-    setReviewEntityType(undefined);
-    setReviewEntityDetail(undefined);
-    setActiveDrawer('review');
+  // KPIs from /api/dashboard/security-kpis only — no frontend card catalog / MITRE hardcodes.
+  const kpisForGrid = filterSecurityKpis(securityKpis);
+  const pushDrawer = useCallback((entry) => {
+    setDrawerStack((stack) => [...stack, entry]);
   }, []);
+  const goBack = useCallback(() => {
+    setDrawerStack((stack) => (stack.length <= 1 ? [] : stack.slice(0, -1)));
+  }, []);
+  const closeDrawer = useCallback(() => {
+    setDrawerStack([]);
+  }, []);
+  const top = drawerStack[drawerStack.length - 1] ?? null;
+  const canGoBack = drawerStack.length > 1;
+  const drawerBack = canGoBack ? goBack : undefined;
+
+  const openReviewForAlert = useCallback((alert) => {
+    pushDrawer({
+      type: 'review',
+      reviewAlert: alert,
+      reviewKpiTitle: undefined,
+      reviewMitre: undefined,
+      reviewEntity: undefined,
+      reviewEntityType: undefined,
+      reviewEntityDetail: undefined,
+    });
+  }, [pushDrawer]);
   const openTimeSlice = useCallback((title, subtitle, filter) => {
-    setTimeSliceTitle(title);
-    setTimeSliceSubtitle(subtitle);
-    setTimeSliceFilter(filter);
-    setActiveDrawer('time-slice');
-  }, []);
+    pushDrawer({
+      type: 'time-slice',
+      timeSliceTitle: title,
+      timeSliceSubtitle: subtitle,
+      timeSliceFilter: filter,
+    });
+  }, [pushDrawer]);
+  const openRuleBased = useCallback(() => {
+    pushDrawer({ type: 'rule-based' });
+  }, [pushDrawer]);
   const openReviewForKpi = useCallback(
     (kpi) => {
       const drill = kpi.drillDown;
       if (drill?.type === 'users') {
-        setEntityDrawer({
-          kind: 'user',
-          title: drill.title || kpi.title,
-          subtitle: drill.subtitle,
-          users: mapDrillUsers(drill.users),
-          total: drill.total ?? drill.users?.length ?? kpi.value,
-          entityNoun: 'users',
-          sourceHint: 'tbsiem-detections-v8 · entity_type user · tbsiem-entity-risk-v8',
+        pushDrawer({
+          type: 'entities',
+          entityDrawer: {
+            kind: 'user',
+            title: drill.title || kpi.title,
+            subtitle: drill.subtitle,
+            users: mapDrillUsers(drill.users),
+            total: drill.total ?? drill.users?.length ?? kpi.value,
+            entityNoun: 'users',
+          },
         });
-        setActiveDrawer('entities');
         return;
       }
       if (drill?.type === 'hosts') {
-        setEntityDrawer({
-          kind: 'host',
-          title: drill.title || kpi.title,
-          subtitle: drill.subtitle,
-          users: mapDrillHosts(drill.hosts),
-          total: drill.total ?? drill.hosts?.length ?? kpi.value,
-          entityNoun: 'hosts',
-          sourceHint: 'tbsiem-entity-risk-v8 · hosts with live detections',
+        pushDrawer({
+          type: 'entities',
+          entityDrawer: {
+            kind: 'host',
+            title: drill.title || kpi.title,
+            subtitle: drill.subtitle,
+            users: mapDrillHosts(drill.hosts),
+            total: drill.total ?? drill.hosts?.length ?? kpi.value,
+            entityNoun: 'hosts',
+          },
         });
-        setActiveDrawer('entities');
         return;
       }
       if (drill?.type === 'ips') {
-        setEntityDrawer({
-          kind: 'ip',
-          title: drill.title || kpi.title,
-          subtitle: drill.subtitle,
-          users: mapDrillIps(drill.ips),
-          total: drill.total ?? drill.ips?.length ?? kpi.value,
-          entityNoun: 'IPs',
-          sourceHint: 'tbsiem-entity-risk-v8 · risky source IPs',
+        pushDrawer({
+          type: 'entities',
+          entityDrawer: {
+            kind: 'ip',
+            title: drill.title || kpi.title,
+            subtitle: drill.subtitle,
+            users: mapDrillIps(drill.ips),
+            total: drill.total ?? drill.ips?.length ?? kpi.value,
+            entityNoun: 'IPs',
+          },
         });
-        setActiveDrawer('entities');
         return;
       }
       if (drill?.type === 'incidents') {
-        setIncidentsDrawer({
-          title: drill.title || kpi.title,
-          subtitle: drill.subtitle,
-          filter: drill.filter || {},
+        pushDrawer({
+          type: 'incidents',
+          incidentsDrawer: {
+            title: drill.title || kpi.title,
+            subtitle: drill.subtitle,
+            filter: drill.filter || {},
+          },
         });
-        setActiveDrawer('incidents');
         return;
       }
       if (drill?.type === 'mitre-techniques') {
-        setMitrePickDrawer({
-          title: drill.title,
-          subtitle: drill.subtitle,
-          techniques: drill.techniques,
+        pushDrawer({
+          type: 'mitre-pick',
+          mitrePickDrawer: {
+            title: drill.title,
+            subtitle: drill.subtitle,
+            techniques: drill.techniques,
+          },
         });
-        setActiveDrawer('mitre-pick');
         return;
       }
       if (drill?.type === 'mitre-tactics') {
-        setMitrePickDrawer({
-          title: drill.title,
-          subtitle: drill.subtitle,
-          tactics: drill.tactics,
+        pushDrawer({
+          type: 'mitre-pick',
+          mitrePickDrawer: {
+            title: drill.title,
+            subtitle: drill.subtitle,
+            tactics: drill.tactics,
+          },
         });
-        setActiveDrawer('mitre-pick');
         return;
       }
       if (drill?.type === 'alerts') {
@@ -239,56 +344,47 @@ export default function App() {
       }
       openTimeSlice(kpi.title, kpi.timeSliceSubtitle, kpi.timeSliceFilter);
     },
-    [openTimeSlice]
+    [openTimeSlice, pushDrawer]
   );
-  const openReviewForUser = useCallback(user => {
-    setReviewAlert(undefined);
-    setReviewKpiTitle(undefined);
-    setReviewMitre(undefined);
-    setReviewEntity(user.name);
-    setReviewEntityType('user');
-    setReviewEntityDetail(user);
-    setActiveDrawer('review');
-  }, []);
-  const openReviewForHost = useCallback(host => {
-    setReviewAlert(undefined);
-    setReviewKpiTitle(undefined);
-    setReviewMitre(undefined);
-    setReviewEntity(host.hostname);
-    setReviewEntityType('host');
-    setReviewEntityDetail(host);
-    setActiveDrawer('review');
-  }, []);
-  const openReviewForIP = useCallback(ip => {
-    setReviewAlert(undefined);
-    setReviewKpiTitle(undefined);
-    setReviewMitre(undefined);
-    setReviewEntity(ip.ip);
-    setReviewEntityType('ip');
-    setReviewEntityDetail(ip);
-    setActiveDrawer('review');
-  }, []);
-  const openBaseline = useCallback(entity => {
-    if (entity) setBaselineEntity(entity);
-    setActiveDrawer('baseline');
-  }, []);
-  const openPeerGroup = useCallback(groupId => {
-    setPeerGroupId(groupId);
-    setActiveDrawer('peer-group');
-  }, []);
-  const handleQuickStatClick = useCallback(stat => {
-    if (stat === 'critical') {
-      openTimeSlice('Critical Alerts', 'Critical severity detections', {
-        severity: 'critical'
-      });
-    } else if (stat === 'incidents') {
-      openTimeSlice('High Severity Alerts', 'High and critical — incident-grade signals', {
-        severity: 'high'
-      });
-    } else if (stat === 'alerts') {
-      openTimeSlice('All Alerts', `${alerts.length} alerts in current window`);
-    }
-  }, [alerts.length, openTimeSlice]);
+  const openReviewForUser = useCallback((user) => {
+    pushDrawer({
+      type: 'review',
+      reviewAlert: undefined,
+      reviewKpiTitle: undefined,
+      reviewMitre: undefined,
+      reviewEntity: user.name,
+      reviewEntityType: 'user',
+      reviewEntityDetail: user,
+    });
+  }, [pushDrawer]);
+  const openReviewForHost = useCallback((host) => {
+    pushDrawer({
+      type: 'review',
+      reviewAlert: undefined,
+      reviewKpiTitle: undefined,
+      reviewMitre: undefined,
+      reviewEntity: host.hostname,
+      reviewEntityType: 'host',
+      reviewEntityDetail: host,
+    });
+  }, [pushDrawer]);
+  const openReviewForIP = useCallback((ip) => {
+    pushDrawer({
+      type: 'review',
+      reviewAlert: undefined,
+      reviewKpiTitle: undefined,
+      reviewMitre: undefined,
+      reviewEntity: ip.ip,
+      reviewEntityType: 'ip',
+      reviewEntityDetail: ip,
+    });
+  }, [pushDrawer]);
+  const openBaseline = useCallback((entity) => {
+    pushDrawer({ type: 'baseline', baselineEntity: entity || '' });
+  }, [pushDrawer]);
+  const openPeerGroup = useCallback((groupId) => {
+    pushDrawer({ type: 'peer-group', peerGroupId: groupId });
+  }, [pushDrawer]);
   const handleMitreClick = useCallback((target) => {
     if (target && typeof target === 'object' && target.name) {
       const nTech = (target.techniqueIds || []).length;
@@ -303,16 +399,11 @@ export default function App() {
       return;
     }
     const id = String(target || '');
-    openTimeSlice(`MITRE ${id}`, `Alerts tagged ${id}`, { mitre: id });
+    openTimeSlice(`MITRE ${id}`, `Alerts for ${id}`, { mitreTechniques: [id] });
   }, [openTimeSlice]);
   const handleVerdictSaved = useCallback(() => {
     setVerdictFlash(true);
     setTimeout(() => setVerdictFlash(false), 2000);
-  }, []);
-  const closeDrawer = useCallback(() => {
-    setActiveDrawer(null);
-    setReviewMitre(undefined);
-    setTimeSliceFilter(undefined);
   }, []);
   const severityLabels = {
     critical: 'Critical',
@@ -321,22 +412,22 @@ export default function App() {
     low: 'Low',
   };
 
-  const mainClass = `px-6 py-5 space-y-5 max-w-[1600px] mx-auto transition-opacity ${loading ? 'opacity-40' : 'opacity-100'} ${verdictFlash ? 'ring-2 ring-emerald-500/20' : ''}`;
+  const mainClass = `ai-soc-v2-main space-y-3 transition-opacity ${loading ? 'opacity-40' : 'opacity-100'} ${verdictFlash ? 'ring-2 ring-emerald-500/20' : ''}`;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-200">
-      <Header
-        connected={connected}
-        ingestLive={ingestLive}
-        onQuickStatClick={handleQuickStatClick}
-        timeRange={timeRange}
-        setTimeRange={(r) => setTimeRange(r)}
-        tenant={tenant}
-        setTenant={setTenant}
-        stats={header}
-      />
-
+    <div className="ai-soc-v2-page theme-text-primary">
       <main className={mainClass}>
+        <Header
+          lastUpdated={lastUpdated}
+          onRefresh={() => {
+            setLoading(true);
+            load({ fresh: true });
+          }}
+          timeRange={timeRange}
+          setTimeRange={setTimeRange}
+          loading={loading}
+        />
+
         {error && (
           <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-2 text-sm text-red-400">
             {error}
@@ -353,15 +444,30 @@ export default function App() {
           <div className="flex items-center justify-center py-32">
             <div className="flex flex-col items-center gap-3">
               <div className="w-8 h-8 border-2 border-sky-500/30 border-t-sky-500 rounded-full animate-spin" />
-              <span className="text-sm text-slate-500">Loading...</span>
+              <span className="text-sm theme-text-secondary">Loading...</span>
             </div>
           </div>
-        ) : dashboard && hero && panelData ? (
+        ) : dashboard && heroForCards && panelData ? (
           <>
             <HeroCards
-              hero={hero}
-              onActiveAlerts={() => openTimeSlice('All Alerts', `${hero.activeAlerts} open alerts in window`)}
-              onCriticalAlerts={() => openTimeSlice('Critical Alerts', 'Critical severity only', { severity: 'critical' })}
+              hero={heroForCards}
+              // ruleBasedCount={ruleBasedCount}
+              // ruleBasedLoading={ruleBasedLoading}
+              onModelAlerts={() =>
+                openTimeSlice('Model-based Alerts', `${heroForCards.activeAlerts} AI detections in window`)
+              }
+              // onRuleAlerts={openRuleBased}
+              onHighAlerts={() => {
+                const drill = heroForCards?.highHeroDrill;
+                if (drill?.type === 'alerts') {
+                  openTimeSlice(drill.title || 'High Alerts', drill.subtitle, drill.filter || {});
+                  return;
+                }
+                openTimeSlice('High Alerts', 'High severity · unreviewed', {
+                  severity: 'high',
+                  unreviewed: true,
+                });
+              }}
             />
 
             <RecentAlertsSection
@@ -372,7 +478,7 @@ export default function App() {
               onViewAll={() => openTimeSlice('All Alerts', `${panelData.totalAlerts} alerts in window`)}
             />
 
-            <KPIGrid kpis={securityKpis} loading={kpisLoading} onKpiClick={openReviewForKpi} />
+            <KPIGrid kpis={kpisForGrid} loading={kpisLoading && securityKpis.length === 0} onKpiClick={openReviewForKpi} />
 
             <DetailPanels
               data={panelData}
@@ -389,112 +495,109 @@ export default function App() {
               onSeverityClick={(severity) =>
                 openTimeSlice(`${severityLabels[severity]} Alerts`, `${severity} severity in window`, { severity })
               }
-              onPeerGroupClick={openPeerGroup}
               onMitreClick={handleMitreClick}
             />
 
-            <div className="pt-4 border-t border-white/5 flex flex-wrap items-center gap-3 text-[10px] text-slate-600">
-              <span>Data Sources (read-only):</span>
-              {DATA_SOURCES.map((src) => (
-                <span key={src} className="px-2 py-0.5 rounded bg-white/5 font-mono">
-                  {src}
-                </span>
-              ))}
-              <span className="ml-auto">
-                Live · {dashboard.generatedAt ? new Date(dashboard.generatedAt).toLocaleString('en-IN') : '—'}
-              </span>
-            </div>
           </>
         ) : null}
       </main>
 
       <ReviewDrawer
-        open={activeDrawer === 'review'}
+        open={top?.type === 'review'}
         range={timeRange}
         onClose={closeDrawer}
-        alert={reviewAlert}
-        kpiTitle={reviewKpiTitle}
-        mitreFilter={reviewMitre}
-        entity={reviewEntity}
-        entityType={reviewEntityType}
-        entityDetail={reviewEntityDetail}
+        onBack={drawerBack}
+        alert={top?.reviewAlert}
+        kpiTitle={top?.reviewKpiTitle}
+        mitreFilter={top?.reviewMitre}
+        entity={top?.reviewEntity}
+        entityType={top?.reviewEntityType}
+        entityDetail={top?.reviewEntityDetail}
         alerts={alerts}
         onVerdictSaved={handleVerdictSaved}
         onRelatedAlertClick={openReviewForAlert}
       />
 
       <TimeSliceDrawer
-        open={activeDrawer === 'time-slice'}
+        open={top?.type === 'time-slice'}
         onClose={closeDrawer}
-        title={timeSliceTitle}
-        subtitle={timeSliceSubtitle}
-        filter={timeSliceFilter}
+        onBack={drawerBack}
+        title={top?.timeSliceTitle}
+        subtitle={top?.timeSliceSubtitle}
+        filter={top?.timeSliceFilter}
         range={timeRange}
-        alerts={alerts}
         windowTotal={dashboard?.header?.openAlerts}
         onAlertClick={openReviewForAlert}
       />
 
-      <BaselineDrawer
-        open={activeDrawer === 'baseline'}
+      <RuleBasedDrawer
+        open={top?.type === 'rule-based'}
         onClose={closeDrawer}
-        entity={baselineEntity}
+        onBack={drawerBack}
+        range={timeRange}
+        totalHint={ruleBasedCount}
+      />
+
+      <BaselineDrawer
+        open={top?.type === 'baseline'}
+        onClose={closeDrawer}
+        onBack={drawerBack}
+        entity={top?.baselineEntity}
         onViewRelated={() => {
-          closeDrawer();
-          openTimeSlice('Related Alerts', `Alerts related to ${baselineEntity}`);
+          openTimeSlice('Related Alerts', `Alerts related to ${top?.baselineEntity || ''}`);
         }}
       />
 
       <PeerGroupDrawer
-        open={activeDrawer === 'peer-group'}
+        open={top?.type === 'peer-group'}
         onClose={closeDrawer}
-        groupId={peerGroupId}
+        onBack={drawerBack}
+        groupId={top?.peerGroupId}
         range={timeRange}
         onMemberClick={(user) => {
-          closeDrawer();
           openReviewForUser(user);
         }}
       />
 
       <RiskyEntitiesDrawer
-        open={activeDrawer === 'entities'}
+        open={top?.type === 'entities'}
         onClose={closeDrawer}
-        title={entityDrawer?.title}
-        subtitle={entityDrawer?.subtitle}
-        users={entityDrawer?.users}
-        totalCount={entityDrawer?.total}
-        entityNoun={entityDrawer?.entityNoun}
-        sourceHint={entityDrawer?.sourceHint}
+        onBack={drawerBack}
+        title={top?.entityDrawer?.title}
+        subtitle={top?.entityDrawer?.subtitle}
+        users={top?.entityDrawer?.users}
+        totalCount={top?.entityDrawer?.total}
+        entityNoun={top?.entityDrawer?.entityNoun}
         onUserClick={(row) => {
-          closeDrawer();
-          if (entityDrawer?.kind === 'host') openReviewForHost(row);
-          else if (entityDrawer?.kind === 'ip') openReviewForIP(row);
+          const kind = top?.entityDrawer?.kind;
+          if (kind === 'host') openReviewForHost(row);
+          else if (kind === 'ip') openReviewForIP(row);
           else openReviewForUser(row);
         }}
       />
 
       <IncidentsDrawer
-        open={activeDrawer === 'incidents'}
+        open={top?.type === 'incidents'}
         onClose={closeDrawer}
-        title={incidentsDrawer?.title}
-        subtitle={incidentsDrawer?.subtitle}
+        onBack={drawerBack}
+        title={top?.incidentsDrawer?.title}
+        subtitle={top?.incidentsDrawer?.subtitle}
         range={timeRange}
-        filter={incidentsDrawer?.filter}
+        filter={top?.incidentsDrawer?.filter}
         onIncidentClick={(inc) => {
-          closeDrawer();
           openReviewForUser({ name: inc.entity_value, score: inc.score, reason: inc.title });
         }}
       />
 
       <MitrePickDrawer
-        open={activeDrawer === 'mitre-pick'}
+        open={top?.type === 'mitre-pick'}
         onClose={closeDrawer}
-        title={mitrePickDrawer?.title}
-        subtitle={mitrePickDrawer?.subtitle}
-        techniques={mitrePickDrawer?.techniques}
-        tactics={mitrePickDrawer?.tactics}
+        onBack={drawerBack}
+        title={top?.mitrePickDrawer?.title}
+        subtitle={top?.mitrePickDrawer?.subtitle}
+        techniques={top?.mitrePickDrawer?.techniques}
+        tactics={top?.mitrePickDrawer?.tactics}
         onPick={(pick) => {
-          closeDrawer();
           handleMitreClick(pick);
         }}
       />

@@ -130,7 +130,7 @@ function AppRoutes({ version }) {
         >
           <Routes>
             <Route path="/cybersio" element={<HomeRoute aiSocOnlyMode={aiSocOnlyMode} />} />
-            <Route path="/cybersio/ai-soc/" element={<AiSocDashboard />} />
+            <Route path="/cybersio/ai-soc/" element={<AiSocV2Dashboard />} />
             <Route path="/cybersio/ai-soc/v2" element={<AiSocV2Dashboard />} />
             <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
             {!aiSocOnlyMode && (

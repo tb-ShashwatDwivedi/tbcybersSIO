@@ -52,31 +52,21 @@ function tacticShouldClauses(m) {
   return should;
 }
 
+/** Exact `evidence.mitre_technique` keys — same as dashboard terms agg buckets (no T1059 → T1059.001 roll-up). */
 function techniqueShouldClauses(ids) {
-  const should = [];
-  if (!ids.length) return should;
-  should.push({ terms: { "evidence.mitre_technique.keyword": ids } });
-  for (const tid of ids) {
-    const t = String(tid).toUpperCase();
-    if (/^T\d{4}$/.test(t)) {
-      should.push({ prefix: { "evidence.mitre_technique.keyword": `${t}.` } });
-    }
-  }
-  return should;
+  if (!ids.length) return [];
+  return [{ terms: { "evidence.mitre_technique.keyword": ids } }];
 }
 
 function techniqueOnlyShould(m) {
+  const s = String(m || "").trim();
+  if (isTechniqueId(s)) {
+    return [{ term: { "evidence.mitre_technique.keyword": s } }];
+  }
   const should = [
     { term: { "evidence.mitre_technique.keyword": m } },
     { term: { "evidence.mitre_tactic.keyword": m } },
   ];
-  if (!String(m).includes(".")) {
-    if (/^T\d{4}$/i.test(m)) {
-      should.push({ prefix: { "evidence.mitre_technique.keyword": `${m.toUpperCase()}.` } });
-    } else if (!String(m).includes("-")) {
-      should.push({ prefix: { "evidence.mitre_technique.keyword": `${m}.` } });
-    }
-  }
   for (const v of slugVariants(m)) {
     should.push({ term: { "evidence.mitre_tactic.keyword": v } });
   }
@@ -85,7 +75,7 @@ function techniqueOnlyShould(m) {
 
 /**
  * Tactic bar drill: tactic slug + technique IDs from dashboard rollup → AND (same doc must match both).
- * Technique card drill: Txxxx only → match technique (incl. sub-techniques).
+ * Technique drill: exact technique id(s) only (parity with KPI row counts).
  */
 function buildMitreMustClause(mitre, techniqueIds = []) {
   const m = String(mitre || "").trim();

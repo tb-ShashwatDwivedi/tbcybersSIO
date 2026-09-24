@@ -12,8 +12,8 @@ const swaggerDefinition = {
     title: `${serviceName} API`,
     version: serviceVersion,
     description:
-      'AI-SOC OpenSearch analytics microservice. ' +
-      'Provides rarity, anomaly, risk, detector, baseline, and login analytics over date ranges.',
+      'AI-SOC OpenSearch analytics microservice (legacy `/ai-soc` + ng-siem-style dashboard `/ai-soc/v2`). ' +
+      'v2 alert review persists to `tbsiem-analyst-reviews-v8` via OpenSearch (same as ng-siem).',
   },
   servers: [
     {
@@ -29,6 +29,12 @@ const swaggerDefinition = {
     { name: 'Risk', description: 'Risk distribution and top-risk entities' },
     { name: 'Detectors', description: 'Detector performance, coverage, and efficiency' },
     { name: 'Auth Analytics', description: 'Login attempt analytics' },
+    { name: 'AI-SOC v2', description: 'CyberSIO dashboard API (alerts, KPIs, reviews)' },
+    { name: 'AI-SOC v2 — Ingest', description: 'Live ingest status and logs' },
+    { name: 'AI-SOC v2 — Dashboard', description: 'Summary, KPIs, panels, security KPI cards' },
+    { name: 'AI-SOC v2 — Alerts', description: 'Alerts, incidents, analyst review' },
+    { name: 'AI-SOC v2 — Entities', description: 'Host, user, IP context' },
+    { name: 'AI-SOC v2 — Baselines & peers', description: 'Baselines and peer groups' },
   ],
   components: {
     parameters: {
@@ -63,6 +69,20 @@ const swaggerDefinition = {
         schema: { type: 'integer', minimum: 1, maximum: 100, default: 15 },
         description: 'Page size for list endpoints (max 100)',
         example: 15,
+      },
+      Range: {
+        name: 'range',
+        in: 'query',
+        required: false,
+        schema: { type: 'string', enum: ['24h', '7d', '30d'], default: '24h' },
+        description: 'Dashboard time window',
+      },
+      Fresh: {
+        name: 'fresh',
+        in: 'query',
+        required: false,
+        schema: { type: 'string', enum: ['0', '1'], default: '0' },
+        description: 'Set to `1` to bypass short-lived server cache',
       },
     },
     schemas: {
@@ -113,6 +133,44 @@ const swaggerDefinition = {
           message: { type: 'string', example: 'AI-SOC is running' },
         },
       },
+      V2Envelope: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Review saved' },
+          data: { type: 'object', additionalProperties: true },
+          errors: { type: 'array', items: { type: 'string' }, nullable: true },
+          pagination: { $ref: '#/components/schemas/PaginationMeta' },
+        },
+      },
+      ReviewSubmitBody: {
+        type: 'object',
+        required: ['verdict'],
+        properties: {
+          verdict: {
+            type: 'string',
+            enum: ['tp', 'fp', 'benign', 'expected', 'suspicious'],
+            description: 'Analyst verdict (ng-siem codes)',
+            example: 'tp',
+          },
+          note: { type: 'string', maxLength: 4000, example: 'Confirmed malicious activity' },
+          suppress: {
+            type: 'boolean',
+            description: 'On FP/benign/expected, create entity+detector suppression (default true for those verdicts)',
+          },
+          incident_id: { type: 'string', description: 'Optional incident to close/update after review' },
+        },
+      },
+      ReviewSubmitData: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          dampensRisk: { type: 'boolean' },
+          suppressTtlSec: { type: 'integer', example: 3600 },
+          review: { type: 'object', additionalProperties: true },
+          incidentClosed: { type: 'object', nullable: true, additionalProperties: true },
+        },
+      },
     },
     responses: {
       Success: {
@@ -136,6 +194,22 @@ const swaggerDefinition = {
         content: {
           'application/json': {
             schema: { $ref: '#/components/schemas/ErrorResponse' },
+          },
+        },
+      },
+      V2Ok: {
+        description: 'v2 success envelope',
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/V2Envelope' },
+          },
+        },
+      },
+      V2BadRequest: {
+        description: 'Validation error (e.g. invalid verdict)',
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/V2Envelope' },
           },
         },
       },

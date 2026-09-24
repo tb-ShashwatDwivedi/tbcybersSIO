@@ -1,207 +1,259 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, Activity, ArrowRight, TrendingUp, TrendingDown } from 'lucide-react';
-import { api } from '../api';
-import { Sparkline } from './Charts';
-import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Brain,
+  // Shield, // rule-based card hidden
+  Activity,
+  ArrowRight,
+  TrendingUp,
+  TrendingDown,
+} from "lucide-react";
+import { openSearchIndexingStreamUrl } from "../api";
+import { Sparkline } from "./Charts";
+
 const EPS_HISTORY_LEN = 60;
+
+function formatCompactCount(n) {
+  if (n == null || Number.isNaN(n)) return "—";
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000)
+    return `${(n / 1_000_000).toLocaleString("en-IN", { maximumFractionDigits: 1 })}M`;
+  if (abs >= 10_000)
+    return `${(n / 1_000).toLocaleString("en-IN", { maximumFractionDigits: 1 })}K`;
+  return n.toLocaleString("en-IN");
+}
+
 export function HeroCards({
   hero,
-  onActiveAlerts,
-  onCriticalAlerts
+  // ruleBasedCount,
+  // ruleBasedLoading,
+  onModelAlerts,
+  // onRuleAlerts,
+  onHighAlerts,
 }) {
-  const trendUp = hero.activeAlertsTrend.startsWith('+');
-  const critTrendUp = hero.criticalAlertsTrend.startsWith('+');
-  const {
-    eps,
-    epsHistory,
-    epsStatus
-  } = useOpenSearchEps();
-  const epsDisplay = epsStatus === 'live' && eps != null ? eps.toLocaleString('en-IN') : epsStatus === 'error' ? '—' : '…';
-  return /*#__PURE__*/_jsxs("div", {
-    className: "grid grid-cols-1 md:grid-cols-3 gap-4",
-    children: [/*#__PURE__*/_jsx(EpsHeroCard, {
-      eps: epsDisplay,
-      history: epsHistory,
-      live: epsStatus === 'live',
-      error: epsStatus === 'error'
-    }), /*#__PURE__*/_jsx(HeroCard, {
-      label: "ACTIVE ALERTS",
-      value: String(hero.activeAlerts),
-      trend: hero.activeAlertsTrend,
-      trendUp: trendUp,
-      subtitle: "Open alerts in window",
-      icon: /*#__PURE__*/_jsx(Bell, {
-        className: "w-6 h-6 text-sky-400"
-      }),
-      gradient: "from-sky-500/10 to-sky-900/5",
-      border: "border-sky-500/30",
-      actionText: "View alert trend",
-      onClick: onActiveAlerts
-    }), /*#__PURE__*/_jsx(HeroCard, {
-      label: "CRITICAL ALERTS",
-      value: String(hero.criticalAlerts),
-      trend: hero.criticalAlertsTrend,
-      trendUp: critTrendUp,
-      subtitle: "Critical severity",
-      icon: /*#__PURE__*/_jsx(AlertTriangle, {
-        className: "w-6 h-6 text-orange-400"
-      }),
-      gradient: "from-orange-500/10 to-orange-900/5",
-      border: "border-orange-500/30",
-      actionText: "Review alerts",
-      onClick: onCriticalAlerts
-    })]
-  });
+  const trendUp = Boolean(hero.activeAlertsTrend?.startsWith("+"));
+  const highTrendUp = Boolean(hero.highAlertsTrend?.startsWith("+"));
+  const { eps, epsHistory, epsStatus } = useOpenSearchEps();
+  const epsDisplay =
+    epsStatus === "live" && eps != null
+      ? eps.toLocaleString("en-IN")
+      : epsStatus === "error"
+        ? "—"
+        : "…";
+  // const ruleValue = ruleBasedLoading
+  //   ? "…"
+  //   : formatCompactCount(ruleBasedCount);
+  return (
+    <div className="ai-soc-v2-hero-grid">
+      <EpsHeroCard
+        eps={epsDisplay}
+        history={epsHistory}
+        live={epsStatus === "live"}
+        error={epsStatus === "error"}
+      />
+      <HeroCard
+        label="Model-based Active Alert"
+        value={formatCompactCount(hero.activeAlerts)}
+        trend={hero.activeAlertsTrend}
+        trendUp={trendUp}
+        subtitle="AI detections · open in window"
+        icon={<Brain className="w-5 h-5 text-sky-400" />}
+        accent="sky"
+        actionText="View model alerts"
+        onClick={onModelAlerts}
+      />
+      {/* Rule-based hero — temporarily hidden
+      <HeroCard
+        label="Rule-based Alert"
+        value={ruleValue}
+        subtitle="SIEM rules · fired in window"
+        icon={<Shield className="w-5 h-5 text-violet-400" />}
+        accent="violet"
+        actionText="View rule alerts"
+        onClick={onRuleAlerts}
+      />
+      */}
+      <HeroCard
+        label="High"
+        value={formatCompactCount(hero.highAlerts ?? 0)}
+        trend={hero.highAlertsTrend}
+        trendUp={highTrendUp}
+        subtitle="High · unreviewed"
+        icon={<AlertTriangle className="w-5 h-5 text-orange-400" />}
+        accent="orange"
+        actionText="View high alerts"
+        onClick={onHighAlerts}
+      />
+    </div>
+  );
 }
+
 function useOpenSearchEps() {
   const [eps, setEps] = useState(null);
   const [epsHistory, setEpsHistory] = useState([]);
-  const [epsStatus, setEpsStatus] = useState('connecting');
-  const prevRef = useRef(null);
+  const [epsStatus, setEpsStatus] = useState("connecting");
   useEffect(() => {
-    let cancelled = false;
-    let timer;
-    const tick = async () => {
+    const es = new EventSource(openSearchIndexingStreamUrl());
+    const onEps = (event) => {
       try {
-        const {
-          indexTotal
-        } = await api.openSearchIndexing();
-        if (cancelled) return;
-        const prev = prevRef.current;
-        if (prev != null) {
-          const delta = indexTotal - prev;
-          const sample = delta >= 0 ? delta : 0;
-          setEps(sample);
-          setEpsHistory(h => {
-            const next = [...h, sample];
-            return next.length > EPS_HISTORY_LEN ? next.slice(-EPS_HISTORY_LEN) : next;
-          });
-          setEpsStatus('live');
-        }
-        prevRef.current = indexTotal;
+        const { eps: sample } = JSON.parse(event.data);
+        if (sample == null) return;
+        setEps(sample);
+        setEpsHistory((h) => {
+          const next = [...h, sample];
+          return next.length > EPS_HISTORY_LEN
+            ? next.slice(-EPS_HISTORY_LEN)
+            : next;
+        });
+        setEpsStatus("live");
       } catch {
-        if (!cancelled) setEpsStatus('error');
+        setEpsStatus("error");
       }
-      if (!cancelled) timer = window.setTimeout(tick, 1000);
     };
-    tick();
+    es.addEventListener("eps", onEps);
+    es.addEventListener("error", () => setEpsStatus("error"));
+    es.onerror = () => setEpsStatus("error");
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
+      es.removeEventListener("eps", onEps);
+      es.close();
     };
   }, []);
   return {
     eps,
     epsHistory,
-    epsStatus
+    epsStatus,
   };
 }
-function EpsHeroCard({
-  eps,
-  history,
-  live,
-  error
-}) {
-  const spark = history.length >= 2 ? history : history.length === 1 ? [history[0], history[0]] : [0, 0];
-  return /*#__PURE__*/_jsxs("div", {
-    className: "relative text-left rounded-xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 to-emerald-900/5 bg-slate-900/60 p-5 overflow-hidden",
-    children: [/*#__PURE__*/_jsxs("div", {
-      className: "flex items-start justify-between",
-      children: [/*#__PURE__*/_jsx("span", {
-        className: "text-[10px] font-bold tracking-widest text-slate-400 uppercase",
-        children: "EPS"
-      }), /*#__PURE__*/_jsx(Activity, {
-        className: `w-6 h-6 ${live ? 'text-emerald-400 animate-pulse' : 'text-slate-500'}`
-      })]
-    }), /*#__PURE__*/_jsxs("div", {
-      className: "mt-4",
-      children: [/*#__PURE__*/_jsxs("div", {
-        className: "flex items-baseline gap-2",
-        children: [/*#__PURE__*/_jsx("div", {
-          className: "text-4xl font-bold text-white tracking-tight tabular-nums",
-          children: eps
-        }), live && /*#__PURE__*/_jsx("span", {
-          className: "text-xs font-semibold text-emerald-400 uppercase tracking-wide",
-          children: "live"
-        })]
-      }), /*#__PURE__*/_jsx("div", {
-        className: "text-sm text-slate-400 mt-1",
-        children: "logs / sec"
-      })]
-    }), /*#__PURE__*/_jsxs("div", {
-      className: "mt-4 flex items-end justify-between gap-3",
-      children: [/*#__PURE__*/_jsxs("div", {
-        className: "min-w-0",
-        children: [/*#__PURE__*/_jsx("p", {
-          className: "text-[10px] font-medium text-slate-500 uppercase tracking-wide",
-          children: "Last 1 min"
-        }), error && /*#__PURE__*/_jsx("p", {
-          className: "text-xs text-red-400/90 mt-1",
-          children: "Ingest unreachable"
-        })]
-      }), /*#__PURE__*/_jsx("div", {
-        className: "shrink-0 opacity-90",
-        children: /*#__PURE__*/_jsx(Sparkline, {
-          data: spark,
-          width: 140,
-          height: 36,
-          stroke: "#34d399",
-          fill: "rgba(52, 211, 153, 0.12)"
-        })
-      })]
-    }), /*#__PURE__*/_jsx("div", {
-      className: "absolute -right-8 -bottom-8 w-32 h-32 rounded-full bg-white/5 blur-2xl"
-    })]
-  });
+
+function EpsHeroCard({ eps, history, live, error }) {
+  const spark =
+    history.length >= 2
+      ? history
+      : history.length === 1
+        ? [history[0], history[0]]
+        : [0, 0];
+  return (
+    <div className="relative text-left rounded-xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.08] to-transparent theme-bg-primary p-4 overflow-hidden">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[10px] font-semibold tracking-[0.14em] theme-text-secondary uppercase">
+          EPS
+        </span>
+        <Activity
+          className={`w-5 h-5 shrink-0 ${live ? "text-emerald-400 animate-pulse" : "theme-text-secondary"}`}
+        />
+      </div>
+      <div className="mt-3">
+        <div className="flex items-baseline gap-2">
+          <div className="text-3xl font-semibold theme-text-primary tracking-tight tabular-nums">
+            {eps}
+          </div>
+          {live && (
+            <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wide">
+              live
+            </span>
+          )}
+        </div>
+        <div className="text-xs theme-text-secondary mt-0.5">logs / sec</div>
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-medium theme-text-tertiary uppercase tracking-wide">
+            Last 1 min
+          </p>
+          {error && (
+            <p className="text-xs text-red-400/90 mt-0.5">Ingest unreachable</p>
+          )}
+        </div>
+        <div className="shrink-0 opacity-90">
+          <Sparkline
+            data={spark}
+            width={100}
+            height={28}
+            stroke="#34d399"
+            fill="rgba(52, 211, 153, 0.12)"
+          />
+        </div>
+      </div>
+    </div>
+  );
 }
+
+const ACCENT = {
+  sky: {
+    border: "border-sky-500/25",
+    wash: "from-sky-500/[0.08]",
+    action: "text-sky-400",
+  },
+  violet: {
+    border: "border-violet-500/25",
+    wash: "from-violet-500/[0.08]",
+    action: "text-violet-400",
+  },
+  orange: {
+    border: "border-orange-500/25",
+    wash: "from-orange-500/[0.08]",
+    action: "text-orange-400",
+  },
+};
+
 function HeroCard({
   label,
   value,
-  score,
   subtitle,
   trend,
   trendUp,
   icon,
-  gradient,
-  border,
+  accent = "sky",
   actionText,
-  onClick
+  onClick,
 }) {
-  return /*#__PURE__*/_jsxs("button", {
-    onClick: onClick,
-    className: `group relative text-left rounded-xl border ${border} bg-gradient-to-br ${gradient} bg-slate-900/60 p-5 hover:bg-slate-900/80 transition-all duration-300 hover:scale-[1.01] hover:shadow-xl overflow-hidden`,
-    children: [/*#__PURE__*/_jsxs("div", {
-      className: "flex items-start justify-between",
-      children: [/*#__PURE__*/_jsx("span", {
-        className: "text-[10px] font-bold tracking-widest text-slate-400 uppercase",
-        children: label
-      }), icon]
-    }), /*#__PURE__*/_jsxs("div", {
-      className: "mt-4",
-      children: [/*#__PURE__*/_jsx("div", {
-        className: "text-4xl font-bold text-white tracking-tight",
-        children: value
-      }), score && /*#__PURE__*/_jsx("div", {
-        className: "text-sm text-slate-400 mt-1 tabular-nums",
-        children: score
-      }), trend && /*#__PURE__*/_jsxs("div", {
-        className: `flex items-center gap-1 mt-2 text-sm font-semibold ${trendUp ? 'text-red-400' : 'text-emerald-400'}`,
-        children: [trendUp ? /*#__PURE__*/_jsx(TrendingUp, {
-          className: "w-4 h-4"
-        }) : /*#__PURE__*/_jsx(TrendingDown, {
-          className: "w-4 h-4"
-        }), trend]
-      })]
-    }), /*#__PURE__*/_jsx("p", {
-      className: "text-xs text-slate-400 mt-3",
-      children: subtitle
-    }), /*#__PURE__*/_jsxs("div", {
-      className: "mt-4 flex items-center gap-1 text-xs font-medium text-sky-400 group-hover:gap-2 transition-all",
-      children: [actionText, /*#__PURE__*/_jsx(ArrowRight, {
-        className: "w-3.5 h-3.5"
-      })]
-    }), /*#__PURE__*/_jsx("div", {
-      className: "absolute -right-8 -bottom-8 w-32 h-32 rounded-full bg-white/5 blur-2xl group-hover:bg-white/10 transition-colors"
-    })]
-  });
+  const a = ACCENT[accent] || ACCENT.sky;
+  const interactive = typeof onClick === "function";
+  const Comp = interactive ? "button" : "div";
+  return (
+    <Comp
+      type={interactive ? "button" : undefined}
+      onClick={interactive ? onClick : undefined}
+      className={`group relative text-left rounded-xl border ${a.border} bg-gradient-to-br ${a.wash} to-transparent theme-bg-primary p-4 overflow-hidden ${
+        interactive
+          ? "hover:theme-bg-tertiary transition-all duration-200 hover:scale-[1.01] cursor-pointer"
+          : ""
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[10px] font-semibold tracking-[0.14em] theme-text-secondary uppercase">
+          {label}
+        </span>
+        {icon}
+      </div>
+      <div className="mt-3">
+        <div className="text-3xl font-semibold theme-text-primary tracking-tight tabular-nums">
+          {value}
+        </div>
+        {trend && trend !== "—" && trend !== "0%" ? (
+          <div
+            className={`flex items-center gap-1 mt-1.5 text-xs font-semibold ${trendUp ? "text-red-400" : "text-emerald-400"}`}
+          >
+            {trendUp ? (
+              <TrendingUp className="w-3.5 h-3.5" />
+            ) : (
+              <TrendingDown className="w-3.5 h-3.5" />
+            )}
+            {trend}
+          </div>
+        ) : (
+          <div className="mt-1.5 text-xs theme-text-tertiary tabular-nums">—</div>
+        )}
+      </div>
+      <p className="text-[11px] theme-text-secondary mt-2 leading-snug">{subtitle}</p>
+      {interactive && actionText ? (
+        <div
+          className={`mt-3 flex items-center gap-1 text-[11px] font-medium ${a.action} group-hover:gap-1.5 transition-all`}
+        >
+          {actionText}
+          <ArrowRight className="w-3 h-3" />
+        </div>
+      ) : null}
+    </Comp>
+  );
 }

@@ -7,22 +7,7 @@ const agent = new https.Agent({
   rejectUnauthorized: false,
 });
 
-const INDICES = {
-  detections: process.env.NG_SIEM_DETECTIONS_INDEX || "tbsiem-detections-v8",
-  risk: process.env.NG_SIEM_RISK_INDEX || "tbsiem-risk-v8",
-  entityRisk: process.env.NG_SIEM_ENTITY_RISK_INDEX || "tbsiem-entity-risk-v8",
-  incidents: process.env.NG_SIEM_INCIDENTS_INDEX || "tbsiem-incidents-v8",
-  baselines: process.env.NG_SIEM_BASELINES_INDEX || "tbsiem-baselines-v8",
-  peerGroups: process.env.NG_SIEM_PEER_GROUPS_INDEX || "tbsiem-peer-groups-v8",
-  features: process.env.NG_SIEM_FEATURES_INDEX || process.env.FEATURES_INDEX_NAME || "tbsiem-features-v8",
-  policies: process.env.NG_SIEM_POLICIES_INDEX || "tbsiem-policies-v8",
-  tiFeeds: process.env.NG_SIEM_TI_FEEDS_INDEX || "tbsiem-ti-feeds-v8",
-  adProviders: process.env.NG_SIEM_AD_PROVIDERS_INDEX || "tbsiem-ad-providers-v8",
-  adUsers: process.env.NG_SIEM_AD_USERS_INDEX || "tbsiem-ad-users-v8",
-  reviews: process.env.NG_SIEM_REVIEWS_INDEX || "tbsiem-analyst-reviews-v8",
-  suppressions: process.env.NG_SIEM_SUPPRESSIONS_INDEX || "tbsiem-suppressions-v8",
-  modelState: process.env.NG_SIEM_MODEL_STATE_INDEX || "tbsiem-model-state-v8",
-};
+const { INDICES } = require("./indices");
 
 const REVIEWS_MAPPING = {
   settings: {
@@ -185,6 +170,7 @@ async function healthSnapshot() {
     cluster: cluster.status || "unknown",
     clusterName: cluster.cluster_name || "",
     indices,
+    indexNames: { ...INDICES },
     missing,
   };
 }

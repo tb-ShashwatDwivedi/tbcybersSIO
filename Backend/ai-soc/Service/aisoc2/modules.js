@@ -80,9 +80,9 @@ function rangeToGte(range) {
 }
 
 function intervalForRange(range) {
-  if (range === "7d") return "12h";
-  if (range === "30d") return "2d";
-  return "2h";
+  // Chart + KPI sparklines: hourly in 24h, daily in multi-day windows.
+  if (range === "7d" || range === "30d") return "1d";
+  return "1h";
 }
 
 module.exports = { MODULES, MODULE_BY_ID, rangeToGte, intervalForRange };

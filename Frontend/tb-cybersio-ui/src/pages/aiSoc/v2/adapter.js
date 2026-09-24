@@ -1,4 +1,40 @@
 const HIDDEN_MODULES = new Set(["robotic_behavior", "sequence_analysis", "algo_generated_domain"]);
+
+/** Security KPI cards hidden from v2 dashboard grid */
+export const HIDDEN_SECURITY_KPI_IDS = new Set(["02", "05", "10"]);
+
+export function filterSecurityKpis(cards) {
+  const filtered = (cards || []).filter((c) => {
+    // Prefer original catalog id so re-filter after renumber doesn't drop cards.
+    const id = String(c.sourceNumber || c.number || c.id || "").padStart(2, "0");
+    if (HIDDEN_SECURITY_KPI_IDS.has(id)) return false;
+    const t = String(c.title || "").toLowerCase();
+    if (t.includes("open vs closed")) return false;
+    if (t.includes("peer group")) return false;
+    if (t.includes("conversion") && t.includes("incident")) return false;
+    return true;
+  });
+  // Keep original order, then renumber 01…n so UI has no gaps after hides.
+  filtered.sort((a, b) =>
+    String(a.sourceNumber || a.number || a.id || "")
+      .padStart(2, "0")
+      .localeCompare(String(b.sourceNumber || b.number || b.id || "").padStart(2, "0"))
+  );
+  return filtered.map((c, i) => {
+    const val = Number(c.value) || 0;
+    const change = Number(c.change) || 0;
+    // Strip fake trends: zero count or missing delta must not show red "+N%"
+    const flat = val === 0 || !change;
+    return {
+      ...c,
+      sourceNumber: String(c.sourceNumber || c.number || c.id || "").padStart(2, "0"),
+      number: String(i + 1).padStart(2, "0"),
+      change: flat ? 0 : change,
+      trend: flat ? "flat" : c.trend === "down" ? "down" : "up",
+    };
+  });
+}
+
 function isHiddenModule(module, category, name) {
   if (module && HIDDEN_MODULES.has(module)) return true;
   const text = `${category || ""} ${name || ""} ${module || ""}`.toLowerCase();
@@ -38,6 +74,66 @@ function alertHourlyFromHeatmap(heat) {
     for (let h = 0; h < 24; h++) out[h] += row[h] || 0;
   }
   return out;
+}
+
+/** Daily totals from 7×24 heatmap (fallback when timeline missing). */
+function alertDailyFromHeatmap(heat) {
+  return (heat || []).map((row) => (row || []).reduce((s, n) => s + (n || 0), 0));
+}
+
+function formatTrendLabel(range, ms) {
+  const d = new Date(ms);
+  if (range === "7d" || range === "30d") {
+    return d.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      timeZone: "Asia/Kolkata",
+    });
+  }
+  return d.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+function stepMsForRange(range) {
+  return range === "7d" || range === "30d" ? 86400000 : 3600000;
+}
+
+/** Prefer dated timeline buckets; fall back to heatmap (hourly 24h / daily rows). */
+function buildAlertTrend(data) {
+  const range = data.range || "24h";
+  const chart = data.panels?.threatTrend?.eventsChart;
+  if (Array.isArray(chart) && chart.length >= 2) {
+    const alertTrendData = chart.map((p) => Number(p.count) || 0);
+    const alertTrendLabels = chart.map((p) => formatTrendLabel(range, p.t));
+    return {
+      alertTrendData,
+      alertTrendLabels,
+      alertTrendMax: Math.max(...alertTrendData, 1),
+    };
+  }
+  const events = data.panels?.threatTrend?.events;
+  let alertTrendData;
+  if (Array.isArray(events) && events.length >= 2) {
+    alertTrendData = events.map((n) => Number(n) || 0);
+  } else if (range === "7d" || range === "30d") {
+    alertTrendData = alertDailyFromHeatmap(data.panels?.alertHeatmap);
+  } else {
+    alertTrendData = alertHourlyFromHeatmap(data.panels?.alertHeatmap);
+  }
+  const step = stepMsForRange(range);
+  const end = Date.now();
+  const alertTrendLabels = alertTrendData.map((_, i) =>
+    formatTrendLabel(range, end - (alertTrendData.length - 1 - i) * step)
+  );
+  return {
+    alertTrendData,
+    alertTrendLabels,
+    alertTrendMax: Math.max(...alertTrendData, 1),
+  };
 }
 export function mapKpis(data) {
   return (data.kpis || []).filter(k => !isHiddenModule(k.module, k.category, k.name)).map((k, i) => ({
@@ -241,8 +337,10 @@ export function buildAiSummary(data, alerts) {
   };
 }
 function formatTrendPct(n) {
-  if (n == null || !Number.isFinite(n)) return "—";
-  return `${n > 0 ? "+" : ""}${n}%`;
+  if (n == null || !Number.isFinite(Number(n))) return null;
+  const c = Math.round(Number(n) * 10) / 10;
+  if (!c) return null; // flat — no up/down arrow
+  return `${c > 0 ? "+" : ""}${c}%`;
 }
 export function heroStats(data, _alerts) {
   const h = data.header;
@@ -252,14 +350,16 @@ export function heroStats(data, _alerts) {
     h.criticalAlerts ??
     data.panels?.threatTrend?.criticalAlerts ??
     0;
+  const openAlerts = h.openAlerts ?? 0;
   return {
     threatLevel: labels[levelIdx]?.toUpperCase() || "LOW",
     threatScore: `${h.threatLevel} / ${labels.length - 1}`,
     threatSubtitle: labels[levelIdx] || "Live NG SIEM posture",
-    activeAlerts: h.openAlerts,
-    activeAlertsTrend: formatTrendPct(h.alertsTrendPercent),
+    activeAlerts: openAlerts,
+    // Zero count ⇒ no trend badge (same rule as KPI cards)
+    activeAlertsTrend: openAlerts === 0 ? null : formatTrendPct(h.alertsTrendPercent),
     criticalAlerts: crit,
-    criticalAlertsTrend: formatTrendPct(h.criticalAlertsTrendPercent)
+    criticalAlertsTrend: crit === 0 ? null : formatTrendPct(h.criticalAlertsTrendPercent),
   };
 }
 export function headerStats(data) {
@@ -307,302 +407,12 @@ function liveAlertsAsList(live) {
     reviewed: a.status === "closed",
   }));
 }
-function trendFromHeaderOrSpark(headerPct, spark) {
-  if (headerPct != null && Number.isFinite(Number(headerPct))) {
-    const c = Math.round(Number(headerPct) * 10) / 10;
-    return { change: c, trend: c >= 0 ? "up" : "down" };
-  }
-  const s = spark?.length ? spark : [0];
-  if (s.length < 2) return { change: 0, trend: "up" };
-  const a = s[s.length - 2];
-  const b = s[s.length - 1];
-  const change = a ? Math.round(((b - a) / Math.max(a, 1)) * 1000) / 10 : 0;
-  return { change, trend: b >= a ? "up" : "down" };
-}
-
-function modKpiValue(dashboard, moduleId, key) {
-  const row = (dashboard.kpis || []).find((k) => k.module === moduleId && k.kpiKey === key);
-  return row != null ? Number(row.value) : null;
-}
-
-function countDetectorAlerts(alerts, pattern) {
-  const re = pattern;
-  return (alerts || []).filter(
-    (a) => re.test(a.detector_name || "") || re.test(a.module || "") || re.test(a.title || "")
-  ).length;
-}
-
-function countUnusualUserAlerts(alerts) {
-  return (alerts || []).filter(
-    (a) =>
-      a.module === "behavior_analysis" &&
-      String(a.entity_type || "").toLowerCase() === "user" &&
-      /^(high|critical)$/i.test(String(a.severity || ""))
-  ).length;
-}
-
-/** 15-card Security KPI grid (Figma) — sourced from dashboard header + panels, not module KPI tiles. */
-export function buildSecurityKpis(dashboard, panelData, alertItems = []) {
-  if (!dashboard?.panels || !panelData) return [];
-  const h = dashboard.header;
-  const eventsSpark = dashboard.panels.threatTrend?.events || panelData.alertTrendData || [];
-  const alertSpark = panelData.alertTrendData?.length ? panelData.alertTrendData : eventsSpark;
-  const critInc =
-    h.openCriticalIncidents ?? dashboard.panels.threatTrend?.criticalIncidents ?? 0;
-  const openPct = panelData.openIncidentPct ?? openIncidentPct(dashboard);
-  const sev = panelData.severityDistribution || { critical: 0, high: 0, medium: 0, low: 0 };
-  const critHigh = (sev.critical || 0) + (sev.high || 0);
-  const riskyUsers =
-    dashboard.panels?.riskyUserCount ??
-    dashboard.panels?.riskyUserRoster?.length ??
-    panelData.riskyUsers.length;
-  const riskyHosts =
-    modKpiValue(dashboard, "string_comparators", "highRisk") ?? panelData.riskyHosts.length;
-  const mitreTech = panelData.mitreTechniques || [];
-  const mitreTac = panelData.mitreTactics || [];
-  const unusualN = countUnusualUserAlerts(alertItems);
-  const rareN = modKpiValue(dashboard, "event_rarity", "highRisk") ?? 0;
-  const bruteN = dashboard.panels?.bruteForceCount ?? panelData.bruteForceSamples?.length ?? 0;
-  const privN =
-    dashboard.panels?.privilegeEscalationCount ?? panelData.privilegeSamples?.length ?? 0;
-  const convBeh = modKpiValue(dashboard, "behavior_analysis", "conversion") ?? 0;
-  const convPeer = modKpiValue(dashboard, "peer_group_analysis", "conversion") ?? 0;
-  const convStr = modKpiValue(dashboard, "string_comparators", "conversion") ?? 0;
-  const convAvg = Math.round(((convBeh + convPeer + convStr) / 3) * 10) / 10;
-  const t1 = trendFromHeaderOrSpark(h.criticalAlertsTrendPercent, eventsSpark);
-  const t2 = trendFromHeaderOrSpark(null, [openPct, openPct]);
-  const tAlerts = trendFromHeaderOrSpark(h.alertsTrendPercent, alertSpark);
-
-  const card = (n, title, opts) => ({
-    number: String(n).padStart(2, "0"),
-    title,
-    value: opts.value,
-    displayValue: opts.displayValue,
-    unit: opts.unit || "",
-    change: opts.change ?? 0,
-    trend: opts.trend ?? "up",
-    status: opts.status ?? "elevated",
-    sparkline: opts.sparkline || [0],
-    footer: "See what fired",
-    visualType: opts.visualType || "number-trend",
-    widget: opts.widget,
-    meta: opts.meta,
-    tags: opts.tags,
-    bars: opts.bars,
-    timeSliceFilter: opts.timeSliceFilter,
-    timeSliceTitle: opts.timeSliceTitle,
-    timeSliceSubtitle: opts.timeSliceSubtitle,
-    module: opts.module,
-    kpiKey: opts.kpiKey,
-    mitre: opts.mitre,
-    entityList: opts.entityList,
-    drillDown: opts.drillDown,
-  });
-
-  return [
-    card(1, "Critical Security Incidents", {
-      value: critInc,
-      unit: "open",
-      ...t1,
-      status: critInc > 0 ? "critical" : "normal",
-      sparkline: eventsSpark.slice(-10),
-      visualType: "number-trend",
-      timeSliceFilter: { severity: "critical" },
-      timeSliceTitle: "Critical Incidents",
-    }),
-    card(2, "Open vs Closed Incidents", {
-      value: openPct,
-      displayValue: `${openPct}%`,
-      unit: "open",
-      change: t2.change,
-      trend: openPct > 50 ? "up" : "down",
-      status: openPct > 40 ? "warning" : "normal",
-      sparkline: [panelData.closedIncidents, panelData.openIncidents],
-      visualType: "donut",
-      widget: "percentage",
-      meta: { open: panelData.openIncidents, closed: panelData.closedIncidents },
-      timeSliceTitle: "Incident posture",
-      timeSliceSubtitle: `Open ${panelData.openIncidents} · Closed ${panelData.closedIncidents}`,
-    }),
-    card(3, "Risky Users", {
-      value: riskyUsers,
-      unit: "users",
-      change: tAlerts.change,
-      trend: tAlerts.trend,
-      sparkline: alertSpark.slice(-10),
-      visualType: "score-rank",
-      entityList: "users",
-      timeSliceTitle: "Risky users",
-      timeSliceSubtitle: "Users with detections in window · ranked by entity-risk score",
-    }),
-    card(4, "Risky Assets (Hosts)", {
-      value: riskyHosts,
-      unit: "hosts",
-      change: tAlerts.change,
-      trend: tAlerts.trend,
-      sparkline: alertSpark.slice(-10),
-      visualType: "score-rank",
-      timeSliceTitle: "Risky hosts",
-      timeSliceSubtitle: "String comparators · high-confidence matches",
-      timeSliceFilter: { module: "string_comparators", kpiKey: "highRisk" },
-    }),
-    card(5, "Peer Group Outliers", {
-      value: panelData.outlierRate,
-      displayValue: `${panelData.outlierRate}%`,
-      unit: "outlier rate",
-      change: 6,
-      trend: "up",
-      status: panelData.outlierRate > 5 ? "warning" : "normal",
-      sparkline: [panelData.outlierRate],
-      visualType: "percentage-outliers",
-      widget: "percentage",
-      meta: { highRisk: panelData.highRiskOutliers, outliers: panelData.highRiskOutliers },
-      module: "peer_group_analysis",
-      kpiKey: "rate",
-    }),
-    card(6, "MITRE ATT&CK Techniques", {
-      value: mitreTech.length,
-      unit: "techniques",
-      change: 8,
-      trend: "up",
-      sparkline: mitreTech.map((m) => m.count).slice(0, 10),
-      visualType: "mitre-count",
-      tags: mitreTech.slice(0, 3).map((m) => m.techniqueId),
-      mitre: mitreTech[0]?.techniqueId,
-      timeSliceTitle: "MITRE techniques",
-    }),
-    card(7, "Top MITRE Tactics", {
-      value: mitreTac.length,
-      unit: "tactics",
-      change: 14,
-      trend: "up",
-      sparkline: mitreTac.map((m) => m.count).slice(0, 10),
-      visualType: "mitre-count",
-      tags: mitreTac.slice(0, 3).map((m) => m.name?.slice(0, 8) || "TA"),
-      timeSliceTitle: "MITRE tactics",
-    }),
-    card(8, "Alert Severity Distribution", {
-      value: critHigh,
-      displayValue: String(critHigh),
-      unit: "crit+high",
-      change: 4.2,
-      trend: "up",
-      status: "warning",
-      sparkline: [sev.critical, sev.high, sev.medium, sev.low],
-      visualType: "severity-bars",
-      meta: sev,
-      timeSliceFilter: { severity: "high" },
-      timeSliceTitle: "High & critical alerts",
-    }),
-    card(9, "Security Alert Trend", {
-      value: panelData.totalAlerts ?? h.openAlerts ?? 0,
-      unit: "alerts",
-      ...tAlerts,
-      sparkline: alertSpark.slice(-12),
-      visualType: "line-chart",
-      timeSliceTitle: "All Alerts",
-      timeSliceSubtitle: `${panelData.totalAlerts ?? h.openAlerts ?? 0} open alerts in window`,
-    }),
-    card(10, "Alert → Incident Conversion", {
-      value: convAvg,
-      displayValue: `${convAvg}%`,
-      unit: "conversion",
-      change: 3,
-      trend: "up",
-      status: "warning",
-      sparkline: [convBeh, convPeer, convStr],
-      visualType: "percentage-bars",
-      widget: "percentage",
-      bars: [
-        { label: "behavior", value: convBeh, color: "#38bdf8" },
-        { label: "peer_group", value: convPeer, color: "#38bdf8" },
-        { label: "string", value: convStr, color: "#38bdf8" },
-      ],
-      module: "behavior_analysis",
-      kpiKey: "conversion",
-    }),
-    card(11, "Unusual User Activities", {
-      value: unusualN,
-      unit: "high-risk",
-      change: 9,
-      trend: "up",
-      sparkline: alertSpark.slice(-8),
-      visualType: "timeline",
-      drillDown: {
-        type: "alerts",
-        title: "Unusual user activities",
-        subtitle: "Behavior analysis · high/critical · user accounts only",
-        filter: { module: "behavior_analysis", kpiKey: "unusualUsers" },
-      },
-    }),
-    card(12, "Top Risky IPs", {
-      value: panelData.riskyIPs?.length || 0,
-      unit: "IPs",
-      change: 7,
-      trend: "up",
-      sparkline: (panelData.riskyIPs || []).map((ip) => ip.score).slice(0, 10),
-      visualType: "score-rank",
-      timeSliceTitle: "Risky IPs",
-    }),
-    card(13, "High-Risk Rare Events", {
-      value: rareN,
-      unit: "rare events",
-      change: 25,
-      trend: "up",
-      status: rareN > 0 ? "critical" : "normal",
-      sparkline: alertSpark.slice(-6),
-      visualType: "timeline",
-      module: "event_rarity",
-      kpiKey: "highRisk",
-    }),
-    card(14, "Brute-Force Attacks", {
-      value: bruteN,
-      unit: "T1110",
-      change: 20,
-      trend: "up",
-      status: bruteN > 0 ? "critical" : "normal",
-      sparkline: alertSpark.slice(-10),
-      visualType: "number-trend",
-      module: "behavior_analysis",
-      mitre: "T1110",
-      drillDown: {
-        type: "alerts",
-        title: "Brute-force detections",
-        subtitle: `${bruteN} detections · MITRE T1110 · behavior analysis`,
-        filter: { module: "behavior_analysis", mitre: "T1110" },
-      },
-      timeSliceFilter: { module: "behavior_analysis", mitre: "T1110" },
-      timeSliceTitle: "Brute-force detections",
-      timeSliceSubtitle: `${bruteN} detections · MITRE T1110 · behavior analysis`,
-    }),
-    card(15, "Privilege Escalation", {
-      value: privN,
-      unit: "T1548",
-      change: 15,
-      trend: "up",
-      status: privN > 0 ? "warning" : "normal",
-      sparkline: alertSpark.slice(-8),
-      visualType: "baseline-indicator",
-      widget: "gauge",
-      drillDown: {
-        type: "alerts",
-        title: "Privilege escalation",
-        subtitle: `${privN} detections · behavior_privilege_abuse · peer privilege`,
-        filter: { detector: "privilege" },
-      },
-      timeSliceFilter: { detector: "privilege" },
-      timeSliceTitle: "Privilege escalation",
-      timeSliceSubtitle: `${privN} detections · behavior_privilege_abuse · peer privilege`,
-    }),
-  ];
-}
 
 export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
   if (!data?.panels) return null;
   const liveList = liveAlerts.length ? liveAlertsAsList(liveAlerts) : alerts;
   const sevOs = data.panels.severityBreakdown;
-  const alertTrendData = alertHourlyFromHeatmap(data.panels.alertHeatmap);
-  const alertTrendMax = Math.max(...alertTrendData, 1);
+  const { alertTrendData, alertTrendLabels, alertTrendMax } = buildAlertTrend(data);
   const pgOutliers = peerGroups?.outliers ?? 0;
   const pgMembers = peerGroups?.members ?? 0;
   const mapRareRow = (row) => ({
@@ -649,6 +459,7 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
     mitreTactics: mapMitreTactics(data),
     severityDistribution: sevOs ? { critical: sevOs.critical, high: sevOs.high, medium: sevOs.medium, low: sevOs.low } : severityDistribution(alerts),
     alertTrendData,
+    alertTrendLabels,
     alertTrendMax,
     openIncidentPct: openIncidentPct(data),
     openIncidents: data.header.activeIncidents || 0,

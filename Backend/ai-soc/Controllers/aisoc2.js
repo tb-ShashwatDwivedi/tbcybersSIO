@@ -1,4 +1,5 @@
 const { healthSnapshot, nodesIndexingIndexTotal } = require('../Service/aisoc2/os');
+const { redisStatus } = require('../Service/aisoc2/redis');
 const { cached, invalidate } = require('../Service/aisoc2/cache');
 const {
   getDashboard,
@@ -16,10 +17,12 @@ const {
   getHostContext,
   getUserContext,
   getIpContext,
+  submitReview,
 } = require('../Service/aisoc2/alerts');
 const { listBaselines, getBaseline } = require('../Service/aisoc2/baselines');
 const { listPeerGroups, getPeerGroup } = require('../Service/aisoc2/peers');
 const { CARD_IDS, getSecurityKpiCards, getSecurityKpiCard } = require('../Service/aisoc2/securityKpis');
+const { getHighAlertsHero } = require('../Service/aisoc2/heroMetrics');
 const { getIngestStatus, listLogs } = require('../Service/aisoc2/ingest');
 const { parsePagination, buildPaginationMeta } = require('../Utils/pagination');
 
@@ -59,11 +62,12 @@ aisoc2Controller.noCacheHeaders = (_req, res, next) => {
 aisoc2Controller.apiHealth = async (_req, res) => {
   try {
     const os = await healthSnapshot();
+    const cache = await redisStatus();
     const ok = os.cluster !== 'red';
     res.status(ok ? 200 : 503).json({
       success: ok,
       message: ok ? 'ok' : 'OpenSearch degraded',
-      data: { os, readOnly: true },
+      data: { os, cache, readOnly: true },
       errors: ok ? null : ['cluster check failed'],
     });
   } catch (err) {
@@ -91,6 +95,72 @@ aisoc2Controller.openSearchIndexing = async (_req, res) => {
       errors: [err.message],
     });
   }
+};
+
+/** SSE: `event: eps` every 1s — `{ indexTotal, eps, at }` (eps null on first tick). */
+aisoc2Controller.heroCriticalAlerts = async (req, res) => {
+  try {
+    const range = dashboardRange(req);
+    const cacheKey = `hero:high-alerts:${range}`;
+    if (String(req.query.fresh || '') === '1') invalidate(cacheKey);
+    const ttl = dashboardTtl(range);
+    const data = await cached(cacheKey, ttl, () => getHighAlertsHero(range), { staleMs: 0 });
+    sendOk(res, 'High alerts hero', data);
+  } catch (err) {
+    console.error('dashboard/hero/critical-alerts', err);
+    res.status(500).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
+aisoc2Controller.openSearchIndexingStream = (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  let prev = null;
+  let timer = null;
+  let closed = false;
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    if (timer) clearTimeout(timer);
+    try {
+      res.end();
+    } catch {
+      /* client gone */
+    }
+  };
+
+  req.on('close', close);
+
+  const tick = async () => {
+    if (closed) return;
+    try {
+      const indexTotal = await nodesIndexingIndexTotal();
+      let eps = null;
+      if (prev != null) {
+        const delta = indexTotal - prev;
+        eps = delta >= 0 ? delta : 0;
+      }
+      prev = indexTotal;
+      res.write(
+        `event: eps\ndata: ${JSON.stringify({
+          indexTotal,
+          eps,
+          at: new Date().toISOString(),
+        })}\n\n`
+      );
+    } catch (err) {
+      console.error('metrics/opensearch-indexing/stream', err);
+      res.write(`event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`);
+    }
+    if (!closed) timer = setTimeout(tick, 1000);
+  };
+
+  tick();
 };
 
 aisoc2Controller.ingestStatus = async (_req, res) => {
@@ -316,8 +386,9 @@ aisoc2Controller.alerts = async (req, res) => {
       recentMinutes: req.query.recentMinutes,
       since: req.query.since,
       detector: req.query.detector,
+      detectorExact: String(req.query.detectorExact || '') === '1' || req.query.detectorExact === 'true',
     };
-    const key = `alerts:${q.range || ''}:${q.module || ''}:${q.unreviewed || ''}:${q.entity || ''}:${q.mitre || ''}:${(q.mitreTechniques || []).join(',')}:${q.severity || ''}:${(q.severities || []).join(',')}:${q.kpiKey || ''}:${q.recentMinutes || ''}:${q.since || ''}:${q.detector || ''}:${page}:${limit}`;
+    const key = `alerts:${q.range || ''}:${q.module || ''}:${q.unreviewed || ''}:${q.entity || ''}:${q.mitre || ''}:${(q.mitreTechniques || []).join(',')}:${q.severity || ''}:${(q.severities || []).join(',')}:${q.kpiKey || ''}:${q.recentMinutes || ''}:${q.since || ''}:${q.detector || ''}:${q.detectorExact ? '1' : ''}:${page}:${limit}`;
     if (String(req.query.fresh || '') === '1') invalidate(key);
     const { items, total } = await cached(key, TTL.alerts, () => listAlerts(q), { staleMs: 0 });
     sendPagedList(res, 'Alerts loaded', items, total, page, limit);
@@ -379,6 +450,26 @@ aisoc2Controller.alertById = async (req, res) => {
       getAlert(req.params.id, { range })
     );
     res.json({ success: true, message: 'Alert loaded', data, errors: null });
+  } catch (err) {
+    const code = err.statusCode || 500;
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
+aisoc2Controller.submitReview = async (req, res) => {
+  try {
+    const id = req.params.id;
+    const body = req.body || {};
+    const payload = {
+      verdict: body.verdict,
+      note: body.note,
+      suppress: body.suppress,
+      incident_id: body.incident_id,
+    };
+    const data = await submitReview(id, payload);
+    invalidate(`alert:${id}`);
+    invalidate('alerts:');
+    sendOk(res, 'Review saved', data);
   } catch (err) {
     const code = err.statusCode || 500;
     res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });

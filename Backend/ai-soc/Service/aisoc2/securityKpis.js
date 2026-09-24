@@ -1,5 +1,6 @@
 const os = require("./os");
 const { getDashboard, getDashboardKpisList } = require("./dashboard");
+const { getHighAlertsHero } = require("./heroMetrics");
 const { listPeerGroups } = require("./peers");
 const { rangeToGte } = require("./modules");
 const { det: df, term, terms } = require("./fields");
@@ -37,17 +38,32 @@ function openIncidentPct(header) {
   return Math.round((open / total) * 100);
 }
 
-function trendFromHeaderOrSpark(headerPct, spark) {
+function trendFromSpark(spark) {
+  const s = (spark || []).map(Number).filter((n) => Number.isFinite(n));
+  if (s.length < 2) return { change: 0, trend: "flat" };
+  const mid = Math.floor(s.length / 2) || 1;
+  const prev = s.slice(0, mid).reduce((a, b) => a + b, 0) / mid;
+  const next = s.slice(mid).reduce((a, b) => a + b, 0) / (s.length - mid);
+  if (prev === 0 && next === 0) return { change: 0, trend: "flat" };
+  if (prev === 0) return { change: next > 0 ? 100 : 0, trend: next > 0 ? "up" : "flat" };
+  const change = Math.round(((next - prev) / Math.max(prev, 1e-9)) * 1000) / 10;
+  if (!change) return { change: 0, trend: "flat" };
+  return { change, trend: change > 0 ? "up" : "down" };
+}
+
+/** Live trend only — never invent %. Zero value ⇒ flat. */
+function kpiTrend(value, spark, headerPct) {
+  if (Number(value) === 0) return { change: 0, trend: "flat" };
   if (headerPct != null && Number.isFinite(Number(headerPct))) {
     const c = Math.round(Number(headerPct) * 10) / 10;
-    return { change: c, trend: c >= 0 ? "up" : "down" };
+    if (!c) return { change: 0, trend: "flat" };
+    return { change: c, trend: c > 0 ? "up" : "down" };
   }
-  const s = spark?.length ? spark : [0];
-  if (s.length < 2) return { change: 0, trend: "up" };
-  const a = s[s.length - 2];
-  const b = s[s.length - 1];
-  const change = a ? Math.round(((b - a) / Math.max(a, 1)) * 1000) / 10 : 0;
-  return { change, trend: b >= a ? "up" : "down" };
+  return trendFromSpark(spark);
+}
+
+function trendFromHeaderOrSpark(headerPct, spark) {
+  return kpiTrend(1, spark, headerPct);
 }
 
 function modKpiValue(kpis, moduleId, key) {
@@ -56,7 +72,10 @@ function modKpiValue(kpis, moduleId, key) {
 }
 
 function mapMitreTechniques(panels) {
-  return (panels?.mitre || []).map((m) => ({
+  const rows = panels?.mitreTechniquesAll?.length
+    ? panels.mitreTechniquesAll
+    : panels?.mitre || [];
+  return rows.map((m) => ({
     techniqueId: m.id,
     name: m.name,
     count: m.count,
@@ -120,7 +139,7 @@ function card(n, title, opts) {
     displayValue: opts.displayValue,
     unit: opts.unit || "",
     change: opts.change ?? 0,
-    trend: opts.trend ?? "up",
+    trend: opts.trend ?? "flat",
     status: opts.status ?? "elevated",
     sparkline: opts.sparkline || [0],
     footer: "See what fired",
@@ -150,7 +169,8 @@ function buildSecurityKpiCards(bundle) {
   const alertSpark = alertHourlyFromHeatmap(panels.alertHeatmap);
   const alertSparkUse = alertSpark.some((v) => v > 0) ? alertSpark : eventsSpark;
 
-  const critInc = header.openCriticalIncidents ?? panels.threatTrend?.criticalIncidents ?? 0;
+  const highOpen =
+    bundle.highHero?.highAlerts ?? header.openHighIncidents ?? panels.threatTrend?.highIncidents ?? 0;
   const openPct = openIncidentPct(header);
   const sev = panels.severityBreakdown || { critical: 0, high: 0, medium: 0, low: 0 };
   const critHigh = (sev.critical || 0) + (sev.high || 0);
@@ -171,7 +191,16 @@ function buildSecurityKpiCards(bundle) {
   }));
   const userRoster = panels.riskyUserRoster || [];
   const riskyHosts = hostRoster.length || panels.topHosts?.length || 0;
-  const mitreTech = mapMitreTechniques(panels);
+  const mitreTechAll = mapMitreTechniques(panels);
+  const mitreTechTop = (panels?.mitre || []).map((m) => ({
+    techniqueId: m.id,
+    name: m.name,
+    count: m.count,
+    tactic: m.tactic,
+  }));
+  const mitreTaggedTotal =
+    panels.mitreTaggedTotal ??
+    mitreTechAll.reduce((s, m) => s + (Number(m.count) || 0), 0);
   const mitreTac = mapMitreTactics(panels);
   const timeline = panels.timeline || [];
   const unusualN = bundle.unusualUserCount ?? 0;
@@ -188,9 +217,24 @@ function buildSecurityKpiCards(bundle) {
   const openInc = header.activeIncidents || 0;
   const closedInc = header.closedIncidents ?? 0;
 
-  const t1 = trendFromHeaderOrSpark(header.criticalAlertsTrendPercent, eventsSpark);
-  const t2 = trendFromHeaderOrSpark(null, [openPct, openPct]);
-  const tAlerts = trendFromHeaderOrSpark(header.alertsTrendPercent, alertSparkUse);
+  const t1 = kpiTrend(highOpen, eventsSpark, bundle.highHero?.highAlertsTrendPercent);
+  const tAlerts = kpiTrend(header.openAlerts ?? 0, alertSparkUse, header.alertsTrendPercent);
+  const mitreTechSpark = mitreTechTop.map((m) => m.count).slice(0, 10);
+  const mitreTacSpark = mitreTac.map((m) => m.count).slice(0, 10);
+  const ipSpark = ipRoster.map((ip) => ip.score || 0).slice(0, 10);
+  const tPeer = kpiTrend(outlierRate, [0, outlierRate]);
+  const tMitreTech = kpiTrend(mitreTaggedTotal, mitreTechSpark);
+  const tMitreTac = kpiTrend(
+    mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0),
+    mitreTacSpark
+  );
+  const tSev = kpiTrend(critHigh, [sev.critical, sev.high, sev.medium, sev.low]);
+  const tConv = kpiTrend(convAvg, [convBeh, convPeer, convStr]);
+  const tUnusual = kpiTrend(unusualN, alertSparkUse.slice(-8));
+  const tIps = kpiTrend(ipRoster.length, ipSpark);
+  const tRare = kpiTrend(rareN, rareN > 0 ? alertSparkUse.slice(-6) : []);
+  const tBrute = kpiTrend(bruteN, alertSparkUse.slice(-10));
+  const tPriv = kpiTrend(privN, alertSparkUse.slice(-8));
   const alertFilter = (filter, title, subtitle) => ({
     type: "alerts",
     title,
@@ -199,26 +243,26 @@ function buildSecurityKpiCards(bundle) {
   });
 
   return [
-    card(1, "Critical Security Incidents", {
-      value: critInc,
-      unit: "open",
+    card(1, "High Severity Alerts", {
+      value: highOpen,
+      unit: "alerts",
       ...t1,
-      status: critInc > 0 ? "critical" : "normal",
+      status: highOpen > 0 ? "warning" : "normal",
       sparkline: eventsSpark.slice(-10),
       visualType: "number-trend",
-      drillDown: {
-        type: "incidents",
-        title: "Critical open incidents",
-        subtitle: "tbsiem-incidents-v8 · severity critical · status open",
-        filter: { severity: "critical", status: "open" },
-      },
+      drillDown:
+        bundle.highHero?.drillDown ||
+        alertFilter(
+          { severity: "high", unreviewed: true },
+          "High Alerts",
+          "High severity · unreviewed · tbsiem-detections-v8"
+        ),
     }),
     card(2, "Open vs Closed Incidents", {
       value: openPct,
       displayValue: `${openPct}%`,
       unit: "open",
-      change: t2.change,
-      trend: openPct > 50 ? "up" : "down",
+      ...kpiTrend(openPct, [closedInc, openInc]),
       status: openPct > 40 ? "warning" : "normal",
       sparkline: [closedInc, openInc],
       visualType: "donut",
@@ -234,8 +278,7 @@ function buildSecurityKpiCards(bundle) {
     card(3, "Risky Users", {
       value: riskyUsers,
       unit: "users",
-      change: tAlerts.change,
-      trend: tAlerts.trend,
+      ...kpiTrend(riskyUsers, alertSparkUse.slice(-10), header.alertsTrendPercent),
       sparkline: alertSparkUse.slice(-10),
       visualType: "score-rank",
       drillDown: {
@@ -249,8 +292,7 @@ function buildSecurityKpiCards(bundle) {
     card(4, "Risky Assets (Hosts)", {
       value: riskyHosts,
       unit: "hosts",
-      change: tAlerts.change,
-      trend: tAlerts.trend,
+      ...kpiTrend(riskyHosts, alertSparkUse.slice(-10), header.alertsTrendPercent),
       sparkline: alertSparkUse.slice(-10),
       visualType: "score-rank",
       drillDown: {
@@ -261,12 +303,12 @@ function buildSecurityKpiCards(bundle) {
         hosts: hostRoster,
       },
     }),
+    /* Peer Group Outliers — temporarily hidden
     card(5, "Peer Group Outliers", {
       value: outlierRate,
       displayValue: `${outlierRate}%`,
       unit: "outlier rate",
-      change: 6,
-      trend: "up",
+      ...tPeer,
       status: outlierRate > 5 ? "warning" : "normal",
       sparkline: [outlierRate],
       visualType: "percentage-outliers",
@@ -278,33 +320,36 @@ function buildSecurityKpiCards(bundle) {
         `${pgOutliers} outlier(s) across ${pgMembers} peer members`
       ),
     }),
+    */
     card(6, "MITRE ATT&CK Techniques", {
-      value: mitreTech.length,
-      unit: "techniques",
-      change: 8,
-      trend: "up",
-      sparkline: mitreTech.map((m) => m.count).slice(0, 10),
+      value: mitreTaggedTotal,
+      displayValue: String(mitreTaggedTotal),
+      unit: "tagged alerts",
+      ...tMitreTech,
+      meta: { uniqueTechniques: mitreTechAll.length },
+      sparkline: mitreTechSpark,
       visualType: "mitre-count",
-      tags: mitreTech.slice(0, 3).map((m) => m.techniqueId),
+      tags: mitreTechTop.slice(0, 3).map((m) => m.techniqueId),
       drillDown: {
         type: "mitre-techniques",
         title: "MITRE ATT&CK techniques",
-        subtitle: "Select a technique to view matching alerts",
-        techniques: mitreTech,
+        subtitle: `${mitreTechAll.length} technique(s) · counts match alert drill-down`,
+        techniques: mitreTechAll,
       },
     }),
     card(7, "Top MITRE Tactics", {
-      value: mitreTac.length,
-      unit: "tactics",
-      change: 14,
-      trend: "up",
-      sparkline: mitreTac.map((m) => m.count).slice(0, 10),
+      value: mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0),
+      displayValue: String(mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0)),
+      unit: "tagged alerts",
+      ...tMitreTac,
+      meta: { uniqueTactics: mitreTac.length },
+      sparkline: mitreTacSpark,
       visualType: "mitre-count",
       tags: mitreTac.slice(0, 3).map((m) => m.name?.slice(0, 8) || "TA"),
       drillDown: {
         type: "mitre-tactics",
         title: "MITRE tactics",
-        subtitle: "Select a tactic to view matching alerts",
+        subtitle: `${mitreTac.length} tactic(s) · counts match alert drill-down`,
         tactics: mitreTac,
       },
     }),
@@ -312,9 +357,8 @@ function buildSecurityKpiCards(bundle) {
       value: critHigh,
       displayValue: String(critHigh),
       unit: "crit+high",
-      change: 4.2,
-      trend: "up",
-      status: "warning",
+      ...tSev,
+      status: critHigh > 0 ? "warning" : "normal",
       sparkline: [sev.critical, sev.high, sev.medium, sev.low],
       visualType: "severity-bars",
       meta: sev,
@@ -340,9 +384,8 @@ function buildSecurityKpiCards(bundle) {
       value: convAvg,
       displayValue: `${convAvg}%`,
       unit: "conversion",
-      change: 3,
-      trend: "up",
-      status: "warning",
+      ...tConv,
+      status: convAvg > 0 ? "warning" : "normal",
       sparkline: [convBeh, convPeer, convStr],
       visualType: "percentage-bars",
       widget: "percentage",
@@ -360,8 +403,7 @@ function buildSecurityKpiCards(bundle) {
     card(11, "Unusual User Activities", {
       value: unusualN,
       unit: "high-risk",
-      change: 9,
-      trend: "up",
+      ...tUnusual,
       sparkline: alertSparkUse.slice(-8),
       visualType: "timeline",
       drillDown: alertFilter(
@@ -373,9 +415,8 @@ function buildSecurityKpiCards(bundle) {
     card(12, "Top Risky IPs", {
       value: ipRoster.length,
       unit: "IPs",
-      change: 7,
-      trend: "up",
-      sparkline: ipRoster.map((ip) => ip.score || 0).slice(0, 10),
+      ...tIps,
+      sparkline: ipSpark,
       visualType: "score-rank",
       drillDown: {
         type: "ips",
@@ -388,10 +429,9 @@ function buildSecurityKpiCards(bundle) {
     card(13, "High-Risk Rare Events", {
       value: rareN,
       unit: "rare events",
-      change: 25,
-      trend: "up",
+      ...tRare,
       status: rareN > 0 ? "critical" : "normal",
-      sparkline: alertSparkUse.slice(-6),
+      sparkline: rareN > 0 ? alertSparkUse.slice(-6) : [],
       visualType: "timeline",
       drillDown: alertFilter(
         { module: "event_rarity", kpiKey: "highRisk", severities: ["critical", "high"] },
@@ -402,10 +442,9 @@ function buildSecurityKpiCards(bundle) {
     card(14, "Brute-Force Attacks", {
       value: bruteN,
       unit: "T1110",
-      change: 20,
-      trend: "up",
+      ...tBrute,
       status: bruteN > 0 ? "critical" : "normal",
-      sparkline: alertSparkUse.slice(-10),
+      sparkline: bruteN > 0 ? alertSparkUse.slice(-10) : [],
       visualType: "number-trend",
       drillDown: alertFilter(
         { module: "behavior_analysis", mitre: "T1110" },
@@ -416,10 +455,9 @@ function buildSecurityKpiCards(bundle) {
     card(15, "Privilege Escalation", {
       value: privN,
       unit: "T1548",
-      change: 15,
-      trend: "up",
+      ...tPriv,
       status: privN > 0 ? "warning" : "normal",
-      sparkline: alertSparkUse.slice(-8),
+      sparkline: privN > 0 ? alertSparkUse.slice(-8) : [],
       visualType: "baseline-indicator",
       widget: "gauge",
       drillDown: alertFilter(
@@ -432,12 +470,13 @@ function buildSecurityKpiCards(bundle) {
 }
 
 async function loadSecurityKpiBundle(range) {
-  const [summary, panels, kpis, peers, unusualUserCount] = await Promise.all([
+  const [summary, panels, kpis, peers, unusualUserCount, highHero] = await Promise.all([
     getDashboard(range, "summary"),
     getDashboard(range, "panels"),
     getDashboardKpisList(range),
     listPeerGroups({ range, page: 1, limit: 50 }),
     countUnusualUserActivities(range),
+    getHighAlertsHero(range),
   ]);
   return {
     range,
@@ -447,6 +486,7 @@ async function loadSecurityKpiBundle(range) {
     kpis,
     peers,
     unusualUserCount,
+    highHero,
   };
 }
 
