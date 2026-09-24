@@ -51,7 +51,8 @@ const userLogin = async (user_data) => {
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
+  return axios.post(`${backendUrl}/v2/api/auth/login`, user_data, { withCredentials: true });
+  // return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
   // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
 };
 
@@ -98,6 +99,20 @@ const getCurrentUser = async (accessToken) => {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
+  });
+};
+
+const getAuthMe = async (accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  localStorage.setItem('BACKEND_URL', backendUrl);
+  const token = accessToken || localStorage.getItem('access_token');
+  return axios.get(`${backendUrl}/v2/api/auth/me`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    skipSessionHydration: true,
   });
 };
 
@@ -218,6 +233,7 @@ export {
   userROPC,
   ssoLogout,
   getCurrentUser,
+  getAuthMe,
   mfaFetchEnrollment,
   mfaFetchQr,
   mfaVerifyEnrollment,

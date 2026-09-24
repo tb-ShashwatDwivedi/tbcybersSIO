@@ -815,6 +815,7 @@ import {
   userLogin,
   userSignup,
   userROPC,
+  getAuthMe,
 } from "../../../api/users/usersApi";
 import { getTbiamLogoutUrl } from "../../../api/users/tbiamSsoApi";
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
@@ -823,6 +824,10 @@ import { TOAST_ERROR_CONFIG } from "../../../config/Config";
 import { fetchConfig, parseConfiguration } from "../../../config";
 import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
 import { resolvePamTokenFromLogin } from "../../../helper/pamLoginToken";
+import {
+  beginSessionHydration,
+  endSessionHydration,
+} from "../../../helper/sessionHydrationGate";
 
 const UserContext = createContext();
 
@@ -841,20 +846,10 @@ export const UserProvider = ({ children }) => {
   const [licenseAlerts, setLicenseAlerts] = useState([])
   const [siemEps, setSiemEps] = useState(null)
   const [isAuthenticated, setIsAuthenticated] = useState(
-    !!localStorage.getItem("access_token") &&
-    !!localStorage.getItem("user_info")
+    !!localStorage.getItem("access_token")
   );
-  const [isAdmin, setIsAdmin] = useState(
-    localStorage.getItem("isAdmin") === "true" || false
-  );
-  const [user_info, setUserInfo] = useState(() => {
-    try {
-      const raw = localStorage.getItem("user_info");
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [user_info, setUserInfo] = useState(null);
   const [userMappedProfile, setUserMappedProfile] = useState(() => {
     try {
       const raw = localStorage.getItem("mapped_profile");
@@ -887,6 +882,9 @@ export const UserProvider = ({ children }) => {
       "access_token",
       "userJWT",
       "refresh_token",
+      "session_id",
+      "token_expires_in",
+      "auth_scheme",
       "pam_token",
       "BACKEND_URL",
       "PAM_LUNA_URL",
@@ -957,49 +955,93 @@ export const UserProvider = ({ children }) => {
   // }, []);
 
 
+  const isV2AdminUser = (userData) => {
+    const roles = userData?.roles || [];
+    return roles.some((role) => {
+      const name = typeof role === "string" ? role : role?.name;
+      return name === "SUPER_ADMIN" || name === "admin";
+    });
+  };
+
+  const storeV2AuthTokens = (tokenData) => {
+    if (!tokenData?.accessToken) {
+      throw new Error("Access token unavailable");
+    }
+    localStorage.setItem("auth_scheme", "v2");
+    localStorage.setItem("access_token", tokenData.accessToken);
+    if (tokenData.refreshToken) {
+      localStorage.setItem("refresh_token", tokenData.refreshToken);
+    }
+    if (tokenData.sessionId) {
+      localStorage.setItem("session_id", tokenData.sessionId);
+    }
+    if (tokenData.expiresIn != null) {
+      localStorage.setItem("token_expires_in", String(tokenData.expiresIn));
+    }
+  };
+
+  const extractMeUser = (res) => {
+    const body = res?.data;
+    if (!body) return null;
+    if (body.data && (body.data.id || body.data.username)) return body.data;
+    if (body.id || body.username) return body;
+    if (body.user) return body.user;
+    return null;
+  };
+
+  const applyV2AuthSession = (userData) => {
+    if (!userData) {
+      throw new Error("User details unavailable");
+    }
+    const admin = isV2AdminUser(userData);
+    setIsAuthenticated(true);
+    setIsAdmin(admin);
+    setUserInfo(userData);
+    setUser(userData);
+  };
+
+  const hydrateUserFromToken = async (accessToken) => {
+    const res = await getAuthMe(accessToken);
+    const userData = extractMeUser(res);
+    if (!userData) {
+      throw new Error("User details unavailable");
+    }
+    applyV2AuthSession(userData);
+    return userData;
+  };
+
   useEffect(() => {
-    const checkAuth = async () => {
+    const hydrateSession = async () => {
+      const token = localStorage.getItem("access_token");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+
+      const ssoPending = new URLSearchParams(window.location.search).get(
+        "sso_pending"
+      );
+      if (ssoPending) {
+        setLoading(false);
+        return;
+      }
+
+      beginSessionHydration();
       try {
-        const hasToken = localStorage.getItem("access_token");
-        const storedUserInfo = localStorage.getItem("user_info");
-        const storedUserProfileRaw = localStorage.getItem('user_profile');
-        const storedUserProfile = storedUserProfileRaw
-          ? JSON.parse(storedUserProfileRaw)
-          : null;
-        const hasUserInfo = !!storedUserInfo;
-
-        if (hasToken && hasUserInfo) {
-          const parsed = JSON.parse(storedUserInfo);
-          setUser(parsed);
-          setUserInfo(parsed);
-          setIsAuthenticated(true);
-          setUserProfile(storedUserProfile)
-        } else if (hasToken) {
-          const ssoPending = new URLSearchParams(window.location.search).get(
-            "sso_pending"
-          );
-          if (ssoPending) {
-            // Browser SSO handshake is finishing; tokens/user_info are applied in App.js
-            return;
-          }
-          // Token exists but no user info – inconsistent; clear session (calls API once)
-          logout();
-        }
-        // If no token: already logged out, do not call logout() again (avoids multiple api/auth/logout)
+        await hydrateUserFromToken(token);
       } catch (error) {
-        console.error("Authentication check failed:", error);
-
-        // Invalid JSON or corrupted storage
-        localStorage.clear();
-        sessionStorage.clear();
-
-        clearInMemoryAuthState();
+        console.error("Session hydration failed:", error);
+        if (error?.response?.status === 401 || error?.response?.status === 403) {
+          clearPersistedAuthState();
+          clearInMemoryAuthState();
+        }
       } finally {
+        endSessionHydration();
         setLoading(false);
       }
     };
 
-    checkAuth();
+    hydrateSession();
   }, []);
 
   useEffect(() => {
@@ -1266,8 +1308,148 @@ export const UserProvider = ({ children }) => {
     setUserMappedProfile(data.user_profiles ?? null);
   };
 
+  // const login = async (
+  //   login,
+  //   password,
+  //   history,
+  //   setIsLoading,
+  //   setError,
+  //   captchaValue,
+  //   inputCaptcha,
+  //   captchaId,
+  //   localIP,
+  //   setErrorMessage,
+  //   totpCode,
+  //   useLdap,
+  //   ldapProviderId
+  // ) => {
+  //   setError(false);
+  //   setIsLoading(true);
+
+  //   if (!String(inputCaptcha || '').trim()) {
+  //     Swal.fire({
+  //       ...TOAST_ERROR_CONFIG,
+  //       icon: "error",
+  //       title: "Enter captcha value",
+  //       iconColor: "#ef4444",
+  //       color: "#1f2937",
+  //     });
+  //     setError(true);
+  //     setIsLoading(false);
+  //     return;
+  //   }
+
+  //   if (!login || !password) {
+  //     setIsAuthenticated(false);
+  //     setError(true);
+  //     setIsLoading(false);
+  //     return;
+  //   }
+  //   let res;
+  //   try {
+  //     const loginPayload = {
+  //       username: login,
+  //       password,
+  //       tenantSlug:'default',
+  //       captcha: String(inputCaptcha).trim(),
+  //       ...(captchaId ? { captchaId: String(captchaId).trim() } : {}),
+  //       ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
+  //     };
+  //     if (totpCode) {
+  //       res = enabled ? await pamUserLogin({ username: login, password, totpCode }, localIP) : await userLogin(loginPayload);
+  //     }
+  //     else {
+  //       res = enabled ? await pamUserLogin({ username: login, password }, localIP) : await userLogin(loginPayload);
+  //     }
+  //     setErrorMessage(res);
+  //     if ((!enabled && res.status !== 200) || (enabled && !res.data.authToken)) {
+  //       const error = new Error("Login failed");
+  //       error.response = res; // 🔥 keep backend response
+  //       throw error;
+  //     }
+
+  //     const { data } = res;
+
+  //     if (enabled) {
+  //       // --- PAM LOGIN ---
+  //       if (!data?.authToken) throw new Error("Auth token not found");
+
+  //       const pamUser = {
+  //         username: data.username,
+  //         roles: [],
+  //         iam_roles: ["tbpamadmin"], // so this condition becomes true
+  //       };
+
+
+  //       localStorage.setItem("access_token", data.authToken);
+  //       localStorage.setItem("user_info", JSON.stringify(pamUser));
+  //       localStorage.setItem("isAdmin", true);
+  //       localStorage.setItem("user_role", "tbpamadmin");
+  //       localStorage.setItem("mapped_profile", JSON.stringify(null));
+
+  //       // --- STATE UPDATES ---
+  //       setUser(pamUser);
+  //       setUserInfo(pamUser);
+  //       setIsAuthenticated(true);
+  //       setIsAdmin(true);
+
+  //       // --- REDIRECT ---
+  //       window.location.href = "/pam";
+  //       return; // stop further execution
+
+  //     }
+
+
+  //     if (!data?.user) {
+  //       if (data?.mfaEnrollmentRequired || data?.mfaRequired) {
+  //         const mfaErr = new Error('MFA_REQUIRED');
+  //         mfaErr.mfa = data;
+  //         setIsLoading(false);
+  //         throw mfaErr;
+  //       }
+  //       throw new Error('User details unavailable');
+  //     }
+
+  //     // --- TOKEN STORAGE ---
+  //     applyCyberSioLoginSession(data);
+  //     setIsLoading(false);
+
+  //     // redirectByTbiamRoles(data.user);
+
+  //   } catch (error) {
+  //     if (error?.message === 'MFA_REQUIRED' && error?.mfa) {
+  //       setIsLoading(false);
+  //       throw error;
+  //     }
+  //     const errData = error?.response?.data?.data;
+
+  //     // 🔥 Let UI handle TOTP modal
+  //     if (
+  //       errData?.translatableMessage?.key ===
+  //       "TOTP.INFO_ENROLL_REQUIRED"
+  //     ) {
+  //       setIsLoading(false)
+  //       throw error;
+  //     }
+  //     Swal.fire({
+  //       ...TOAST_ERROR_CONFIG,
+  //       icon: "error",
+  //       title:
+  //         error?.response?.data?.error?.message ||
+  //         error?.response?.data?.message ||
+  //         error?.response?.data?.data?.message ||
+  //         "Something went wrong!",
+  //     });
+
+  //     setError(true);
+  //     setIsLoading(false);
+
+  //     throw error;
+  //   }
+  // };
+
   const login = async (
-    login,
+    loginUsername,
     password,
     history,
     setIsLoading,
@@ -1284,7 +1466,7 @@ export const UserProvider = ({ children }) => {
     setError(false);
     setIsLoading(true);
 
-    if (!String(inputCaptcha || '').trim()) {
+    if (!String(inputCaptcha || "").trim()) {
       Swal.fire({
         ...TOAST_ERROR_CONFIG,
         icon: "error",
@@ -1297,97 +1479,103 @@ export const UserProvider = ({ children }) => {
       return;
     }
 
-    if (!login || !password) {
+    if (!loginUsername || !password) {
       setIsAuthenticated(false);
       setError(true);
       setIsLoading(false);
       return;
     }
-    let res;
+
     try {
+      let res;
       const loginPayload = {
-        username: login,
+        username: loginUsername,
         password,
+        tenantSlug: "default",
         captcha: String(inputCaptcha).trim(),
         ...(captchaId ? { captchaId: String(captchaId).trim() } : {}),
         ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
       };
-      if (totpCode) {
-        res = enabled ? await pamUserLogin({ username: login, password, totpCode }, localIP) : await userLogin(loginPayload);
-      }
-      else {
-        res = enabled ? await pamUserLogin({ username: login, password }, localIP) : await userLogin(loginPayload);
-      }
-      setErrorMessage(res);
-      if ((!enabled && res.status !== 200) || (enabled && !res.data.authToken)) {
-        const error = new Error("Login failed");
-        error.response = res; // 🔥 keep backend response
-        throw error;
-      }
-
-      const { data } = res;
 
       if (enabled) {
-        // --- PAM LOGIN ---
-        if (!data?.authToken) throw new Error("Auth token not found");
+        res = totpCode
+          ? await pamUserLogin(
+              { username: loginUsername, password, totpCode },
+              localIP
+            )
+          : await pamUserLogin({ username: loginUsername, password }, localIP);
+        setErrorMessage?.(res);
+        if (!res.data?.authToken) {
+          const error = new Error("Login failed");
+          error.response = res;
+          throw error;
+        }
 
         const pamUser = {
-          username: data.username,
+          username: res.data.username,
           roles: [],
-          iam_roles: ["tbpamadmin"], // so this condition becomes true
+          iam_roles: ["tbpamadmin"],
         };
 
-
-        localStorage.setItem("access_token", data.authToken);
+        localStorage.setItem("access_token", res.data.authToken);
         localStorage.setItem("user_info", JSON.stringify(pamUser));
-        localStorage.setItem("isAdmin", true);
+        localStorage.setItem("isAdmin", "true");
         localStorage.setItem("user_role", "tbpamadmin");
         localStorage.setItem("mapped_profile", JSON.stringify(null));
 
-        // --- STATE UPDATES ---
         setUser(pamUser);
         setUserInfo(pamUser);
         setIsAuthenticated(true);
         setIsAdmin(true);
-
-        // --- REDIRECT ---
+        setIsLoading(false);
         window.location.href = "/pam";
-        return; // stop further execution
-
+        return;
       }
 
+      res = await userLogin(loginPayload);
+      setErrorMessage?.(res);
 
-      if (!data?.user) {
-        if (data?.mfaEnrollmentRequired || data?.mfaRequired) {
-          const mfaErr = new Error('MFA_REQUIRED');
-          mfaErr.mfa = data;
-          setIsLoading(false);
-          throw mfaErr;
-        }
-        throw new Error('User details unavailable');
+      if (res.status !== 200 && res.status !== 201) {
+        const error = new Error("Login failed");
+        error.response = res;
+        throw error;
       }
 
-      // --- TOKEN STORAGE ---
-      applyCyberSioLoginSession(data);
+      const body = res.data;
+      if (body?.mfaEnrollmentRequired || body?.mfaRequired) {
+        const mfaErr = new Error("MFA_REQUIRED");
+        mfaErr.mfa = body;
+        setIsLoading(false);
+        throw mfaErr;
+      }
+
+      if (!body?.success || !body?.data?.accessToken) {
+        const error = new Error(body?.message || "Login failed");
+        error.response = res;
+        throw error;
+      }
+
+      storeV2AuthTokens(body.data);
+      beginSessionHydration();
+      try {
+        await hydrateUserFromToken(body.data.accessToken);
+      } finally {
+        endSessionHydration();
+      }
+      setError(null);
       setIsLoading(false);
-
-      // redirectByTbiamRoles(data.user);
-
     } catch (error) {
-      if (error?.message === 'MFA_REQUIRED' && error?.mfa) {
+      if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoading(false);
         throw error;
       }
-      const errData = error?.response?.data?.data;
 
-      // 🔥 Let UI handle TOTP modal
-      if (
-        errData?.translatableMessage?.key ===
-        "TOTP.INFO_ENROLL_REQUIRED"
-      ) {
-        setIsLoading(false)
+      const errData = error?.response?.data?.data;
+      if (errData?.translatableMessage?.key === "TOTP.INFO_ENROLL_REQUIRED") {
+        setIsLoading(false);
         throw error;
       }
+
       Swal.fire({
         ...TOAST_ERROR_CONFIG,
         icon: "error",
@@ -1395,12 +1583,14 @@ export const UserProvider = ({ children }) => {
           error?.response?.data?.error?.message ||
           error?.response?.data?.message ||
           error?.response?.data?.data?.message ||
+          error?.message ||
           "Something went wrong!",
+        iconColor: "#ef4444",
+        color: "#1f2937",
       });
 
       setError(true);
       setIsLoading(false);
-
       throw error;
     }
   };
@@ -1561,13 +1751,11 @@ export const UserProvider = ({ children }) => {
   };
 
   const signOut = async (history) => {
-    let userInfo = null;
-    try {
-      userInfo = JSON.parse(localStorage.getItem("user_info") || "null");
-    } catch {
-      userInfo = null;
-    }
-    const userId = userInfo ? userInfo?.user_details?.user_id : null;
+    const userId =
+      user_info?.id ??
+      user_info?.user_details?.user_id ??
+      user?.id ??
+      null;
     const configuration = await fetchConfiguration();
 
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");

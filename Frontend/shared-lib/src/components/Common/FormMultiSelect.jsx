@@ -272,9 +272,15 @@ export const MultiSelectWithApiSearch = React.forwardRef(
           const res = response?.data?.data;
           console.log("res" , res);
           
-          const mappedOptions = res.map(item => ({
-            label: item[optionLabel],
-            value: item[optionValue]
+          const mappedOptions = res.map((item) => ({
+            label:
+              item[optionLabel] ||
+              item.display_name ||
+              item.name ||
+              item.username ||
+              item.email ||
+              String(item[optionValue] ?? ""),
+            value: item[optionValue],
           }));
           setOptions(mappedOptions);
         } catch (error) {

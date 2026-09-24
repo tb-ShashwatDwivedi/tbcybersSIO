@@ -1,8 +1,13 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import logoImage from "../../../../public/images/logo.png";
 import { ArrowLeft, ChevronsUpDown, Command } from "lucide-react";
 import { useRealm } from "../../../context/RealmContext";
 import RealmSelector from "../RealmSelector";
+import { useUser } from "../contexts/UserContext";
+import {
+  canAccessNavItem,
+  getEffectivePermissions,
+} from "../../../helper/effectivePermissions";
 
 const Indent = ({ depth }) => {
   const depthToPadding = ["pl-2", "pl-4", "pl-6", "pl-8", "pl-10", "pl-12"];
@@ -10,22 +15,63 @@ const Indent = ({ depth }) => {
   return <span className={`inline-block ${cls}`} />;
 };
 
+function normalizeNavPath(path) {
+  if (!path) return "";
+  return String(path).replace(/\/+$/, "") || "/";
+}
+
+function collectNavItems(navigation) {
+  const items = [];
+  (navigation || []).forEach((entry) => {
+    if (entry.href) items.push(entry);
+    if (Array.isArray(entry.childList)) {
+      items.push(...collectNavItems(entry.childList));
+    }
+  });
+  return items;
+}
+
+function resolveActiveHref(navigation, currentPath) {
+  const path = normalizeNavPath(currentPath);
+  if (!path) return "";
+
+  let best = "";
+  collectNavItems(navigation).forEach((entry) => {
+    const href = normalizeNavPath(entry.href);
+    if (!href) return;
+    if (path === href || path.startsWith(`${href}/`)) {
+      if (href.length > best.length) best = href;
+    }
+  });
+  return best;
+}
+
 const SidebarItem = ({
   item,
   depth = 0,
   isCollapsed,
   onNavigate,
   currentPath,
+  activeHref = "",
   userRole = [],
+  userPermissions = [],
 }) => {
- 
   const hasChildren =
     Array.isArray(item.childList) && item.childList.length > 0;
-  const [open, setOpen] = useState(false);
+  const childActive =
+    hasChildren &&
+    item.childList.some((child) => normalizeNavPath(child.href) === activeHref);
+  const [open, setOpen] = useState(
+    () => Boolean(item.defaultOpen) || childActive
+  );
 
   useEffect(() => {
     if (isCollapsed) setOpen(false);
   }, [isCollapsed]);
+
+  useEffect(() => {
+    if (childActive) setOpen(true);
+  }, [childActive]);
 
   if (hasChildren || item.keyparameter) {
     // console.log("this is the item ", item.name)
@@ -60,13 +106,7 @@ const SidebarItem = ({
         <div className={`${open ? "block" : "hidden"}`}>
           {Array.isArray(item.childList) &&
             item.childList
-              .filter(
-                (child) =>
-                  !child.roles ||
-                  child.roles.some(
-                    (role) => userRole && userRole.includes(role)
-                  )
-              )
+              .filter((child) => canAccessNavItem(child, userRole, userPermissions))
               .map((child, idx) => (
                 <SidebarItem
                   // eslint-disable-next-line react/no-array-index-key
@@ -76,7 +116,9 @@ const SidebarItem = ({
                   depth={depth + 1}
                   onNavigate={onNavigate}
                   currentPath={currentPath}
+                  activeHref={activeHref}
                   userRole={userRole}
+                  userPermissions={userPermissions}
                 />
               ))}
         </div>
@@ -84,7 +126,7 @@ const SidebarItem = ({
     );
   }
 
-  const isActive = currentPath === item.href;
+  const isActive = normalizeNavPath(item.href) === activeHref;
   const handleClick = (e) => {
     e.preventDefault();
     if (onNavigate) onNavigate(item.href);
@@ -142,6 +184,15 @@ export default function Sidebar({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [addTeamOpen, setAddTeamOpen] = useState(false);
   const { realm, setRealm } = useRealm();
+  const { user, user_info } = useUser();
+  const userPermissions = useMemo(
+    () => getEffectivePermissions(user || user_info),
+    [user, user_info]
+  );
+  const activeHref = useMemo(
+    () => resolveActiveHref(navigation, currentPath),
+    [navigation, currentPath]
+  );
   const addTeamRef = useRef(null);
   const toggleSidebar = () => setIsCollapsed(!isCollapsed);
   const showBackButton = window.location.pathname !== "/cybersio";
@@ -333,23 +384,32 @@ export default function Sidebar({
         )}
 
         {navigation.map((item) => {
-          const hasAccess =
-            !item.roles ||
-            item.roles.length === 0 ||
-            item?.roles?.some((role) => userRole.includes(role));
+          const visibleItem = Array.isArray(item.childList)
+            ? {
+                ...item,
+                childList: item.childList.filter((child) =>
+                  canAccessNavItem(child, userRole, userPermissions)
+                ),
+              }
+            : item;
+
+          if (visibleItem.childList && !visibleItem.childList.length) return null;
+          if (!visibleItem.childList && !canAccessNavItem(visibleItem, userRole, userPermissions)) {
+            return null;
+          }
 
           return (
-            hasAccess && (
-              <SidebarItem
-                key={item.id || item.keyparameter}
-                item={item}
-                depth={0}
-                isCollapsed={isCollapsed}
-                onNavigate={handleNavigate}
-                currentPath={currentPath}
-                userRole={userRole}
-              />
-            )
+            <SidebarItem
+              key={item.id || item.keyparameter}
+              item={visibleItem}
+              depth={0}
+              isCollapsed={isCollapsed}
+              onNavigate={handleNavigate}
+              currentPath={currentPath}
+              activeHref={activeHref}
+              userRole={userRole}
+              userPermissions={userPermissions}
+            />
           );
         })}
       </nav>

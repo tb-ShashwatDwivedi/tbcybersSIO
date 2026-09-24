@@ -155,6 +155,17 @@ export {
 } from "./helper/apiInterceptor";
 export { default as api } from "./helper/apiInterceptor";
 export { handleOfflineCSVDownload } from "./helper/downloadCsv";
+export {
+  getEffectivePermissions,
+  hasAnyPermission,
+  hasProductPermission,
+  getProductsFromEffectivePermissions,
+  canAccessNavItem,
+  filterNavigation,
+  hasUserSettingsAccess,
+  hasUserRelatedPermission,
+  normalizeRoleNames,
+} from "./helper/effectivePermissions";
 export { default as handleCSVDownload } from "./helper/downloadCsv";
 export { default as fetchSwitchGroups } from "./helper/fetchSwitchGroups";
 export { fetchUserRoles } from "./helper/fetchUserRoles";
@@ -212,6 +223,7 @@ export {
   collectProfileProductKeys,
   collectModuleProductKeys,
   userProfileHasAiSoc,
+  userHasAiSocAccess,
   userProfileHasOnlyAiSoc,
   getCyberSioLandingPath,
   getCyberSioLandingPathFromProfile,

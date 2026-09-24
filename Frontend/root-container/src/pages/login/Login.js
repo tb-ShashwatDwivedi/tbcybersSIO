@@ -399,7 +399,7 @@ function Login(props) {
       return;
     }
     try {
-      console.log(hideQr)
+    
       await login(
         loginValue,
         passwordValue,
