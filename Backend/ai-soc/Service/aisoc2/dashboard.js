@@ -1,12 +1,29 @@
 const os = require("./os");
-const { MODULES, rangeToGte, intervalForRange } = require("./modules");
+const { MODULES, MODULE_BY_ID, rangeToGte, intervalForRange } = require("./modules");
 const { isJunkEntity, explainHowFired, incidentScore } = require("./summary");
 const { det: df, er: ef, inc: inf, term, terms } = require("./fields");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
 const { reviewableDetectionMustNot } = require("./alertFilters");
 
+function reviewableDetectionsQuery(timeQuery) {
+  return { bool: { must: [timeQuery], must_not: reviewableDetectionMustNot() } };
+}
+
 function bucketCount(b) {
   return Number(b?.doc_count) || 0;
+}
+
+function severityCountsFromTerms(agg) {
+  const out = { critical: 0, high: 0, medium: 0, low: 0 };
+  for (const b of agg?.buckets || []) {
+    const k = String(b.key || "").toLowerCase();
+    const n = bucketCount(b);
+    if (k === "critical") out.critical += n;
+    else if (k === "high") out.high += n;
+    else if (k === "medium") out.medium += n;
+    else if (k === "low" || k === "informational" || k === "info") out.low += n;
+  }
+  return out;
 }
 
 function termsMap(agg) {
@@ -85,6 +102,7 @@ function isFixtureEntity(value) {
     s.startsWith("dummy.") ||
     s.startsWith("dummy-") ||
     s.startsWith("raritytest_") ||
+    s.startsWith("catalogqa_") ||
     s.endsWith(".corp.local")
   );
 }
@@ -123,6 +141,8 @@ function fixtureMustNot() {
   ];
 }
 
+const TOP_ENTITY_MIN_SCORE = Number(process.env.TOP_ENTITY_MIN_SCORE) || 1;
+
 const HOST_RISK_SOURCE = [
   "entity_value",
   "risk_score",
@@ -136,6 +156,10 @@ const HOST_RISK_SOURCE = [
   "first_seen",
   "last_seen",
 ];
+
+function topEntityScoreFilter() {
+  return { range: { risk_score: { gte: TOP_ENTITY_MIN_SCORE } } };
+}
 
 function filterHostRiskHits(hits) {
   return hits
@@ -186,6 +210,25 @@ function preferEntityRiskScore(entityScore, liveScore) {
   const live = Number(liveScore) || 0;
   if (er > 0) return er;
   return live;
+}
+
+/** Panel score from entity-risk only. Detection max (~74.5) is shared across busy users — never use it here. */
+function topUserPanelScore(entityRiskRow, windowRow) {
+  const er = Number(entityRiskRow?.risk_score) || 0;
+  if (er > 0) {
+    const detN = Math.max(
+      Number(entityRiskRow.detection_count) || 0,
+      Number(windowRow?.detection_count) || 0
+    );
+    const sigN = Math.max(
+      (entityRiskRow.detectors_triggered || []).length,
+      (windowRow?.detectors_triggered || []).length
+    );
+    const bump = Math.min(0.25, detN * 0.008 + sigN * 0.012);
+    return Math.round((er + bump) * 100) / 100;
+  }
+  const fallback = Number(windowRow?.window_score) || 0;
+  return Math.round(fallback * 10) / 10;
 }
 
 /** Per-host max score + top detector names from detections in the dashboard window. */
@@ -243,16 +286,327 @@ async function hostDetectionSummary(timeQuery, hostNames) {
   return out;
 }
 
-/** When entity-risk last_seen has no hostname hosts, rank hosts seen in feature logs for the window. */
-async function fallbackActiveHosts(timeQuery) {
-  const resp = await os.search(os.INDICES.features, {
+/** Top users for the selected dashboard window — detections index only. */
+async function userDetectionWindowRank(timeQuery, limit = 200) {
+  const resp = await os.search(os.INDICES.detections, {
     size: 0,
-    query: { bool: { must: [timeQuery], must_not: fixtureMustNot() } },
+    query: {
+      bool: {
+        must: [timeQuery, term(df, "entity_type", "user")],
+        must_not: fixtureMustNot(),
+      },
+    },
+    aggs: {
+      user_count: { cardinality: { field: df("entity_value"), precision_threshold: 40000 } },
+      users: {
+        terms: { field: df("entity_value"), size: limit, order: { max_score: "desc" } },
+        aggs: {
+          max_score: { max: { field: df("score") } },
+          detectors: { terms: { field: df("detector_name"), size: 8 } },
+          modules: { terms: { field: df("module"), size: 5 } },
+          sample: {
+            top_hits: {
+              size: 1,
+              sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+              _source: [
+                "score",
+                "raw_score",
+                "detector_score",
+                "confidence_score",
+                "volume_score_capped",
+                "adaptive_profile",
+                "evidence",
+              ],
+            },
+          },
+        },
+      },
+    },
+  });
+  const rows = [];
+  for (const b of resp.aggregations?.users?.buckets || []) {
+    const name = String(b.key || "").trim();
+    if (!name) continue;
+    const hit = b.sample?.hits?.hits?.[0]?._source;
+    const windowScore = hit ? effectiveDetectionScore(hit) : Number(b.max_score?.value) || 0;
+    if (windowScore <= 0) continue;
+    rows.push({
+      entity_value: name,
+      window_score: Math.round(windowScore * 10) / 10,
+      detection_count: bucketCount(b),
+      detectors_triggered: (b.detectors?.buckets || []).map((x) => x.key).filter(Boolean),
+      modules: (b.modules?.buckets || []).map((x) => x.key).filter(Boolean),
+    });
+  }
+  const total = Number(resp.aggregations?.user_count?.value);
+  return {
+    rows,
+    total: Number.isFinite(total) && total >= 0 ? total : rows.length,
+  };
+}
+
+/** Top IPs for the dashboard window — detections index (entity-risk often has no IP docs). */
+async function ipDetectionWindowRank(timeQuery, limit = 40) {
+  const resp = await os.search(os.INDICES.detections, {
+    size: 0,
+    query: {
+      bool: {
+        must: [timeQuery, terms(df, "entity_type", ["source_ip", "destination_ip", "ip", "host_ip"])],
+        must_not: fixtureMustNot(),
+      },
+    },
+    aggs: {
+      ip_count: { cardinality: { field: df("entity_value"), precision_threshold: 40000 } },
+      ips: {
+        terms: { field: df("entity_value"), size: limit, order: { max_score: "desc" } },
+        aggs: {
+          max_score: { max: { field: df("score") } },
+          detectors: { terms: { field: df("detector_name"), size: 8 } },
+          modules: { terms: { field: df("module"), size: 5 } },
+          types: { terms: { field: df("entity_type"), size: 3 } },
+          sample: {
+            top_hits: {
+              size: 1,
+              sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+              _source: [
+                "score",
+                "raw_score",
+                "detector_score",
+                "confidence_score",
+                "volume_score_capped",
+                "adaptive_profile",
+                "evidence",
+                "entity_type",
+              ],
+            },
+          },
+        },
+      },
+    },
+  });
+  const rows = [];
+  for (const b of resp.aggregations?.ips?.buckets || []) {
+    const ip = String(b.key || "").trim();
+    if (!ip || !isIpLike(ip) || isJunkEntity(ip) || isFixtureEntity(ip)) continue;
+    const hit = b.sample?.hits?.hits?.[0]?._source;
+    const windowScore = hit ? effectiveDetectionScore(hit) : Number(b.max_score?.value) || 0;
+    if (windowScore <= 0) continue;
+    const et = (b.types?.buckets?.[0]?.key || hit?.entity_type || "source_ip").toString();
+    rows.push({
+      entity_value: ip,
+      entity_type: et,
+      window_score: Math.round(windowScore * 10) / 10,
+      detection_count: bucketCount(b),
+      detectors_triggered: (b.detectors?.buckets || []).map((x) => x.key).filter(Boolean),
+      modules: (b.modules?.buckets || []).map((x) => x.key).filter(Boolean),
+    });
+  }
+  const total = Number(resp.aggregations?.ip_count?.value);
+  return {
+    rows,
+    total: Number.isFinite(total) && total >= 0 ? total : rows.length,
+  };
+}
+
+/** Entity-risk rows for users seen in the detection window (not only top-40 global). */
+async function loadEntityRiskForUsers(names) {
+  const uniq = [...new Set((names || []).map((n) => String(n).trim()).filter(Boolean))];
+  if (!uniq.length) return new Map();
+  const resp = await os.search(os.INDICES.entityRisk, {
+    size: Math.min(uniq.length, 200),
+    query: {
+      bool: {
+        must: [term(ef, "entity_type", "user"), terms(ef, "entity_value", uniq)],
+        must_not: fixtureMustNot(),
+      },
+    },
+    _source: [
+      "entity_value",
+      "risk_score",
+      "risk_level",
+      "detection_count",
+      "detector_count",
+      "modules",
+      "detectors_triggered",
+      "entity_class",
+      "explanation",
+      "first_seen",
+      "last_seen",
+    ],
+  });
+  return new Map(
+    os.sourceHits(resp).filter((u) => u.entity_value).map((u) => [u.entity_value, u])
+  );
+}
+
+function bruteForceDetectionBool(timeQuery) {
+  return {
+    bool: {
+      must: [timeQuery],
+      must_not: fixtureMustNot(),
+      should: [
+        { term: { "evidence.mitre_technique.keyword": "T1110" } },
+        { wildcard: { [df("detector_name")]: "*login_failure*" } },
+        { wildcard: { [df("detector_name")]: "*auth_failure*" } },
+        { wildcard: { [df("detector_name")]: "*brute*" } },
+      ],
+      minimum_should_match: 1,
+    },
+  };
+}
+
+/** MITRE T1110 / login-failure brute-force detections for KPI #14 + detail panel. */
+async function loadBruteForcePanel(timeQuery, limit = 8) {
+  const query = bruteForceDetectionBool(timeQuery);
+  const [listResp, countResp] = await Promise.all([
+    os.search(os.INDICES.detections, {
+      size: limit,
+      query,
+      sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+      _source: [
+        "@timestamp",
+        "event_time",
+        "title",
+        "detector_name",
+        "severity",
+        "entity_value",
+        "entity_type",
+        "module",
+      ],
+    }),
+    os.search(os.INDICES.detections, { size: 0, track_total_hits: true, query }),
+  ]);
+  const items = os
+    .sourceHits(listResp)
+    .filter((d) => d.entity_value && !isJunkEntity(d.entity_value) && !isFixtureEntity(d.entity_value))
+    .map((d) => ({
+      id: d.id,
+      time: d.event_time || d["@timestamp"],
+      event: d.title || `${d.detector_name || "Brute force"} · ${d.entity_value || ""}`.trim(),
+      severity: d.severity || "medium",
+      module: d.module,
+      entity_value: d.entity_value,
+      entity_type: d.entity_type,
+      detector_name: d.detector_name,
+    }));
+  return { total: os.hitsTotal(countResp), items };
+}
+
+function privilegeEscalationBool(timeQuery) {
+  return {
+    bool: {
+      must: [timeQuery],
+      must_not: fixtureMustNot(),
+      should: [
+        { term: { "evidence.mitre_technique.keyword": "T1548" } },
+        { wildcard: { [df("detector_name")]: "*privilege*" } },
+        { wildcard: { [df("detector_name")]: "*peer_privilege*" } },
+      ],
+      minimum_should_match: 1,
+    },
+  };
+}
+
+/** T1548 / privilege-abuse detections for KPI #15 + detail panel. */
+async function loadPrivilegeEscalationPanel(timeQuery, limit = 8) {
+  const query = privilegeEscalationBool(timeQuery);
+  const [listResp, countResp] = await Promise.all([
+    os.search(os.INDICES.detections, {
+      size: limit,
+      query,
+      sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+      _source: [
+        "@timestamp",
+        "event_time",
+        "title",
+        "detector_name",
+        "severity",
+        "entity_value",
+        "entity_type",
+        "module",
+      ],
+    }),
+    os.search(os.INDICES.detections, { size: 0, track_total_hits: true, query }),
+  ]);
+  const items = os
+    .sourceHits(listResp)
+    .filter((d) => d.entity_value && !isJunkEntity(d.entity_value) && !isFixtureEntity(d.entity_value))
+    .map((d) => ({
+      id: d.id,
+      time: d.event_time || d["@timestamp"],
+      event: d.title || `${d.detector_name || "Privilege abuse"} · ${d.entity_value || ""}`.trim(),
+      severity: d.severity || "medium",
+      module: d.module,
+      entity_value: d.entity_value,
+      entity_type: d.entity_type,
+      detector_name: d.detector_name,
+    }));
+  return { total: os.hitsTotal(countResp), items };
+}
+
+/** High/critical event_rarity detections for KPI #13 + detail panel (not incident timeline). */
+async function loadHighRiskRareEvents(timeQuery, limit = 12) {
+  const resp = await os.search(os.INDICES.detections, {
+    size: limit,
+    query: {
+      bool: {
+        must: [
+          timeQuery,
+          term(df, "module", "event_rarity"),
+          terms(df, "severity", ["high", "critical"]),
+        ],
+        must_not: fixtureMustNot(),
+      },
+    },
+    sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+    _source: [
+      "@timestamp",
+      "event_time",
+      "title",
+      "detector_name",
+      "severity",
+      "entity_value",
+      "entity_type",
+      "module",
+    ],
+  });
+  return os
+    .sourceHits(resp)
+    .filter((d) => d.entity_value && !isJunkEntity(d.entity_value) && !isFixtureEntity(d.entity_value))
+    .map((d) => ({
+      id: d.id,
+      time: d.event_time || d["@timestamp"],
+      event:
+        d.title ||
+        `${d.detector_name || "Rare event"}${d.entity_value ? ` · ${d.entity_value}` : ""}`.trim(),
+      severity: d.severity || "high",
+      module: d.module,
+      entity_value: d.entity_value,
+      detector_name: d.detector_name,
+    }));
+}
+
+/** Hosts with detections in the window when entity-risk host list is thin. */
+async function fallbackActiveHosts(timeQuery) {
+  const resp = await os.search(os.INDICES.detections, {
+    size: 0,
+    query: {
+      bool: {
+        must: [timeQuery, term(df, "entity_type", "host")],
+        must_not: fixtureMustNot(),
+      },
+    },
     aggs: {
       hosts: {
-        terms: { field: "host.name", size: 20 },
+        terms: { field: df("entity_value"), size: 20, order: { max_score: "desc" } },
         aggs: {
-          ip: { terms: { field: "host.ip", size: 1 } },
+          max_score: { max: { field: df("score") } },
+          sample: {
+            top_hits: {
+              size: 1,
+              _source: ["evidence", "host"],
+            },
+          },
         },
       },
     },
@@ -263,9 +617,18 @@ async function fallbackActiveHosts(timeQuery) {
   if (!buckets.length) return [];
 
   const names = buckets.map((b) => b.key);
-  const ipByName = Object.fromEntries(
-    buckets.map((b) => [b.key, b.ip?.buckets?.[0]?.key || ""]).filter(([, ip]) => ip)
-  );
+  const ipByName = {};
+  for (const b of buckets) {
+    const src = b.sample?.hits?.hits?.[0]?._source;
+    const ev = src?.evidence || {};
+    const ip =
+      ev.host_ip ||
+      ev.source_ip ||
+      src?.host?.ip ||
+      (typeof src?.host === "string" ? src.host : "") ||
+      "";
+    if (ip) ipByName[b.key] = String(ip);
+  }
   const [erResp, detSummary] = await Promise.all([
     os.search(os.INDICES.entityRisk, {
       size: names.length,
@@ -312,8 +675,21 @@ async function fallbackActiveHosts(timeQuery) {
     .slice(0, 10);
 }
 
+function incidentFixtureMustNot() {
+  const f = inf("entity_value");
+  return [
+    { prefix: { [f]: "smoke." } },
+    { prefix: { [f]: "dummy." } },
+    { prefix: { [f]: "DUMMY-" } },
+    { prefix: { [f]: "dummy-" } },
+    { prefix: { [f]: "raritytest_" } },
+    { prefix: { [f]: "catalogqa_" } },
+    { wildcard: { [f]: "*.corp.local" } },
+  ];
+}
+
 function liveIncidentQuery(...must) {
-  return { bool: { must: must.filter(Boolean), must_not: fixtureMustNot() } };
+  return { bool: { must: must.filter(Boolean), must_not: incidentFixtureMustNot() } };
 }
 
 /** Open/active incidents: match create time OR last activity in the selected range. */
@@ -365,6 +741,29 @@ function rollupMitreFromAgg(agg) {
     });
   }
   return out.sort((a, b) => b.count - a.count).slice(0, 8);
+}
+
+/** Tactic bars + drill IDs — all technique buckets in agg (not top-8 slice). */
+function rollupMitreByTactic(techniquesAgg) {
+  const byTactic = {};
+  for (const b of techniquesAgg?.buckets || []) {
+    const id = String(b.key || "").trim();
+    if (!id) continue;
+    const tactic = String(b.tactic?.buckets?.[0]?.key || "unknown").trim();
+    const n = bucketCount(b);
+    if (!byTactic[tactic]) byTactic[tactic] = { count: 0, techniques: new Set() };
+    byTactic[tactic].count += n;
+    byTactic[tactic].techniques.add(id);
+  }
+  return Object.entries(byTactic)
+    .map(([name, v]) => ({
+      name,
+      count: v.count,
+      techniqueCount: v.techniques.size,
+      techniqueIds: [...v.techniques],
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12);
 }
 
 function rollupMitre(hits) {
@@ -426,41 +825,170 @@ async function safe(label, fn, fallback) {
   }
 }
 
-async function getDashboard(range = "24h") {
+function kpiIdBaseForModule(moduleIndex) {
+  return 1 + MODULES.slice(0, moduleIndex).reduce((s, m) => s + m.kpis.length, 0);
+}
+
+function buildDashboardKpis(aggs, onlyModuleId = null) {
+  const { detAgg, incidents, baselines, peerGroups, reviewsAgg, riskWin, activeForCards } = aggs;
+  const detByModule = termsMap(detAgg.aggregations?.modules);
+  const reviewByModule = termsMap(reviewsAgg.aggregations?.modules);
+  const incidentByModule = termsMap(incidents.aggregations?.modules);
+  const riskByModule = termsMap(riskWin.aggregations?.modules);
+  const baselineTypes = termsMap(baselines.aggregations?.types);
+  const coreBaselined =
+    bucketCount(baselineTypes.user) +
+    bucketCount(baselineTypes.host) +
+    bucketCount(baselineTypes.application);
+  const peersRaw = os.sourceHits(peerGroups);
+  const peers = peersRaw
+    .map((src) => {
+      const members = (Array.isArray(src.members) ? src.members : [])
+        .map((m) => String(m || "").trim())
+        .filter((m) => m && !isFixtureEntity(m));
+      const outlierSet = new Set(
+        (Array.isArray(src.outlier_members) ? src.outlier_members : [])
+          .map((m) => String(m || "").trim())
+          .filter((m) => m && !isFixtureEntity(m))
+      );
+      const outliers = members.filter((m) => outlierSet.has(m));
+      if (!members.length) return null;
+      return {
+        ...src,
+        member_count: members.length,
+        outlier_count: outliers.length,
+        members,
+        outlier_members: outliers,
+      };
+    })
+    .filter(Boolean);
+
+  const modStats = MODULES.map((mod) => {
+    const b = detByModule[mod.id];
+    const rb = riskByModule[mod.id];
+    const dets = bucketCount(b);
+    const riskUnique = Number(rb?.unique_signals?.value) || 0;
+    const preferRisk = riskUnique > dets;
+    const activeDets = Math.max(dets, riskUnique);
+    return {
+      mod,
+      dets,
+      preferRisk,
+      activeDets,
+      entities: preferRisk
+        ? Number(rb?.entities?.value) || Number(b?.entities?.value) || 0
+        : Number(b?.entities?.value) || Number(rb?.entities?.value) || 0,
+      highSev: bucketCount(b?.high_sev),
+      highConf: bucketCount(b?.high_conf),
+      riskHigh: Number(rb?.high?.unique?.value) || bucketCount(rb?.high),
+      riskHighConf: Number(rb?.high_conf?.unique?.value) || bucketCount(rb?.high_conf),
+      trend: pickTrend(sparkFromHistogram(b?.timeline), sparkFromHistogram(rb?.timeline)),
+    };
+  });
+  const totalActive = modStats.reduce((s, m) => s + m.activeDets, 0);
+
+  const kpis = [];
+  for (let mi = 0; mi < MODULES.length; mi++) {
+    const mod = MODULES[mi];
+    if (onlyModuleId && mod.id !== onlyModuleId) continue;
+    const st = modStats[mi];
+    const {
+      dets,
+      preferRisk,
+      activeDets,
+      entities,
+      highSev,
+      highConf,
+      riskHigh,
+      riskHighConf,
+      trend,
+    } = st;
+    const change = changePercent(trend);
+    const incidentsN = bucketCount(incidentByModule[mod.id]);
+    const reviewsB = reviewByModule[mod.id];
+    const reviewTotal = bucketCount(reviewsB);
+    const verdicts = termsMap(reviewsB?.verdicts);
+    const tpN = bucketCount(verdicts.tp) + bucketCount(verdicts.true_positive);
+    const unreviewed = Math.max(0, activeDets - reviewTotal);
+
+    let rate;
+    if (mod.id === "peer_group_analysis") {
+      rate = peerOutlierRate(peers);
+    } else if (mod.id === "behavior_analysis" && coreBaselined > 0 && entities > 0) {
+      rate = Math.round((entities / coreBaselined) * 1000) / 10;
+    } else if (totalActive > 0) {
+      rate = Math.round((activeDets / totalActive) * 1000) / 10;
+    } else if (activeDets > 0) {
+      rate = clampPct(activeDets);
+    } else {
+      rate = 0;
+    }
+
+    let highRiskCount;
+    if (mod.id === "string_comparators") {
+      const fromRisk = preferRisk ? riskHighConf : dets > 0 ? highConf : riskHighConf;
+      highRiskCount = Math.max(Number(fromRisk) || 0, Number(highConf) || 0, Number(riskHighConf) || 0);
+    } else if (mod.id === "peer_group_analysis") {
+      highRiskCount = peerHighRiskCount(peers, riskHigh);
+    } else {
+      const fromRisk = preferRisk ? riskHigh : dets > 0 ? highSev : riskHigh;
+      highRiskCount = Math.max(Number(fromRisk) || 0, Number(highSev) || 0, Number(riskHigh) || 0);
+    }
+
+    let conversion;
+    if (["string_comparators", "peer_group_analysis", "event_rarity", "algo_generated_domain"].includes(mod.id)) {
+      conversion = reviewTotal > 0 ? Math.round((tpN / reviewTotal) * 1000) / 10 : 0;
+    } else {
+      conversion = activeDets
+        ? Math.min(100, Math.round((incidentsN / activeDets) * 1000) / 10)
+        : 0;
+    }
+
+    const values = {
+      rate: clampPct(rate),
+      highRisk: Math.max(0, Math.round(Number(highRiskCount) || 0)),
+      conversion: clampPct(conversion),
+    };
+    let kpiId = kpiIdBaseForModule(mi);
+    for (const spec of mod.kpis) {
+      const isCounter = spec.widget === "counter";
+      const value = isCounter ? values[spec.key] || 0 : values[spec.key] || 0;
+      const unit = isCounter ? "" : "%";
+      const target = isCounter ? spec.target : Math.min(spec.target, 100);
+      kpis.push({
+        id: kpiId++,
+        name: spec.name,
+        category: mod.category,
+        module: mod.id,
+        widget: spec.widget,
+        statusColor: mod.statusColor,
+        value,
+        unit,
+        target,
+        trend,
+        trendDirection: trendDirection(change, spec.widget),
+        changePercent: clampChange(change),
+        status: kpiStatus(spec.widget, value, target),
+        unreviewed,
+        detectionCount: activeDets,
+        kpiKey: spec.key,
+      });
+    }
+  }
+  return { kpis };
+}
+
+async function loadKpiContext(range) {
   const gte = rangeToGte(range);
   const interval = intervalForRange(range);
   const timeQuery = { range: { "@timestamp": { gte, lte: "now" } } };
-  const lastSeenQuery = { range: { last_seen: { gte, lte: "now" } } };
   const incidentWindowQuery = incidentInWindowQuery(gte);
   const emptySearch = { hits: { total: 0, hits: [] }, aggregations: {} };
-  const emptyCount = { count: 0 };
 
-  const [
-    detAgg,
-    entityRisk,
-    topUsers,
-    topHosts,
-    topIps,
-    incidents,
-    incidentTrend,
-    baselines,
-    peerGroups,
-    featuresWin,
-    featuresMinute,
-    hostsCard,
-    reviewsAgg,
-    heatmap,
-    timeline,
-    lastFeature,
-    mitre,
-    riskWin,
-    featureTrend,
-    highIncTrend,
-    topIncidents,
-  ] = await Promise.all([
+  const [detAgg, incidents, baselines, peerGroups, reviewsAgg, riskWin] = await Promise.all([
     os.search(os.INDICES.detections, {
       size: 0,
-      query: timeQuery,
+      query: reviewableDetectionsQuery(timeQuery),
       aggs: {
         modules: {
           terms: { field: df("module"), size: 20 },
@@ -473,7 +1001,170 @@ async function getDashboard(range = "24h") {
         },
       },
     }),
-    os.search(os.INDICES.entityRisk, {
+    os.search(os.INDICES.incidents, {
+      size: 0,
+      query: liveIncidentQuery(incidentWindowQuery),
+      aggs: {
+        modules: { terms: { field: inf("modules"), size: 20 } },
+      },
+    }),
+    os.search(os.INDICES.baselines, {
+      size: 0,
+      aggs: {
+        types: { terms: { field: "entity_type", size: 30 } },
+      },
+    }),
+    os.search(os.INDICES.peerGroups, {
+      size: 50,
+      _source: [
+        "group_label",
+        "group_type",
+        "member_count",
+        "outlier_count",
+        "outlier_members",
+        "members",
+        "peer_group_risk_score",
+        "peer_group_risk_level",
+      ],
+    }),
+    safe("reviews", () =>
+      os.search(os.INDICES.reviews, {
+        size: 0,
+        query: timeQuery,
+        aggs: {
+          modules: {
+            terms: { field: "module", size: 20 },
+            aggs: {
+              verdicts: { terms: { field: "verdict", size: 10 } },
+            },
+          },
+        },
+      }),
+      emptySearch
+    ),
+    safe(
+      "risk",
+      () =>
+        os.search(os.INDICES.risk, {
+          size: 0,
+          query: timeQuery,
+          aggs: {
+            modules: {
+              terms: { field: "module", size: 20 },
+              aggs: {
+                high: {
+                  filter: { terms: { risk_level: ["high", "critical"] } },
+                  aggs: {
+                    unique: { cardinality: { field: "source_detection_id", precision_threshold: 400 } },
+                  },
+                },
+                high_conf: {
+                  filter: { range: { confidence_score: { gte: 80 } } },
+                  aggs: {
+                    unique: { cardinality: { field: "source_detection_id", precision_threshold: 400 } },
+                  },
+                },
+                unique_signals: { cardinality: { field: "source_detection_id", precision_threshold: 400 } },
+                entities: { cardinality: { field: "entity_value", precision_threshold: 400 } },
+                timeline: dateHist(interval, gte),
+              },
+            },
+          },
+        }),
+      emptySearch
+    ),
+  ]);
+
+  const activeForCards = await loadActiveEntitySets(range);
+  return {
+    range,
+    generatedAt: new Date().toISOString(),
+    detAgg,
+    incidents,
+    baselines,
+    peerGroups,
+    reviewsAgg,
+    riskWin,
+    activeForCards,
+  };
+}
+
+async function getDashboardKpisList(range) {
+  const ctx = await loadKpiContext(range);
+  const { kpis } = buildDashboardKpis(ctx);
+  return { range, generatedAt: ctx.generatedAt, kpis };
+}
+
+async function getDashboardModuleKpis(range, moduleId) {
+  if (!MODULE_BY_ID[moduleId]) {
+    const err = new Error(`Unknown KPI module: ${moduleId}`);
+    err.status = 400;
+    throw err;
+  }
+  const ctx = await loadKpiContext(range);
+  const { kpis } = buildDashboardKpis(ctx, moduleId);
+  return { range, generatedAt: ctx.generatedAt, module: moduleId, kpis };
+}
+
+async function getDashboard(range = "24h", part = "full") {
+  const gte = rangeToGte(range);
+  const interval = intervalForRange(range);
+  const timeQuery = { range: { "@timestamp": { gte, lte: "now" } } };
+  const lastSeenQuery = { range: { last_seen: { gte, lte: "now" } } };
+  const incidentWindowQuery = incidentInWindowQuery(gte);
+  const emptySearch = { hits: { total: 0, hits: [] }, aggregations: {} };
+  const emptyCount = { count: 0 };
+  const needSummary = part === "full" || part === "summary";
+  const needKpi = part === "full";
+  const needPanel = part === "full" || part === "panels";
+  const fetch = (enabled, factory, empty = emptySearch) => (enabled ? factory() : Promise.resolve(empty));
+  const fetchCount = (enabled, factory) => (enabled ? factory() : Promise.resolve(emptyCount));
+
+  const [
+    detAgg,
+    entityRisk,
+    topUsers,
+    topHosts,
+    topIps,
+    incidents,
+    incidentTrend,
+    baselines,
+    peerGroups,
+    detectionsMinute,
+    hostsCard,
+    reviewsAgg,
+    heatmap,
+    timeline,
+    lastDetection,
+    mitre,
+    riskWin,
+    highIncTrend,
+    topIncidents,
+  ] = await Promise.all([
+    fetch(needSummary || needKpi || needPanel, () =>
+      os.search(os.INDICES.detections, {
+      size: 0,
+      query: reviewableDetectionsQuery(timeQuery),
+      aggs: {
+        timeline: dateHist(interval, gte),
+        severity_breakdown: { terms: { field: df("severity"), size: 10 } },
+        critical_sev: {
+          filter: term(df, "severity", "critical"),
+          aggs: { timeline: dateHist(interval, gte) },
+        },
+        modules: {
+          terms: { field: df("module"), size: 20 },
+          aggs: {
+            entities: { cardinality: { field: df("entity_value") } },
+            high_sev: { filter: terms(df, "severity", ["high", "critical"]) },
+            high_conf: { filter: { range: { confidence_score: { gte: 80 } } } },
+            timeline: dateHist(interval, gte),
+          },
+        },
+      },
+    })),
+    fetch(needSummary || needKpi, () =>
+      os.search(os.INDICES.entityRisk, {
       size: 0,
       query: lastSeenQuery,
       aggs: {
@@ -486,8 +1177,9 @@ async function getDashboard(range = "24h") {
           },
         },
       },
-    }),
-    os.search(os.INDICES.entityRisk, {
+    })),
+    fetch(needPanel, () =>
+      os.search(os.INDICES.entityRisk, {
       size: 40,
       query: {
         bool: {
@@ -509,8 +1201,9 @@ async function getDashboard(range = "24h") {
         "first_seen",
         "last_seen",
       ],
-    }),
-    os.search(os.INDICES.entityRisk, {
+    })),
+    fetch(needPanel, () =>
+      os.search(os.INDICES.entityRisk, {
       size: 40,
       query: {
         bool: {
@@ -520,8 +1213,9 @@ async function getDashboard(range = "24h") {
       },
       sort: [{ risk_score: "desc" }],
       _source: HOST_RISK_SOURCE,
-    }),
-    os.search(os.INDICES.entityRisk, {
+    })),
+    fetch(needPanel, () =>
+      os.search(os.INDICES.entityRisk, {
       size: 40,
       query: {
         bool: {
@@ -530,6 +1224,7 @@ async function getDashboard(range = "24h") {
             lastSeenQuery,
           ],
           must_not: fixtureMustNot(),
+          filter: [topEntityScoreFilter()],
         },
       },
       sort: [{ risk_score: "desc" }],
@@ -538,8 +1233,9 @@ async function getDashboard(range = "24h") {
         "entity_type",
         ...HOST_RISK_SOURCE.filter((f) => f !== "entity_value"),
       ],
-    }),
-    os.search(os.INDICES.incidents, {
+    })),
+    fetch(needSummary || needKpi || needPanel, () =>
+      os.search(os.INDICES.incidents, {
       size: 0,
       query: liveIncidentQuery(incidentWindowQuery),
       aggs: {
@@ -547,6 +1243,7 @@ async function getDashboard(range = "24h") {
         severity: { terms: { field: inf("severity"), size: 10 } },
         modules: { terms: { field: inf("modules"), size: 20 } },
         open: { filter: term(inf, "status", "open") },
+        closed: { filter: term(inf, "status", "closed") },
         open_critical: {
           filter: {
             bool: {
@@ -570,21 +1267,24 @@ async function getDashboard(range = "24h") {
         },
         entity_types: { terms: { field: inf("entity_type"), size: 10 } },
       },
-    }),
-    os.search(os.INDICES.incidents, {
+    })),
+    fetch(needPanel, () =>
+      os.search(os.INDICES.incidents, {
       size: 0,
       query: liveIncidentQuery({ range: { "@timestamp": { gte: "now-30d", lte: "now" } } }),
       aggs: {
         daily: dateHist(null, "now-30d", "1d"),
       },
-    }),
-    os.search(os.INDICES.baselines, {
+    })),
+    fetch(needSummary || needKpi, () =>
+      os.search(os.INDICES.baselines, {
       size: 0,
       aggs: {
         types: { terms: { field: "entity_type", size: 30 } },
       },
-    }),
-    os.search(os.INDICES.peerGroups, {
+    })),
+    fetch(needKpi, () =>
+      os.search(os.INDICES.peerGroups, {
       size: 50,
       _source: [
         "group_label",
@@ -596,17 +1296,21 @@ async function getDashboard(range = "24h") {
         "peer_group_risk_score",
         "peer_group_risk_level",
       ],
-    }),
-    os.count(os.INDICES.features, { query: timeQuery }),
-    os.count(os.INDICES.features, {
-      query: { range: { "@timestamp": { gte: "now-60s", lte: "now" } } },
-    }),
-    os.search(os.INDICES.features, {
-      size: 0,
-      query: timeQuery,
-      aggs: { hosts: { cardinality: { field: "host.name" } } },
-    }),
-    safe(
+    })),
+    fetchCount(needSummary, () =>
+      os.count(os.INDICES.detections, {
+        query: { range: { "@timestamp": { gte: "now-60s", lte: "now" } } },
+      })
+    ),
+    fetch(needSummary, () =>
+      os.search(os.INDICES.detections, {
+        size: 0,
+        query: { bool: { must: [timeQuery, term(df, "entity_type", "host")] } },
+        aggs: { hosts: { cardinality: { field: df("entity_value") } } },
+      })
+    ),
+    fetch(needKpi, () =>
+      safe(
       "reviews",
       () =>
         os.search(os.INDICES.reviews, {
@@ -622,8 +1326,9 @@ async function getDashboard(range = "24h") {
           },
         }),
       emptySearch
-    ),
-    os.search(os.INDICES.detections, {
+    )),
+    fetch(needPanel, () =>
+      os.search(os.INDICES.detections, {
       size: 0,
       query: {
         bool: {
@@ -640,8 +1345,9 @@ async function getDashboard(range = "24h") {
           },
         },
       },
-    }),
-    os.search(os.INDICES.incidents, {
+    })),
+    fetch(needPanel, () =>
+      os.search(os.INDICES.incidents, {
       size: 20,
       query: liveIncidentQuery(incidentWindowQuery, term(inf, "status", "open")),
       sort: [{ last_seen: "desc" }, { first_seen: "desc" }, { "@timestamp": "desc" }],
@@ -658,13 +1364,16 @@ async function getDashboard(range = "24h") {
         "status",
         "modules",
       ],
-    }),
-    os.search(os.INDICES.features, {
-      size: 1,
-      sort: [{ "@timestamp": "desc" }],
-      _source: ["@timestamp"],
-    }),
-    safe(
+    })),
+    fetch(needSummary, () =>
+      os.search(os.INDICES.detections, {
+        size: 1,
+        sort: [{ "@timestamp": "desc" }],
+        _source: ["@timestamp", "entity_value", "entity_type"],
+      })
+    ),
+    fetch(needPanel, () =>
+      safe(
       "mitre",
       () =>
         os.search(os.INDICES.detections, {
@@ -676,7 +1385,7 @@ async function getDashboard(range = "24h") {
           },
           aggs: {
             techniques: {
-              terms: { field: "evidence.mitre_technique.keyword", size: 20 },
+              terms: { field: "evidence.mitre_technique.keyword", size: 50 },
               aggs: {
                 severity: { terms: { field: df("severity"), size: 5 } },
                 tactic: { terms: { field: "evidence.mitre_tactic.keyword", size: 1 } },
@@ -685,8 +1394,9 @@ async function getDashboard(range = "24h") {
           },
         }),
       emptySearch
-    ),
-    safe(
+    )),
+    fetch(needKpi || needPanel, () =>
+      safe(
       "risk",
       () =>
         os.search(os.INDICES.risk, {
@@ -721,13 +1431,9 @@ async function getDashboard(range = "24h") {
           },
         }),
       emptySearch
-    ),
-    os.search(os.INDICES.features, {
-      size: 0,
-      query: timeQuery,
-      aggs: { timeline: dateHist(interval, gte) },
-    }),
-    os.search(os.INDICES.incidents, {
+    )),
+    fetch(needPanel, () =>
+      os.search(os.INDICES.incidents, {
       size: 0,
       query: liveIncidentQuery(incidentWindowQuery),
       aggs: {
@@ -740,8 +1446,9 @@ async function getDashboard(range = "24h") {
           },
         },
       },
-    }),
-    safe(
+    })),
+    fetch(needPanel, () =>
+      safe(
       "topIncidents",
       () =>
         os.search(os.INDICES.incidents, {
@@ -760,12 +1467,68 @@ async function getDashboard(range = "24h") {
           ],
         }),
       emptySearch
-    ),
+    )),
   ]);
+
+  const generatedAt = new Date().toISOString();
+  const openIncidents = bucketCount(incidents.aggregations?.open);
+  const closedIncidents = bucketCount(incidents.aggregations?.closed);
+  const incidentsInWindow = os.hitsTotal(incidents);
+  const openCritical = bucketCount(incidents.aggregations?.open_critical);
+  const openHigh = bucketCount(incidents.aggregations?.open_high);
+  const openMedium = bucketCount(incidents.aggregations?.open_medium);
+
+  if (part === "summary") {
+    const baselineTypes = termsMap(baselines.aggregations?.types);
+    const openAlerts = os.hitsTotal(detAgg);
+    const criticalAlerts = bucketCount(detAgg.aggregations?.critical_sev);
+    const alertsTrendPercent = clampChange(changePercent(sparkFromHistogram(detAgg.aggregations?.timeline)));
+    const criticalAlertsTrendPercent = clampChange(
+      changePercent(sparkFromHistogram(detAgg.aggregations?.critical_sev?.timeline))
+    );
+    const monitoredEntities =
+      os.hitsTotal(entityRisk) ||
+      Object.values(baselineTypes).reduce((s, b) => s + bucketCount(b), 0);
+    const eps = Number(detectionsMinute.count) || 0;
+    const sensors = Number(hostsCard.aggregations?.hosts?.value) || 0;
+    const lastHit = lastDetection?.hits?.hits?.[0]?._source;
+    const lastTs = lastHit?.["@timestamp"];
+    const ageSec = lastTs ? Math.max(0, (Date.now() - Date.parse(lastTs)) / 1000) : null;
+    let systemHealth = 0;
+    if (ageSec != null && Number.isFinite(ageSec)) {
+      if (ageSec <= 30) systemHealth = 100;
+      else if (ageSec >= 900) systemHealth = 0;
+      else systemHealth = Math.round(100 * (1 - (ageSec - 30) / 870));
+    }
+    return {
+      range,
+      generatedAt,
+      header: {
+        threatLevel: threatLevelFrom(openCritical, openHigh, openIncidents),
+        threatLabels: ["Low", "Guarded", "Elevated", "High", "Severe"],
+        activeIncidents: openIncidents,
+        closedIncidents,
+        incidentsInWindow,
+        openHighIncidents: openHigh,
+        openMediumIncidents: openMedium,
+        openCriticalIncidents: openCritical,
+        criticalAlerts,
+        alertsTrendPercent,
+        criticalAlertsTrendPercent,
+        openAlerts,
+        monitoredEntities,
+        systemHealth,
+        ingestLagSec: ageSec == null ? null : Math.round(ageSec),
+        eps,
+        sensors,
+        lastSync: lastTs || null,
+      },
+    };
+  }
 
   let timelineHits = timeline;
   let topIncidentHits = topIncidents;
-  if (os.hitsTotal(timeline) === 0 || os.hitsTotal(topIncidents) === 0) {
+  if (needPanel && (os.hitsTotal(timeline) === 0 || os.hitsTotal(topIncidents) === 0)) {
     // When nothing is open, show recent closed — but skip engine-marked volume/productivity
     // noise so the board does not look like those FPs are still the story.
     const closedRecent = await os.search(os.INDICES.incidents, {
@@ -799,150 +1562,31 @@ async function getDashboard(range = "24h") {
     if (os.hitsTotal(topIncidents) === 0) topIncidentHits = closedRecent;
   }
 
-  const detByModule = termsMap(detAgg.aggregations?.modules);
-  const reviewByModule = termsMap(reviewsAgg.aggregations?.modules);
-  const incidentByModule = termsMap(incidents.aggregations?.modules);
-  const riskByModule = termsMap(riskWin.aggregations?.modules);
-  const baselineTypes = termsMap(baselines.aggregations?.types);
-  const coreBaselined =
-    bucketCount(baselineTypes.user) +
-    bucketCount(baselineTypes.host) +
-    bucketCount(baselineTypes.application);
-  const featureCount = Number(featuresWin.count) || 0;
-  const peersRaw = os.sourceHits(peerGroups);
-  const active = await loadActiveEntitySets(range);
-  const peers = peersRaw
-    .map((src) => {
-      const members = (Array.isArray(src.members) ? src.members : [])
-        .map((m) => String(m || "").trim())
-        .filter((m) => m && !isFixtureEntity(m) && hasFeatureActivity(m, "user", active));
-      const outliers = (Array.isArray(src.outlier_members) ? src.outlier_members : [])
-        .map((m) => String(m || "").trim())
-        .filter((m) => m && !isFixtureEntity(m) && hasFeatureActivity(m, "user", active));
-      if (!members.length) return null;
-      return {
-        ...src,
-        member_count: members.length,
-        outlier_count: outliers.length,
-        members,
-        outlier_members: outliers,
-      };
-    })
-    .filter(Boolean);
+  let kpis = [];
+  let featureCount = 0;
+  const activeForCards =
+    needKpi || needPanel ? await loadActiveEntitySets(range) : null;
+  if (needKpi) {
+    featureCount = os.hitsTotal(detAgg);
+    const built = buildDashboardKpis(
+      {
+        detAgg,
+        incidents,
+        baselines,
+        peerGroups,
+        reviewsAgg,
+        riskWin,
+        activeForCards,
+      }
+    );
+    kpis = built.kpis;
+  }
 
-  // Detections index is short-lived (~24h); risk retains 7d/30d history. Prefer the richer count.
-  const modStats = MODULES.map((mod) => {
-    const b = detByModule[mod.id];
-    const rb = riskByModule[mod.id];
-    const dets = bucketCount(b);
-    const riskUnique = Number(rb?.unique_signals?.value) || 0;
-    const preferRisk = riskUnique > dets;
-    const activeDets = Math.max(dets, riskUnique);
-    return {
-      mod,
-      b,
-      rb,
-      dets,
-      riskUnique,
-      preferRisk,
-      activeDets,
-      entities: preferRisk
-        ? Number(rb?.entities?.value) || Number(b?.entities?.value) || 0
-        : Number(b?.entities?.value) || Number(rb?.entities?.value) || 0,
-      highSev: bucketCount(b?.high_sev),
-      highConf: bucketCount(b?.high_conf),
-      riskHigh: Number(rb?.high?.unique?.value) || bucketCount(rb?.high),
-      riskHighConf: Number(rb?.high_conf?.unique?.value) || bucketCount(rb?.high_conf),
-      trend: pickTrend(sparkFromHistogram(b?.timeline), sparkFromHistogram(rb?.timeline)),
-    };
-  });
-  const totalActive = modStats.reduce((s, m) => s + m.activeDets, 0);
-
-  const kpis = [];
-  let kpiId = 1;
-  for (const st of modStats) {
-    const { mod, dets, preferRisk, activeDets, entities, highSev, highConf, riskHigh, riskHighConf, trend } =
-      st;
-    const change = changePercent(trend);
-    const incidentsN = bucketCount(incidentByModule[mod.id]);
-    const reviewsB = reviewByModule[mod.id];
-    const reviewTotal = bucketCount(reviewsB);
-    const verdicts = termsMap(reviewsB?.verdicts);
-    const tpN = bucketCount(verdicts.tp) + bucketCount(verdicts.true_positive);
-    const unreviewed = Math.max(0, activeDets - reviewTotal);
-
-    // Rate: behavior vs baselines when we have entities; else module share of window signals.
-    let rate;
-    if (mod.id === "peer_group_analysis") {
-      rate = peerOutlierRate(peers);
-    } else if (mod.id === "behavior_analysis" && coreBaselined > 0 && entities > 0) {
-      rate = Math.round((entities / coreBaselined) * 1000) / 10;
-    } else if (totalActive > 0) {
-      rate = Math.round((activeDets / totalActive) * 1000) / 10;
-    } else if (activeDets > 0) {
-      rate = clampPct(activeDets);
-    } else {
-      rate = 0;
-    }
-
-    let highRiskCount;
-    if (mod.id === "string_comparators") {
-      const fromRisk = preferRisk ? riskHighConf : dets > 0 ? highConf : riskHighConf;
-      // Risk may lag or lack high-conf rows while detections still have them in-window.
-      highRiskCount = Math.max(Number(fromRisk) || 0, Number(highConf) || 0, Number(riskHighConf) || 0);
-    } else if (mod.id === "peer_group_analysis") {
-      highRiskCount = peerHighRiskCount(peers, riskHigh);
-    } else {
-      const fromRisk = preferRisk ? riskHigh : dets > 0 ? highSev : riskHigh;
-      // Same lag: rarity etc. often land high/critical in detections before risk_level catches up.
-      highRiskCount = Math.max(Number(fromRisk) || 0, Number(highSev) || 0, Number(riskHigh) || 0);
-    }
-
-    let conversion;
-    if (["string_comparators", "peer_group_analysis", "event_rarity", "algo_generated_domain"].includes(mod.id)) {
-      conversion = reviewTotal > 0 ? Math.round((tpN / reviewTotal) * 1000) / 10 : 0;
-    } else {
-      conversion = activeDets
-        ? Math.min(100, Math.round((incidentsN / activeDets) * 1000) / 10)
-        : 0;
-    }
-
-    const values = {
-      rate: clampPct(rate),
-      highRisk: Math.max(0, Math.round(Number(highRiskCount) || 0)),
-      conversion: clampPct(conversion),
-    };
-    for (const spec of mod.kpis) {
-      const isCounter = spec.widget === "counter";
-      const value = isCounter ? values[spec.key] || 0 : values[spec.key] || 0;
-      const unit = isCounter ? "" : "%";
-      const target = isCounter ? spec.target : Math.min(spec.target, 100);
-      kpis.push({
-        id: kpiId++,
-        name: spec.name,
-        category: mod.category,
-        module: mod.id,
-        widget: spec.widget,
-        statusColor: mod.statusColor,
-        value,
-        unit,
-        target,
-        trend,
-        trendDirection: trendDirection(change, spec.widget),
-        changePercent: clampChange(change),
-        status: kpiStatus(spec.widget, value, target),
-        unreviewed,
-        detectionCount: activeDets,
-        kpiKey: spec.key,
-      });
-    }
+  if (!needKpi) {
+    featureCount = os.hitsTotal(detAgg);
   }
 
   const highRiskEntities = bucketCount(entityRisk.aggregations?.high);
-  const openIncidents = bucketCount(incidents.aggregations?.open);
-  const openCritical = bucketCount(incidents.aggregations?.open_critical);
-  const openHigh = bucketCount(incidents.aggregations?.open_high);
-  const openMedium = bucketCount(incidents.aggregations?.open_medium);
   const incByType = {};
   for (const b of incidents.aggregations?.entity_types?.buckets || []) incByType[b.key] = bucketCount(b);
   const mapIncident = (i) => ({
@@ -961,41 +1605,64 @@ async function getDashboard(range = "24h") {
     .map(mapIncident)
     .filter((i) => i.entity && !isJunkEntity(i.entity) && !isFixtureEntity(i.entity));
   const userIncidentsList = allIncidents.filter((i) => incidentBucket(i) === "user");
+  const userIncByEntity = {};
+  for (const inc of userIncidentsList) {
+    if (inc.entity && !userIncByEntity[inc.entity]) userIncByEntity[inc.entity] = inc;
+  }
   const ipIncidentsList = allIncidents.filter((i) => incidentBucket(i) === "ip");
   const hostIncidentsList = allIncidents.filter((i) => incidentBucket(i) === "host");
   const processIncidentsList = allIncidents.filter((i) => incidentBucket(i) === "process");
-  const openAlerts = os.hitsTotal(detAgg);
-  const monitoredEntities = os.hitsTotal(entityRisk) || Object.values(baselineTypes).reduce(
-    (s, b) => s + bucketCount(b),
-    0
-  );
-  const eps = Number(featuresMinute.count) || 0;
-  const sensors = Number(hostsCard.aggregations?.hosts?.value) || 0;
-  const lastTs = lastFeature?.hits?.hits?.[0]?._source?.["@timestamp"];
-  const ageSec = lastTs ? Math.max(0, (Date.now() - Date.parse(lastTs)) / 1000) : null;
-  let systemHealth = 0;
-  if (ageSec != null && Number.isFinite(ageSec)) {
-    if (ageSec <= 30) systemHealth = 100;
-    else if (ageSec >= 900) systemHealth = 0;
-    else systemHealth = Math.round(100 * (1 - (ageSec - 30) / 870));
+
+  const userWindow = needPanel ? await userDetectionWindowRank(timeQuery, 200) : { rows: [], total: 0 };
+  const windowUserRows = userWindow.rows;
+  const riskyUserCount = userWindow.total;
+  const erUserByName = new Map();
+  for (const u of os.sourceHits(topUsers)) {
+    if (u.entity_value) erUserByName.set(u.entity_value, u);
   }
-
-  const activeForCards = active;
-
-  let userHits = os
-    .sourceHits(topUsers)
-    .filter((u) => u.entity_value && !isFixtureEntity(u.entity_value) && !isMachineHost(u.entity_value))
-    .filter((u) => hasFeatureActivity(u.entity_value, "user", activeForCards))
-    .slice(0, 10);
-  let hostHits = filterHostRiskHits(os.sourceHits(topHosts)).filter((h) =>
-    hasFeatureActivity(h.entity_value, "host", activeForCards)
-  );
+  if (needPanel && windowUserRows.length) {
+    const erBatch = await loadEntityRiskForUsers(windowUserRows.map((r) => r.entity_value));
+    for (const [name, row] of erBatch) erUserByName.set(name, row);
+  }
+  const windowByUser = new Map(windowUserRows.map((row) => [row.entity_value, row]));
+  const mapWindowUserHit = (win) => {
+    const name = String(win.entity_value || "").trim();
+    if (!name || isFixtureEntity(name) || isMachineHost(name)) return null;
+    const u = erUserByName.get(name);
+    const score = u ? topUserPanelScore(u, win) : Math.round((Number(win.window_score) || 0) * 10) / 10;
+    if (score <= 0) return null;
+    const level = String(
+      u?.risk_level || displayRiskLevel(score, u?.risk_level || null)
+    ).toLowerCase();
+    return {
+      ...(u || {}),
+      entity_value: name,
+      risk_score: score,
+      display_score: score,
+      risk_level: level,
+      detection_count: win.detection_count,
+      detectors_triggered: win.detectors_triggered,
+      modules: win.modules?.length ? win.modules : u?.modules || [],
+    };
+  };
+  // Rank by in-window detections; score from entity-risk (never detection max).
+  const allUserHits = windowUserRows
+    .map(mapWindowUserHit)
+    .filter(Boolean)
+    .sort(
+      (a, b) =>
+        (Number(b.display_score) || 0) - (Number(a.display_score) || 0) ||
+        (Number(b.detection_count) || 0) - (Number(a.detection_count) || 0) ||
+        String(a.entity_value).localeCompare(b.entity_value)
+    );
+  let userHits = allUserHits.slice(0, 10);
+  let hostHits = filterHostRiskHits(os.sourceHits(topHosts));
   const onlyIps = hostHits.length > 0 && hostHits.every((h) => isIpLike(h.entity_value));
   if (hostHits.length === 0 || onlyIps) {
     const fromFeatures = await fallbackActiveHosts(timeQuery);
     const seen = new Set(hostHits.map((h) => h.entity_value));
     for (const h of fromFeatures) {
-      if (!seen.has(h.entity_value) && (Number(h.risk_score) || 0) > 0 && hasFeatureActivity(h.entity_value, "host", activeForCards)) {
+      if (!seen.has(h.entity_value) && (Number(h.risk_score) || 0) > 0) {
         hostHits.push(h);
         seen.add(h.entity_value);
       }
@@ -1009,43 +1676,41 @@ async function getDashboard(range = "24h") {
   for (const row of os.sourceHits(topIps)) {
     const ip = String(row.entity_value || "").trim();
     if (!ip || !isIpLike(ip) || isJunkEntity(ip) || isFixtureEntity(ip)) continue;
-    if (!hasFeatureActivity(ip, "source_ip", activeForCards)) continue;
+    if (activeForCards && !hasFeatureActivity(ip, "source_ip", activeForCards)) continue;
     const score = Number(row.risk_score) || 0;
     const prev = ipByAddr.get(ip);
     if (!prev || score > (Number(prev.risk_score) || 0)) ipByAddr.set(ip, row);
   }
-  const ipHits = [...ipByAddr.values()]
+  if (ipByAddr.size < 10) {
+    const ipWindow = await ipDetectionWindowRank(timeQuery, 40);
+    for (const win of ipWindow.rows) {
+      const ip = win.entity_value;
+      const score = Number(win.window_score) || 0;
+      const prev = ipByAddr.get(ip);
+      if (!prev || score > (Number(prev.risk_score) || 0)) {
+        ipByAddr.set(ip, {
+          entity_value: ip,
+          entity_type: win.entity_type || "source_ip",
+          risk_score: score,
+          detection_count: win.detection_count,
+          detectors_triggered: win.detectors_triggered,
+          modules: win.modules,
+        });
+      }
+    }
+  }
+  let ipHits = [...ipByAddr.values()]
     .sort((a, b) => (Number(b.risk_score) || 0) - (Number(a.risk_score) || 0))
     .slice(0, 10);
   const userNames = userHits.map((u) => u.entity_value).filter(Boolean);
   const hostNames = hostHits.map((h) => h.entity_value).filter(Boolean);
-  const [userSignalMap, hostSignalMap] = await Promise.all([
-    hostDetectionSummary(timeQuery, userNames),
-    hostDetectionSummary(timeQuery, hostNames),
-  ]);
-  // Prefer entity-risk for score (live max is often the flat weak-signal cap).
-  userHits = userHits
-    .map((u) => {
-      const live = userSignalMap.get(u.entity_value);
-      if (!live?.signals?.length) return null;
-      const score = preferEntityRiskScore(u.risk_score, live.score);
-      return {
-        ...u,
-        risk_score: score,
-        risk_level: displayRiskLevel(score, u.risk_level || live.level),
-        detection_count: Math.max(Number(u.detection_count) || 0, live.signals.length),
-        detectors_triggered: live.signals,
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => (Number(b.risk_score) || 0) - (Number(a.risk_score) || 0))
-    .slice(0, 10);
+  const hostSignalMap = hostNames.length ? await hostDetectionSummary(timeQuery, hostNames) : new Map();
   // Rank/display score = entity-risk, but only keep hosts with live detections in-window.
   hostHits = hostHits
     .map((h) => {
       const sig = hostSignalMap.get(h.entity_value);
       if (!sig?.signals?.length) return null;
-      const erScore = preferEntityRiskScore(h.risk_score, sig.score);
+      const erScore = Math.round((Number(h.risk_score) || 0) * 10) / 10;
       return {
         ...h,
         risk_score: erScore,
@@ -1080,24 +1745,7 @@ async function getDashboard(range = "24h") {
     .slice(0, 10);
   ipHits.length = 0;
   ipHits.push(...liveIpHits);
-  const [userMeta, userWhy, hostMeta, userIncidents, hostIncidents, ipIncidents] = await Promise.all([
-    userNames.length
-      ? safe(
-          "userDept",
-          () =>
-            os.search(os.INDICES.features, {
-              size: 0,
-              query: { bool: { must: [timeQuery, { terms: { "user.name": userNames } }] } },
-              aggs: {
-                users: {
-                  terms: { field: "user.name", size: userNames.length },
-                  aggs: { dept: { terms: { field: "user.department", size: 1 } } },
-                },
-              },
-            }),
-          emptySearch
-        )
-      : emptySearch,
+  const [userWhy, hostMeta, userIncidents, hostIncidents, ipIncidents] = await Promise.all([
     userNames.length
       ? safe(
           "userWhy",
@@ -1127,15 +1775,25 @@ async function getDashboard(range = "24h") {
       ? safe(
           "hostIp",
           () =>
-            os.search(os.INDICES.features, {
+            os.search(os.INDICES.detections, {
               size: 0,
-              query: { bool: { must: [timeQuery, { terms: { "host.name": hostNames } }] } },
+              query: {
+                bool: {
+                  must: [timeQuery, terms(df, "entity_value", hostNames)],
+                  must_not: fixtureMustNot(),
+                },
+              },
               aggs: {
                 hosts: {
-                  terms: { field: "host.name", size: hostNames.length },
+                  terms: { field: df("entity_value"), size: hostNames.length },
                   aggs: {
-                    ip: { terms: { field: "host.ip", size: 1 } },
-                    src: { terms: { field: "source.ip", size: 1 } },
+                    sample: {
+                      top_hits: {
+                        size: 1,
+                        sort: [{ "@timestamp": "desc" }],
+                        _source: ["evidence", "host"],
+                      },
+                    },
                   },
                 },
               },
@@ -1196,10 +1854,6 @@ async function getDashboard(range = "24h") {
       : emptySearch,
   ]);
   const deptMap = {};
-  for (const b of userMeta?.aggregations?.users?.buckets || []) {
-    const dept = b.dept?.buckets?.[0]?.key;
-    if (dept) deptMap[b.key] = dept;
-  }
   const reasonMap = {};
   for (const b of userWhy?.aggregations?.users?.buckets || []) {
     const hit = b.top?.hits?.hits?.[0]?._source;
@@ -1207,8 +1861,10 @@ async function getDashboard(range = "24h") {
   }
   const ipMap = {};
   for (const b of hostMeta?.aggregations?.hosts?.buckets || []) {
-    const ip = b.ip?.buckets?.[0]?.key || b.src?.buckets?.[0]?.key;
-    if (ip) ipMap[b.key] = ip;
+    const src = b.sample?.hits?.hits?.[0]?._source;
+    const ev = src?.evidence || {};
+    const ip = ev.host_ip || ev.source_ip || src?.host?.ip || "";
+    if (ip) ipMap[b.key] = String(ip);
   }
   for (const h of hostHits) {
     if (h._host_ip && !ipMap[h.entity_value]) ipMap[h.entity_value] = h._host_ip;
@@ -1255,26 +1911,19 @@ async function getDashboard(range = "24h") {
     heat[day][hour] += bucketCount(b);
   }
 
-  return {
-    range,
-    generatedAt: new Date().toISOString(),
-    header: {
-      threatLevel: threatLevelFrom(openCritical, openHigh, openIncidents),
-      threatLabels: ["Low", "Guarded", "Elevated", "High", "Severe"],
-      activeIncidents: openIncidents,
-      openHighIncidents: openHigh,
-      openMediumIncidents: openMedium,
-      openCriticalIncidents: openCritical,
-      openAlerts,
-      monitoredEntities,
-      systemHealth,
-      ingestLagSec: ageSec == null ? null : Math.round(ageSec),
-      eps,
-      sensors,
-      lastSync: lastTs || null,
-    },
-    kpis,
-    panels: {
+  const severityBreakdown = severityCountsFromTerms(detAgg.aggregations?.severity_breakdown);
+  const highRiskRareEvents = needPanel ? await loadHighRiskRareEvents(timeQuery, 12) : [];
+  const bruteForcePanel = needPanel ? await loadBruteForcePanel(timeQuery, 8) : { total: 0, items: [] };
+  const privilegePanel = needPanel
+    ? await loadPrivilegeEscalationPanel(timeQuery, 8)
+    : { total: 0, items: [] };
+  const panels = {
+      severityBreakdown,
+      highRiskRareEvents,
+      bruteForceCount: bruteForcePanel.total,
+      bruteForceDetections: bruteForcePanel.items,
+      privilegeEscalationCount: privilegePanel.total,
+      privilegeEscalationDetections: privilegePanel.items,
       threatTrend: {
         critical: sparkFromHistogram(riskWin.aggregations?.critical?.timeline),
         incidents: (highIncTrend.aggregations?.timeline?.buckets || []).map((b) => bucketCount(b)),
@@ -1285,7 +1934,7 @@ async function getDashboard(range = "24h") {
           critical: bucketCount(b.critical),
           total: bucketCount(b),
         })),
-        events: sparkFromHistogram(featureTrend.aggregations?.timeline),
+        events: sparkFromHistogram(detAgg.aggregations?.timeline),
         totalEvents: featureCount,
         criticalAlerts: bucketCount(riskWin.aggregations?.critical),
         criticalIncidents: openCritical,
@@ -1303,14 +1952,22 @@ async function getDashboard(range = "24h") {
         processIncidents: processIncidentsList,
         topIncidents: allIncidents.slice(0, 5),
       },
+      riskyUserCount,
+      riskyUserRoster: allUserHits.slice(0, 200).map((u) => ({
+        name: u.entity_value,
+        score: Number(u.display_score ?? u.risk_score) || 0,
+        level: String(u.risk_level || "").toLowerCase(),
+        detections: Number(u.detection_count) || 0,
+        modules: u.modules || [],
+      })),
       topRiskyUsers: userHits.map((u) => {
         const inc = userIncMap[u.entity_value];
         const incScore = inc ? incidentScore(inc.calculated_score ?? inc.incident_score) : null;
-        const score = Math.round((Number(u.risk_score) || 0) * 10) / 10;
+        const score = Number(u.display_score ?? u.risk_score) || 0;
         return {
           name: u.entity_value,
           score,
-          level: displayRiskLevel(score, u.risk_level),
+          level: String(u.risk_level || displayRiskLevel(score, null)).toLowerCase(),
           department: deptMap[u.entity_value] || "",
           anomalies: Number(u.detection_count) || 0,
           why: whyFromDetectors(u.modules, u.detectors_triggered, reasonMap[u.entity_value] || u.entity_class),
@@ -1358,6 +2015,7 @@ async function getDashboard(range = "24h") {
         };
       }),
       mitre: rollupMitreFromAgg(mitre.aggregations?.techniques),
+      mitreByTactic: rollupMitreByTactic(mitre.aggregations?.techniques),
       timeline: os
         .sourceHits(timelineHits)
         .filter((e) => e.entity_value && !isJunkEntity(e.entity_value) && !isFixtureEntity(e.entity_value))
@@ -1388,7 +2046,59 @@ async function getDashboard(range = "24h") {
         peak: incidentDaily.reduce((m, d) => Math.max(m, d.count), 0),
       },
       alertHeatmap: heat,
+    };
+
+  if (part === "panels") {
+    return { range, generatedAt, panels };
+  }
+
+  const baselineTypes = termsMap(baselines.aggregations?.types);
+  const openAlerts = os.hitsTotal(detAgg);
+  const criticalAlerts = bucketCount(detAgg.aggregations?.critical_sev);
+  const alertsTrendPercent = clampChange(changePercent(sparkFromHistogram(detAgg.aggregations?.timeline)));
+  const criticalAlertsTrendPercent = clampChange(
+    changePercent(sparkFromHistogram(detAgg.aggregations?.critical_sev?.timeline))
+  );
+  const monitoredEntities =
+    os.hitsTotal(entityRisk) ||
+    Object.values(baselineTypes).reduce((s, b) => s + bucketCount(b), 0);
+  const eps = Number(detectionsMinute.count) || 0;
+  const sensors = Number(hostsCard.aggregations?.hosts?.value) || 0;
+  const lastHit = lastDetection?.hits?.hits?.[0]?._source;
+  const lastTs = lastHit?.["@timestamp"];
+  const ageSec = lastTs ? Math.max(0, (Date.now() - Date.parse(lastTs)) / 1000) : null;
+  let systemHealth = 0;
+  if (ageSec != null && Number.isFinite(ageSec)) {
+    if (ageSec <= 30) systemHealth = 100;
+    else if (ageSec >= 900) systemHealth = 0;
+    else systemHealth = Math.round(100 * (1 - (ageSec - 30) / 870));
+  }
+
+  return {
+    range,
+    generatedAt,
+    header: {
+      threatLevel: threatLevelFrom(openCritical, openHigh, openIncidents),
+      threatLabels: ["Low", "Guarded", "Elevated", "High", "Severe"],
+      activeIncidents: openIncidents,
+      closedIncidents,
+      incidentsInWindow,
+      openHighIncidents: openHigh,
+      openMediumIncidents: openMedium,
+      openCriticalIncidents: openCritical,
+      criticalAlerts,
+      alertsTrendPercent,
+      criticalAlertsTrendPercent,
+      openAlerts,
+      monitoredEntities,
+      systemHealth,
+      ingestLagSec: ageSec == null ? null : Math.round(ageSec),
+      eps,
+      sensors,
+      lastSync: lastTs || null,
     },
+    kpis,
+    panels,
   };
 }
 
@@ -1408,6 +2118,10 @@ function peerOutlierRate(peers) {
 
 module.exports = {
   getDashboard,
+  getDashboardKpisList,
+  getDashboardModuleKpis,
+  loadKpiContext,
+  buildDashboardKpis,
   isFixtureEntity,
   liveIncidentQuery,
   clampPct,

@@ -60,6 +60,25 @@ const COUNT_METRICS = new Set([
 const PEER_MIN_OUTLIER_SCORE = 55;
 const PEER_DISPLAY_OUTLIER_SCORE = 30;
 const PEER_MAX_Z = 25;
+const PEER_MIN_COMPARE_LOGINS = Math.max(1, Number(process.env.PEER_MIN_COMPARE_LOGINS || 10));
+const PEER_MIN_COMPARE_EVENTS = Math.max(
+  PEER_MIN_COMPARE_LOGINS,
+  Number(process.env.PEER_MIN_COMPARE_EVENTS || process.env.ACTIVE_USER_MIN_EVENTS || 10)
+);
+
+function capPeerScore(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return round1(Math.min(100, Math.max(0, n)));
+}
+
+/** Match peer_group_engine — idle users (few logins/events) are not peer outliers. */
+function peerMemberEligibleForCompare(metrics) {
+  const m = metrics || {};
+  const logins = num(m.login_count) ?? 0;
+  const events = num(m.event_count) ?? 0;
+  return events >= PEER_MIN_COMPARE_EVENTS || logins >= PEER_MIN_COMPARE_LOGINS;
+}
 
 function peerLevelFromScore(score) {
   const s = Number(score) || 0;
@@ -114,7 +133,7 @@ function reconcilePeerGroupDoc(src) {
     score = 0;
     if (clearedStale) maxZ = Math.min(maxZ, 5);
   } else if (scored.length > 0) {
-    const vals = outlierMembers.map((n) => Number(engineScores[n]) || 0).filter((s) => s > 0);
+    const vals = outlierMembers.map((n) => capPeerScore(engineScores[n])).filter((s) => s > 0);
     if (vals.length) {
       const maxS = Math.max(...vals);
       const avgS = vals.reduce((a, b) => a + b, 0) / vals.length;
@@ -265,6 +284,14 @@ function peerBenchmark(member, field, benchmarks, peerMembers) {
 }
 
 function calculatePeerScore(member, benchmarks, peerMembers) {
+  if (!peerMemberEligibleForCompare(member)) {
+    return {
+      score: 0,
+      level: "informational",
+      detectors: [],
+      deviations: [],
+    };
+  }
   const scores = [];
   const detectors = [];
   const zVector = [];
@@ -275,6 +302,8 @@ function calculatePeerScore(member, benchmarks, peerMembers) {
     const benchmark = peerBenchmark(member, field, benchmarks, peerMembers);
     if (!benchmark) continue;
     const rawValue = num(member?.[field]) ?? (field === "avg_hour" ? 12 : 0);
+    if (field === "login_count" && rawValue < PEER_MIN_COMPARE_LOGINS) continue;
+    if (field === "event_count" && rawValue < PEER_MIN_COMPARE_EVENTS) continue;
     const value = peerMetricTransform(field, rawValue);
     const mean = num(benchmark.mean) ?? 0;
     const median = num(benchmark.median) ?? 0;
@@ -319,9 +348,9 @@ function calculatePeerScore(member, benchmarks, peerMembers) {
     detectors.push("peer_centroid_distance");
   }
 
-  const score = Math.max(...scores, 0);
+  const score = capPeerScore(Math.max(...scores, 0));
   return {
-    score: round1(score),
+    score,
     level: score >= 85 ? "critical" : score >= 70 ? "high" : score >= 50 ? "medium" : score >= 25 ? "low" : "informational",
     detectors: [...new Set(detectors)],
     deviations: deviations.sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 3),
@@ -339,9 +368,9 @@ function summarize(src) {
   return bits.join(" · ");
 }
 
-function activePeerMembers(members, active) {
-  if (!active) return [];
-  return cleanMembers(members).filter((name) => hasFeatureActivity(name, "user", active));
+function activePeerMembers(members, _active) {
+  // Peer membership comes from peer-groups index — do not re-gate on detection volume.
+  return cleanMembers(members);
 }
 
 function mapListHit(src, active) {
@@ -349,8 +378,7 @@ function mapListHit(src, active) {
   const activeOutliers = activePeerMembers(src.outlier_members, active).filter((name) =>
     activeMembers.includes(name)
   );
-  // No feature logs in range → hide the whole card.
-  if (!active || activeMembers.length === 0) return null;
+  if (activeMembers.length === 0) return null;
   const score = activeOutliers.length > 0 ? round1(src.peer_group_risk_score) : 0;
   const level =
     activeOutliers.length > 0
@@ -377,11 +405,15 @@ function mapListHit(src, active) {
   };
 }
 
-async function listPeerGroups({ limit = 50, range = "24h" } = {}) {
-  const size = Math.min(Number(limit) || 50, 100);
+const { parsePagination } = require("../../Utils/pagination");
+
+async function listPeerGroups({ limit = 50, page = 1, range = "24h" } = {}) {
+  const { limit: size, from: skip } = parsePagination({ page, limit });
   const active = await loadActiveEntitySets(range);
   const resp = await os.search(os.INDICES.peerGroups, {
+    from: skip,
     size,
+    track_total_hits: true,
     query: { match_all: {} },
     sort: [{ peer_group_risk_score: "desc" }, { outlier_count: "desc" }],
     _source: LIST_SOURCE,
@@ -390,8 +422,9 @@ async function listPeerGroups({ limit = 50, range = "24h" } = {}) {
     .sourceHits(resp)
     .map((src) => mapListHit(reconcilePeerGroupDoc(src), active))
     .filter(Boolean);
+  const totalGroups = os.hitsTotal(resp);
   return {
-    total: groups.length,
+    total: totalGroups,
     scored: groups.filter((g) => g.score > 0).length,
     members: groups.reduce((s, g) => s + g.memberCount, 0),
     outliers: groups.reduce((s, g) => s + g.outlierCount, 0),
@@ -424,7 +457,7 @@ async function peerDetectionScores(members, range = "24h") {
       const src = hit._source || {};
       const user = src.entity_value;
       if (!user || map.has(user)) continue;
-      map.set(user, Number(src.risk_score ?? src.score) || 0);
+      map.set(user, capPeerScore(src.risk_score ?? src.score));
     }
     return map;
   } catch {
@@ -695,16 +728,14 @@ async function getPeerGroup(groupId, { range = "24h" } = {}) {
   const members = memberNames
     .map((name) => {
       const risk = riskByMember.get(name);
-      const engineScore = round1(engineScores[name]);
-      const baselineScore = round1(risk?.peer_score ?? risk?.risk_score);
-      const staleDetScore = round1(risk?.peer_detection_score || 0);
       const activeInRange = hasFeatureActivity(name, "user", active);
-      if (!activeInRange) return null;
+      const eligible = peerMemberEligibleForCompare(risk?.baseline_metrics);
+      if (!activeInRange || !eligible) return null;
       const compareMaxZ = Math.max(
         0,
         ...(risk?.peer_compare?.activities || []).map((a) => Math.abs(Number(a.z) || 0))
       );
-      const deviationScore = round1(
+      const deviationScore = capPeerScore(
         Math.max(
           Math.max(
             0,
@@ -715,10 +746,12 @@ async function getPeerGroup(groupId, { range = "24h" } = {}) {
           compareMaxZ * 18
         )
       );
-      const isOutlier = engineOutlierSet.has(name);
-      const detScore = isOutlier ? staleDetScore : 0;
+      let isOutlier = engineOutlierSet.has(name) && eligible;
+      const detScore = isOutlier ? capPeerScore(risk?.peer_detection_score || 0) : 0;
+      const engineScore = capPeerScore(engineScores[name]);
+      const baselineScore = capPeerScore(risk?.peer_score ?? risk?.risk_score);
       const rawScore = Math.max(engineScore || 0, baselineScore || 0, deviationScore || 0, detScore || 0);
-      const score = round1(rawScore);
+      const score = capPeerScore(rawScore);
       let scoreSource = "unavailable";
       if (engineScore > 0 && engineScore >= baselineScore && engineScore >= deviationScore) {
         scoreSource = "peer_engine";

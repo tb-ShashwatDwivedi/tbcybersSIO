@@ -62,7 +62,7 @@
   "TB_SOAR_UI_URL": "https://192.168.0.20:9005/tb-soar-ui.js",
   "TB_SOAR_UI_URLS": [
     
-    "https://192.168.0.20:9005/tb-soar-ui.js"
+    "https://192.168.0.34:9005/tb-soar-ui.js"
   ],
   "TB_PATCH_UI_URL": "https://192.168.0.20:8070/tb-patch-ui.js",
   "TB_PATCH_UI_URLS": [

@@ -1,4 +1,5 @@
 const os = require("./os");
+const { parsePagination } = require("../../Utils/pagination");
 
 const LOG_SOURCE = [
   "@timestamp",
@@ -217,14 +218,17 @@ async function getIngestStatus() {
 }
 
 /** Recent log tail (newest first). */
-async function listLogs({ host, since, limit = 80 } = {}) {
+async function listLogs({ host, since, limit = 80, page = 1 } = {}) {
+  const { limit: size, from } = parsePagination({ page, limit });
   const must = [{ range: { "@timestamp": { lte: "now" } } }];
   if (since) must.push({ range: { "@timestamp": { gt: since } } });
   else must.push({ range: { "@timestamp": { gte: "now-15m" } } });
   if (host) must.push({ term: { "host.name": host } });
 
   const resp = await os.search(os.INDICES.features, {
-    size: Math.min(Math.max(Number(limit) || 80, 1), 200),
+    size,
+    from,
+    track_total_hits: true,
     sort: [{ "@timestamp": "desc" }],
     _source: LOG_SOURCE,
     query: { bool: { must } },
@@ -255,7 +259,12 @@ async function getHostIngestDetail(hostname) {
       first_log: { min: { field: "@timestamp" } },
       eps_1m: { filter: { range: { "@timestamp": { gte: "now-60s", lte: "now" } } } },
       timeline: {
-        date_histogram: { field: "@timestamp", fixed_interval: "1m", min_doc_count: 0, extended_bounds: { min: "now-15m", max: "now" } },
+        date_histogram: {
+          field: "@timestamp",
+          fixed_interval: "1m",
+          min_doc_count: 0,
+          extended_bounds: { min: "now-15m", max: "now" },
+        },
       },
       users: { terms: { field: "user.name", size: 8 } },
       codes: { terms: { field: "event.code", size: 10 } },

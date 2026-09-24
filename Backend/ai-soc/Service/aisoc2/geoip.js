@@ -1,7 +1,10 @@
 const fs = require("fs");
 
 const GEOIP_DB =
-  process.env.NGSIEM_GEOIP_DB || "/usr/share/opensearch/modules/ingest-geoip/GeoLite2-City.mmdb";
+  process.env.AISOC_GEOIP_DB ||
+  process.env.NGSIEM_GEOIP_DB ||
+  process.env.NG_SIEM_GEOIP_DB ||
+  "/usr/share/opensearch/modules/ingest-geoip/GeoLite2-City.mmdb";
 
 let reader = null;
 

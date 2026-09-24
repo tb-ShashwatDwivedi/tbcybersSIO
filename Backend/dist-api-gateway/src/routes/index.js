@@ -638,9 +638,8 @@ registerProxyRoute({
   route: '/v2/api',
   serviceName: 'AUTH',
   envVarName: 'TBAUTH_SERVICE_URL',
-  fallbackTarget: 'https://192.168.0.20:5001',
-  verifyAuth: true,
-  healthPath: '/health'
+  fallbackTarget: 'https://192.168.0.19:9010',
+  healthPath: '/v2/api/health'
 });
 // registerProxyRoute({
 //   route: '/aisoc',

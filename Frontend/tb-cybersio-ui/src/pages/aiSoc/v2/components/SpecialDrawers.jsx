@@ -485,3 +485,263 @@ export function PeerGroupDrawer({
     })]
   });
 }
+
+export function RiskyEntitiesDrawer({
+  open,
+  onClose,
+  title,
+  subtitle,
+  users,
+  totalCount,
+  onUserClick,
+  entityNoun = "users",
+  emptyLabel = "No entities in this window",
+  sourceHint,
+}) {
+  if (!open) return null;
+  const list = users || [];
+  const total = totalCount ?? list.length;
+  return /*#__PURE__*/_jsxs(_Fragment, {
+    children: [/*#__PURE__*/_jsx("div", {
+      className: "fixed inset-0 bg-black/50 backdrop-blur-sm z-50",
+      onClick: onClose
+    }), /*#__PURE__*/_jsxs("div", {
+      className: "fixed right-0 top-0 bottom-0 w-full max-w-lg bg-slate-950 border-l border-white/10 z-50 overflow-y-auto shadow-2xl",
+      children: [/*#__PURE__*/_jsxs("div", {
+        className: "sticky top-0 bg-slate-950/95 backdrop-blur-md border-b border-white/10 px-5 py-3 z-10",
+        children: [/*#__PURE__*/_jsxs("div", {
+          className: "flex items-center justify-between mb-1",
+          children: [/*#__PURE__*/_jsx("h2", {
+            className: "text-sm font-semibold text-white",
+            children: title || "Risky users"
+          }), /*#__PURE__*/_jsx("button", {
+            type: "button",
+            onClick: onClose,
+            className: "p-1 rounded-md hover:bg-white/10 transition-colors",
+            children: /*#__PURE__*/_jsx(X, {
+              className: "w-4 h-4 text-slate-400"
+            })
+          })]
+        }), subtitle && /*#__PURE__*/_jsx("p", {
+          className: "text-xs text-slate-500",
+          children: subtitle
+        }), sourceHint && /*#__PURE__*/_jsx("p", {
+          className: "text-[10px] text-slate-600 mt-2",
+          children: sourceHint
+        })]
+      }), /*#__PURE__*/_jsxs("div", {
+        className: "p-5 space-y-4",
+        children: [/*#__PURE__*/_jsxs("div", {
+          className: "flex items-baseline gap-2",
+          children: [/*#__PURE__*/_jsx("span", {
+            className: "text-2xl font-bold text-white tabular-nums",
+            children: total
+          }), /*#__PURE__*/_jsxs("span", {
+            className: "text-sm text-slate-400",
+            children: [entityNoun, " in window"]
+          })]
+        }), list.length < total && /*#__PURE__*/_jsxs("p", {
+          className: "text-[10px] text-slate-500",
+          children: ["Showing top ", list.length, " by risk score"]
+        }), /*#__PURE__*/_jsx("div", {
+          className: "space-y-1.5",
+          children: list.length === 0 ? /*#__PURE__*/_jsx("p", {
+            className: "text-sm text-slate-500 py-8 text-center",
+            children: emptyLabel
+          }) : list.map(u => /*#__PURE__*/_jsxs("button", {
+            type: "button",
+            onClick: () => onUserClick(u),
+            className: "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors text-left group",
+            children: [/*#__PURE__*/_jsx("span", {
+              className: `text-[10px] px-1.5 py-0.5 rounded border font-medium capitalize shrink-0 ${levelStyle(u.riskLevel || (u.score >= 70 ? "high" : "medium"))}`,
+              children: u.riskLevel || "elevated"
+            }), /*#__PURE__*/_jsxs("div", {
+              className: "flex-1 min-w-0",
+              children: [/*#__PURE__*/_jsx("div", {
+                className: "text-sm text-white truncate group-hover:text-sky-400",
+                children: u.name
+              }), /*#__PURE__*/_jsx("div", {
+                className: "text-[10px] text-slate-500 truncate",
+                children: u.reason || "Elevated risk"
+              })]
+            }), /*#__PURE__*/_jsxs("span", {
+              className: "text-sm font-semibold text-sky-300 tabular-nums shrink-0",
+              children: [u.score, /*#__PURE__*/_jsx("span", {
+                className: "text-[10px] text-slate-500 font-normal",
+                children: " risk"
+              })]
+            }), /*#__PURE__*/_jsx(ArrowRight, {
+              className: "w-3 h-3 text-slate-600 group-hover:text-sky-400 shrink-0"
+            })]
+          }, u.id || u.name))
+        })]
+      })]
+    })]
+  });
+}
+
+export function IncidentsDrawer({ open, onClose, title, subtitle, range, filter, onIncidentClick }) {
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    setError(null);
+    api
+      .incidentsPage(range, { ...filter, limit: 100 })
+      .then(({ items, pagination }) => {
+        setRows(items || []);
+        setTotal(pagination.total ?? items.length);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load incidents"))
+      .finally(() => setLoading(false));
+  }, [open, range, filter?.status, filter?.severity]);
+  if (!open) return null;
+  return /*#__PURE__*/_jsxs(_Fragment, {
+    children: [/*#__PURE__*/_jsx("div", {
+      className: "fixed inset-0 bg-black/50 backdrop-blur-sm z-50",
+      onClick: onClose
+    }), /*#__PURE__*/_jsxs("div", {
+      className: "fixed right-0 top-0 bottom-0 w-full max-w-lg bg-slate-950 border-l border-white/10 z-50 overflow-y-auto shadow-2xl",
+      children: [/*#__PURE__*/_jsxs("div", {
+        className: "sticky top-0 bg-slate-950/95 backdrop-blur-md border-b border-white/10 px-5 py-3 z-10",
+        children: [/*#__PURE__*/_jsxs("div", {
+          className: "flex items-center justify-between mb-1",
+          children: [/*#__PURE__*/_jsx("h2", {
+            className: "text-sm font-semibold text-white",
+            children: title || "Incidents"
+          }), /*#__PURE__*/_jsx("button", {
+            type: "button",
+            onClick: onClose,
+            className: "p-1 rounded-md hover:bg-white/10",
+            children: /*#__PURE__*/_jsx(X, {
+              className: "w-4 h-4 text-slate-400"
+            })
+          })]
+        }), subtitle && /*#__PURE__*/_jsx("p", {
+          className: "text-xs text-slate-500",
+          children: subtitle
+        }), /*#__PURE__*/_jsx("p", {
+          className: "text-[10px] text-slate-600 mt-2",
+          children: "tbsiem-incidents-v8"
+        })]
+      }), /*#__PURE__*/_jsxs("div", {
+        className: "p-5 space-y-4",
+        children: [loading ? /*#__PURE__*/_jsx("p", {
+          className: "text-sm text-slate-500",
+          children: "Loading incidents\u2026"
+        }) : error ? /*#__PURE__*/_jsx("p", {
+          className: "text-xs text-red-400",
+          children: error
+        }) : /*#__PURE__*/_jsxs(_Fragment, {
+          children: [/*#__PURE__*/_jsxs("div", {
+            className: "flex items-baseline gap-2",
+            children: [/*#__PURE__*/_jsx("span", {
+              className: "text-2xl font-bold text-white tabular-nums",
+              children: total
+            }), /*#__PURE__*/_jsx("span", {
+              className: "text-sm text-slate-400",
+              children: "incidents"
+            })]
+          }), /*#__PURE__*/_jsx("div", {
+            className: "space-y-1.5",
+            children: rows.map((inc) => /*#__PURE__*/_jsxs("button", {
+              type: "button",
+              onClick: () => onIncidentClick?.(inc),
+              className: "w-full text-left px-3 py-2.5 rounded-lg bg-white/5 hover:bg-white/10",
+              children: [/*#__PURE__*/_jsxs("div", {
+                className: "flex items-center gap-2 mb-0.5",
+                children: [/*#__PURE__*/_jsx("span", {
+                  className: `text-[10px] px-1.5 py-0.5 rounded border capitalize ${levelStyle(inc.severity)}`,
+                  children: inc.severity || "—"
+                }), /*#__PURE__*/_jsx("span", {
+                  className: "text-[10px] text-slate-500 capitalize",
+                  children: inc.status || "—"
+                })]
+              }), /*#__PURE__*/_jsx("div", {
+                className: "text-sm text-white truncate",
+                children: inc.title || inc.entity_value
+              }), /*#__PURE__*/_jsx("div", {
+                className: "text-[10px] text-slate-500 truncate",
+                children: inc.entity_value
+              })]
+            }, inc.id))
+          })]
+        })]
+      })]
+    })]
+  });
+}
+
+export function MitrePickDrawer({ open, onClose, title, subtitle, techniques, tactics, onPick }) {
+  if (!open) return null;
+  const list = techniques?.length
+    ? techniques.map((t) => ({
+        key: t.techniqueId,
+        label: t.techniqueId,
+        sub: t.name,
+        count: t.count,
+      }))
+    : (tactics || []).map((t) => ({
+        key: t.name,
+        label: t.name,
+        sub: `${t.techniqueCount || 0} techniques`,
+        count: t.count,
+        techniqueIds: t.techniqueIds || [],
+      }));
+  return /*#__PURE__*/_jsxs(_Fragment, {
+    children: [/*#__PURE__*/_jsx("div", {
+      className: "fixed inset-0 bg-black/50 backdrop-blur-sm z-50",
+      onClick: onClose
+    }), /*#__PURE__*/_jsxs("div", {
+      className: "fixed right-0 top-0 bottom-0 w-full max-w-lg bg-slate-950 border-l border-white/10 z-50 overflow-y-auto shadow-2xl",
+      children: [/*#__PURE__*/_jsxs("div", {
+        className: "sticky top-0 bg-slate-950/95 backdrop-blur-md border-b border-white/10 px-5 py-3 z-10",
+        children: [/*#__PURE__*/_jsxs("div", {
+          className: "flex items-center justify-between",
+          children: [/*#__PURE__*/_jsx("h2", {
+            className: "text-sm font-semibold text-white",
+            children: title
+          }), /*#__PURE__*/_jsx("button", {
+            type: "button",
+            onClick: onClose,
+            className: "p-1 rounded-md hover:bg-white/10",
+            children: /*#__PURE__*/_jsx(X, {
+              className: "w-4 h-4 text-slate-400"
+            })
+          })]
+        }), subtitle && /*#__PURE__*/_jsx("p", {
+          className: "text-xs text-slate-500 mt-1",
+          children: subtitle
+        })]
+      }), /*#__PURE__*/_jsx("div", {
+        className: "p-5 space-y-1.5",
+        children: list.map((row) => /*#__PURE__*/_jsxs("button", {
+          type: "button",
+          onClick: () =>
+            onPick(
+              techniques?.length
+                ? row.key
+                : { name: row.key, techniqueIds: row.techniqueIds, count: row.count }
+            ),
+          className: "w-full flex items-center justify-between px-3 py-2.5 rounded-lg bg-white/5 hover:bg-white/10 text-left",
+          children: [/*#__PURE__*/_jsxs("div", {
+            className: "min-w-0",
+            children: [/*#__PURE__*/_jsx("div", {
+              className: "text-sm font-mono text-sky-300",
+              children: row.label
+            }), /*#__PURE__*/_jsx("div", {
+              className: "text-[10px] text-slate-500 truncate",
+              children: row.sub
+            })]
+          }), /*#__PURE__*/_jsx("span", {
+            className: "text-xs text-slate-400 tabular-nums shrink-0 ml-2",
+            children: row.count
+          })]
+        }, row.key))
+      })]
+    })]
+  });
+}

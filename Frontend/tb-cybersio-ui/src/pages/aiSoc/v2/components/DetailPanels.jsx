@@ -141,12 +141,6 @@ export function DetailPanels({
                 className: "text-white",
                 children: highRiskOutliers
               })]
-            }), /*#__PURE__*/_jsxs("div", {
-              className: "text-sm text-slate-300",
-              children: ["Peer Groups: ", /*#__PURE__*/_jsx("strong", {
-                className: "text-white",
-                children: peerGroups.length
-              })]
             }), /*#__PURE__*/_jsxs("span", {
               className: "text-xs text-sky-400 flex items-center gap-1 mt-2",
               children: ["View peer groups ", /*#__PURE__*/_jsx(ArrowRight, {
@@ -430,7 +424,8 @@ export function DetailPanels({
           children: mitreTactics.map(t => {
             const max = Math.max(...mitreTactics.map(x => x.count));
             return /*#__PURE__*/_jsxs("button", {
-              onClick: () => onMitreClick(t.name),
+              onClick: () =>
+                onMitreClick({ name: t.name, techniqueIds: t.techniqueIds || [], count: t.count }),
               className: "w-full text-left group",
               children: [/*#__PURE__*/_jsxs("div", {
                 className: "flex items-center justify-between mb-1",
@@ -540,54 +535,8 @@ export function DetailPanels({
           })]
         })]
       })]
-    }), /*#__PURE__*/_jsx("div", {
-      children: /*#__PURE__*/_jsxs("div", {
-        className: cardClass,
-        children: [/*#__PURE__*/_jsxs("h3", {
-          className: cardTitle,
-          children: [/*#__PURE__*/_jsx("span", {
-            className: `${barClass} bg-violet-500`
-          }), "Peer Groups"]
-        }), /*#__PURE__*/_jsx("div", {
-          className: "space-y-2",
-          children: peerGroups.map(pg => /*#__PURE__*/_jsxs("button", {
-            onClick: () => onPeerGroupClick(pg.id),
-            className: "w-full flex items-center justify-between px-3 py-2.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors group",
-            children: [/*#__PURE__*/_jsxs("div", {
-              className: "flex items-center gap-3",
-              children: [/*#__PURE__*/_jsx("span", {
-                className: "text-sm font-medium text-slate-200 group-hover:text-sky-400 transition-colors",
-                children: pg.name
-              }), pg.adSync ? /*#__PURE__*/_jsx("span", {
-                className: "text-[8px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium",
-                children: "AD Sync"
-              }) : /*#__PURE__*/_jsx("span", {
-                className: "text-[8px] px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-400 font-medium",
-                children: "No Sync"
-              })]
-            }), /*#__PURE__*/_jsxs("div", {
-              className: "flex items-center gap-4 text-xs",
-              children: [/*#__PURE__*/_jsxs("span", {
-                className: "text-slate-400",
-                children: [pg.members, " ", /*#__PURE__*/_jsx("span", {
-                  className: "text-slate-600",
-                  children: "members"
-                })]
-              }), /*#__PURE__*/_jsxs("span", {
-                className: "text-slate-400",
-                children: [pg.outliers, " ", /*#__PURE__*/_jsx("span", {
-                  className: "text-slate-600",
-                  children: "outliers"
-                })]
-              }), /*#__PURE__*/_jsx("span", {
-                className: `font-bold tabular-nums ${pg.riskScore > 75 ? 'text-red-400' : 'text-orange-400'}`,
-                children: pg.riskScore
-              })]
-            })]
-          }, pg.id))
-        })]
-      })
-    }), /*#__PURE__*/_jsxs("div", {
+    }),
+ /*#__PURE__*/_jsxs("div", {
       className: "grid grid-cols-1 lg:grid-cols-2 gap-4",
       children: [/*#__PURE__*/_jsxs("div", {
         className: cardClass,

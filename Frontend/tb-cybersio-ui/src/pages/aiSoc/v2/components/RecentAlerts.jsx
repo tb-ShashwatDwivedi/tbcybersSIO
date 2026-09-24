@@ -3,6 +3,8 @@ import { SeverityBadge, StatusBadge, timeAgo } from './ui';
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 export function RecentAlertsSection({
   alerts,
+  liveOnly,
+  windowMinutes = 15,
   aiSummary,
   onAlertClick,
   onViewAll
@@ -19,7 +21,10 @@ export function RecentAlertsSection({
             className: "text-sm font-semibold text-white flex items-center gap-2",
             children: [/*#__PURE__*/_jsx("span", {
               className: "w-1 h-4 rounded-full bg-sky-500"
-            }), "Recent Security Alerts"]
+            }), "Recent Security Alerts", /*#__PURE__*/_jsx("span", {
+              className: "text-[10px] font-normal text-slate-500 normal-case tracking-normal",
+              children: liveOnly ? '· new since you opened' : `· last ${windowMinutes} min`
+            })]
           }), /*#__PURE__*/_jsxs("button", {
             onClick: onViewAll,
             className: "flex items-center gap-1 text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors",
@@ -31,7 +36,7 @@ export function RecentAlertsSection({
           className: "divide-y divide-white/5",
           children: alerts.length === 0 ? /*#__PURE__*/_jsx("p", {
             className: "px-5 py-8 text-sm text-slate-500 text-center",
-            children: "No alerts in this window."
+            children: liveOnly ? 'No new alerts since you opened this view.' : `No new detections in the last ${windowMinutes} minutes.`
           }) : alerts.map(alert => /*#__PURE__*/_jsxs("button", {
             onClick: () => onAlertClick(alert),
             className: "w-full text-left px-5 py-3 hover:bg-white/5 transition-colors group",
@@ -122,22 +127,6 @@ function AIDetectionSummary({
           children: [summary.triageSec != null ? summary.triageSec : '—', summary.triageSec != null && /*#__PURE__*/_jsx("span", {
             className: "text-sm font-normal text-slate-400",
             children: " sec"
-          })]
-        })
-      }), /*#__PURE__*/_jsx("div", {
-        className: "border-t border-white/5"
-      }), /*#__PURE__*/_jsx(SummaryRow, {
-        icon: /*#__PURE__*/_jsx(Sparkles, {
-          className: "w-4 h-4 text-violet-400"
-        }),
-        label: "Pipeline",
-        children: /*#__PURE__*/_jsxs("div", {
-          className: "flex items-center gap-1.5 mt-1",
-          children: [/*#__PURE__*/_jsx("span", {
-            className: "w-2 h-2 rounded-full bg-violet-400 animate-pulse"
-          }), /*#__PURE__*/_jsx("span", {
-            className: "text-sm text-violet-300 font-medium",
-            children: summary.modelLabel
           })]
         })
       }), /*#__PURE__*/_jsx("div", {

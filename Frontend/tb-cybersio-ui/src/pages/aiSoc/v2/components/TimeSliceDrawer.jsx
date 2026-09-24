@@ -10,6 +10,19 @@ const severityLabels = {
   medium: 'Medium',
   low: 'Low'
 };
+function filterScopedByServer(filter) {
+  if (!filter) return false;
+  return Boolean(
+    filter.severity ||
+      filter.severities?.length ||
+      filter.module ||
+      filter.kpiKey ||
+      filter.entity ||
+      filter.detector ||
+      filter.mitre ||
+      filter.mitreTechniques?.length
+  );
+}
 export function TimeSliceDrawer({
   open,
   onClose,
@@ -18,40 +31,84 @@ export function TimeSliceDrawer({
   filter,
   range,
   alerts,
+  windowTotal,
   onAlertClick
 }) {
   const [severityFilter, setSeverityFilter] = useState('all');
   const [detectorFilter, setDetectorFilter] = useState('all');
   const [fetched, setFetched] = useState([]);
+  const [osTotal, setOsTotal] = useState(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   useEffect(() => {
     if (!open) return;
     setSeverityFilter(filter?.severity || 'all');
-    setDetectorFilter(filter?.detector || 'all');
-    setFetched([]);
-    setError(null);
-    const needsFetch = filter && (filter.module || filter.mitre || filter.entity || filter.kpiKey);
-    if (!needsFetch) return;
-    setLoading(true);
-    api.alertsFiltered(range, {
-      module: filter.module,
-      mitre: filter.mitre,
-      entity: filter.entity,
-      kpiKey: filter.kpiKey,
-      limit: 100
-    }).then(rows => setFetched(rows.map(mapAlert))).catch(e => setError(e instanceof Error ? e.message : 'Failed to load alerts')).finally(() => setLoading(false));
+    // filter.detector is a drill token (e.g. "privilege"), not an exact detector_name — API already filters.
+    setDetectorFilter('all');
+    setPage(1);
   }, [open, filter, range]);
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    setError(null);
+    const mapRows = rows => rows.map(mapAlert);
+    api
+      .alertsPage(range, {
+        page,
+        limit: 100,
+        module: filter?.module,
+        mitre: filter?.mitre,
+        mitreTechniques: filter?.mitreTechniques,
+        entity: filter?.entity,
+        kpiKey: filter?.kpiKey,
+        severity: filter?.severity,
+        severities: filter?.severities,
+        detector: filter?.detector,
+      })
+      .then(({ items, pagination }) => {
+        setPageSize(items.length);
+        setFetched(mapRows(items));
+        setOsTotal(pagination.total ?? items.length);
+        setTotalPages(Math.max(1, pagination.totalPages || 1));
+      })
+      .catch(e => setError(e instanceof Error ? e.message : 'Failed to load alerts'))
+      .finally(() => setLoading(false));
+  }, [open, filter, range, page]);
+  const serverScoped = fetched.length > 0 && filterScopedByServer(filter);
   const pool = useMemo(() => {
     const base = fetched.length ? fetched : alerts;
     return base.filter(a => {
-      if (filter?.module && a.module !== filter.module) return false;
-      if (filter?.severity && a.severity !== filter.severity) return false;
-      if (filter?.detector && a.detector !== filter.detector) return false;
-      if (filter?.mitre) {
+      if (!serverScoped) {
+        if (filter?.module && a.module !== filter.module) return false;
+        if (filter?.severities?.length) {
+          if (!filter.severities.includes(a.severity)) return false;
+        } else if (filter?.severity && a.severity !== filter.severity) return false;
+        if (filter?.detector) {
+          const d = String(filter.detector).toLowerCase();
+          if (!(a.detector || "").toLowerCase().includes(d)) return false;
+        }
+      }
+      if (filter?.mitre && !fetched.length) {
         const t = a.mitreTechnique || '';
         const m = filter.mitre;
-        if (t !== m && !t.startsWith(`${m}.`) && a.mitreTactic !== m) return false;
+        const tactic = a.mitreTactic || '';
+        const norm = (s) => String(s || '').toLowerCase().replace(/[\s_]+/g, '-');
+        const techIds = filter.mitreTechniques || [];
+        const techHit =
+          techIds.some((id) => t === id || t.startsWith(`${id}.`)) ||
+          techIds.includes(t);
+        if (
+          !techHit &&
+          t !== m &&
+          !t.startsWith(`${m}.`) &&
+          tactic !== m &&
+          norm(tactic) !== norm(m)
+        ) {
+          return false;
+        }
       }
       if (filter?.entity) {
         const e = filter.entity.toLowerCase();
@@ -61,7 +118,7 @@ export function TimeSliceDrawer({
       }
       return true;
     });
-  }, [alerts, fetched, filter]);
+  }, [alerts, fetched, filter, serverScoped]);
   const filtered = useMemo(() => {
     return pool.filter(a => {
       if (severityFilter !== 'all' && a.severity !== severityFilter) return false;
@@ -70,6 +127,28 @@ export function TimeSliceDrawer({
     });
   }, [pool, severityFilter, detectorFilter]);
   const detectors = useMemo(() => Array.from(new Set(pool.map(a => a.detector))).sort(), [pool]);
+  const uiNarrowed = severityFilter !== 'all' || detectorFilter !== 'all';
+  const livePage =
+    fetched.length > 0 && severityFilter === 'all' && detectorFilter === 'all';
+  const headlineCount = uiNarrowed
+    ? filtered.length
+    : serverScoped
+      ? osTotal != null
+        ? osTotal
+        : filtered.length
+      : livePage
+        ? filtered.length
+        : osTotal != null
+          ? osTotal
+          : filtered.length;
+  const headerLine =
+    livePage && !serverScoped
+      ? osTotal != null && osTotal !== filtered.length
+        ? `${filtered.length} on this page · ${osTotal} in window`
+        : `${filtered.length} alert${filtered.length === 1 ? '' : 's'} on this page`
+      : osTotal != null
+        ? `${osTotal} detection${osTotal === 1 ? '' : 's'} in window`
+        : subtitle;
   if (!open) return null;
   return /*#__PURE__*/_jsxs(_Fragment, {
     children: [/*#__PURE__*/_jsx("div", {
@@ -91,21 +170,25 @@ export function TimeSliceDrawer({
               className: "w-4 h-4 text-slate-400"
             })
           })]
-        }), subtitle && /*#__PURE__*/_jsx("p", {
+        }), (headerLine || subtitle) && /*#__PURE__*/_jsx("p", {
           className: "text-xs text-slate-500",
-          children: subtitle
+          children: headerLine || subtitle
         }), filter && /*#__PURE__*/_jsxs("div", {
           className: "flex flex-wrap gap-1.5 mt-2",
           children: [filter.module && /*#__PURE__*/_jsx(FilterChip, {
             label: filter.module.replace(/_/g, ' ')
           }), filter.kpiKey && /*#__PURE__*/_jsx(FilterChip, {
             label: filter.kpiKey
+          }), filter.severities?.length && /*#__PURE__*/_jsx(FilterChip, {
+            label: `sev: ${filter.severities.join('+')}`
           }), filter.severity && /*#__PURE__*/_jsx(FilterChip, {
             label: severityLabels[filter.severity]
           }), filter.mitre && /*#__PURE__*/_jsx(FilterChip, {
             label: filter.mitre
           }), filter.entity && /*#__PURE__*/_jsx(FilterChip, {
             label: filter.entity
+          }), filter.detector && /*#__PURE__*/_jsx(FilterChip, {
+            label: `detector: ${filter.detector}`
           })]
         })]
       }), /*#__PURE__*/_jsxs("div", {
@@ -116,10 +199,14 @@ export function TimeSliceDrawer({
             className: "w-5 h-5 text-sky-400 animate-spin"
           }) : /*#__PURE__*/_jsx("span", {
             className: "text-2xl font-bold text-white tabular-nums",
-            children: filtered.length
+            children: headlineCount
           }), /*#__PURE__*/_jsx("span", {
             className: "text-slate-400",
-            children: "alerts found"
+            children: livePage && !serverScoped
+              ? "on this page"
+              : serverScoped && !uiNarrowed
+                ? "in window"
+                : "alerts found"
           })]
         }), error && /*#__PURE__*/_jsx("p", {
           className: "text-xs text-red-400",
@@ -161,9 +248,36 @@ export function TimeSliceDrawer({
               children: alert.entity
             })]
           }, alert.id))
+        }), totalPages > 1 && /*#__PURE__*/_jsxs("div", {
+          className: "flex items-center justify-between gap-2 pt-2 border-t border-white/5",
+          children: [/*#__PURE__*/_jsx("button", {
+            type: "button",
+            disabled: loading || page <= 1,
+            onClick: () => setPage(p => Math.max(1, p - 1)),
+            className: "text-xs px-3 py-1.5 rounded-md bg-white/5 text-slate-300 disabled:opacity-40 hover:bg-white/10",
+            children: "Previous"
+          }), /*#__PURE__*/_jsxs("span", {
+            className: "text-[10px] text-slate-500 tabular-nums",
+            children: ["Page ", page, " of ", totalPages]
+          }), /*#__PURE__*/_jsx("button", {
+            type: "button",
+            disabled: loading || page >= totalPages,
+            onClick: () => setPage(p => Math.min(totalPages, p + 1)),
+            className: "text-xs px-3 py-1.5 rounded-md bg-white/5 text-slate-300 disabled:opacity-40 hover:bg-white/10",
+            children: "Next"
+          })]
         }), /*#__PURE__*/_jsxs("div", {
           className: "text-center text-[10px] text-slate-600 pt-2 border-t border-white/5",
-          children: ["Showing ", filtered.length, " of ", pool.length, fetched.length ? ' (live from OpenSearch)' : '']
+          children: [
+            'Showing ',
+            filtered.length,
+            fetched.length ? ` of ${pageSize} on page ${page}` : ' on this page',
+            osTotal != null ? ` · ${osTotal} total in window` : '',
+            windowTotal != null && !filterScopedByServer(filter)
+              ? ` · ${windowTotal} in dashboard window`
+              : '',
+            fetched.length ? ' (live)' : '',
+          ]
         })]
       })]
     })]

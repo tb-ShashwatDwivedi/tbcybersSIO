@@ -19,7 +19,7 @@ requireEnv(["OS_HOST", "OS_USER", "OS_PASS", "DASHBOARD_API_TOKEN"]);
 const app = express();
 
 app.use(express.json({ limit: "1mb" }));
-app.use(router);
+app.use("/ai-soc/v2", router);
 
 app.listen(PORT, BIND, () => {
   console.log(`AI SOC dashboard API (read-only) http://${BIND}:${PORT}`);

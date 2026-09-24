@@ -34,6 +34,19 @@ function riskLevel(score) {
   if (score >= 40) return 'Medium';
   return 'Low';
 }
+function formatRiskLevelLabel(level) {
+  const s = String(level || '').trim().toLowerCase();
+  if (!s) return null;
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function panelRiskFromDetail(entityDetail) {
+  if (!entityDetail || entityDetail.score == null) return null;
+  const score = Math.round(Number(entityDetail.score) * 10) / 10;
+  if (!Number.isFinite(score)) return null;
+  const fromReason = String(entityDetail.reason || '').match(/^(\w+)\s·/i);
+  const level = entityDetail.riskLevel || fromReason?.[1] || null;
+  return { score, level };
+}
 function entityLabel(type) {
   if (type === 'user') return 'User';
   if (type === 'host') return 'Host';
@@ -153,8 +166,18 @@ export function ReviewDrawer({
   const hostname = primaryHost?.name || (entityTypeRaw === 'host' ? snapshotEntity : displayAlert?.host) || '—';
   const sourceIp = origins?.ips?.[0]?.ip || primaryHost?.ip || displayAlert?.sourceIp || '—';
   const user = origins?.users?.[0]?.name || primaryHost?.users?.[0]?.name || (entityTypeRaw === 'user' ? snapshotEntity : displayAlert?.user) || '—';
-  const rawScore = Number(det.score ?? det.risk_score ?? displayAlert?.score ?? (entityDetail && 'score' in entityDetail ? entityDetail.score : NaN));
-  const score = Number.isFinite(rawScore) ? Math.round(rawScore) : null;
+  const panelRisk = panelRiskFromDetail(entityDetail);
+  const entityRisk = detail?.entityRisk || panelRisk;
+  const detectionScoreRaw = Number(det.score ?? displayAlert?.score ?? NaN);
+  const detectionScore = Number.isFinite(detectionScoreRaw) ? Math.round(detectionScoreRaw * 10) / 10 : null;
+  const score =
+    entityRisk?.score != null
+      ? Math.round(Number(entityRisk.score) * 10) / 10
+      : detectionScore;
+  const riskLevelLabel =
+    formatRiskLevelLabel(entityRisk?.level) ||
+    (score != null && !entityRisk ? riskLevel(score) : null) ||
+    formatRiskLevelLabel(det.risk_level || det.severity);
   const dept = entityDetail?.department || '—';
   const mitre = detail?.howFired?.mitre ? parseMitre(detail.howFired.mitre) : displayAlert?.mitreTechnique ? {
     technique: displayAlert.mitreTechnique,
@@ -283,7 +306,16 @@ export function ReviewDrawer({
                 children: "Risk Level: "
               }), /*#__PURE__*/_jsx("span", {
                 className: "text-slate-200",
-                children: score != null ? riskLevel(score) : String(det.risk_level || det.severity || '—')
+                children: riskLevelLabel || '—'
+              })]
+            }), detectionScore != null && score != null && Math.abs(detectionScore - score) >= 1 && /*#__PURE__*/_jsxs("div", {
+              className: "col-span-2",
+              children: [/*#__PURE__*/_jsx("span", {
+                className: "text-slate-500",
+                children: "This detection score: "
+              }), /*#__PURE__*/_jsx("span", {
+                className: "text-slate-400 tabular-nums",
+                children: detectionScore
               })]
             }), entityTypeRaw !== 'user' && user !== '—' && /*#__PURE__*/_jsxs("div", {
               children: [/*#__PURE__*/_jsx("span", {

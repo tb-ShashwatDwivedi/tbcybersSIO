@@ -1,160 +1,249 @@
 import { TrendingUp, TrendingDown, ArrowRight } from 'lucide-react';
-import { Sparkline, Donut, Gauge } from './Charts';
-import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { Sparkline, Donut, Gauge, SeverityBars, ProgressBar } from './Charts';
+
 const statusDot = {
   critical: 'bg-red-500',
   warning: 'bg-amber-500',
   normal: 'bg-emerald-500',
-  elevated: 'bg-sky-500'
+  elevated: 'bg-sky-500',
 };
-export function KPICard({
-  kpi,
-  onClick
-}) {
-  const sparkColor = kpi.status === 'critical' ? '#ef4444' : kpi.status === 'warning' ? '#f59e0b' : kpi.status === 'elevated' ? '#38bdf8' : '#22c55e';
-  return /*#__PURE__*/_jsxs("button", {
-    onClick: onClick,
-    className: "group relative text-left rounded-xl border border-white/10 bg-slate-900/60 p-4 hover:border-sky-500/30 hover:bg-slate-900/90 transition-all duration-300 hover:shadow-lg hover:shadow-sky-500/5",
-    children: [/*#__PURE__*/_jsxs("div", {
-      className: "flex items-start justify-between mb-3",
-      children: [/*#__PURE__*/_jsxs("div", {
-        className: "flex items-center gap-2",
-        children: [/*#__PURE__*/_jsx("span", {
-          className: "text-[9px] font-bold text-slate-600 tabular-nums",
-          children: kpi.number
-        }), /*#__PURE__*/_jsx("span", {
-          className: `w-1.5 h-1.5 rounded-full ${statusDot[kpi.status]}`
-        })]
-      }), /*#__PURE__*/_jsxs("div", {
-        className: `flex items-center gap-0.5 text-[10px] font-semibold tabular-nums ${kpi.trend === 'up' ? 'text-red-400' : 'text-emerald-400'}`,
-        children: [kpi.trend === 'up' ? /*#__PURE__*/_jsx(TrendingUp, {
-          className: "w-3 h-3"
-        }) : /*#__PURE__*/_jsx(TrendingDown, {
-          className: "w-3 h-3"
-        }), kpi.change > 0 ? '+' : '', kpi.change, "%"]
-      })]
-    }), /*#__PURE__*/_jsx("h3", {
-      className: "text-xs font-medium text-slate-400 leading-tight min-h-[2rem] mb-2",
-      children: kpi.title
-    }), /*#__PURE__*/_jsx("div", {
-      className: "mb-3",
-      children: /*#__PURE__*/_jsx(KpiVisual, {
-        kpi: kpi,
-        sparkColor: sparkColor
-      })
-    }), /*#__PURE__*/_jsxs("div", {
-      className: "flex items-center justify-between pt-2 border-t border-white/5",
-      children: [/*#__PURE__*/_jsx("span", {
-        className: "text-[10px] text-slate-500 group-hover:text-sky-400 transition-colors",
-        children: kpi.footer
-      }), /*#__PURE__*/_jsx(ArrowRight, {
-        className: "w-3 h-3 text-slate-600 group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all"
-      })]
-    })]
-  });
+
+function mainValue(kpi) {
+  if (kpi.displayValue != null && kpi.displayValue !== '') return kpi.displayValue;
+  const val = Number(kpi.value) || 0;
+  if (kpi.unit === '%' || kpi.widget === 'percentage') return `${val}%`;
+  return val.toLocaleString();
 }
-function KpiVisual({
-  kpi,
-  sparkColor
-}) {
+
+export function KPICard({ kpi, onClick }) {
+  const sparkColor =
+    kpi.status === 'critical'
+      ? '#ef4444'
+      : kpi.status === 'warning'
+        ? '#f59e0b'
+        : kpi.status === 'elevated'
+          ? '#38bdf8'
+          : '#22c55e';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group relative text-left rounded-xl border border-white/10 bg-slate-900/60 p-4 hover:border-sky-500/30 hover:bg-slate-900/90 transition-all duration-300 hover:shadow-lg hover:shadow-sky-500/5"
+    >
+      <div className="flex items-start justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <span className="text-[9px] font-bold text-slate-600 tabular-nums">{kpi.number}</span>
+          <span className={`w-1.5 h-1.5 rounded-full ${statusDot[kpi.status] || statusDot.elevated}`} />
+        </div>
+        <div
+          className={`flex items-center gap-0.5 text-[10px] font-semibold tabular-nums ${
+            kpi.trend === 'up' ? 'text-red-400' : 'text-emerald-400'
+          }`}
+        >
+          {kpi.trend === 'up' ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+          {kpi.change > 0 ? '+' : ''}
+          {kpi.change}%
+        </div>
+      </div>
+      <h3 className="text-xs font-medium text-slate-400 leading-tight min-h-[2rem] mb-2">{kpi.title}</h3>
+      <div className="mb-3">
+        <KpiVisual kpi={kpi} sparkColor={sparkColor} mainValue={mainValue(kpi)} />
+      </div>
+      <div className="flex items-center justify-between pt-2 border-t border-white/5">
+        <span className="text-[10px] text-slate-500 group-hover:text-sky-400 transition-colors">{kpi.footer}</span>
+        <ArrowRight className="w-3 h-3 text-slate-600 group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all" />
+      </div>
+    </button>
+  );
+}
+
+function KpiVisual({ kpi, sparkColor, mainValue }) {
   const val = Number(kpi.value) || 0;
   const spark = kpi.sparkline?.length ? kpi.sparkline : [0];
   const sparkMax = Math.max(...spark, 1);
-  if (kpi.widget === 'percentage') {
-    return /*#__PURE__*/_jsxs("div", {
-      className: "flex items-center gap-3",
-      children: [/*#__PURE__*/_jsx(Donut, {
-        percentage: Math.min(val, 100),
-        size: 64,
-        strokeWidth: 6,
-        color: "#f59e0b",
-        label: `${val}${kpi.unit === '%' ? '%' : ''}`
-      }), /*#__PURE__*/_jsxs("div", {
-        className: "flex-1 min-w-0",
-        children: [/*#__PURE__*/_jsxs("div", {
-          className: "text-2xl font-bold text-white tabular-nums",
-          children: [val, kpi.unit === '%' ? '%' : '']
-        }), kpi.unit && kpi.unit !== '%' && /*#__PURE__*/_jsx("div", {
-          className: "text-xs text-slate-500",
-          children: kpi.unit
-        }), /*#__PURE__*/_jsx(Sparkline, {
-          data: spark,
-          stroke: sparkColor,
-          fill: "rgba(245,158,11,0.1)"
-        })]
-      })]
-    });
-  }
-  if (kpi.widget === 'gauge') {
-    return /*#__PURE__*/_jsxs("div", {
-      className: "flex items-center gap-3",
-      children: [/*#__PURE__*/_jsx(Gauge, {
-        value: val,
-        max: 100,
-        size: 80
-      }), /*#__PURE__*/_jsxs("div", {
-        children: [/*#__PURE__*/_jsxs("div", {
-          className: "text-2xl font-bold text-white tabular-nums",
-          children: [val, kpi.unit === '%' ? '%' : '']
-        }), kpi.unit && kpi.unit !== '%' && /*#__PURE__*/_jsx("div", {
-          className: "text-xs text-slate-500",
-          children: kpi.unit
-        })]
-      })]
-    });
+  const visual = kpi.visualType || (kpi.widget === 'percentage' ? 'donut' : kpi.widget === 'gauge' ? 'baseline-indicator' : 'number-trend');
+
+  if (visual === 'donut' || (kpi.widget === 'percentage' && visual !== 'percentage-bars')) {
+    const open = kpi.meta?.open ?? 0;
+    const closed = kpi.meta?.closed ?? 0;
+    return (
+      <div className="flex items-center gap-3">
+        <Donut percentage={Math.min(val, 100)} size={64} strokeWidth={6} color="#f59e0b" label={mainValue} />
+        <div className="flex-1 min-w-0 text-[10px] text-slate-500 space-y-0.5">
+          {open + closed > 0 && (
+            <>
+              <div>Open: {open}</div>
+              <div>Closed: {closed}</div>
+            </>
+          )}
+          <Sparkline data={spark} stroke={sparkColor} fill="rgba(245,158,11,0.1)" />
+        </div>
+      </div>
+    );
   }
 
-  // counter (default)
-  return /*#__PURE__*/_jsxs("div", {
-    children: [/*#__PURE__*/_jsxs("div", {
-      className: "flex items-baseline gap-2",
-      children: [/*#__PURE__*/_jsx("span", {
-        className: "text-3xl font-bold text-white tabular-nums",
-        children: val.toLocaleString()
-      }), kpi.unit && /*#__PURE__*/_jsx("span", {
-        className: "text-xs text-slate-500",
-        children: kpi.unit
-      })]
-    }), /*#__PURE__*/_jsx("div", {
-      className: "mt-1",
-      children: /*#__PURE__*/_jsx(Sparkline, {
-        data: spark,
-        stroke: sparkColor,
-        fill: `rgba(56,189,248,0.1)`
-      })
-    }), val === 0 && sparkMax <= 1 && /*#__PURE__*/_jsx("div", {
-      className: "mt-2 flex gap-0.5 h-4",
-      children: spark.map((v, i) => /*#__PURE__*/_jsx("div", {
-        className: "flex-1 rounded-sm bg-white/5",
-        style: {
-          height: `${v / sparkMax * 100}%`
-        }
-      }, i))
-    })]
-  });
+  if (visual === 'percentage-outliers') {
+    return (
+      <div className="flex items-center gap-3">
+        <Donut percentage={Math.min(val, 100)} size={64} strokeWidth={6} color="#f59e0b" label={mainValue} />
+        <div className="text-[10px] text-slate-500">
+          <div>High Risk: {kpi.meta?.highRisk ?? '—'}</div>
+          <div>Outliers: {kpi.meta?.outliers ?? '—'}</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (visual === 'mitre-count') {
+    return (
+      <div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <span className="text-3xl font-bold text-white tabular-nums">{mainValue}</span>
+          {kpi.unit && <span className="text-xs text-slate-500">{kpi.unit}</span>}
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {(kpi.tags || []).map((t) => (
+            <span key={t} className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20 font-mono">
+              {t}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual === 'severity-bars') {
+    const sev = kpi.meta || {};
+    return (
+      <div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <span className="text-2xl font-bold text-white tabular-nums">{mainValue}</span>
+          <span className="text-xs text-slate-500">{kpi.unit}</span>
+        </div>
+        <SeverityBars
+          data={[
+            { label: 'Crit', count: sev.critical || 0, color: '#ef4444', severity: 'critical' },
+            { label: 'High', count: sev.high || 0, color: '#f97316', severity: 'high' },
+          ]}
+        />
+      </div>
+    );
+  }
+
+  if (visual === 'percentage-bars') {
+    const bars = kpi.bars || [];
+    const max = Math.max(...bars.map((b) => b.value), 1);
+    return (
+      <div>
+        <div className="text-2xl font-bold text-white tabular-nums mb-2">{mainValue}</div>
+        <div className="space-y-1.5">
+          {bars.map((b) => (
+            <ProgressBar key={b.label} label={b.label} value={b.value} max={100} color={b.color} rightLabel={`${b.value}%`} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual === 'line-chart') {
+    return (
+      <div>
+        <div className="flex items-baseline gap-2 mb-1">
+          <span className="text-3xl font-bold text-white tabular-nums">{mainValue}</span>
+          {kpi.unit && <span className="text-xs text-slate-500">{kpi.unit}</span>}
+        </div>
+        <Sparkline data={spark} stroke="#38bdf8" fill="rgba(56,189,248,0.15)" width={120} height={36} />
+      </div>
+    );
+  }
+
+  if (visual === 'score-rank' || visual === 'timeline') {
+    return (
+      <div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <span className="text-3xl font-bold text-white tabular-nums">{mainValue}</span>
+          {kpi.unit && <span className="text-xs text-slate-500">{kpi.unit}</span>}
+        </div>
+        <div className="flex gap-0.5 h-6 items-end">
+          {spark.slice(-12).map((v, i) => (
+            <div
+              key={i}
+              className="flex-1 rounded-sm bg-sky-500/40"
+              style={{ height: `${(v / sparkMax) * 100}%`, minHeight: v > 0 ? 2 : 0 }}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual === 'baseline-indicator' || kpi.widget === 'gauge') {
+    return (
+      <div className="flex items-center gap-3">
+        <Gauge value={Math.min(val, 100)} max={100} size={80} label={kpi.unit?.startsWith('T') ? kpi.unit : undefined} />
+        <div>
+          <div className="text-2xl font-bold text-white tabular-nums">{mainValue}</div>
+          {kpi.unit && !kpi.unit.startsWith('T') && <div className="text-xs text-slate-500">{kpi.unit}</div>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex items-baseline gap-2">
+        <span className="text-3xl font-bold text-white tabular-nums">{mainValue}</span>
+        {kpi.unit && kpi.unit !== '%' && !String(kpi.unit).startsWith('T') && (
+          <span className="text-xs text-slate-500">{kpi.unit}</span>
+        )}
+        {kpi.unit?.startsWith('T') && <span className="text-xs text-slate-500 font-mono">{kpi.unit}</span>}
+      </div>
+      <div className="mt-1">
+        <Sparkline data={spark} stroke={sparkColor} fill={`rgba(56,189,248,0.1)`} />
+      </div>
+    </div>
+  );
 }
-export function KPIGrid({
-  kpis,
-  onKpiClick
-}) {
-  return /*#__PURE__*/_jsxs("div", {
-    children: [/*#__PURE__*/_jsxs("div", {
-      className: "flex items-center gap-2 mb-3",
-      children: [/*#__PURE__*/_jsxs("h2", {
-        className: "text-sm font-semibold text-white flex items-center gap-2",
-        children: [/*#__PURE__*/_jsx("span", {
-          className: "w-1 h-4 rounded-full bg-sky-500"
-        }), "Security KPIs"]
-      }), /*#__PURE__*/_jsxs("span", {
-        className: "text-xs text-slate-500",
-        children: [kpis.length, " metrics \xB7 tbsiem-detections-v8"]
-      })]
-    }), /*#__PURE__*/_jsx("div", {
-      className: "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3",
-      children: kpis.map(kpi => /*#__PURE__*/_jsx(KPICard, {
-        kpi: kpi,
-        onClick: () => onKpiClick(kpi)
-      }, `${kpi.number}-${kpi.title}`))
-    })]
-  });
+
+function KpiSkeleton() {
+  return (
+    <div className="rounded-xl border border-white/10 bg-slate-900/40 p-4 animate-pulse min-h-[140px]">
+      <div className="h-3 w-8 bg-white/10 rounded mb-3" />
+      <div className="h-3 w-full bg-white/5 rounded mb-4" />
+      <div className="h-8 w-16 bg-white/10 rounded mb-3" />
+      <div className="h-6 w-full bg-white/5 rounded" />
+    </div>
+  );
 }
+
+export function KPIGrid({ kpis, loading, onKpiClick }) {
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-3">
+        <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+          <span className="w-1 h-4 rounded-full bg-sky-500" />
+          Security KPIs
+        </h2>
+        <span className="text-xs text-slate-500">
+          15 metrics · GET /api/dashboard/security-kpis/01…15
+        </span>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        {loading && kpis.length === 0
+          ? SECURITY_KPI_PLACEHOLDER_IDS.map((n) => <KpiSkeleton key={n} />)
+          : kpis.map((kpi) => (
+              <KPICard key={`${kpi.number}-${kpi.title}`} kpi={kpi} onClick={() => onKpiClick(kpi)} />
+            ))}
+        {loading &&
+          kpis.length > 0 &&
+          kpis.length < 15 &&
+          Array.from({ length: 15 - kpis.length }, (_, i) => <KpiSkeleton key={`sk-${i}`} />)}
+      </div>
+    </div>
+  );
+}
+
+const SECURITY_KPI_PLACEHOLDER_IDS = [
+  '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15',
+];

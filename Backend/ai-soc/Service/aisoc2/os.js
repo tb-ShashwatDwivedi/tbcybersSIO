@@ -8,20 +8,20 @@ const agent = new https.Agent({
 });
 
 const INDICES = {
-  detections: "tbsiem-detections-v8",
-  risk: "tbsiem-risk-v8",
-  entityRisk: "tbsiem-entity-risk-v8",
-  incidents: "tbsiem-incidents-v8",
-  baselines: "tbsiem-baselines-v8",
-  peerGroups: "tbsiem-peer-groups-v8",
-  features: "tbsiem-features-v8",
-  policies: "tbsiem-policies-v8",
-  tiFeeds: "tbsiem-ti-feeds-v8",
-  adProviders: "tbsiem-ad-providers-v8",
-  adUsers: "tbsiem-ad-users-v8",
-  reviews: "tbsiem-analyst-reviews-v8",
-  suppressions: "tbsiem-suppressions-v8",
-  modelState: "tbsiem-model-state-v8",
+  detections: process.env.NG_SIEM_DETECTIONS_INDEX || "tbsiem-detections-v8",
+  risk: process.env.NG_SIEM_RISK_INDEX || "tbsiem-risk-v8",
+  entityRisk: process.env.NG_SIEM_ENTITY_RISK_INDEX || "tbsiem-entity-risk-v8",
+  incidents: process.env.NG_SIEM_INCIDENTS_INDEX || "tbsiem-incidents-v8",
+  baselines: process.env.NG_SIEM_BASELINES_INDEX || "tbsiem-baselines-v8",
+  peerGroups: process.env.NG_SIEM_PEER_GROUPS_INDEX || "tbsiem-peer-groups-v8",
+  features: process.env.NG_SIEM_FEATURES_INDEX || process.env.FEATURES_INDEX_NAME || "tbsiem-features-v8",
+  policies: process.env.NG_SIEM_POLICIES_INDEX || "tbsiem-policies-v8",
+  tiFeeds: process.env.NG_SIEM_TI_FEEDS_INDEX || "tbsiem-ti-feeds-v8",
+  adProviders: process.env.NG_SIEM_AD_PROVIDERS_INDEX || "tbsiem-ad-providers-v8",
+  adUsers: process.env.NG_SIEM_AD_USERS_INDEX || "tbsiem-ad-users-v8",
+  reviews: process.env.NG_SIEM_REVIEWS_INDEX || "tbsiem-analyst-reviews-v8",
+  suppressions: process.env.NG_SIEM_SUPPRESSIONS_INDEX || "tbsiem-suppressions-v8",
+  modelState: process.env.NG_SIEM_MODEL_STATE_INDEX || "tbsiem-model-state-v8",
 };
 
 const REVIEWS_MAPPING = {
@@ -147,6 +147,16 @@ async function deleteDoc(index, id, refresh = "wait_for") {
 
 async function clusterHealth() {
   return osRequest("GET", "/_cluster/health");
+}
+
+/** Sum `indices.indexing.index_total` across all nodes (cluster-wide docs indexed counter). */
+async function nodesIndexingIndexTotal() {
+  const stats = await osRequest("GET", "/_nodes/stats/indices");
+  let sum = 0;
+  for (const node of Object.values(stats.nodes || {})) {
+    sum += Number(node.indices?.indexing?.index_total) || 0;
+  }
+  return sum;
 }
 
 async function indexExists(name) {
@@ -304,6 +314,7 @@ module.exports = {
   ensureTiFeedsIndex,
   ensureAdProvidersIndex,
   healthSnapshot,
+  nodesIndexingIndexTotal,
   hitsTotal,
   sourceHits,
 };

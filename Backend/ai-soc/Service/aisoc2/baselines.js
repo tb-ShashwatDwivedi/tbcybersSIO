@@ -386,51 +386,31 @@ function loginFailureFilter() {
   };
 }
 
-/** Accurate totals via _count — heavy multi-aggs on 7d user/host traffic time out and look empty. */
-async function countFeatures(entityType, entityValue, gte) {
-  const query = featureBoolQuery(entityType, entityValue, {
-    range: { "@timestamp": { gte, lte: "now" } },
-  });
-  if (!query) return 0;
-  try {
-    const resp = await os.count(os.INDICES.features, { query });
-    return Number(resp?.count) || 0;
-  } catch {
-    return 0;
+async function searchCurrentFeatures(entityType, entityValue, { withHourly = true } = {}) {
+  const timeRange = { range: { "@timestamp": { gte: "now-7d", lte: "now" } } };
+  const query = featureBoolQuery(entityType, entityValue, timeRange);
+  if (!query) return null;
+
+  const aggs = {
+    today: {
+      filter: { range: { "@timestamp": { gte: "now-24h", lte: "now" } } },
+    },
+    after_hours: { filter: { term: { "feature.after_hours": true } } },
+    login_failures: { filter: loginFailureFilter() },
+    hosts: { terms: { field: "host.name", size: 8 } },
+    users: { terms: { field: "user.name", size: 8 } },
+    host_count: { cardinality: { field: "host.name", precision_threshold: 100 } },
+    last_event: { max: { field: "@timestamp" } },
+  };
+  if (withHourly) {
+    aggs.by_hour = { terms: { field: "feature.hour", size: 24, order: { _key: "asc" } } };
   }
-}
-
-async function searchCurrentSideAggs(entityType, entityValue) {
-  const timeRange = { range: { "@timestamp": { gte: "now-7d", lte: "now" } } };
-  const query = featureBoolQuery(entityType, entityValue, timeRange);
-  if (!query) return null;
   return os.search(os.INDICES.features, {
     size: 0,
-    track_total_hits: false,
-    timeout: "8s",
+    track_total_hits: true,
+    timeout: "3s",
     query,
-    aggs: {
-      after_hours: { filter: { term: { "feature.after_hours": true } } },
-      login_failures: { filter: loginFailureFilter() },
-      hosts: { terms: { field: "host.name", size: 5 } },
-      users: { terms: { field: "user.name", size: 5 } },
-      last_event: { max: { field: "@timestamp" } },
-    },
-  });
-}
-
-async function searchCurrentHourly(entityType, entityValue) {
-  const timeRange = { range: { "@timestamp": { gte: "now-7d", lte: "now" } } };
-  const query = featureBoolQuery(entityType, entityValue, timeRange);
-  if (!query) return null;
-  return os.search(os.INDICES.features, {
-    size: 0,
-    track_total_hits: false,
-    timeout: "8s",
-    query,
-    aggs: {
-      by_hour: { terms: { field: "feature.hour", size: 24 } },
-    },
+    aggs,
   });
 }
 
@@ -452,26 +432,37 @@ async function lookupCurrentPerformance(entityType, entityValue) {
   };
   if (!empty.mapped) return empty;
 
-  const [events, todayEvents, side, hourlyResp] = await Promise.all([
-    countFeatures(entityType, entityValue, "now-7d"),
-    countFeatures(entityType, entityValue, "now-24h"),
-    searchCurrentSideAggs(entityType, entityValue).catch(() => null),
-    searchCurrentHourly(entityType, entityValue).catch(() => null),
-  ]);
+  let resp;
+  try {
+    resp = await searchCurrentFeatures(entityType, entityValue, { withHourly: true });
+  } catch {
+    try {
+      resp = await searchCurrentFeatures(entityType, entityValue, { withHourly: false });
+    } catch {
+      return empty;
+    }
+  }
+  if (!resp) return empty;
 
-  const hourly = rollupFeatureHours(hourlyResp?.aggregations?.by_hour?.buckets);
-  const afterHours = Number(side?.aggregations?.after_hours?.doc_count) || 0;
-  const loginFailures = Number(side?.aggregations?.login_failures?.doc_count) || 0;
-  const lastEventAt = side?.aggregations?.last_event?.value_as_string || null;
-  const hostBuckets = side?.aggregations?.hosts?.buckets || [];
+  const hourly = rollupFeatureHours(resp.aggregations?.by_hour?.buckets);
+  const events = os.hitsTotal(resp);
+  const todayEvents = Number(resp.aggregations?.today?.doc_count) || 0;
+  const afterHours = Number(resp.aggregations?.after_hours?.doc_count) || 0;
+  const loginFailures = Number(resp.aggregations?.login_failures?.doc_count) || 0;
+  const lastEventAt = resp.aggregations?.last_event?.value_as_string || null;
+  const hostBuckets = resp.aggregations?.hosts?.buckets || [];
+  const hostCard =
+    resp.aggregations?.host_count?.value != null
+      ? Number(resp.aggregations.host_count.value)
+      : hostBuckets.length;
   return {
     windowDays: 7,
     events,
     todayEvents,
     afterHours,
     hosts: hostBuckets.map((b) => ({ name: b.key, count: b.doc_count })),
-    users: (side?.aggregations?.users?.buckets || []).map((b) => ({ name: b.key, count: b.doc_count })),
-    hostCount: events > 0 ? hostBuckets.length : 0,
+    users: (resp.aggregations?.users?.buckets || []).map((b) => ({ name: b.key, count: b.doc_count })),
+    hostCount: events > 0 ? hostCard : 0,
     loginFailures,
     hourly,
     dailyAvg: Math.round(events / 7),
@@ -897,10 +888,12 @@ function mapListHit(h) {
   };
 }
 
-async function listBaselines({ type, q, limit = 40, range = "24h" } = {}) {
-  const size = Math.min(Number(limit) || 40, 100);
+const { parsePagination } = require("../../Utils/pagination");
+
+async function listBaselines({ type, q, limit = 40, page = 1, range = "24h" } = {}) {
+  const { limit: size, from: skip } = parsePagination({ page, limit });
   // Over-fetch then keep only entities with feature activity in the dashboard range.
-  const fetchSize = Math.min(Math.max(size * 5, 80), 200);
+  const fetchSize = Math.min(Math.max((skip + size) * 3, 80), 250);
   const must = [];
   if (type && type !== "all") must.push({ term: { entity_type: type } });
   if (q && String(q).trim()) {
@@ -954,18 +947,18 @@ async function listBaselines({ type, q, limit = 40, range = "24h" } = {}) {
     loadActiveEntitySets(range),
   ]);
 
-  const rows = (list.hits?.hits || [])
+  const filtered = (list.hits?.hits || [])
     .map(mapListHit)
     .filter((r) => r.entity_value && !isFixtureEntity(r.entity_value))
-    .filter((r) => hasFeatureActivity(r.entity_value, r.entity_type, active))
-    .slice(0, size);
+    .filter((r) => hasFeatureActivity(r.entity_value, r.entity_type, active));
+  const rows = filtered.slice(skip, skip + size);
   const byType = (typesAgg.aggregations?.types?.buckets || []).map((b) => ({
     type: b.key,
     count: b.doc_count,
   }));
   const peerHits = os.sourceHits(peers);
   return {
-    total: rows.length,
+    total: filtered.length,
     byType,
     peerGroups: peerHits.length,
     peerOutliers: peerHits.reduce((s, p) => s + (Number(p.outlier_count) || 0), 0),

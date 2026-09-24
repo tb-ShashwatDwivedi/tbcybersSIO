@@ -59,11 +59,14 @@ export function StatusBadge({
   });
 }
 export function timeAgo(iso) {
-  const diff = Date.now() - new Date(iso).getTime();
+  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
   const hours = Math.floor(diff / 3600000);
-  const mins = Math.floor(diff % 3600000 / 60000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
   if (hours >= 1) return `${hours}h ago`;
-  return `${mins}m ago`;
+  if (mins >= 1) return `${mins}m ago`;
+  if (secs < 15) return 'just now';
+  return `${secs}s ago`;
 }
 export function formatIST(iso) {
   const d = new Date(iso);
