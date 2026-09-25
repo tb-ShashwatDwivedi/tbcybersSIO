@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Donut, SeverityBars, LineChart } from "./Charts";
 import { severityConfig, SeverityBadge } from "./ui";
 const cardClass =
@@ -55,15 +55,7 @@ export function DetailPanels({
         </h2>
       </div>
       <div className="ai-soc-v2-split-grid">
-        <button
-          type="button"
-          onClick={() =>
-            onTimeSliceClick("Incident-grade alerts", {
-              severity: "high",
-            })
-          }
-          className={`${cardClass} w-full text-left hover:border-amber-500/30 transition-colors`}
-        >
+        <div className={`${cardClass} w-full`}>
           <h3 className={cardTitle}>
             <span className={`${barClass} bg-amber-500`} />
             Open vs Closed Incidents
@@ -91,12 +83,9 @@ export function DetailPanels({
                   <strong className="theme-text-primary">{closedIncidents}</strong>
                 </span>
               </div>
-              <span className="text-xs text-sky-400 flex items-center gap-1 mt-2">
-                View high+ alerts <ArrowRight className="w-3 h-3" />
-              </span>
             </div>
           </div>
-        </button>
+        </div>
         <div className={cardClass}>
           <h3 className={cardTitle}>
             <span className={`${barClass} bg-red-500`} />
