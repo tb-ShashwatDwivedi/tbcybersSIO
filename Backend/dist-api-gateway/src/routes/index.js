@@ -18,6 +18,7 @@ const profileRoutes = require('./profile');
 
 const requestContext = require('../utils/requestContext');
 
+
 const { licenseMiddleware } = require('../middleware/licenseMiddleware');
 const { auditMiddleware } = require('../middleware/auditLogMiddleware');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
@@ -593,7 +594,7 @@ registerProxyRoute({
   envVarName: 'TBNAC_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.61:9005',
   productId: process.env.TBNAC_PRODUCT_ID,
-  
+
   healthPath: '/'
 });
 
@@ -631,6 +632,16 @@ registerProxyRoute({
   healthPath: '/health'
 });
 
+/**
+ * TBSIEM
+ */
+registerProxyRoute({
+  route: '/v2/api',
+  serviceName: 'AUTH',
+  envVarName: 'TBAUTH_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.19:9010',
+  healthPath: '/v2/api/health'
+});
 // registerProxyRoute({
 //   route: '/aisoc',
 //   serviceName: 'AISOC',
