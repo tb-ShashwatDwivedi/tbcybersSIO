@@ -1,0 +1,111 @@
+import { query } from '../database/pool.js';
+import { env } from '../config/env.js';
+
+const SCHEMA = env.pgSchema;
+
+export async function listGroups(tenantId, { search, limit, offset }) {
+  const params = [tenantId];
+  let where = 'tenant_id = $1';
+
+  if (search) {
+    params.push(`%${search}%`);
+    where += ` AND name ILIKE $${params.length}`;
+  }
+
+  params.push(limit, offset);
+
+  const result = await query(
+    `SELECT id, tenant_id, name, description, source, is_enabled, created_at, updated_at,
+            COUNT(*) OVER()::int AS total_count
+     FROM ${SCHEMA}.groups
+     WHERE ${where}
+     ORDER BY name ASC
+     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
+  );
+  return result.rows;
+}
+
+export async function findById(tenantId, groupId) {
+  const result = await query(
+    `SELECT id, tenant_id, name, description, source, is_enabled, external_dn, created_at, updated_at
+     FROM ${SCHEMA}.groups
+     WHERE id = $1 AND tenant_id = $2`,
+    [groupId, tenantId]
+  );
+  return result.rows[0] || null;
+}
+
+export async function createGroup(tenantId, data) {
+  const result = await query(
+    `INSERT INTO ${SCHEMA}.groups (tenant_id, name, description, source, is_enabled)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, tenant_id, name, description, source, is_enabled, created_at`,
+    [tenantId, data.name, data.description || null, data.source || 'local', data.isEnabled ?? true],
+    { isWrite: true }
+  );
+  return result.rows[0];
+}
+
+export async function updateGroup(tenantId, groupId, data) {
+  const result = await query(
+    `UPDATE ${SCHEMA}.groups
+     SET name = COALESCE($3, name),
+         description = COALESCE($4, description),
+         is_enabled = COALESCE($5, is_enabled),
+         updated_at = now()
+     WHERE id = $1 AND tenant_id = $2
+     RETURNING id, tenant_id, name, description, source, is_enabled, updated_at`,
+    [groupId, tenantId, data.name, data.description, data.isEnabled],
+    { isWrite: true }
+  );
+  return result.rows[0] || null;
+}
+
+export async function deleteGroup(tenantId, groupId) {
+  const result = await query(
+    `DELETE FROM ${SCHEMA}.groups WHERE id = $1 AND tenant_id = $2 RETURNING id`,
+    [groupId, tenantId],
+    { isWrite: true }
+  );
+  return result.rows[0] || null;
+}
+
+export async function getMembers(tenantId, groupId) {
+  const result = await query(
+    `SELECT u.id, u.username, u.email, u.display_name, u.status
+     FROM ${SCHEMA}.user_groups ug
+     INNER JOIN ${SCHEMA}.users u ON u.id = ug.user_id
+     INNER JOIN ${SCHEMA}.groups g ON g.id = ug.group_id
+     WHERE ug.group_id = $1 AND g.tenant_id = $2 AND u.deleted_at IS NULL`,
+    [groupId, tenantId]
+  );
+  return result.rows;
+}
+
+export async function setMembers(groupId, userIds) {
+  await query(`DELETE FROM ${SCHEMA}.user_groups WHERE group_id = $1`, [groupId], { isWrite: true });
+  for (const userId of userIds) {
+    await query(
+      `INSERT INTO ${SCHEMA}.user_groups (user_id, group_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [userId, groupId],
+      { isWrite: true }
+    );
+  }
+}
+
+export async function setGroupRoles(tenantId, groupId, roleIds, assignedBy) {
+  await query(
+    `DELETE FROM ${SCHEMA}.group_roles WHERE group_id = $1 AND tenant_id = $2`,
+    [groupId, tenantId],
+    { isWrite: true }
+  );
+  for (const roleId of roleIds) {
+    await query(
+      `INSERT INTO ${SCHEMA}.group_roles (tenant_id, group_id, role_id, assigned_by)
+       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+      [tenantId, groupId, roleId, assignedBy],
+      { isWrite: true }
+    );
+  }
+}
