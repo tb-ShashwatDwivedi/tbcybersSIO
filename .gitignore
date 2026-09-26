@@ -31,3 +31,6 @@ Backend/tb-rbac-backend/logs/error.log
 
 /Backend/ai-soc/aisoc-deploy
 /project
+
+/ai-soc-dashboard
+/Backend/dist-api-gateway/dist*

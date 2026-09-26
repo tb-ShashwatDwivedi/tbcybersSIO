@@ -31,6 +31,46 @@ export const threatHuntingDashboard = async (date_from, date_to) => {
     return unwrapSiemDashboardPayload(raw);
 };
 
+/** Rule-based SIEM alerts count (`totalCount`) for a date window. `limit=1` — count only. */
+export const fetchThreatHuntingAlertCount = async (date_from, date_to) => {
+  const { total } = await fetchThreatHuntingAlerts(date_from, date_to, {
+    page: 0,
+    limit: 1,
+  });
+  return total;
+};
+
+/** Paginated rule-based SIEM alerts (`threatHuntingSearch`). Page is 0-based. */
+export const fetchThreatHuntingAlerts = async (
+  date_from,
+  date_to,
+  { page = 0, limit = 15 } = {}
+) => {
+  const raw = await getData(API.THREAT_HUNTING_SEARCH, {
+    page,
+    limit,
+    date_from,
+    date_to,
+  });
+  if (raw == null) {
+    return { items: [], total: 0, pagination: { page, limit, total: 0, totalPages: 0 } };
+  }
+  const items = Array.isArray(raw.data)
+    ? raw.data
+    : Array.isArray(raw)
+      ? raw
+      : [];
+  const total =
+    Number(raw.totalCount ?? raw.pagination?.total ?? items.length) || 0;
+  const pagination = raw.pagination || {
+    page,
+    limit,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / limit) || 1),
+  };
+  return { items, total, pagination };
+};
+
 export const fetchSiemAgentsSummaryStatus = async () =>
   unwrapSiemDashboardPayload(await getData(API.SIEM_AGENTS_SUMMARY_STATUS, {}));
 

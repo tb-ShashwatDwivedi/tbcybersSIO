@@ -1,0 +1,324 @@
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { ChevronDown, Loader2 } from "lucide-react";
+import { SeverityBadge, formatIST, DrawerTitleBar, DrawerPagination } from "./ui";
+import { api } from "../api";
+import { mapAlert } from "../adapter";
+
+const severityLabels = {
+  critical: "Critical",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+
+/**
+ * Server query: drill chips apply when UI severity is "all" (unless user relaxed drill).
+ * UI dropdown picks always win.
+ */
+function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
+  const q = {
+    module: filter?.module,
+    mitre: filter?.mitre,
+    mitreTechniques: filter?.mitreTechniques,
+    entity: filter?.entity,
+    kpiKey: filter?.kpiKey,
+  };
+
+  if (uiSeverity && uiSeverity !== "all") {
+    q.severity = uiSeverity;
+  } else if (!relaxDrillSeverity) {
+    if (filter?.severities?.length) {
+      q.severities = filter.severities;
+    } else if (filter?.severity) {
+      q.severity = String(filter.severity).toLowerCase();
+    }
+  }
+
+  if (uiDetector && uiDetector !== "all") {
+    q.detector = uiDetector;
+    q.detectorExact = true;
+  } else if (filter?.detector) {
+    q.detector = filter.detector;
+  }
+
+  if (filter?.unreviewed) {
+    q.unreviewed = true;
+  }
+
+  return q;
+}
+
+export function TimeSliceDrawer({
+  open,
+  onClose,
+  onBack,
+  title,
+  subtitle,
+  filter,
+  range,
+  onAlertClick,
+}) {
+  const [uiSeverity, setUiSeverity] = useState("all");
+  const [relaxDrillSeverity, setRelaxDrillSeverity] = useState(false);
+  const [uiDetector, setUiDetector] = useState("all");
+  const [fetched, setFetched] = useState([]);
+  const [osTotal, setOsTotal] = useState(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [serverReady, setServerReady] = useState(false);
+  const panelRef = useRef(null);
+  const fetchGenRef = useRef(0);
+
+  const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
+
+  useEffect(() => {
+    if (!open) return;
+    setUiSeverity("all");
+    setRelaxDrillSeverity(false);
+    setUiDetector("all");
+    setPage(1);
+    setFetched([]);
+    setOsTotal(null);
+    setError(null);
+    setServerReady(false);
+    setTotalPages(1);
+    setPageSize(0);
+  }, [open, scopeKey]);
+
+  const alertQuery = useMemo(
+    () => buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector),
+    [filter, uiSeverity, relaxDrillSeverity, uiDetector],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
+  }, [page, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const gen = ++fetchGenRef.current;
+    setLoading(true);
+    setError(null);
+    api
+      .alertsPage(range, {
+        page,
+        limit: 100,
+        ...alertQuery,
+      })
+      .then(({ items, pagination }) => {
+        if (gen !== fetchGenRef.current) return;
+        const rows = (items || []).map(mapAlert);
+        setPageSize(rows.length);
+        setFetched(rows);
+        const total = pagination?.total;
+        setOsTotal(total != null ? total : rows.length);
+        setTotalPages(Math.max(1, pagination?.totalPages || 1));
+        setServerReady(true);
+      })
+      .catch((e) => {
+        if (gen !== fetchGenRef.current) return;
+        setError(e instanceof Error ? e.message : "Failed to load alerts");
+        setFetched([]);
+        setOsTotal(null);
+        setServerReady(true);
+      })
+      .finally(() => {
+        if (gen === fetchGenRef.current) setLoading(false);
+      });
+  }, [open, range, page, alertQuery, scopeKey]);
+
+  const onSeverityChange = useCallback((v) => {
+    setUiSeverity(v);
+    setRelaxDrillSeverity(v === "all");
+    setPage(1);
+  }, []);
+
+  const onDetectorChange = useCallback((v) => {
+    setUiDetector(v);
+    setPage(1);
+  }, []);
+
+  const detectors = useMemo(
+    () =>
+      Array.from(new Set(fetched.map((a) => a.detector).filter(Boolean))).sort(),
+    [fetched],
+  );
+
+  const headlineCount = osTotal != null ? osTotal : fetched.length;
+
+  const headerLine = loading
+    ? subtitle || "Loading detections…"
+    : osTotal != null
+      ? `${osTotal.toLocaleString("en-IN")} detection${osTotal === 1 ? "" : "s"} in window`
+      : subtitle;
+
+  if (!open) return null;
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50"
+        onClick={onClose}
+      />
+      <div
+        ref={panelRef}
+        className="fixed right-0 top-0 bottom-0 w-full max-w-lg theme-bg-secondary border-l theme-border-primary z-50 overflow-y-auto shadow-2xl"
+      >
+        <div className="sticky top-0 theme-bg-secondary backdrop-blur-md border-b theme-border-primary px-5 py-3 z-10">
+          <div className="mb-1">
+            <DrawerTitleBar title={title} onClose={onClose} onBack={onBack} />
+          </div>
+          {(headerLine || subtitle) && (
+            <p className="text-xs theme-text-secondary">{headerLine || subtitle}</p>
+          )}
+          {filter && (
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {filter.module && (
+                <FilterChip label={filter.module.replace(/_/g, " ")} />
+              )}
+              {filter.kpiKey && <FilterChip label={filter.kpiKey} />}
+              {uiSeverity !== "all" && (
+                <FilterChip label={severityLabels[uiSeverity] || uiSeverity} />
+              )}
+              {uiSeverity === "all" && !relaxDrillSeverity && filter.severity && (
+                <FilterChip label={severityLabels[filter.severity] || filter.severity} />
+              )}
+              {uiSeverity === "all" &&
+                !relaxDrillSeverity &&
+                filter.severities?.length > 0 && (
+                <FilterChip
+                  label={
+                    filter.severities.length > 1
+                      ? `sev: ${filter.severities.join("+")}`
+                      : severityLabels[filter.severities[0]] || filter.severities[0]
+                  }
+                />
+              )}
+              {filter.mitre && <FilterChip label={filter.mitre} />}
+              {filter.entity && <FilterChip label={filter.entity} />}
+              {filter.detector && uiDetector === "all" && (
+                <FilterChip label={`detector: ${filter.detector}`} />
+              )}
+              {uiDetector !== "all" && <FilterChip label={uiDetector} />}
+            </div>
+          )}
+        </div>
+        <div className="p-5 space-y-4">
+          <div className="flex items-center gap-2 text-sm">
+            {loading && !serverReady ? (
+              <Loader2 className="w-5 h-5 text-sky-400 animate-spin" />
+            ) : (
+              <span className="text-2xl font-bold theme-text-primary tabular-nums">
+                {headlineCount}
+              </span>
+            )}
+            <span className="theme-text-secondary">
+              {loading && !serverReady ? "loading…" : "in window"}
+            </span>
+            {loading && serverReady ? (
+              <Loader2 className="w-3.5 h-3.5 text-sky-400 animate-spin ml-1" />
+            ) : null}
+          </div>
+          {error && <p className="text-xs text-red-400">{error}</p>}
+          <div className="flex items-center gap-2 flex-wrap">
+            <FilterSelect
+              value={uiSeverity}
+              onChange={onSeverityChange}
+              options={[
+                ["all", "All Severities"],
+                ["critical", "Critical"],
+                ["high", "High"],
+                ["medium", "Medium"],
+                ["low", "Low"],
+              ]}
+            />
+            <FilterSelect
+              value={uiDetector}
+              onChange={onDetectorChange}
+              options={[
+                ["all", "All Detectors"],
+                ...detectors.map((d) => [d, d]),
+              ]}
+              wide
+            />
+          </div>
+          <div className="space-y-1.5">
+            {loading && !serverReady ? (
+              <div className="text-center py-12 theme-text-secondary text-sm flex flex-col items-center gap-2">
+                <Loader2 className="w-5 h-5 text-sky-400 animate-spin" />
+                Loading alerts…
+              </div>
+            ) : fetched.length === 0 ? (
+              <div className="text-center py-12 theme-text-secondary text-sm">
+                {error ? "Could not load alerts" : "No alerts match these filters"}
+              </div>
+            ) : (
+              fetched.map((alert) => (
+                <button
+                  key={alert.id}
+                  type="button"
+                  onClick={() => onAlertClick(alert)}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group text-left"
+                >
+                  <SeverityBadge severity={alert.severity} size="xs" />
+                  <span className="text-[10px] theme-text-secondary tabular-nums w-12 shrink-0">
+                    {formatIST(alert.timestamp).split(" ")[0]}
+                  </span>
+                  <span className="text-xs theme-text-primary flex-1 truncate group-hover:text-sky-400 transition-colors">
+                    {alert.title}
+                  </span>
+                  <span className="text-[10px] theme-text-secondary shrink-0 max-w-[100px] truncate">
+                    {alert.entity}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+          <DrawerPagination
+            page={page}
+            totalPages={totalPages}
+            loading={loading}
+            scrollRef={panelRef}
+            onChange={setPage}
+          />
+          <div className="text-center text-[10px] theme-text-tertiary pt-2 border-t theme-border-primary">
+            {serverReady
+              ? `Showing ${fetched.length}${pageSize ? ` on page ${page}` : ""}${osTotal != null ? ` · ${osTotal.toLocaleString("en-IN")} total` : ""}`
+              : "Fetching live detections…"}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function FilterChip({ label }) {
+  return (
+    <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/20 capitalize">
+      {label}
+    </span>
+  );
+}
+
+function FilterSelect({ value, onChange, options, wide }) {
+  return (
+    <div className={`relative ${wide ? "max-w-[200px]" : ""}`}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="appearance-none theme-bg-tertiary theme-text-primary text-xs font-medium px-3 py-2 pr-8 rounded-md border theme-border-primary cursor-pointer hover:theme-border-secondary transition-colors focus:outline-none w-full"
+      >
+        {options.map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="w-3 h-3 theme-text-secondary absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+    </div>
+  );
+}

@@ -18,7 +18,10 @@
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.22.1",
+    "maxmind": "^4.3.29",
     "node-loader": "^2.1.0",
+    "pg": "^8.23.0",
+    "redis": "^4.7.1",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1"
   },

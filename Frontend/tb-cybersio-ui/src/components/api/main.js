@@ -189,6 +189,7 @@ export const API = {
 
     // siem dashboard api
     THREAT_HUNTING_DASHBOARD: "/tbsiem/threatDetection/threatHuntingDashboard",
+    THREAT_HUNTING_SEARCH: "/tbsiem/threatDetection/threatHuntingSearch",
     SIEM_AGENTS_SUMMARY_STATUS: '/tbsiem/homeDashboard/agents/summary/status',
     SIEM_TOP_MITRE_AND_AGENTS: (interval) =>
         `/tbsiem/homeDashboard/top_10_mitreandagents/${encodeURIComponent(interval)}`,

@@ -9,10 +9,19 @@ APP_PORT=9000
 BUILD_DIR="$(pwd)/dist"
 WEB_ROOT="/var/www/${APP_NAME}"
 
+# Host IP used for server_name (override with: HOST_IP=1.2.3.4 ./deploy.sh)
+HOST_IP="${HOST_IP:-$(hostname -I | awk '{print $1}')}"
+
 # TLS certificate locations
 CERT_PATH="/opt/certificate.pem"
 KEY_PATH="/opt/key.pem"
 
+# Content-Security-Policy (single policy, edit here)
+# - 'unsafe-inline' in script-src allows the inline import map / es-module-shims script
+# - blob: allows es-module-shims to load rewritten modules
+# - https://192.168.0.23:* covers all micro-frontend ports (5002, 8070-8093, 9000, 9005, ...)
+# CSP="default-src 'self'; script-src 'self' 'unsafe-inline' blob: http://192.168.0.183:555 http://192.168.0.184:555 https://192.168.0.23:*; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://cybersio.tech-bridge.biz:9007 http://192.168.0.183:555 http://192.168.0.184:555 https://192.168.0.23:*; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"
+CSP="default-src 'self'; script-src 'self' 'unsafe-inline' blob: https: http:; style-src 'self' 'unsafe-inline' https: http:; img-src 'self' data: blob: https: http:; font-src 'self' data: https: http:; connect-src 'self' https: http: wss: ws:; worker-src 'self' blob:; frame-src 'self' https: http:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"
 # Ensure TLS certs exist and are readable
 if [ ! -f "$CERT_PATH" ] || [ ! -f "$KEY_PATH" ]; then
   echo "❌ TLS certificate files not found. Expected:"
@@ -75,10 +84,8 @@ server {
     # VAPT Point 19: Referrer policy
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
-    # VAPT Point 12: Hardened Content-Security-Policy
-    # - Bootstrap is external (/app-bootstrap.js). 'unsafe-inline' only for dynamic importmap (HA URLs).
-    # - No 'unsafe-eval'. https: required for cross-host MFEs/APIs (microfrontends.json).
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';" always;
+    # VAPT Point 12: Content-Security-Policy (relaxed for inline import map + micro-frontends)
+    add_header Content-Security-Policy "${CSP}" always;
 
     location / {
         try_files \$uri /index.html;

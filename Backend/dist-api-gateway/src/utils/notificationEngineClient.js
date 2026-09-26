@@ -16,13 +16,18 @@ const httpsAgent = () => {
   return undefined;
 };
 
+const stripRecipientQuotes = (value) =>
+  String(value)
+    .trim()
+    .replace(/^["']+|["']+$/g, '');
+
 const normalizeRecipients = (to) => {
   if (Array.isArray(to)) {
-    return to.map((r) => String(r).trim()).filter(Boolean).join(',');
+    return to.map(stripRecipientQuotes).filter(Boolean).join(',');
   }
   return String(to || '')
     .split(',')
-    .map((r) => r.trim())
+    .map(stripRecipientQuotes)
     .filter(Boolean)
     .join(',');
 };
