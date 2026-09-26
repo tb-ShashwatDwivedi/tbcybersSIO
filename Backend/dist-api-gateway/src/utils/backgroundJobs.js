@@ -1,9 +1,9 @@
 const axios = require('axios');
 const https = require('https');
-const dotenv = require('dotenv');
-dotenv.config();
+require('../config/loadEnv');
 
 const { sendEmailNotification, createITSMTicket } = require('./notification');
+const { normalizeRecipients } = require('./notificationEngineClient');
 
 const username = process.env.USERNAME_SIEM;
 const password = process.env.PASSWORD_SIEM;
@@ -37,7 +37,6 @@ ALERT TEMPLATE GENERATOR
 */
 function generateAlertBlock(source) {
 
-  console.log(source);
 
     const agentIp = source?.agent?.ip;
     const agentName = source?.agent?.name;
@@ -232,8 +231,13 @@ const getAgentRulesSpecificOrAbove = async () => {
 
     combinedHtml += `</div>`;
 
+    const alertTo = normalizeRecipients(process.env.ALERT_RECIPIENT_EMAIL);
+    if (!alertTo) {
+      throw new Error('ALERT_RECIPIENT_EMAIL is not configured');
+    }
+
     await sendEmailNotification({
-      to: process.env.ALERT_RECIPIENT_EMAIL.split(','),
+      to: alertTo,
       subject: ` ${hits.length} SIEM Alerts Detected`,
       html: combinedHtml
     }, 'SIEM');
