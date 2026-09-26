@@ -454,7 +454,11 @@ export default function App() {
               // ruleBasedCount={ruleBasedCount}
               // ruleBasedLoading={ruleBasedLoading}
               onModelAlerts={() =>
-                openTimeSlice('Model-based Alerts', `${heroForCards.activeAlerts} AI detections in window`)
+                openTimeSlice(
+                  'Model-based Alerts',
+                  `${heroForCards.activeAlerts} AI detections in window`,
+                  {},
+                )
               }
               // onRuleAlerts={openRuleBased}
               onHighAlerts={() => {
@@ -475,7 +479,9 @@ export default function App() {
               windowMinutes={recentAlertWindowMinutes}
               aiSummary={aiSummary}
               onAlertClick={openReviewForAlert}
-              onViewAll={() => openTimeSlice('All Alerts', `${panelData.totalAlerts} alerts in window`)}
+              onViewAll={() =>
+                openTimeSlice('All Alerts', `${panelData.totalAlerts} alerts in window`, {})
+              }
             />
 
             <KPIGrid kpis={kpisForGrid} loading={kpisLoading && securityKpis.length === 0} onKpiClick={openReviewForKpi} />
@@ -519,6 +525,15 @@ export default function App() {
       />
 
       <TimeSliceDrawer
+        key={
+          top?.type === 'time-slice'
+            ? JSON.stringify({
+                range: timeRange,
+                title: top?.timeSliceTitle,
+                filter: top?.timeSliceFilter ?? null,
+              })
+            : 'closed'
+        }
         open={top?.type === 'time-slice'}
         onClose={closeDrawer}
         onBack={drawerBack}

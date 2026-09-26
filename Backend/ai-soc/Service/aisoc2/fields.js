@@ -4,33 +4,12 @@
  * Pure `keyword` fields must NOT use `.keyword` (no such subfield).
  */
 
-const DET_TEXT = new Set([
-  "module",
-  "severity",
-  "entity_value",
-  "entity_type",
-  "detector_name",
-  "risk_level",
-]);
-const ER_TEXT = new Set([
-  "entity_value",
-  "entity_type",
-  "risk_level",
-  "modules",
-  "entity_class",
-  "explanation",
-  "detectors_triggered",
-  "evidence_families",
-  "independent_detectors",
-]);
-const INC_TEXT = new Set([
-  "severity",
-  "entity_value",
-  "entity_type",
-  "status",
-  "modules",
-]);
-const BASE_TEXT = new Set(["module"]);
+/** tbsiem-detections-v8: filter fields are plain `keyword`; only `risk_level` is text+.keyword */
+const DET_TEXT = new Set(["risk_level"]);
+/** tbsiem-entity-risk-v8: aggs/filters use plain keyword field names */
+const ER_TEXT = new Set([]);
+const INC_TEXT = new Set([]);
+const BASE_TEXT = new Set([]);
 const POL_TEXT = new Set(["entity_value", "entity_type", "detector_name"]);
 
 function kw(set, field) {

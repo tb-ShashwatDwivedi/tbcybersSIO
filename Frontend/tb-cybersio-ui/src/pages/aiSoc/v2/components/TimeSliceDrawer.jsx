@@ -11,20 +11,11 @@ const severityLabels = {
   low: "Low",
 };
 
-/** Initial severity dropdown from drill filter (backend-scoped). */
-function initialSeverity(filter) {
-  if (filter?.severity) return String(filter.severity).toLowerCase();
-  if (Array.isArray(filter?.severities) && filter.severities.length === 1) {
-    return String(filter.severities[0]).toLowerCase();
-  }
-  return "all";
-}
-
 /**
- * Build /api/alerts query — all narrowing is server-side.
- * Severity dropdown is source of truth (initialized from drill filter).
+ * Server query: drill chips apply when UI severity is "all" (unless user relaxed drill).
+ * UI dropdown picks always win.
  */
-function buildAlertsQuery(filter, severityFilter) {
+function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
   const q = {
     module: filter?.module,
     mitre: filter?.mitre,
@@ -33,14 +24,20 @@ function buildAlertsQuery(filter, severityFilter) {
     kpiKey: filter?.kpiKey,
   };
 
-  if (severityFilter && severityFilter !== "all") {
-    q.severity = severityFilter;
-  } else if (filter?.severities?.length > 1) {
-    // Multi-severity drills (e.g. crit+high) until user picks one
-    q.severities = filter.severities;
+  if (uiSeverity && uiSeverity !== "all") {
+    q.severity = uiSeverity;
+  } else if (!relaxDrillSeverity) {
+    if (filter?.severities?.length) {
+      q.severities = filter.severities;
+    } else if (filter?.severity) {
+      q.severity = String(filter.severity).toLowerCase();
+    }
   }
 
-  if (filter?.detector) {
+  if (uiDetector && uiDetector !== "all") {
+    q.detector = uiDetector;
+    q.detectorExact = true;
+  } else if (filter?.detector) {
     q.detector = filter.detector;
   }
 
@@ -61,7 +58,9 @@ export function TimeSliceDrawer({
   range,
   onAlertClick,
 }) {
-  const [severityOverride, setSeverityOverride] = useState(null);
+  const [uiSeverity, setUiSeverity] = useState("all");
+  const [relaxDrillSeverity, setRelaxDrillSeverity] = useState(false);
+  const [uiDetector, setUiDetector] = useState("all");
   const [fetched, setFetched] = useState([]);
   const [osTotal, setOsTotal] = useState(null);
   const [page, setPage] = useState(1);
@@ -71,13 +70,15 @@ export function TimeSliceDrawer({
   const [error, setError] = useState(null);
   const [serverReady, setServerReady] = useState(false);
   const panelRef = useRef(null);
+  const fetchGenRef = useRef(0);
 
-  // Reset on open/filter change during render so first GET has severity=critical (no stale override race).
-  const scopeKey = open ? JSON.stringify({ range, filter }) : "";
-  const [boundScope, setBoundScope] = useState(scopeKey);
-  if (open && scopeKey !== boundScope) {
-    setBoundScope(scopeKey);
-    setSeverityOverride(null);
+  const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
+
+  useEffect(() => {
+    if (!open) return;
+    setUiSeverity("all");
+    setRelaxDrillSeverity(false);
+    setUiDetector("all");
     setPage(1);
     setFetched([]);
     setOsTotal(null);
@@ -85,13 +86,11 @@ export function TimeSliceDrawer({
     setServerReady(false);
     setTotalPages(1);
     setPageSize(0);
-  }
-
-  const severityFilter = severityOverride ?? initialSeverity(filter);
+  }, [open, scopeKey]);
 
   const alertQuery = useMemo(
-    () => buildAlertsQuery(filter, severityFilter),
-    [filter, severityFilter],
+    () => buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector),
+    [filter, uiSeverity, relaxDrillSeverity, uiDetector],
   );
 
   useEffect(() => {
@@ -101,7 +100,7 @@ export function TimeSliceDrawer({
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
+    const gen = ++fetchGenRef.current;
     setLoading(true);
     setError(null);
     api
@@ -111,7 +110,7 @@ export function TimeSliceDrawer({
         ...alertQuery,
       })
       .then(({ items, pagination }) => {
-        if (cancelled) return;
+        if (gen !== fetchGenRef.current) return;
         const rows = (items || []).map(mapAlert);
         setPageSize(rows.length);
         setFetched(rows);
@@ -121,24 +120,33 @@ export function TimeSliceDrawer({
         setServerReady(true);
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (gen !== fetchGenRef.current) return;
         setError(e instanceof Error ? e.message : "Failed to load alerts");
         setFetched([]);
         setOsTotal(null);
         setServerReady(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (gen === fetchGenRef.current) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, range, page, alertQuery]);
+  }, [open, range, page, alertQuery, scopeKey]);
 
   const onSeverityChange = useCallback((v) => {
-    setSeverityOverride(v);
+    setUiSeverity(v);
+    setRelaxDrillSeverity(v === "all");
     setPage(1);
   }, []);
+
+  const onDetectorChange = useCallback((v) => {
+    setUiDetector(v);
+    setPage(1);
+  }, []);
+
+  const detectors = useMemo(
+    () =>
+      Array.from(new Set(fetched.map((a) => a.detector).filter(Boolean))).sort(),
+    [fetched],
+  );
 
   const headlineCount = osTotal != null ? osTotal : fetched.length;
 
@@ -173,14 +181,29 @@ export function TimeSliceDrawer({
                 <FilterChip label={filter.module.replace(/_/g, " ")} />
               )}
               {filter.kpiKey && <FilterChip label={filter.kpiKey} />}
-              {severityFilter !== "all" && (
-                <FilterChip label={severityLabels[severityFilter] || severityFilter} />
+              {uiSeverity !== "all" && (
+                <FilterChip label={severityLabels[uiSeverity] || uiSeverity} />
               )}
-              {severityFilter === "all" && filter.severities?.length > 1 && (
-                <FilterChip label={`sev: ${filter.severities.join("+")}`} />
+              {uiSeverity === "all" && !relaxDrillSeverity && filter.severity && (
+                <FilterChip label={severityLabels[filter.severity] || filter.severity} />
+              )}
+              {uiSeverity === "all" &&
+                !relaxDrillSeverity &&
+                filter.severities?.length > 0 && (
+                <FilterChip
+                  label={
+                    filter.severities.length > 1
+                      ? `sev: ${filter.severities.join("+")}`
+                      : severityLabels[filter.severities[0]] || filter.severities[0]
+                  }
+                />
               )}
               {filter.mitre && <FilterChip label={filter.mitre} />}
               {filter.entity && <FilterChip label={filter.entity} />}
+              {filter.detector && uiDetector === "all" && (
+                <FilterChip label={`detector: ${filter.detector}`} />
+              )}
+              {uiDetector !== "all" && <FilterChip label={uiDetector} />}
             </div>
           )}
         </div>
@@ -203,7 +226,7 @@ export function TimeSliceDrawer({
           {error && <p className="text-xs text-red-400">{error}</p>}
           <div className="flex items-center gap-2 flex-wrap">
             <FilterSelect
-              value={severityFilter}
+              value={uiSeverity}
               onChange={onSeverityChange}
               options={[
                 ["all", "All Severities"],
@@ -212,6 +235,15 @@ export function TimeSliceDrawer({
                 ["medium", "Medium"],
                 ["low", "Low"],
               ]}
+            />
+            <FilterSelect
+              value={uiDetector}
+              onChange={onDetectorChange}
+              options={[
+                ["all", "All Detectors"],
+                ...detectors.map((d) => [d, d]),
+              ]}
+              wide
             />
           </div>
           <div className="space-y-1.5">
