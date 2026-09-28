@@ -93,7 +93,8 @@ function useOpenSearchEps() {
   const [epsHistory, setEpsHistory] = useState([]);
   const [epsStatus, setEpsStatus] = useState("connecting");
   useEffect(() => {
-    const es = new EventSource(openSearchIndexingStreamUrl());
+    let es;
+    let cancelled = false;
     const onEps = (event) => {
       try {
         const { eps: sample } = JSON.parse(event.data);
@@ -110,12 +111,22 @@ function useOpenSearchEps() {
         setEpsStatus("error");
       }
     };
-    es.addEventListener("eps", onEps);
-    es.addEventListener("error", () => setEpsStatus("error"));
-    es.onerror = () => setEpsStatus("error");
+    (async () => {
+      try {
+        const url = await openSearchIndexingStreamUrl();
+        if (cancelled) return;
+        es = new EventSource(url);
+        es.addEventListener("eps", onEps);
+        es.addEventListener("error", () => setEpsStatus("error"));
+        es.onerror = () => setEpsStatus("error");
+      } catch {
+        if (!cancelled) setEpsStatus("error");
+      }
+    })();
     return () => {
-      es.removeEventListener("eps", onEps);
-      es.close();
+      cancelled = true;
+      es?.removeEventListener("eps", onEps);
+      es?.close();
     };
   }, []);
   return {
