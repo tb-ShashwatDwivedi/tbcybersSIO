@@ -6,10 +6,10 @@
   "TB_CHATBOT_UI_URL": "https://192.168.0.23:8091/tb-chatBot-ui.js",
   "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.20:9000/sso-callback",
 
-  "BACKEND_URL": "https://192.168.0.20:5002",
+  "BACKEND_URL": "https://192.168.0.20:5004",
   "BACKEND_URLS": [
-    "https://192.168.0.20:5002",
-    "https://192.168.0.20:5002"
+    "https://192.168.0.20:5004",
+    "https://192.168.0.20:5004"
   ],
   "SSO_BACKEND_URL": "https://192.168.0.20:5002",
   "SSO_BACKEND_URLS": [

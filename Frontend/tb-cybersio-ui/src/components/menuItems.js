@@ -1,4 +1,5 @@
 import {
+    Bell,
     Brain,
     CalendarClock,
     FileBarChart,
@@ -65,6 +66,13 @@ export const menuItems = [
         href: '/cybersio/assets',
         icon: HardDrive,
         roles: ['admin', 'user'],
+    },
+    {
+        id: 3,
+        name: 'Notifications',
+        href: '/cybersio/notifications',
+        icon: Bell,
+        roles: ['admin'],
     },
     {
         id: 4,
