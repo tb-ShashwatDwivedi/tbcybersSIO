@@ -195,6 +195,21 @@ const syncSsoUserCatalogRoles = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, result, 'SSO user catalog roles synced'));
 });
 
+const ensureSsoTbiamAccess = catchAsync(async (req, res) => {
+  const result = await authorizationService.ensureTbiamBaselineForSsoUser({
+    sso_user_id: req.body.sso_user_id ?? req.body.ssoUserId,
+    realm: req.body.realm ?? req.query.realm,
+    keycloak_id: req.body.keycloak_id ?? req.body.keycloakId,
+    username: req.body.username ?? req.body.user_name
+  });
+  if (!result.ok && result.error === 'SSO_USER_ID_AND_REALM_REQUIRED') {
+    return res.status(httpStatus.BAD_REQUEST).json(
+      new ApiResponse(httpStatus.BAD_REQUEST, null, 'sso_user_id and realm are required', false)
+    );
+  }
+  res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, result, 'SSO TB IAM access ensured'));
+});
+
 const listSsoUserRoleMappings = catchAsync(async (req, res) => {
   const rows = await database.listSsoUserRoleMappings({
     sso_user_id: req.query.sso_user_id ?? req.query.ssoUserId,
@@ -731,6 +746,7 @@ module.exports = {
   syncExternalUserCatalogRoles,
   getSsoUserProfile,
   syncSsoUserCatalogRoles,
+  ensureSsoTbiamAccess,
   listSsoUserRoleMappings,
   assignExternalUserRole,
   removeExternalUserRole,

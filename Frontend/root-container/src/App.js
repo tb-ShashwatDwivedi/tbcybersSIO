@@ -12,7 +12,6 @@ import {
   fetchConfig,
   completeTbiamSso,
   persistTbiamLoginResponse,
-  redirectByTbiamRoles,
   getCyberSioLandingPathFromProfile,
   readStoredUserProfile,
 } from "@tb/cybersio-platform-shared";

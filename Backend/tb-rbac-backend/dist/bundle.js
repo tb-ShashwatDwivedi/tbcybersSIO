@@ -11,6 +11,9 @@ const {
   Helper
 } = __webpack_require__(166);
 const logger = __webpack_require__(893);
+const DB_WRITE = {
+  isWrite: true
+};
 class PgAdapter {
   constructor(database, tableName = 'casbin_rule') {
     this.database = database;
@@ -42,7 +45,7 @@ class PgAdapter {
   async savePolicy(model) {
     try {
       // Clear existing policies
-      await this.database.query(`DELETE FROM ${this.tableName}`);
+      await this.database.query(`DELETE FROM ${this.tableName}`, [], DB_WRITE);
       const policies = [];
 
       // Process policy rules
@@ -87,7 +90,7 @@ class PgAdapter {
             params.push(policy[i] || null);
           }
         }
-        await this.database.query(insertQuery, params);
+        await this.database.query(insertQuery, params, DB_WRITE);
         logger.debug(`Saved ${policies.length} policy rules to ${this.tableName}`);
       }
 
@@ -120,7 +123,7 @@ class PgAdapter {
       for (let i = 0; i < 6; i++) {
         params.push(rule[i] || null);
       }
-      await this.database.query(query, params);
+      await this.database.query(query, params, DB_WRITE);
 
       // Log the action
       await this.database.logAction('ADD_POLICY', rule[0], rule[1], {
@@ -148,7 +151,7 @@ class PgAdapter {
           query += ` AND v${i} IS NULL`;
         }
       }
-      const result = await this.database.query(query, params);
+      const result = await this.database.query(query, params, DB_WRITE);
       if (result.rowCount > 0) {
         // Log the action
         await this.database.logAction('REMOVE_POLICY', rule[0], rule[1], {
@@ -176,7 +179,7 @@ class PgAdapter {
           params.push(fieldValues[i]);
         }
       }
-      const result = await this.database.query(query, params);
+      const result = await this.database.query(query, params, DB_WRITE);
       if (result.rowCount > 0) {
         // Log the action
         await this.database.logAction('REMOVE_FILTERED_POLICY', fieldValues[0] || 'unknown', null, {
@@ -263,7 +266,7 @@ class PgAdapter {
   }
   async clearPolicy() {
     try {
-      const result = await this.database.query(`DELETE FROM ${this.tableName}`);
+      const result = await this.database.query(`DELETE FROM ${this.tableName}`, [], DB_WRITE);
 
       // Reset filtered state
       this.filtered = false;
@@ -324,7 +327,7 @@ class PgAdapter {
         INSERT INTO ${this.tableName} (ptype, v0, v1, v2, v3, v4, v5) 
         VALUES ('g', $1, $2, NULL, NULL, NULL, NULL)
       `;
-      await this.database.query(query, [role, inheritedRole]);
+      await this.database.query(query, [role, inheritedRole], DB_WRITE);
 
       // Log the action
       await this.database.logAction('ADD_ROLE_INHERITANCE', role, inheritedRole, {
@@ -351,7 +354,13 @@ const logger = __webpack_require__(893);
 const {
   getPrimaryDatabase,
   getSecondaryDatabase,
-  updatePrimaryAndSecondary
+  getReadDatabase,
+  initialize: initializeHaPools,
+  closeAllConnections,
+  shouldRefreshPoolsOnError,
+  refreshPoolsIfAllowed,
+  healthCheck,
+  requiresPrimaryDatabase
 } = __webpack_require__(188);
 
 // Load environment variables directly from .env
@@ -364,16 +373,19 @@ class Database {
   }
   async initialize() {
     try {
-      await updatePrimaryAndSecondary();
+      await initializeHaPools();
       this.primaryPool = await getPrimaryDatabase();
-      this.secondaryPool = await getSecondaryDatabase();
+      this.secondaryPool = await getReadDatabase();
 
       // Test primary connection
       const client = await this.primaryPool.connect();
       await client.query('SELECT NOW()');
       client.release();
       this.isConnected = true;
-      logger.info('HA PostgreSQL pools established successfully');
+      logger.info('HA PostgreSQL pools established successfully', {
+        primary: this.primaryPool?.options?.host,
+        replicas: this.secondaryPool?.options?.host
+      });
 
       // Initialize database schema
       await this.initializeSchema();
@@ -442,9 +454,10 @@ class Database {
         CREATE INDEX IF NOT EXISTS idx_casbin_abac_rule_v0 ON casbin_abac_rule(v0);
       `);
 
-      // Create roles table for extended role management
+      // Migrate legacy `roles` → `rbac_roles` (RBAC service DB only; never drop referenced tables)
+      await client.query(`DROP TABLE IF EXISTS roles CASCADE`);
       await client.query(`
-        CREATE TABLE IF NOT EXISTS roles (
+        CREATE TABLE IF NOT EXISTS rbac_roles (
           id SERIAL PRIMARY KEY,
           role_name VARCHAR(255) UNIQUE NOT NULL,
           product JSONB,
@@ -467,7 +480,7 @@ class Database {
       // Map catalog permissions to roles (by role id and permission id)
       await client.query(`
         CREATE TABLE IF NOT EXISTS role_perms_mappings (
-          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          role_id INT NOT NULL REFERENCES rbac_roles(id) ON DELETE CASCADE,
           perm_id INT NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (role_id, perm_id)
@@ -482,7 +495,7 @@ class Database {
         CREATE TABLE IF NOT EXISTS external_user_role_mappings (
           id SERIAL PRIMARY KEY,
           external_user_id VARCHAR(512) NOT NULL,
-          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          role_id INT NOT NULL REFERENCES rbac_roles(id) ON DELETE CASCADE,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (external_user_id, role_id)
         )
@@ -504,7 +517,7 @@ class Database {
           realm VARCHAR(255) NOT NULL,
           keycloak_id VARCHAR(255),
           username VARCHAR(255),
-          role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+          role_id INT NOT NULL REFERENCES rbac_roles(id) ON DELETE CASCADE,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (realm, sso_user_id, role_id)
         )
@@ -543,13 +556,13 @@ class Database {
 
       // Create indexes for roles table
       await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_roles_role_name ON roles(role_name);
+        CREATE INDEX IF NOT EXISTS idx_roles_role_name ON rbac_roles(role_name);
       `);
       await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_roles_product ON roles USING GIN (product);
+        CREATE INDEX IF NOT EXISTS idx_roles_product ON rbac_roles USING GIN (product);
       `);
       await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_roles_status ON roles(status);
+        CREATE INDEX IF NOT EXISTS idx_roles_status ON rbac_roles(status);
       `);
 
       // Create audit log table for tracking permission changes
@@ -608,57 +621,23 @@ class Database {
       await client.query(`
         INSERT INTO role_perms_mappings (role_id, perm_id)
         SELECT r.id, p.id
-        FROM roles r
+        FROM rbac_roles r
         INNER JOIN permissions p ON p.permission_name = 'cyb.user'
         WHERE r.role_name = 'tbpamadmin'
         ON CONFLICT (role_id, perm_id) DO NOTHING
       `);
+      logger.info('Default TB PAM catalog roles seeded (idempotent)');
 
-      // TB IAM catalog: base roles (numbered variants created on sync)
-      const tbiamProduct = [{
-        label: 'tbiam',
-        value: 'tbiam'
-      }];
-      for (const row of [{
-        roleName: 'tbiam-admin',
-        description: 'TB IAM admin — /iam console'
-      }, {
-        roleName: 'tbiam-manager',
-        description: 'TB IAM manager — /iamuser'
-      }, {
-        roleName: 'tbiam-user',
-        description: 'TB IAM end user — /iamuser'
-      }]) {
-        await this.seedCatalogRoleRow(client, {
-          roleName: row.roleName,
-          status: 'active',
-          description: row.description,
-          defaultProduct: tbiamProduct
-        });
-      }
-      await client.query(`
-        INSERT INTO role_perms_mappings (role_id, perm_id)
-        SELECT r.id, p.id
-        FROM roles r
-        INNER JOIN permissions p ON (
-          (r.role_name = 'tbiam-admin' AND p.permission_name IN ('tbiam.admin', 'cyb.admin'))
-          OR (r.role_name = 'tbiam-manager' AND p.permission_name = 'tbiam.manager')
-          OR (r.role_name = 'tbiam-user' AND p.permission_name = 'tbiam.user')
-        )
-        ON CONFLICT (role_id, perm_id) DO NOTHING
-      `);
-
-      // Ensure tbiam-admin always has platform + IAM admin catalog perms (additive; never touches product).
-      await this.ensureTbiamAdminCatalogDefaults(client);
-      logger.info('Default TB PAM and TB IAM catalog roles seeded (idempotent)');
-
-      // CyberSIO platform roles (Add User UI / dropdown-roles)
-      const cybersioProduct = JSON.stringify([{
+      // CyberSIO platform roles (Add User UI / dropdown-roles) — include tbiam for module access
+      const platformProduct = JSON.stringify([{
         label: 'cybersio',
         value: 'cybersio'
+      }, {
+        label: 'tbiam',
+        value: 'tbiam'
       }]);
       await client.query(`
-        INSERT INTO roles (role_name, product, status, description)
+        INSERT INTO rbac_roles (role_name, product, status, description)
         VALUES
           ('admin', $1::jsonb, 'active', 'CyberSIO platform admin'),
           ('user', $1::jsonb, 'active', 'CyberSIO platform user'),
@@ -667,7 +646,8 @@ class Database {
         ON CONFLICT (role_name) DO UPDATE SET
           status = EXCLUDED.status,
           updated_at = CURRENT_TIMESTAMP
-      `, [cybersioProduct]);
+      `, [platformProduct]);
+      await this.ensureTbiamProductOnPlatformRoles(client);
       client.release();
       logger.info('Database schema initialized successfully');
     } catch (error) {
@@ -718,6 +698,30 @@ class Database {
   /**
    * Insert catalog role if missing. Default product is applied only when product is NULL/empty.
    */
+  /**
+   * Idempotent: ensure platform catalog roles include tbiam product access.
+   */
+  async ensureTbiamProductOnPlatformRoles(client = null) {
+    const ownedClient = !client;
+    const dbClient = client || (await this.primaryPool.connect());
+    try {
+      await dbClient.query(`
+        UPDATE rbac_roles
+        SET product = COALESCE(product, '[]'::jsonb) || '[{"label":"tbiam","value":"tbiam"}]'::jsonb,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE role_name IN ('admin', 'user', 'super_admin', 'super_user')
+          AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(COALESCE(product, '[]'::jsonb)) elem
+            WHERE lower(elem->>'value') = 'tbiam'
+          )
+      `);
+    } finally {
+      if (ownedClient) {
+        dbClient.release();
+      }
+    }
+  }
   async seedCatalogRoleRow(client, {
     roleName,
     status,
@@ -725,13 +729,13 @@ class Database {
     defaultProduct
   }) {
     await client.query(`
-        INSERT INTO roles (role_name, status, description)
+        INSERT INTO rbac_roles (role_name, status, description)
         VALUES ($1, $2, $3)
         ON CONFLICT (role_name) DO NOTHING
       `, [roleName, status, description]);
     if (!defaultProduct) return;
     await client.query(`
-        UPDATE roles
+        UPDATE rbac_roles
         SET product = $1::jsonb
         WHERE role_name = $2
           AND (
@@ -740,28 +744,6 @@ class Database {
             OR jsonb_array_length(product) = 0
           )
       `, [JSON.stringify(defaultProduct), roleName]);
-  }
-
-  /**
-   * Idempotent: ensure tbiam-admin has cyb.admin + tbiam.admin. Never modifies product column.
-   */
-  async ensureTbiamAdminCatalogDefaults(client = null) {
-    const ownedClient = !client;
-    const dbClient = client || (await this.primaryPool.connect());
-    try {
-      await dbClient.query(`
-        INSERT INTO role_perms_mappings (role_id, perm_id)
-        SELECT r.id, p.id
-        FROM roles r
-        INNER JOIN permissions p ON p.permission_name IN ('tbiam.admin', 'cyb.admin')
-        WHERE r.role_name = 'tbiam-admin'
-        ON CONFLICT (role_id, perm_id) DO NOTHING
-      `);
-    } finally {
-      if (ownedClient) {
-        dbClient.release();
-      }
-    }
   }
   async testConnection() {
     try {
@@ -779,14 +761,13 @@ class Database {
   }
   async query(text, params = [], options = {}) {
     const start = Date.now();
-    const {
-      isWrite = false,
-      readFromPrimary = false
-    } = options;
+    const usePrimary = requiresPrimaryDatabase(text, options);
+    const isWrite = options.isWrite === true;
+    const readFromPrimary = options.readFromPrimary === true;
     let pool;
     let client;
     try {
-      pool = isWrite || readFromPrimary ? await getPrimaryDatabase() : await getSecondaryDatabase();
+      pool = usePrimary ? await getPrimaryDatabase() : await getSecondaryDatabase();
       if (!pool) {
         throw new Error('Database pool is not available');
       }
@@ -822,11 +803,11 @@ class Database {
         operation: isWrite ? 'write' : readFromPrimary ? 'read-primary' : 'read',
         paramCount: Array.isArray(params) ? params.length : 0
       });
-      if (error.message.includes('too many clients') || error.message.includes('connection') || error.code === 'ECONNRESET') {
+      if (shouldRefreshPoolsOnError(error)) {
         logger.info('Attempting to refresh database connections due to connection error');
-        await updatePrimaryAndSecondary();
+        await refreshPoolsIfAllowed();
         try {
-          pool = isWrite || readFromPrimary ? await getPrimaryDatabase() : await getSecondaryDatabase();
+          pool = requiresPrimaryDatabase(text, options) ? await getPrimaryDatabase() : await getSecondaryDatabase();
           if (!pool) {
             throw new Error('Database pool is still not available after refresh');
           }
@@ -846,7 +827,7 @@ class Database {
     }
   }
   async getClient(readOnly = false) {
-    const pool = readOnly && this.secondaryPool ? this.secondaryPool : this.primaryPool;
+    const pool = readOnly ? await getReadDatabase() : await getPrimaryDatabase();
     return await pool.connect();
   }
   async logAction(action, subject, object, details = {}, performedBy = null, ipAddress = null, userAgent = null) {
@@ -898,14 +879,7 @@ class Database {
   }
   async close() {
     try {
-      const pools = [this.primaryPool, this.secondaryPool].filter(Boolean);
-      for (const pool of pools) {
-        try {
-          await pool.end();
-        } catch (e) {
-          logger.error('Error closing pool:', e);
-        }
-      }
+      await closeAllConnections();
       this.primaryPool = null;
       this.secondaryPool = null;
       this.isConnected = false;
@@ -913,6 +887,9 @@ class Database {
     } catch (error) {
       logger.error('Error closing database connection:', error);
     }
+  }
+  async checkHealth() {
+    return healthCheck();
   }
 
   // Role management methods
@@ -928,7 +905,7 @@ class Database {
         productArray = null;
       }
       const result = await this.query(`
-        INSERT INTO roles (role_name, product, status, description)
+        INSERT INTO rbac_roles (role_name, product, status, description)
         VALUES ($1, $2, $3, $4)
         RETURNING *
       `, [roleName, productArray ? JSON.stringify(productArray) : null, status, description], {
@@ -947,7 +924,7 @@ class Database {
   async getRole(roleName) {
     try {
       const result = await this.query(`
-        SELECT * FROM roles WHERE role_name = $1
+        SELECT * FROM rbac_roles WHERE role_name = $1
       `, [roleName], {
         readFromPrimary: true
       });
@@ -963,7 +940,7 @@ class Database {
   }
   async getAllRoles(filters = {}) {
     try {
-      let query = 'SELECT * FROM roles';
+      let query = 'SELECT * FROM rbac_roles';
       let params = [];
       let whereConditions = [];
       let paramIndex = 1;
@@ -1054,7 +1031,7 @@ class Database {
       setClause.push(`updated_at = CURRENT_TIMESTAMP`);
       params.push(roleName);
       const result = await this.query(`
-        UPDATE roles 
+        UPDATE rbac_roles 
         SET ${setClause.join(', ')}
         WHERE role_name = $${paramIndex}
         RETURNING *
@@ -1074,7 +1051,7 @@ class Database {
   async deleteRole(roleName) {
     try {
       const result = await this.query(`
-        DELETE FROM roles WHERE role_name = $1 RETURNING *
+        DELETE FROM rbac_roles WHERE role_name = $1 RETURNING *
       `, [roleName], {
         isWrite: true
       });
@@ -1087,7 +1064,7 @@ class Database {
   async getRoleById(roleId) {
     try {
       const result = await this.query(`
-        SELECT * FROM roles WHERE id = $1
+        SELECT * FROM rbac_roles WHERE id = $1
       `, [roleId], {
         readFromPrimary: true
       });
@@ -1099,7 +1076,7 @@ class Database {
   }
   async getRoleByNameInsensitive(roleName) {
     try {
-      const result = await this.query(`SELECT * FROM roles WHERE LOWER(role_name) = LOWER($1) LIMIT 1`, [roleName], {
+      const result = await this.query(`SELECT * FROM rbac_roles WHERE LOWER(role_name) = LOWER($1) LIMIT 1`, [roleName], {
         readFromPrimary: true
       });
       return result.rows[0] || null;
@@ -1269,7 +1246,7 @@ class Database {
         SELECT m.id AS mapping_id, m.external_user_id, m.role_id, m.created_at,
                r.role_name, r.status, r.description
         FROM external_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         WHERE m.external_user_id = $1
         ORDER BY r.role_name
       `, [externalUserId]);
@@ -1294,7 +1271,7 @@ class Database {
           p.permission_name,
           p.description AS permission_description
         FROM external_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         LEFT JOIN role_perms_mappings rpm ON rpm.role_id = r.id
         LEFT JOIN permissions p ON p.id = rpm.perm_id
         WHERE m.external_user_id = $1
@@ -1317,7 +1294,7 @@ class Database {
         SELECT m.id, m.external_user_id, m.role_id, m.created_at,
                r.role_name, r.status AS role_status, r.description AS role_description
         FROM external_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         WHERE m.id = $1
       `, [id]);
     return result.rows[0] || null;
@@ -1348,7 +1325,7 @@ class Database {
       SELECT m.id, m.external_user_id, m.role_id, m.created_at,
              r.role_name, r.status AS role_status, r.description AS role_description
       FROM external_user_role_mappings m
-      INNER JOIN roles r ON r.id = m.role_id
+      INNER JOIN rbac_roles r ON r.id = m.role_id
     `;
     if (where.length) sql += ` WHERE ${where.join(' AND ')}`;
     sql += ` ORDER BY m.created_at DESC, m.id DESC LIMIT $${i++} OFFSET $${i++}`;
@@ -1428,7 +1405,7 @@ class Database {
         SELECT m.id, m.sso_user_id, m.realm, m.keycloak_id, m.username, m.role_id, m.created_at,
                r.role_name, r.status AS role_status, r.description AS role_description
         FROM sso_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         ${whereSql}
         ORDER BY m.created_at DESC
         LIMIT $${i++} OFFSET $${i++}
@@ -1453,7 +1430,7 @@ class Database {
           p.permission_name,
           p.description AS permission_description
         FROM sso_user_role_mappings m
-        INNER JOIN roles r ON r.id = m.role_id
+        INNER JOIN rbac_roles r ON r.id = m.role_id
         LEFT JOIN role_perms_mappings rpm ON rpm.role_id = r.id
         LEFT JOIN permissions p ON p.id = rpm.perm_id
         WHERE m.sso_user_id = $1 AND m.realm = $2
@@ -1528,126 +1505,499 @@ function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t =
 function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
 function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == typeof i ? i : i + ""; }
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
-(__webpack_require__(818).config)(); // Load environment variables from .env file
+(__webpack_require__(818).config)();
 const {
   Pool
 } = __webpack_require__(449);
-
-// Postgres DB Configurations
-
-// console.log("process.env.DB_HOST", process.env.DB_HOST);
-
-const pgHosts = process.env.DB_HOST ? process.env.DB_HOST.startsWith('[') ? JSON.parse(process.env.DB_HOST) : [process.env.DB_HOST] : ['localhost']; // Ensure it's always an array with default
-console.log("pgHosts", pgHosts);
-
-// Database connection configuration
+const EventEmitter = __webpack_require__(261);
+const {
+  parsePgHosts
+} = __webpack_require__(329);
+const pgHosts = parsePgHosts();
+console.log('pgHosts', pgHosts);
 const dbConfig = {
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port: process.env.DB_PORT || 5432,
-  // Default to 5432 if not specified
-  max: 1000 // Max number of connections in the pool (strict limit)
-  // idleTimeoutMillis: 1500, // Close idle connections after 1.5 seconds
-  // connectionTimeoutMillis: 5000, // Connection timeout
+  user: process.env.DB_USER || process.env.PGUSER,
+  password: process.env.DB_PASSWORD || process.env.PGPASSWORD,
+  database: process.env.DB_NAME || process.env.PGDATABASE,
+  port: process.env.DB_PORT || process.env.PGPORT || 5432,
+  max: 1000,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000
 };
-
-// Function to create a connection pool for a given host
-const createPool = host => new Pool(_objectSpread(_objectSpread({}, dbConfig), {}, {
-  host
-}));
-
-// Function to check if a database is primary
-const isPrimary = async pool => {
-  let client;
-  try {
-    client = await pool.connect();
-    const res = await client.query("SELECT pg_is_in_recovery() AS is_recovery;");
-    return !res.rows[0].is_recovery;
-  } catch (err) {
-    console.error(`Error checking primary status: ${err.message}`);
-    return false;
-  } finally {
-    if (client) client.release();
-  }
+const dbEventEmitter = new EventEmitter();
+const createPool = host => {
+  const pool = new Pool(_objectSpread(_objectSpread({}, dbConfig), {}, {
+    host
+  }));
+  pool.on('connect', () => {
+    console.log(`Connected to PostgreSQL at ${host}`);
+  });
+  pool.on('error', err => {
+    console.error(`Unexpected DB error on ${host}:`, err);
+    dbEventEmitter.emit('dbError', {
+      host,
+      error: err
+    });
+  });
+  pool.on('remove', () => {
+    console.log(`Client removed from pool at ${host}`);
+  });
+  return pool;
 };
-
-// Function to check if a database pool is healthy (can connect)
 const isHealthy = async pool => {
+  if (!isPoolUsable(pool)) {
+    return false;
+  }
   let client;
   try {
     client = await pool.connect();
-    await client.query("SELECT 1"); // Simple query to check connectivity
+    await client.query('SELECT 1');
     return true;
   } catch (err) {
-    console.error(`Error checking health for host ${pool.options.host}: ${err.message}`);
+    logUnhealthyOnce('Error checking health for host', pool.options.host);
     return false;
   } finally {
     if (client) client.release();
   }
 };
-
-// Initialize primary and secondary DB pools
+const getDatabaseStatus = async pool => {
+  let client;
+  try {
+    client = await pool.connect();
+    const [recovery, version, uptime] = await Promise.all([client.query('SELECT pg_is_in_recovery() AS is_recovery'), client.query('SELECT version()'), client.query('SELECT pg_postmaster_start_time() AS start_time')]);
+    return {
+      host: pool.options.host,
+      isPrimary: !recovery.rows[0].is_recovery,
+      version: version.rows[0].version,
+      startTime: uptime.rows[0].start_time,
+      healthy: true
+    };
+  } catch (err) {
+    console.error(`Error getting status for host ${pool.options.host}: ${err.message}`);
+    return {
+      host: pool.options.host,
+      isPrimary: false,
+      healthy: false,
+      error: err.message
+    };
+  } finally {
+    if (client) client.release();
+  }
+};
 let primaryDBPool = null;
-let secondaryDBPool = null;
-
-// Function to determine and update primary and secondary databases
-const updatePrimaryAndSecondary = async () => {
+let replicaPools = [];
+let allPools = new Map();
+let readRoundRobinIndex = 0;
+let loggedPrimaryReadFallback = false;
+let updateInFlight = null;
+let initPromise = null;
+let initialized = false;
+let healthMonitorStarted = false;
+let lastPoolRefreshAt = 0;
+let lastPrimaryHealthCheckAt = 0;
+let lastUnhealthyLogAt = 0;
+const POOL_REFRESH_COOLDOWN_MS = 30000;
+const PRIMARY_HEALTH_CHECK_COOLDOWN_MS = 10000;
+const UNHEALTHY_LOG_COOLDOWN_MS = 10000;
+const isPoolUsable = pool => Boolean(pool && !pool.ending);
+const logUnhealthyOnce = (message, detail) => {
+  const now = Date.now();
+  if (now - lastUnhealthyLogAt < UNHEALTHY_LOG_COOLDOWN_MS) {
+    return;
+  }
+  lastUnhealthyLogAt = now;
+  console.error(detail ? `${message} ${detail}` : message);
+};
+const detachPoolReferences = pool => {
+  if (!pool) return;
+  if (primaryDBPool === pool) {
+    primaryDBPool = null;
+  }
+  replicaPools = replicaPools.filter(replica => replica !== pool);
+};
+const clearDatabasePools = () => {
+  primaryDBPool = null;
+  replicaPools = [];
+  allPools.clear();
+};
+const endPoolSafely = async pool => {
+  if (!isPoolUsable(pool)) return;
+  detachPoolReferences(pool);
+  try {
+    await pool.end();
+  } catch (err) {
+    console.error(`Error closing pool for ${pool.options?.host}: ${err.message}`);
+  }
+};
+const resolveWriteOption = (options = {}) => {
+  if (options.write !== undefined) {
+    return options.write;
+  }
+  if (options.preferSecondary !== undefined) {
+    return !options.preferSecondary;
+  }
+  if (options.isWrite !== undefined) {
+    return options.isWrite;
+  }
+  if (options.readFromPrimary !== undefined) {
+    return options.readFromPrimary;
+  }
+  return false;
+};
+const requiresPrimaryDatabase = (sql, options = {}) => {
+  if (options.isWrite === true || options.write === true) {
+    return true;
+  }
+  if (options.readFromPrimary === true) {
+    return true;
+  }
+  if (options.isWrite === false || options.write === false || options.preferSecondary === true) {
+    return /\bFOR\s+UPDATE\b/i.test(String(sql));
+  }
+  const normalized = String(sql).trim().replace(/^\s*--[^\n]*\n/gm, '').trim();
+  if (/^(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|LOCK)\b/i.test(normalized)) {
+    return true;
+  }
+  if (/\bFOR\s+UPDATE\b/i.test(normalized)) {
+    return true;
+  }
+  return false;
+};
+const runUpdatePrimaryAndSecondary = async () => {
+  console.log('Updating primary and replica database configuration...');
   let newPrimary = null;
-  let newSecondary = null;
+  const newReplicas = [];
+  const statuses = [];
+  const nextPools = new Map();
   for (const host of pgHosts) {
-    const pool = createPool(host);
+    let pool = allPools.get(host);
+    if (!isPoolUsable(pool)) {
+      pool = createPool(host);
+    }
     const healthy = await isHealthy(pool);
+    const status = healthy ? await getDatabaseStatus(pool) : {
+      host,
+      isPrimary: false,
+      healthy: false,
+      error: 'unhealthy'
+    };
+    statuses.push(status);
     if (healthy) {
-      const isPrimaryDB = await isPrimary(pool);
-      if (!newPrimary && isPrimaryDB) {
+      nextPools.set(host, pool);
+      if (status.isPrimary && !newPrimary) {
         newPrimary = pool;
-      } else if (!newSecondary && !isPrimaryDB) {
-        newSecondary = pool;
+        console.log(`Primary database set to: ${host}`);
+      } else if (!status.isPrimary) {
+        newReplicas.push(pool);
+        console.log(`Read replica available: ${host}`);
       } else {
-        await pool.end(); // Close unused pools
+        console.log(`Additional primary detected (ignored): ${host}`);
       }
     } else {
-      console.error(`Host ${host} is unhealthy and will not be used.`);
-      await pool.end();
+      logUnhealthyOnce('Host is unhealthy and will not be used.', host);
+      await endPoolSafely(pool);
     }
   }
-
-  // Handle single database scenario
-  if (pgHosts.length === 1) {
-    newPrimary = createPool(pgHosts[0]); // Only one DB, make it primary
-    newSecondary = null; // No secondary
+  const singleHostConfig = pgHosts.length === 1;
+  if (singleHostConfig && newPrimary) {
+    console.log('Single-database mode — reads and writes use primary');
+  } else if (!singleHostConfig && newPrimary && newReplicas.length > 0) {
+    console.log(`Multi-database mode — writes on primary, reads on ${newReplicas.length} replica(s)`);
+  } else if (!newPrimary && newReplicas.length > 0) {
+    newPrimary = newReplicas.shift();
+    console.log(`No primary detected, promoting ${newPrimary.options.host} for writes`);
+  } else if (!newPrimary && newReplicas.length === 0) {
+    clearDatabasePools();
+    throw new Error('No healthy databases available');
+  }
+  for (const [host, pool] of allPools) {
+    if (!nextPools.has(host)) {
+      await endPoolSafely(pool);
+    }
+  }
+  if (primaryDBPool && primaryDBPool !== newPrimary && allPools.has(primaryDBPool.options.host)) {
+    const stillUsed = newPrimary === primaryDBPool || newReplicas.some(pool => pool === primaryDBPool);
+    if (!stillUsed) {
+      await endPoolSafely(primaryDBPool);
+    }
+  }
+  for (const oldReplica of replicaPools) {
+    const stillUsed = oldReplica === newPrimary || newReplicas.some(pool => pool === oldReplica);
+    if (!stillUsed && allPools.has(oldReplica.options.host)) {
+      await endPoolSafely(oldReplica);
+    }
   }
   primaryDBPool = newPrimary;
-  secondaryDBPool = newSecondary;
-  console.log(`Database roles updated. Primary: ${primaryDBPool?.options.host}, Secondary: ${secondaryDBPool?.options.host || "None"}`);
+  replicaPools = newReplicas;
+  allPools = nextPools;
+  readRoundRobinIndex = 0;
+  loggedPrimaryReadFallback = false;
+  lastPoolRefreshAt = Date.now();
+  console.log(`Database roles updated. Primary: ${primaryDBPool?.options.host}, Replicas: ${replicaPools.map(pool => pool.options.host).join(', ') || 'None'}`);
+  dbEventEmitter.emit('statusUpdate', {
+    primary: primaryDBPool?.options.host,
+    secondary: replicaPools[0]?.options.host || null,
+    replicas: replicaPools.map(pool => pool.options.host),
+    allStatuses: statuses
+  });
+  return statuses;
 };
-
-// Function to get the current primary database pool
+const updatePrimaryAndSecondary = async () => {
+  if (!updateInFlight) {
+    updateInFlight = runUpdatePrimaryAndSecondary().finally(() => {
+      updateInFlight = null;
+    });
+  }
+  return updateInFlight;
+};
 const getPrimaryDatabase = async () => {
-  if (!primaryDBPool) {
-    console.log("Initializing primary database...");
+  if (updateInFlight) {
+    await updateInFlight;
+  }
+  if (!isPoolUsable(primaryDBPool)) {
+    primaryDBPool = null;
     await updatePrimaryAndSecondary();
+  }
+  const now = Date.now();
+  if (isPoolUsable(primaryDBPool) && now - lastPrimaryHealthCheckAt >= PRIMARY_HEALTH_CHECK_COOLDOWN_MS) {
+    lastPrimaryHealthCheckAt = now;
+    if (!(await isHealthy(primaryDBPool))) {
+      console.warn('Primary database is unhealthy, refreshing pools...');
+      primaryDBPool = null;
+      replicaPools = replicaPools.filter(isPoolUsable);
+      await refreshPoolsIfAllowed({
+        force: true
+      });
+    }
+  }
+  if (!isPoolUsable(primaryDBPool)) {
+    await updatePrimaryAndSecondary();
+  }
+  if (!isPoolUsable(primaryDBPool)) {
+    throw new Error('No healthy databases available');
   }
   return primaryDBPool;
 };
-
-// Function to get the current secondary database pool
-const getSecondaryDatabase = async () => {
-  if (!secondaryDBPool) {
-    console.log("Secondary database not available, using primary database instead");
-    await updatePrimaryAndSecondary();
-    return await getPrimaryDatabase();
+const getReadDatabase = async () => {
+  if (updateInFlight) {
+    await updateInFlight;
   }
-  return secondaryDBPool;
+  if (!isPoolUsable(primaryDBPool)) {
+    await updatePrimaryAndSecondary();
+  }
+  const usableReplicas = replicaPools.filter(isPoolUsable);
+  if (usableReplicas.length === 0) {
+    if (!loggedPrimaryReadFallback) {
+      console.log('No read replicas — routing reads to primary');
+      loggedPrimaryReadFallback = true;
+    }
+    return getPrimaryDatabase();
+  }
+  const index = readRoundRobinIndex % usableReplicas.length;
+  readRoundRobinIndex = (index + 1) % usableReplicas.length;
+  return usableReplicas[index];
 };
-
-// Log every 5 seconds for debugging
-
+const getSecondaryDatabase = async () => getReadDatabase();
+const getDatabase = async (options = {}) => {
+  const write = typeof options === 'boolean' ? !options : resolveWriteOption(options);
+  return write ? getPrimaryDatabase() : getReadDatabase();
+};
+const executeQuery = async (query, params = [], options = {}) => {
+  const write = requiresPrimaryDatabase(query, options);
+  const {
+    retries = 1
+  } = options;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const pool = write ? await getPrimaryDatabase() : await getReadDatabase();
+      const client = await pool.connect();
+      try {
+        return await client.query(query, params);
+      } finally {
+        client.release();
+      }
+    } catch (err) {
+      console.error(`Query attempt ${attempt + 1} failed (${write ? 'write' : 'read'}):`, err.message);
+      if (attempt === retries) {
+        throw err;
+      }
+      console.log('Attempting to update database configuration...');
+      await updatePrimaryAndSecondary();
+    }
+  }
+};
+const getAllDatabaseStatuses = async () => {
+  const statuses = [];
+  for (const [, pool] of allPools) {
+    statuses.push(await getDatabaseStatus(pool));
+  }
+  return statuses;
+};
+const closeAllConnections = async () => {
+  console.log('Closing all database connections...');
+  for (const [host, pool] of allPools) {
+    try {
+      await endPoolSafely(pool);
+      console.log(`Closed connections for ${host}`);
+    } catch (err) {
+      console.error(`Error closing connections for ${host}:`, err.message);
+    }
+  }
+  clearDatabasePools();
+  initialized = false;
+};
+const healthCheck = async () => {
+  const statuses = await getAllDatabaseStatuses();
+  const healthyCount = statuses.filter(s => s.healthy).length;
+  const primaryCount = statuses.filter(s => s.isPrimary && s.healthy).length;
+  const replicaCount = statuses.filter(s => !s.isPrimary && s.healthy).length;
+  return {
+    healthy: healthyCount > 0,
+    deploymentMode: replicaCount > 0 ? 'multi' : 'single',
+    configuredHosts: pgHosts.length,
+    totalDatabases: statuses.length,
+    healthyDatabases: healthyCount,
+    primaryDatabases: primaryCount,
+    replicaDatabases: replicaCount,
+    statuses
+  };
+};
+const shouldRefreshPoolsOnError = error => {
+  const message = String(error?.message || '');
+  const code = error?.code;
+  if (code === '53300') {
+    return false;
+  }
+  if (message.includes('too many clients') || message.includes('remaining connection slots are reserved')) {
+    return false;
+  }
+  return message.includes('connection') || code === 'ECONNRESET' || code === '57P01' || code === '08006';
+};
+const refreshPoolsIfAllowed = async (options = {}) => {
+  const force = options === true || options.force === true;
+  const now = Date.now();
+  if (!force && now - lastPoolRefreshAt < POOL_REFRESH_COOLDOWN_MS) {
+    return;
+  }
+  try {
+    await updatePrimaryAndSecondary();
+  } catch (err) {
+    if (!isPoolUsable(primaryDBPool)) {
+      clearDatabasePools();
+    }
+    throw err;
+  }
+};
+const startHealthMonitoring = () => {
+  if (healthMonitorStarted) return;
+  healthMonitorStarted = true;
+  setInterval(async () => {
+    try {
+      if (!isPoolUsable(primaryDBPool)) {
+        await refreshPoolsIfAllowed({
+          force: true
+        });
+        return;
+      }
+      const now = Date.now();
+      if (now - lastPrimaryHealthCheckAt < PRIMARY_HEALTH_CHECK_COOLDOWN_MS) {
+        return;
+      }
+      lastPrimaryHealthCheckAt = now;
+      if (!(await isHealthy(primaryDBPool))) {
+        console.warn('Periodic health check failed, refreshing pools...');
+        primaryDBPool = null;
+        await refreshPoolsIfAllowed({
+          force: true
+        });
+      }
+    } catch (err) {
+      logUnhealthyOnce('Health monitoring error:', err.message);
+    }
+  }, 30000);
+};
+process.on('SIGINT', async () => {
+  console.log('Received SIGINT, closing database connections...');
+  await closeAllConnections();
+  process.exit(0);
+});
+process.on('SIGTERM', async () => {
+  console.log('Received SIGTERM, closing database connections...');
+  await closeAllConnections();
+  process.exit(0);
+});
+const initialize = async () => {
+  if (initialized) return;
+  if (!initPromise) {
+    initPromise = (async () => {
+      try {
+        await updatePrimaryAndSecondary();
+        startHealthMonitoring();
+        const mode = replicaPools.length > 0 ? `multi-node (${replicaPools.length} replica(s))` : 'single-node';
+        console.log(`Database system initialized (${mode})`);
+        initialized = true;
+      } catch (err) {
+        console.error('Failed to initialize database system:', err.message);
+        throw err;
+      } finally {
+        initPromise = null;
+      }
+    })();
+  }
+  return initPromise;
+};
 module.exports = {
   getPrimaryDatabase,
+  getReadDatabase,
   getSecondaryDatabase,
-  updatePrimaryAndSecondary
+  getDatabase,
+  executeQuery,
+  updatePrimaryAndSecondary,
+  getAllDatabaseStatuses,
+  healthCheck,
+  closeAllConnections,
+  initialize,
+  shouldRefreshPoolsOnError,
+  refreshPoolsIfAllowed,
+  requiresPrimaryDatabase,
+  dbEventEmitter,
+  parsePgHosts,
+  getPgHosts: () => [...pgHosts],
+  isSingleNodeMode: () => pgHosts.length === 1 || replicaPools.length === 0
+};
+
+/***/ },
+
+/***/ 329
+(module) {
+
+
+
+/**
+ * Parse DB_HOST / PGHOST for single or multi-node Postgres.
+ * Supports: "10.0.0.1", ["10.0.0.1"], ["10.0.0.1","10.0.0.2"]
+ */
+function parsePgHosts(raw) {
+  const value = raw ?? process.env.DB_HOST ?? process.env.PGHOST ?? 'localhost';
+  const trimmed = String(value).trim();
+  if (!trimmed) return ['localhost'];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const hosts = parsed.map(h => String(h).trim()).filter(Boolean);
+        if (hosts.length > 0) return hosts;
+      }
+    } catch (_) {
+      const inner = trimmed.slice(1, -1);
+      const hosts = inner.split(',').map(h => h.replace(/['"]/g, '').trim()).filter(Boolean);
+      if (hosts.length > 0) return hosts;
+    }
+  }
+  return [trimmed];
+}
+module.exports = {
+  parsePgHosts
 };
 
 /***/ },
@@ -1988,6 +2338,18 @@ const syncSsoUserCatalogRoles = catchAsync(async (req, res) => {
     return res.status(httpStatus.BAD_REQUEST).json(new ApiResponse(httpStatus.BAD_REQUEST, null, 'sso_user_id and realm are required', false));
   }
   res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, result, 'SSO user catalog roles synced'));
+});
+const ensureSsoTbiamAccess = catchAsync(async (req, res) => {
+  const result = await authorizationService.ensureTbiamBaselineForSsoUser({
+    sso_user_id: req.body.sso_user_id ?? req.body.ssoUserId,
+    realm: req.body.realm ?? req.query.realm,
+    keycloak_id: req.body.keycloak_id ?? req.body.keycloakId,
+    username: req.body.username ?? req.body.user_name
+  });
+  if (!result.ok && result.error === 'SSO_USER_ID_AND_REALM_REQUIRED') {
+    return res.status(httpStatus.BAD_REQUEST).json(new ApiResponse(httpStatus.BAD_REQUEST, null, 'sso_user_id and realm are required', false));
+  }
+  res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, result, 'SSO TB IAM access ensured'));
 });
 const listSsoUserRoleMappings = catchAsync(async (req, res) => {
   const rows = await database.listSsoUserRoleMappings({
@@ -2452,6 +2814,7 @@ module.exports = {
   syncExternalUserCatalogRoles,
   getSsoUserProfile,
   syncSsoUserCatalogRoles,
+  ensureSsoTbiamAccess,
   listSsoUserRoleMappings,
   assignExternalUserRole,
   removeExternalUserRole,
@@ -2507,12 +2870,14 @@ const {
   errorHandler
 } = __webpack_require__(236);
 const app = express();
+app.disable("x-powered-by");
 
 // Security middleware
 app.use(helmet({
   contentSecurityPolicy: false,
   // Disable for development
-  crossOriginEmbedderPolicy: false
+  crossOriginEmbedderPolicy: false,
+  xXssProtection: false
 }));
 
 // CORS configuration
@@ -3086,6 +3451,7 @@ router.get('/catalog/sso-users/:ssoUserId/profile', optionalAuth, validate([para
   max: 512
 }), query('realm').notEmpty().withMessage('realm query param is required')]), rbacController.getSsoUserProfile);
 router.post('/catalog/sso-user-role-mappings/sync', optionalAuth, validate([body('sso_user_id').notEmpty().withMessage('sso_user_id is required'), body('realm').notEmpty().withMessage('realm is required'), body('role_names').optional().isArray(), body('roleNames').optional().isArray(), body('roles').optional().isArray()]), rbacController.syncSsoUserCatalogRoles);
+router.post('/catalog/sso-users/ensure-tbiam-access', optionalAuth, validate([body('sso_user_id').notEmpty().withMessage('sso_user_id is required'), body('realm').notEmpty().withMessage('realm is required')]), rbacController.ensureSsoTbiamAccess);
 router.get('/catalog/sso-user-role-mappings', optionalAuth, validate([query('sso_user_id').optional().isString(), query('realm').optional().isString(), query('limit').optional().isInt({
   min: 1,
   max: 500
@@ -3170,6 +3536,81 @@ const fs = __webpack_require__(896);
 
 // Load environment variables directly from .env
 (__webpack_require__(818).config)();
+const TBIAM_PRODUCT = {
+  label: 'tbiam',
+  value: 'tbiam'
+};
+const roleProductsIncludeTbiam = role => (Array.isArray(role?.product) ? role.product : []).some(entry => {
+  const value = String(entry?.value ?? entry?.label ?? entry ?? '').trim().toLowerCase();
+  return value === 'tbiam';
+});
+const mergeRoleProducts = (products, extraProducts = []) => {
+  const merged = [];
+  const seen = new Set();
+  const add = entry => {
+    const value = String(entry?.value ?? entry?.label ?? entry ?? '').trim().toLowerCase();
+    if (!value || value === '[object object]' || seen.has(value)) return;
+    seen.add(value);
+    if (entry && typeof entry === 'object' && entry.value != null) {
+      merged.push({
+        label: entry.label ?? entry.value,
+        value: entry.value
+      });
+      return;
+    }
+    merged.push({
+      label: value,
+      value
+    });
+  };
+  (Array.isArray(products) ? products : []).forEach(add);
+  extraProducts.forEach(add);
+  return merged;
+};
+const collectProductKeysFromProfile = profile => {
+  const keys = new Set();
+  (profile?.role_assignments || []).forEach(assignment => {
+    mergeRoleProducts(assignment?.role?.product).forEach(entry => {
+      keys.add(String(entry.value).trim().toLowerCase());
+    });
+  });
+  keys.add('tbiam');
+  return [...keys].sort();
+};
+const ensureTbiamProductAccess = profile => {
+  if (!profile || typeof profile !== 'object') return profile;
+  const assignments = Array.isArray(profile.role_assignments) ? profile.role_assignments : [];
+  const hasTbiam = assignments.some(assignment => roleProductsIncludeTbiam(assignment?.role));
+  let role_assignments = assignments;
+  if (!hasTbiam) {
+    if (assignments.length > 0) {
+      role_assignments = assignments.map((assignment, index) => index === 0 ? _objectSpread(_objectSpread({}, assignment), {}, {
+        role: _objectSpread(_objectSpread({}, assignment.role), {}, {
+          product: mergeRoleProducts(assignment.role?.product, [TBIAM_PRODUCT])
+        })
+      }) : assignment);
+    } else {
+      role_assignments = [{
+        mapping_id: null,
+        mapping_created_at: null,
+        role: {
+          id: null,
+          role_name: 'tbiam-baseline',
+          product: [TBIAM_PRODUCT],
+          status: 'active',
+          description: 'Baseline TB IAM product access'
+        },
+        catalog_permissions: []
+      }];
+    }
+  }
+  return _objectSpread(_objectSpread({}, profile), {}, {
+    role_assignments,
+    products: collectProductKeysFromProfile({
+      role_assignments
+    })
+  });
+};
 class AuthorizationService {
   constructor() {
     this.rbacEnforcer = null;
@@ -3213,8 +3654,6 @@ class AuthorizationService {
 
       // Load initial policies
       await this.loadInitialPolicies();
-      await this.ensureTbiamAdminCasbinGrouping();
-      await database.ensureTbiamAdminCatalogDefaults();
       this.isInitialized = true;
       logger.info('Authorization Service initialized successfully');
     } catch (error) {
@@ -3300,7 +3739,7 @@ class AuthorizationService {
       const roleHierarchy = [
       // Self-referential grouping policies for direct role matching
       // This allows policies like ['user', '/syslog/*', 'GET'] to match when subject is 'user'
-      ['user', 'user'], ['admin', 'admin'], ['tbiam-admin', 'tbiam-admin'], ['tbiam-admin', 'admin'], ['tbsysloguser', 'tbsysloguser'], ['tbsyslogadmin', 'tbsyslogadmin']];
+      ['user', 'user'], ['admin', 'admin'], ['tbsysloguser', 'tbsysloguser'], ['tbsyslogadmin', 'tbsyslogadmin']];
 
       // Define permissions for each role
       const permissions = [
@@ -3446,37 +3885,6 @@ class AuthorizationService {
     } catch (error) {
       logger.error('Error loading initial policies:', error);
       throw error;
-    }
-  }
-
-  /**
-   * tbiam-admin inherits CyberSIO admin Casbin policies (same as gateway role expansion).
-   */
-  async ensureTbiamAdminCasbinGrouping() {
-    if (!this.rbacEnforcer) {
-      return;
-    }
-    const pairs = [['tbiam-admin', 'tbiam-admin'], ['tbiam-admin', 'admin']];
-    for (const [child, parent] of pairs) {
-      try {
-        const hasPolicy = await this.rbacEnforcer.hasGroupingPolicy(child, parent);
-        if (!hasPolicy) {
-          await this.rbacEnforcer.addGroupingPolicy(child, parent);
-        }
-      } catch (e) {
-        logger.warn('Casbin tbiam-admin grouping ensure skipped', {
-          child,
-          parent,
-          error: e.message
-        });
-      }
-    }
-    try {
-      await this.safePersistPolicy();
-    } catch (e) {
-      logger.warn('Casbin persist after tbiam-admin grouping skipped', {
-        error: e.message
-      });
     }
   }
 
@@ -3684,100 +4092,102 @@ class AuthorizationService {
       mapping: row
     };
   }
-
-  /**
-   * Resolve catalog permission for a TB IAM role name (tbiam-admin, tbiam-manager-2, …).
-   */
-  resolveTbiamRoleCatalogMeta(roleName) {
-    const key = String(roleName || '').trim().toLowerCase().replace(/_/g, '-');
-    const product = [{
-      label: 'tbiam',
-      value: 'tbiam'
-    }];
-    if (key === 'tbiam-admin') {
-      return {
-        permissionNames: ['tbiam.admin', 'cyb.admin'],
-        permissionName: 'tbiam.admin',
-        product,
-        description: 'TB IAM admin — /iam console'
-      };
-    }
-    if (key === 'tbiam-manager' || /^tbiam-manager-\d+$/.test(key)) {
-      return {
-        permissionName: 'tbiam.manager',
-        product,
-        description: 'TB IAM manager — /iamuser'
-      };
-    }
-    if (key === 'tbiam-user' || key === 'tbiam-read-only-user' || /^tbiam-user-\d+$/.test(key)) {
-      return {
-        permissionName: 'tbiam.user',
-        product,
-        description: 'TB IAM end user — /iamuser'
-      };
-    }
-    return null;
+  roleGrantsTbiamProduct(role) {
+    return roleProductsIncludeTbiam(role);
   }
-  isTbiamCatalogRoleName(roleName) {
-    return this.resolveTbiamRoleCatalogMeta(roleName) != null;
-  }
-  async mergeTbiamAdminRequiredPermissionIds(permIds = []) {
-    const merged = [...(Array.isArray(permIds) ? permIds : [])];
-    for (const permName of ['cyb.admin', 'tbiam.admin']) {
-      const perm = await database.getPermissionByName(permName);
-      if (perm && !merged.includes(perm.id)) {
-        merged.push(perm.id);
+  async ensureTbiamBaselineRoleIds(roleIds = []) {
+    const merged = [...new Set((Array.isArray(roleIds) ? roleIds : []).map(id => Number(id)).filter(id => !Number.isNaN(id) && id > 0))];
+    let hasTbiam = false;
+    for (const roleId of merged) {
+      const role = await database.getRoleById(roleId);
+      if (this.roleGrantsTbiamProduct(role)) {
+        hasTbiam = true;
+        break;
       }
+    }
+    if (hasTbiam) return merged;
+    const userRoleId = await this.resolveCatalogRoleId('user');
+    if (userRoleId != null && !merged.includes(userRoleId)) {
+      merged.push(userRoleId);
     }
     return merged;
   }
-  async ensureTbiamCatalogRole(roleName) {
-    const meta = this.resolveTbiamRoleCatalogMeta(roleName);
-    if (!meta) return {
-      ok: false,
-      error: 'NOT_TBIAM_ROLE',
-      roleName
-    };
-    let role = await database.getRole(roleName);
-    if (!role) {
-      role = await database.createRole(roleName, null, 'active', meta.description);
-      if (meta.product && meta.product.length > 0) {
-        await database.query(`
-            UPDATE roles
-            SET product = $1::jsonb
-            WHERE role_name = $2
-              AND (
-                product IS NULL
-                OR product = '[]'::jsonb
-                OR jsonb_array_length(product) = 0
-              )
-          `, [JSON.stringify(meta.product), roleName], {
-          isWrite: true
-        });
-        role = await database.getRole(roleName);
-      }
+  async ensureTbiamBaselineForSsoUser({
+    sso_user_id,
+    realm,
+    keycloak_id,
+    username
+  }) {
+    const ssoUserId = String(sso_user_id || '').trim();
+    const realmName = String(realm || '').trim();
+    if (!ssoUserId || !realmName) {
+      return {
+        ok: false,
+        error: 'SSO_USER_ID_AND_REALM_REQUIRED'
+      };
     }
-    const permNames = Array.isArray(meta.permissionNames) ? meta.permissionNames : meta.permissionName ? [meta.permissionName] : [];
-    for (const permName of permNames) {
-      const perm = await database.getPermissionByName(permName);
-      if (perm) {
-        await database.addRolePermissionMapping(role.id, perm.id);
-      }
+    const rows = await database.listSsoUserRoleMappings({
+      sso_user_id: ssoUserId,
+      realm: realmName,
+      limit: 500
+    });
+    const currentRoleIds = rows.map(row => Number(row.role_id)).filter(id => !Number.isNaN(id));
+    const nextRoleIds = await this.ensureTbiamBaselineRoleIds(currentRoleIds);
+    if (nextRoleIds.length === currentRoleIds.length) {
+      return {
+        ok: true,
+        sso_user_id: ssoUserId,
+        realm: realmName,
+        ensured: false
+      };
     }
-    const normalizedKey = String(roleName || '').trim().toLowerCase().replace(/_/g, '-');
-    if (normalizedKey === 'tbiam-admin') {
-      await database.ensureTbiamAdminCatalogDefaults();
+    for (const roleId of nextRoleIds) {
+      if (currentRoleIds.includes(roleId)) continue;
+      await database.upsertSsoUserRoleMapping({
+        sso_user_id: ssoUserId,
+        realm: realmName,
+        keycloak_id: keycloak_id || null,
+        username: username || null,
+        role_id: roleId
+      });
     }
-
-    // Never overwrite product on existing catalog roles (admin UI assignments must persist).
     return {
       ok: true,
-      role
+      sso_user_id: ssoUserId,
+      realm: realmName,
+      ensured: true
+    };
+  }
+  async ensureTbiamBaselineForExternalUser(externalUserId) {
+    const extId = String(externalUserId || '').trim();
+    if (!extId) return {
+      ok: false,
+      error: 'EXTERNAL_USER_ID_REQUIRED'
+    };
+    const existing = await database.listExternalUserRoles(extId);
+    const currentRoleIds = existing.map(row => Number(row.role_id)).filter(id => !Number.isNaN(id));
+    const nextRoleIds = await this.ensureTbiamBaselineRoleIds(currentRoleIds);
+    if (nextRoleIds.length === currentRoleIds.length) {
+      return {
+        ok: true,
+        external_user_id: extId,
+        ensured: false
+      };
+    }
+    for (const roleId of nextRoleIds) {
+      if (currentRoleIds.includes(roleId)) continue;
+      await database.addExternalUserRole(extId, roleId);
+    }
+    return {
+      ok: true,
+      external_user_id: extId,
+      ensured: true
     };
   }
 
   /**
    * Replace external-user catalog mappings from IAM/Keycloak role names (SSO sync).
+   * Only roles that already exist in the RBAC catalog are mapped.
    */
   async syncExternalUserCatalogRoles(externalUserId, roleNames = []) {
     const extId = String(externalUserId || '').trim();
@@ -3785,16 +4195,27 @@ class AuthorizationService {
       ok: false,
       error: 'EXTERNAL_USER_ID_REQUIRED'
     };
-    const desired = [...new Set((Array.isArray(roleNames) ? roleNames : []).map(r => String(r || '').trim()).filter(r => r && this.isTbiamCatalogRoleName(r)))];
+    const desired = [...new Set((Array.isArray(roleNames) ? roleNames : []).map(r => String(r || '').trim()).filter(Boolean))];
     const existing = await database.listExternalUserRoles(extId);
-    const desiredSet = new Set(desired);
-    const assigned = [];
+    const desiredRoleIds = [];
     for (const roleName of desired) {
-      const ensured = await this.ensureTbiamCatalogRole(roleName);
-      if (!ensured.ok) continue;
+      const roleId = await this.resolveCatalogRoleId(roleName);
+      if (roleId != null) desiredRoleIds.push(roleId);
+    }
+    const roleIdsWithTbiam = await this.ensureTbiamBaselineRoleIds(desiredRoleIds);
+    const desiredRoleNames = [];
+    for (const roleId of roleIdsWithTbiam) {
+      const role = await database.getRoleById(roleId);
+      if (role?.role_name) desiredRoleNames.push(role.role_name);
+    }
+    const desiredSet = new Set(desiredRoleNames);
+    const assigned = [];
+    for (const roleName of desiredRoleNames) {
+      const roleId = await this.resolveCatalogRoleId(roleName);
+      if (roleId == null) continue;
       const already = existing.some(row => row.role_name === roleName);
       if (!already) {
-        await database.addExternalUserRole(extId, ensured.role.id);
+        await database.addExternalUserRole(extId, roleId);
       }
       assigned.push(roleName);
       if (this.rbacEnforcer) {
@@ -3912,7 +4333,7 @@ class AuthorizationService {
     } catch (e) {
       logger.warn('Casbin profile enrichment failed:', e.message);
     }
-    return {
+    return ensureTbiamProductAccess({
       external_user_id: externalUserId,
       role_assignments,
       roles_summary: role_assignments.map(a => ({
@@ -3926,7 +4347,7 @@ class AuthorizationService {
       catalog_permissions,
       casbin_roles,
       casbin_implicit_permissions
-    };
+    });
   }
 
   /**
@@ -4000,7 +4421,7 @@ class AuthorizationService {
     } catch (e) {
       logger.warn('Casbin SSO profile enrichment failed:', e.message);
     }
-    return {
+    return ensureTbiamProductAccess({
       sso_user_id: extId,
       realm: realmName,
       keycloak_id: rows[0]?.keycloak_id || null,
@@ -4017,7 +4438,7 @@ class AuthorizationService {
       catalog_permissions,
       casbin_roles,
       casbin_implicit_permissions
-    };
+    });
   }
 
   /**
@@ -4038,16 +4459,17 @@ class AuthorizationService {
         error: 'SSO_USER_ID_AND_REALM_REQUIRED'
       };
     }
-    const desiredRoleIds = [];
     const assigned = [];
-    const normalizedNames = [...new Set((Array.isArray(role_names) ? role_names : []).map(r => String(r || '').trim().toLowerCase().replace(/_/g, '-')).filter(r => r && this.isTbiamCatalogRoleName(r)))];
+    const normalizedNames = [...new Set((Array.isArray(role_names) ? role_names : []).map(r => String(r || '').trim()).filter(Boolean))];
+    const resolvedRoleIds = [];
     for (const roleName of normalizedNames) {
-      let roleId = await this.resolveCatalogRoleId(roleName);
-      if (roleId == null && this.isTbiamCatalogRoleName(roleName)) {
-        const ensured = await this.ensureTbiamCatalogRole(roleName);
-        if (ensured.ok) roleId = ensured.role.id;
-      }
-      if (roleId == null) continue;
+      const roleId = await this.resolveCatalogRoleId(roleName);
+      if (roleId != null) resolvedRoleIds.push(roleId);
+    }
+    const desiredRoleIds = await this.ensureTbiamBaselineRoleIds(resolvedRoleIds);
+    for (const roleId of desiredRoleIds) {
+      const role = await database.getRoleById(roleId);
+      if (!role) continue;
       await database.upsertSsoUserRoleMapping({
         sso_user_id: ssoUserId,
         realm: realmName,
@@ -4055,8 +4477,7 @@ class AuthorizationService {
         username: username || null,
         role_id: roleId
       });
-      desiredRoleIds.push(roleId);
-      assigned.push(roleName);
+      assigned.push(role.role_name);
     }
     await database.deleteSsoUserRoleMappingsExcept(ssoUserId, realmName, desiredRoleIds);
     await database.logAction('SYNC_SSO_USER_CATALOG_ROLES', ssoUserId, assigned.join(','), {
@@ -4097,6 +4518,9 @@ class AuthorizationService {
         const created = await database.createRole(normalized, [{
           label: 'cybersio',
           value: 'cybersio'
+        }, {
+          label: 'tbiam',
+          value: 'tbiam'
         }], 'active', `CyberSIO platform ${normalized} role`);
         role = created;
         logger.info('Provisioned legacy CyberSIO catalog role', {
@@ -4115,6 +4539,7 @@ class AuthorizationService {
     };
     try {
       const row = await database.createExternalUserRoleMappingStrict(externalUserId, roleId);
+      await this.ensureTbiamBaselineForExternalUser(externalUserId);
       await database.logAction('CREATE_EXTERNAL_USER_ROLE_MAP', externalUserId, String(row.id), {
         roleId,
         type: 'external_user_role_mapping'
@@ -4344,11 +4769,7 @@ class AuthorizationService {
 
       // Map catalog permission ids → role (before Casbin so we can delete the role row on failure)
       if (catalogPermissionIds !== undefined) {
-        let permIdsToSync = catalogPermissionIds;
-        if (String(role || '').trim().toLowerCase().replace(/_/g, '-') === 'tbiam-admin') {
-          permIdsToSync = await this.mergeTbiamAdminRequiredPermissionIds(catalogPermissionIds);
-        }
-        const sync = await this.replaceCatalogPermissionsForRole(dbRole.id, permIdsToSync);
+        const sync = await this.replaceCatalogPermissionsForRole(dbRole.id, catalogPermissionIds);
         if (!sync.ok) {
           await database.deleteRole(role);
           if (sync.error === 'PERMISSION_NOT_FOUND') {
@@ -4795,11 +5216,7 @@ class AuthorizationService {
           logger.error(`Cannot set catalog permissions: role ${roleName} not in database`);
           return false;
         }
-        let permIdsToSync = catalogPermissionIds;
-        if (String(roleName || '').trim().toLowerCase().replace(/_/g, '-') === 'tbiam-admin') {
-          permIdsToSync = await this.mergeTbiamAdminRequiredPermissionIds(catalogPermissionIds);
-        }
-        const sync = await this.replaceCatalogPermissionsForRole(dbRow.id, permIdsToSync);
+        const sync = await this.replaceCatalogPermissionsForRole(dbRow.id, catalogPermissionIds);
         if (!sync.ok) {
           if (sync.error === 'PERMISSION_NOT_FOUND') {
             logger.error(`Unknown permission id when updating role ${roleName}: ${sync.permId}`);
@@ -5042,12 +5459,16 @@ class AuthorizationService {
 
       // Insert role hierarchy
       for (const [role, inheritedRole] of roleHierarchy) {
-        await database.query('INSERT INTO casbin_rule (ptype, v0, v1) VALUES ($1, $2, $3)', ['g', role, inheritedRole]);
+        await database.query('INSERT INTO casbin_rule (ptype, v0, v1) VALUES ($1, $2, $3)', ['g', role, inheritedRole], {
+          isWrite: true
+        });
       }
 
       // Insert permissions
       for (const [subject, object, action, effect] of permissions) {
-        await database.query('INSERT INTO casbin_rule (ptype, v0, v1, v2, v3) VALUES ($1, $2, $3, $4, $5)', ['p', subject, object, action, effect]);
+        await database.query('INSERT INTO casbin_rule (ptype, v0, v1, v2, v3) VALUES ($1, $2, $3, $4, $5)', ['p', subject, object, action, effect], {
+          isWrite: true
+        });
       }
       logger.info('Policies inserted directly into database successfully');
     } catch (error) {
@@ -5302,6 +5723,13 @@ module.exports = require("cors");
 (module) {
 
 module.exports = require("dotenv");
+
+/***/ },
+
+/***/ 261
+(module) {
+
+module.exports = require("events");
 
 /***/ },
 

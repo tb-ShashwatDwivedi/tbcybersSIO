@@ -13,11 +13,9 @@ const verifyToken = async (req, res, next) => {
         .filter(Boolean)
     );
     const lower = new Set([...expanded].map((role) => role.toLowerCase()));
-    const hasTbiamAdmin = lower.has('tbiam-admin');
     const hasCybersioAdmin = lower.has('cybersio-admin') || lower.has('admin');
 
-    if (hasTbiamAdmin || hasCybersioAdmin) {
-      expanded.add('tbiam-admin');
+    if (hasCybersioAdmin) {
       expanded.add('cybersio-admin');
       expanded.add('admin');
       expanded.add('tbsiemadmin');

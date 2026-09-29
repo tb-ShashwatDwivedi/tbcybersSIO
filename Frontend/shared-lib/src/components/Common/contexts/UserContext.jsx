@@ -816,10 +816,7 @@ import {
   userSignup,
   userROPC,
 } from "../../../api/users/usersApi";
-import {
-  getTbiamLogoutUrl,
-  redirectByTbiamRoles,
-} from "../../../api/users/tbiamSsoApi";
+import { getTbiamLogoutUrl } from "../../../api/users/tbiamSsoApi";
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
 import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
@@ -1573,7 +1570,10 @@ export const UserProvider = ({ children }) => {
     const configuration = await fetchConfiguration();
 
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");
-    const idTokenHint = localStorage.getItem("keycloak_id_token");
+    const idTokenHint =
+      localStorage.getItem("keycloak_id_token") ||
+      localStorage.getItem("access_token");
+    const accessToken = localStorage.getItem("access_token");
     const postLogoutRedirect =
       configuration?.SSO_POST_LOGOUT_REDIRECT_URI ||
       `${window.location.origin}/login`;
@@ -1587,7 +1587,9 @@ export const UserProvider = ({ children }) => {
           `${ssoBase}/api/auth/sso/tbiam/logout`,
           { refreshToken: keycloakRefreshToken },
           {
-            headers: { access_token: token },
+            headers: accessToken
+              ? { Authorization: `Bearer ${accessToken}` }
+              : {},
             timeout: 8000,
           }
         );
@@ -1614,7 +1616,6 @@ export const UserProvider = ({ children }) => {
     }
 
     try {
-      const accessToken = localStorage.getItem("access_token");
       await axios.post(
         `${configuration?.BACKEND_URL}/api/auth/logout`,
         {},
@@ -1637,9 +1638,12 @@ export const UserProvider = ({ children }) => {
     }
 
     let oidcLogoutUrl = null;
-    if (idTokenHint && ssoBase) {
+    if (ssoBase) {
       try {
-        oidcLogoutUrl = await getTbiamLogoutUrl(postLogoutRedirect, idTokenHint);
+        oidcLogoutUrl = await getTbiamLogoutUrl(
+          postLogoutRedirect,
+          idTokenHint || undefined
+        );
       } catch (error) {
         console.error("TB IAM logout-url failed:", error);
       }
