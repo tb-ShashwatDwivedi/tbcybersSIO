@@ -286,4 +286,11 @@ export const API = {
     PAM_KPI_GRAPHS: '/v1/tbpam/pam-kpi-graphs',
     PAM_KPIS: '/v1/tbpam/pam-kpis',
 
+    // Notifications
+    NOTIFICATION_EMAIL_SETUP: '/notifications/emailSetup',
+    NOTIFICATION_SMS_SETUP: '/notifications/smsSetup',
+    NOTIFICATION_RECIPIENTS: '/api/notifications/recipients',
+    NOTIFICATION_RECIPIENT_BY_ID: (id) =>
+        `/api/notifications/recipients/${encodeURIComponent(String(id))}`,
+
 }
