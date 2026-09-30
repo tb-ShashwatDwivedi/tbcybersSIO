@@ -148,6 +148,23 @@ const createTableQueries = [
   `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_sso_user_id ON sso_user_sessions(sso_user_id);`,
   `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);`,
 
+  `CREATE TABLE IF NOT EXISTS notification_recipients (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID,
+    user_name VARCHAR(100),
+    channel VARCHAR(100) NOT NULL,
+    address TEXT NOT NULL,
+    display_name TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ,
+    created_by UUID,
+    updated_by UUID
+  );`,
+
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
 
@@ -892,6 +909,30 @@ const ensureSsoSchemaQueries = [
  );`,
   `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_sso_user_id ON sso_user_sessions(sso_user_id);`,
   `CREATE INDEX IF NOT EXISTS idx_sso_user_sessions_jwt_id ON sso_user_sessions(jwt_id);` ,
+
+  `CREATE TABLE IF NOT EXISTS notification_recipients (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID,
+    user_name VARCHAR(100),
+    channel VARCHAR(100) NOT NULL,
+    address TEXT NOT NULL,
+    display_name TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ,
+    created_by UUID,
+    updated_by UUID
+  );`,
+  // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS user_name VARCHAR(100);`,
+  // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS display_name TEXT;`,
+  // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;`,
+  // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;`,
+  // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;`,
+  // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS created_by UUID;`,
+  // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS updated_by UUID;`,
 
 ];
 

@@ -8,6 +8,7 @@ const iamRealmSettingsService = require('../services/iamRealmSettingsService');
 const logger = require('../utils/logger');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
 const { requireLdapConfigured } = require('../middleware/ldapMiddleware');
+const { authMiddleware } = require('../middleware/authMiddleware');
 const {
   isLdapAuthConfigured,
   listLdapProvidersPublic,
@@ -72,6 +73,7 @@ router.get('/roles',
 
 // Get all users
 router.get('/users',
+  authMiddleware,
   asyncHandler(async (req, res) => {
     const result = await authIntegration.getAllUsers();
 

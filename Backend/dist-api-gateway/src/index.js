@@ -126,6 +126,7 @@ const LOCAL_BODY_PARSER_PREFIXES = [
   '/api/assets',
   '/api/v1/license',
   '/api/profile',
+  '/api/notifications',
   '/third-party',
   '/cache'
 ];
@@ -185,10 +186,28 @@ const cookie = require('cookie');
 const svgCaptcha = require('svg-captcha');
 
 app.get('/api/captcha', (req, res) => {
+  // const captcha = svgCaptcha.create({
+  //   background: '#ffffff',
+  //   color: 'black',
+  //   size: 6,
+  //   noise: 2,
+  //   fontSize: 55,
+  //   fontWeight: 'bold',
+  //   fontFamily: 'Arial',
+  //   charPreset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+  //   charPreset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+  // });
   const captcha = svgCaptcha.create({
     background: '#ffffff',
-    color: true,
+    color: '#1e40af',   // ← CAPTCHA text/lines color
+    size: 6,
+    noise: 2,
+    fontSize: 55,
+    fontWeight: 'bold',
+    fontFamily: 'Arial',
+    charPreset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
   });
+  
   const id = captchaStore.issueCaptcha(captcha.text);
   res.setHeader(captchaStore.ID_HEADER, id);
   res.setHeader(
