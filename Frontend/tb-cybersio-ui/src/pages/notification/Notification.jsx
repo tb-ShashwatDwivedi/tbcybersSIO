@@ -15,10 +15,14 @@ const label = 'block text-xs theme-text-secondary mb-1'
 const input = 'w-full rounded-lg border theme-border-primary theme-bg-primary theme-text-primary px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500'
 const hint = 'text-[11px] theme-text-tertiary mt-1'
 
+const TLS_MODES = ['starttls', 'ssl', 'plain']
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const E164_RE = /^\+[1-9]\d{7,14}$/
+
 const SMTP_PRESETS = {
-  outlook: { host: 'smtp.office365.com', port: '587', secure: false },
-  gmail: { host: 'smtp.gmail.com', port: '587', secure: false },
-  custom: { host: '', port: '587', secure: false },
+  outlook: { host: 'smtp.office365.com', port: '587', secure: false, tls_mode: '' },
+  gmail: { host: 'smtp.gmail.com', port: '587', secure: false, tls_mode: '' },
+  custom: { host: '', port: '587', secure: false, tls_mode: '' },
 }
 
 const INIT_EMAIL_SETUP = {
@@ -26,6 +30,7 @@ const INIT_EMAIL_SETUP = {
   host: 'smtp.office365.com',
   port: '587',
   secure: false,
+  tls_mode: '',
   username: '',
   password: '',
   from_address: '',
@@ -48,10 +53,10 @@ const TABS = [
 function SecretInput({ value, onChange, placeholder, mono }) {
   const [visible, setVisible] = useState(false)
   return (
-    <div className="relative w-full">
+    <div className="flex w-full items-center rounded-lg border theme-border-primary theme-bg-primary focus-within:ring-1 focus-within:ring-blue-500">
       <input
         type={visible ? 'text' : 'password'}
-        className={`${input} w-full pr-12 min-w-0 ${mono ? 'font-mono text-xs' : ''} ${visible ? 'overflow-x-auto' : 'truncate'}`}
+        className={`min-w-0 flex-1 bg-transparent px-3 py-2 text-sm theme-text-primary focus:outline-none ${mono ? 'font-mono text-xs' : ''}`}
         value={value}
         onChange={onChange}
         placeholder={placeholder}
@@ -60,7 +65,7 @@ function SecretInput({ value, onChange, placeholder, mono }) {
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        className="absolute right-1 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-md theme-bg-primary theme-text-secondary hover:theme-text-primary"
+        className="shrink-0 p-2 theme-text-secondary hover:theme-text-primary"
         aria-label={visible ? 'Hide password' : 'Show password'}
       >
         {visible ? <EyeOff className="w-4 h-4 shrink-0" /> : <Eye className="w-4 h-4 shrink-0" />}
@@ -88,13 +93,40 @@ function RecipientRow({ idx, icon: Icon, name, sub, active, busy, onToggle, onEd
   )
 }
 
+function validateEmailSetup(setup) {
+  const errors = []
+  if (!setup.host?.trim()) errors.push('SMTP host is required')
+  const port = Number(setup.port)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    errors.push('Port must be between 1 and 65535')
+  }
+  if (!setup.username?.trim()) errors.push('Username is required')
+  const from = (setup.from_address || setup.username || '').trim()
+  if (from && !EMAIL_RE.test(from)) errors.push('From address must be a valid email')
+  if (setup.tls_mode && !TLS_MODES.includes(setup.tls_mode)) {
+    errors.push('TLS mode must be STARTTLS, SSL, or Plain')
+  }
+  return errors
+}
+
+function validateSmsSetup(setup) {
+  const errors = []
+  if (!setup.account_sid?.trim()) errors.push('Account SID is required')
+  if (setup.sender_id?.trim() && !E164_RE.test(setup.sender_id.trim())) {
+    errors.push('Sender number must be E.164 format, e.g. +918273273321')
+  }
+  return errors
+}
+
 function mapEmailSetup(raw) {
   const email = raw?.email || raw || {}
+  const tls_mode = email.tls_mode && TLS_MODES.includes(email.tls_mode) ? email.tls_mode : ''
   return {
     smtp_provider: email.smtp_provider || 'outlook',
     host: email.host || SMTP_PRESETS.outlook.host,
     port: String(email.port ?? SMTP_PRESETS.outlook.port),
-    secure: Boolean(email.secure),
+    secure: email.secure != null ? Boolean(email.secure) : false,
+    tls_mode,
     username: email.username || '',
     password: email.password || '',
     from_address: email.from_address || email.username || '',
@@ -208,21 +240,58 @@ export default function Notification() {
       host: provider === 'custom' ? prev.host : preset.host,
       port: String(preset.port),
       secure: preset.secure,
+      tls_mode: preset.tls_mode,
+    }))
+  }
+
+  const onTlsModeChange = (mode) => {
+    setEmailSetup((prev) => ({
+      ...prev,
+      tls_mode: mode,
+      secure: mode === 'ssl' ? true : mode === 'starttls' || mode === 'plain' ? false : prev.secure,
+      port:
+        mode === 'ssl' && prev.port === '587'
+          ? '465'
+          : (mode === 'starttls' || mode === 'plain') && prev.port === '465'
+            ? '587'
+            : prev.port,
+    }))
+  }
+
+  const onSecureChange = (secure) => {
+    setEmailSetup((prev) => ({
+      ...prev,
+      secure,
+      tls_mode: secure ? 'ssl' : prev.tls_mode === 'ssl' ? '' : prev.tls_mode,
+      port:
+        secure && prev.port === '587'
+          ? '465'
+          : !secure && prev.port === '465'
+            ? '587'
+            : prev.port,
     }))
   }
 
   const saveEmailSetup = async () => {
+    const errors = validateEmailSetup(emailSetup)
+    if (errors.length) {
+      toast.error(errors[0])
+      return
+    }
     setSavingSetup((s) => ({ ...s, email: true }))
     try {
       const email = {
         smtp_provider: emailSetup.smtp_provider,
-        host: emailSetup.host,
-        port: Number(emailSetup.port) || 587,
+        host: emailSetup.host.trim(),
+        port: Number(emailSetup.port),
         secure: Boolean(emailSetup.secure),
-        username: emailSetup.username,
-        from_address: emailSetup.from_address || emailSetup.username,
-        from_name: emailSetup.from_name,
+        username: emailSetup.username.trim(),
+        from_address: (emailSetup.from_address || emailSetup.username).trim(),
+        from_name: emailSetup.from_name.trim(),
         updated_at: new Date().toISOString(),
+      }
+      if (emailSetup.tls_mode) {
+        email.tls_mode = emailSetup.tls_mode
       }
       if (emailSetup.password.trim()) {
         email.password = emailSetup.password
@@ -238,6 +307,11 @@ export default function Notification() {
   }
 
   const saveSmsSetup = async () => {
+    const errors = validateSmsSetup(smsSetup)
+    if (errors.length) {
+      toast.error(errors[0])
+      return
+    }
     setSavingSetup((s) => ({ ...s, sms: true }))
     try {
       const credentials = { account_sid: smsSetup.account_sid }
@@ -245,7 +319,7 @@ export default function Notification() {
         credentials.auth_token = smsSetup.auth_token
       }
       await postNotificationData(API.NOTIFICATION_SMS_SETUP, {
-        sender_id: smsSetup.sender_id,
+        sender_id: smsSetup.sender_id.trim(),
         credentials,
       })
       toast.success('SMS setup saved')
@@ -453,40 +527,55 @@ export default function Notification() {
                 </div>
                 <div>
                   <label className={label}>SMTP Host</label>
-                  <input className={input} value={emailSetup.host} onChange={(e) => setEmail('host', e.target.value)} />
+                  <input className={input} value={emailSetup.host} onChange={(e) => setEmail('host', e.target.value)} required />
                 </div>
               </div>
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid sm:grid-cols-3 gap-4">
                 <div>
                   <label className={label}>Port</label>
-                  <input className={input} type="number" value={emailSetup.port} onChange={(e) => setEmail('port', e.target.value)} />
+                  <input className={input} type="number" min={1} max={65535} value={emailSetup.port} onChange={(e) => setEmail('port', e.target.value)} />
                 </div>
-                <div className="flex items-end pb-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm theme-text-primary">
-                    <input type="checkbox" checked={emailSetup.secure} onChange={(e) => setEmail('secure', e.target.checked)} className="accent-blue-500" />
-                    Secure (TLS/SSL)
-                  </label>
+                <div>
+                  <label className={label}>TLS Mode <span className="theme-text-tertiary">(optional)</span></label>
+                  <select className={input} value={emailSetup.tls_mode} onChange={(e) => onTlsModeChange(e.target.value)}>
+                    <option value="">— Not set —</option>
+                    <option value="starttls">STARTTLS</option>
+                    <option value="ssl">SSL</option>
+                    <option value="plain">Plain</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={label}>Secure</label>
+                  <select
+                    className={input}
+                    value={emailSetup.secure ? 'true' : 'false'}
+                    onChange={(e) => onSecureChange(e.target.value === 'true')}
+                  >
+                    <option value="false">false</option>
+                    <option value="true">true</option>
+                  </select>
                 </div>
               </div>
+              <p className={hint}>STARTTLS: 587 · SSL: 465 · Secure true = implicit TLS</p>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className={label}>Username</label>
-                  <input className={input} value={emailSetup.username} onChange={(e) => setEmail('username', e.target.value)} />
+                  <input className={input} type="email" value={emailSetup.username} onChange={(e) => setEmail('username', e.target.value)} required />
                 </div>
                 <div>
                   <label className={label}>Password</label>
                   <SecretInput
                     value={emailSetup.password}
                     onChange={(e) => setEmail('password', e.target.value)}
-                    placeholder="Enter only to change"
+                    placeholder="Enter password"
                   />
-                  <p className={hint}>Leave blank to keep the saved SMTP password</p>
+                  {/* <p className={hint}>Leave blank to keep the saved SMTP password</p> */}
                 </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className={label}>From Address</label>
-                  <input className={input} value={emailSetup.from_address} onChange={(e) => setEmail('from_address', e.target.value)} />
+                  <input className={input} type="email" value={emailSetup.from_address} onChange={(e) => setEmail('from_address', e.target.value)} />
                 </div>
                 <div>
                   <label className={label}>From Name</label>
@@ -521,7 +610,7 @@ export default function Notification() {
               <div>
                 <label className={label}>Sender ID / From Number</label>
                 <input className={input} placeholder="+91827XXXXXXX" value={smsSetup.sender_id} onChange={(e) => setSmsSetup((p) => ({ ...p, sender_id: e.target.value }))} />
-                <p className={hint}>E.164 format, e.g. +91 followed by 10-digit mobile number</p>
+                <p className={hint}>format, e.g. +91 followed by 10-digit mobile number</p>
               </div>
               <div>
                 <label className={label}>Account SID</label>
@@ -533,9 +622,9 @@ export default function Notification() {
                   mono
                   value={smsSetup.auth_token}
                   onChange={(e) => setSmsSetup((p) => ({ ...p, auth_token: e.target.value }))}
-                  placeholder="Enter only to change"
+                  placeholder="Enter auth token"
                 />
-                <p className={hint}>Leave blank to keep the saved auth token</p>
+                {/* <p className={hint}>Leave blank to keep the saved auth token</p> */}
               </div>
             </div>
           )}
