@@ -241,14 +241,34 @@ export default function App() {
       reviewEntityDetail: undefined,
     });
   }, [pushDrawer]);
-  const openTimeSlice = useCallback((title, subtitle, filter) => {
-    pushDrawer({
-      type: 'time-slice',
-      timeSliceTitle: title,
-      timeSliceSubtitle: subtitle,
-      timeSliceFilter: filter,
-    });
-  }, [pushDrawer]);
+  const enrichTimeSliceFilter = useCallback(
+    (filter, severityCounts) => {
+      if (!filter?.severities?.length) return filter;
+      const counts =
+        severityCounts ??
+        (panelData?.severityDistribution
+          ? {
+              critical: panelData.severityDistribution.critical,
+              high: panelData.severityDistribution.high,
+              medium: panelData.severityDistribution.medium,
+              low: panelData.severityDistribution.low,
+            }
+          : null);
+      return counts ? { ...filter, severityCounts: counts } : filter;
+    },
+    [panelData],
+  );
+  const openTimeSlice = useCallback(
+    (title, subtitle, filter, severityCounts) => {
+      pushDrawer({
+        type: 'time-slice',
+        timeSliceTitle: title,
+        timeSliceSubtitle: subtitle,
+        timeSliceFilter: enrichTimeSliceFilter(filter, severityCounts),
+      });
+    },
+    [pushDrawer, enrichTimeSliceFilter],
+  );
   const openRuleBased = useCallback(() => {
     pushDrawer({ type: 'rule-based' });
   }, [pushDrawer]);
@@ -331,7 +351,11 @@ export default function App() {
         return;
       }
       if (drill?.type === 'alerts') {
-        openTimeSlice(drill.title || kpi.title, drill.subtitle, drill.filter || {});
+        const counts =
+          kpi.meta?.critical != null
+            ? kpi.meta
+            : panelData?.severityDistribution;
+        openTimeSlice(drill.title || kpi.title, drill.subtitle, drill.filter || {}, counts);
         return;
       }
       if (kpi.module) {
@@ -344,7 +368,7 @@ export default function App() {
       }
       openTimeSlice(kpi.title, kpi.timeSliceSubtitle, kpi.timeSliceFilter);
     },
-    [openTimeSlice, pushDrawer]
+    [openTimeSlice, pushDrawer, panelData],
   );
   const openReviewForUser = useCallback((user) => {
     pushDrawer({

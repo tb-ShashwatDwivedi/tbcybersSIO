@@ -1,5 +1,24 @@
 const { isJunkEntity, incidentScore } = require("./summary");
-const { det: df, term } = require("./fields");
+const { det: df, term, terms } = require("./fields");
+
+/** Matches dashboard `severityBreakdown.low` (low + informational + info). */
+const LOW_SEVERITY_LEVELS = ["low", "informational", "info"];
+
+function severityMustClause(severity, sevList = []) {
+  const normalized = Array.isArray(sevList)
+    ? sevList.map((s) => String(s).toLowerCase()).filter(Boolean)
+    : [];
+  if (normalized.length) {
+    const expanded = normalized.includes("low")
+      ? [...new Set([...normalized, ...LOW_SEVERITY_LEVELS])]
+      : normalized;
+    return terms(df, "severity", expanded);
+  }
+  const sev = String(severity || "").toLowerCase();
+  if (!sev) return null;
+  if (sev === "low") return terms(df, "severity", LOW_SEVERITY_LEVELS);
+  return term(df, "severity", sev);
+}
 
 function isDimensionStub(d) {
   const et = String(d.entity_type || "").toLowerCase();
@@ -128,4 +147,6 @@ module.exports = {
   mapSourceToIncidentListItem,
   openCriticalDetectionFilter,
   openHighDetectionFilter,
+  LOW_SEVERITY_LEVELS,
+  severityMustClause,
 };

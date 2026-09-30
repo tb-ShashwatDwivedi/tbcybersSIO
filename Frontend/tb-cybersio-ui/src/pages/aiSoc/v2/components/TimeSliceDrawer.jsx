@@ -11,6 +11,42 @@ const severityLabels = {
   low: "Low",
 };
 
+const severityOptions = [
+  ["all", "All Severities"],
+  ["critical", "Critical"],
+  ["high", "High"],
+  ["medium", "Medium"],
+  ["low", "Low"],
+];
+
+const severityRank = ["critical", "high", "medium", "low"];
+const lowSeverityLevels = ["low", "informational", "info"];
+
+function severityQueryFields(severity) {
+  if (severity === "low") return { severities: lowSeverityLevels };
+  return { severity };
+}
+
+function severitiesKey(sevs) {
+  return sevs.map((s) => String(s).toLowerCase()).sort().join("+");
+}
+
+function labelForSeverityValue(value) {
+  if (value === "all") return "All Severities";
+  return severityLabels[value] || value;
+}
+
+function defaultSeverityFromList(sevs, counts) {
+  const normalized = sevs.map((s) => String(s).toLowerCase());
+  if (counts) {
+    const withData = severityRank.find(
+      (s) => normalized.includes(s) && (Number(counts[s]) || 0) > 0,
+    );
+    if (withData) return withData;
+  }
+  return severityRank.find((s) => normalized.includes(s)) || normalized[0] || "all";
+}
+
 /**
  * Server query: drill chips apply when UI severity is "all" (unless user relaxed drill).
  * UI dropdown picks always win.
@@ -25,12 +61,15 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
   };
 
   if (uiSeverity && uiSeverity !== "all") {
-    q.severity = uiSeverity;
+    Object.assign(q, severityQueryFields(uiSeverity));
   } else if (!relaxDrillSeverity) {
     if (filter?.severities?.length) {
-      q.severities = filter.severities;
+      const normalized = filter.severities.map((s) => String(s).toLowerCase());
+      q.severities = normalized.includes("low")
+        ? [...new Set([...normalized, ...lowSeverityLevels])]
+        : normalized;
     } else if (filter?.severity) {
-      q.severity = String(filter.severity).toLowerCase();
+      Object.assign(q, severityQueryFields(String(filter.severity).toLowerCase()));
     }
   }
 
@@ -46,6 +85,18 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
   }
 
   return q;
+}
+
+function initialUiSeverity(filter) {
+  if (filter?.severity) return String(filter.severity).toLowerCase();
+  if (filter?.severities?.length) {
+    return defaultSeverityFromList(filter.severities, filter.severityCounts);
+  }
+  return "all";
+}
+
+function initialUiDetector(filter) {
+  return filter?.detector || "all";
 }
 
 export function TimeSliceDrawer({
@@ -71,14 +122,16 @@ export function TimeSliceDrawer({
   const [serverReady, setServerReady] = useState(false);
   const panelRef = useRef(null);
   const fetchGenRef = useRef(0);
+  const severityAutoAdjustedRef = useRef(false);
 
   const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
 
   useEffect(() => {
     if (!open) return;
-    setUiSeverity("all");
+    severityAutoAdjustedRef.current = false;
+    setUiSeverity(initialUiSeverity(filter));
     setRelaxDrillSeverity(false);
-    setUiDetector("all");
+    setUiDetector(initialUiDetector(filter));
     setPage(1);
     setFetched([]);
     setOsTotal(null);
@@ -131,7 +184,19 @@ export function TimeSliceDrawer({
       });
   }, [open, range, page, alertQuery, scopeKey]);
 
+  useEffect(() => {
+    if (!open || loading || !serverReady || severityAutoAdjustedRef.current) return;
+    if (uiSeverity !== "critical") return;
+    const normalized = (filter?.severities || []).map((s) => String(s).toLowerCase());
+    if (!normalized.includes("high")) return;
+    if (osTotal !== 0) return;
+    severityAutoAdjustedRef.current = true;
+    setUiSeverity("high");
+    setPage(1);
+  }, [open, loading, serverReady, uiSeverity, osTotal, filter]);
+
   const onSeverityChange = useCallback((v) => {
+    severityAutoAdjustedRef.current = true;
     setUiSeverity(v);
     setRelaxDrillSeverity(v === "all");
     setPage(1);
@@ -182,21 +247,16 @@ export function TimeSliceDrawer({
               )}
               {filter.kpiKey && <FilterChip label={filter.kpiKey} />}
               {uiSeverity !== "all" && (
-                <FilterChip label={severityLabels[uiSeverity] || uiSeverity} />
+                <FilterChip label={labelForSeverityValue(uiSeverity)} />
               )}
               {uiSeverity === "all" && !relaxDrillSeverity && filter.severity && (
-                <FilterChip label={severityLabels[filter.severity] || filter.severity} />
+                <FilterChip label={labelForSeverityValue(filter.severity)} />
               )}
               {uiSeverity === "all" &&
                 !relaxDrillSeverity &&
-                filter.severities?.length > 0 && (
-                <FilterChip
-                  label={
-                    filter.severities.length > 1
-                      ? `sev: ${filter.severities.join("+")}`
-                      : severityLabels[filter.severities[0]] || filter.severities[0]
-                  }
-                />
+                filter.severities?.length > 0 &&
+                !filter.severity && (
+                <FilterChip label={labelForSeverityValue(severitiesKey(filter.severities))} />
               )}
               {filter.mitre && <FilterChip label={filter.mitre} />}
               {filter.entity && <FilterChip label={filter.entity} />}
@@ -228,13 +288,7 @@ export function TimeSliceDrawer({
             <FilterSelect
               value={uiSeverity}
               onChange={onSeverityChange}
-              options={[
-                ["all", "All Severities"],
-                ["critical", "Critical"],
-                ["high", "High"],
-                ["medium", "Medium"],
-                ["low", "Low"],
-              ]}
+              options={severityOptions}
             />
             <FilterSelect
               value={uiDetector}

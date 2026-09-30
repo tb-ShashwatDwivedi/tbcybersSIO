@@ -31,6 +31,7 @@ export function HeroCards({
   // onRuleAlerts,
   onHighAlerts,
 }) {
+ 
   const trendUp = Boolean(hero.activeAlertsTrend?.startsWith("+"));
   const highTrendUp = Boolean(hero.highAlertsTrend?.startsWith("+"));
   const { eps, epsHistory, epsStatus } = useOpenSearchEps();
@@ -54,8 +55,8 @@ export function HeroCards({
       <HeroCard
         label="Model-based Active Alert"
         value={formatCompactCount(hero.activeAlerts)}
-        trend={hero.activeAlertsTrend}
-        trendUp={trendUp}
+        // trend={hero.activeAlertsTrend}
+        // trendUp={trendUp}
         subtitle="AI detections · open in window"
         icon={<Brain className="w-5 h-5 text-sky-400" />}
         accent="sky"
@@ -76,8 +77,8 @@ export function HeroCards({
       <HeroCard
         label="High"
         value={formatCompactCount(hero.highAlerts ?? 0)}
-        trend={hero.highAlertsTrend}
-        trendUp={highTrendUp}
+        // trend={hero.highAlertsTrend}
+        // trendUp={highTrendUp}
         subtitle="High Severity Alerts"
         icon={<AlertTriangle className="w-5 h-5 text-orange-400" />}
         accent="orange"
@@ -241,7 +242,7 @@ function HeroCard({
         <div className="text-3xl font-semibold theme-text-primary tracking-tight tabular-nums">
           {value}
         </div>
-        {trend && trend !== "—" && trend !== "0%" ? (
+        {/* {trend && trend !== "—" && trend !== "0%" ? (
           <div
             className={`flex items-center gap-1 mt-1.5 text-xs font-semibold ${trendUp ? "text-red-400" : "text-emerald-400"}`}
           >
@@ -254,7 +255,7 @@ function HeroCard({
           </div>
         ) : (
           <div className="mt-1.5 text-xs theme-text-tertiary tabular-nums">—</div>
-        )}
+        )} */}
       </div>
       <p className="text-[11px] theme-text-secondary mt-2 leading-snug">{subtitle}</p>
       {interactive && actionText ? (

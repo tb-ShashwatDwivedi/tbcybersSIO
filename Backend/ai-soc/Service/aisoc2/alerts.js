@@ -102,6 +102,7 @@ const {
   detectionStatusFilter,
   mapSourceToIncidentShape,
   mapSourceToIncidentListItem,
+  severityMustClause,
 } = require("./alertFilters");
 const { getPeerGroup, describePeerDeviations } = require("./peers");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
@@ -745,11 +746,8 @@ async function listAlerts({
       });
     }
   }
-  if (sevList.length) {
-    must.push(terms(df, "severity", sevList));
-  } else if (severity) {
-    must.push(term(df, "severity", String(severity).toLowerCase()));
-  }
+  const severityClause = severityMustClause(severity, sevList);
+  if (severityClause) must.push(severityClause);
   const techIds = Array.isArray(mitreTechniques)
     ? mitreTechniques
     : mitreTechniques
