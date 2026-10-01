@@ -348,7 +348,7 @@ export function TimeSliceDrawer({
                 <button
                   key={alert.id}
                   type="button"
-                  onClick={() => onAlertClick(alert)}
+                  onClick={() => onAlertClick({ id: alert.id })}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group text-left"
                 >
                   <SeverityBadge severity={alert.severity} size="xs" />

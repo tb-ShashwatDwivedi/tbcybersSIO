@@ -880,9 +880,8 @@ export function VulnSummaryDrawer({ open, onClose, onBack, title, subtitle, rang
     setError(null);
     fetchAllScannersVulnerabilitySummary({ interval: range })
       .then((data) => {
-        const payload = data?.data && typeof data.data === "object" ? data.data : data;
-        setSummary(payload?.summary || {});
-        setScanners(payload?.scanners || {});
+        setSummary(data?.summary || {});
+        setScanners(data?.scanners || {});
       })
       .catch((e) =>
         setError(e instanceof Error ? e.message : "Failed to load vulnerability summary"),
@@ -945,6 +944,8 @@ export function VulnSummaryDrawer({ open, onClose, onBack, title, subtitle, rang
               </div>
             ))}
           </div>
+            </>
+          )}
         </div>
       </div>
     </>

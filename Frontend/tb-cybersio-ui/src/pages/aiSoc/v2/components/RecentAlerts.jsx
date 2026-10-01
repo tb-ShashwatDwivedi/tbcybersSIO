@@ -40,7 +40,7 @@ export function RecentAlertsSection({
               alerts.map((alert) => (
                 <button
                   key={alert.id}
-                  onClick={() => onAlertClick(alert)}
+                  onClick={() => onAlertClick({ id: alert.id })}
                   className="w-full text-left px-5 py-3 hover:theme-bg-tertiary transition-colors group"
                 >
                   <div className="flex items-center gap-3 mb-1.5">
