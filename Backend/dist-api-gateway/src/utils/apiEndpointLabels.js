@@ -169,6 +169,23 @@ const ENDPOINT_LABELS = {
  
   "PUT /syslog/index-management/:id": "Policy update",
   "DELETE /syslog/index-management/:id": "Policy Delete",
+  // Per catalog reportKey (same PUT / download; labels for audit)
+"PUT /tbsiem/ootbReports/daily_security_summary": "Update Daily Security Summary schedule",
+"PUT /tbsiem/ootbReports/daily_threat_report": "Update Daily Threat Report schedule",
+"PUT /tbsiem/ootbReports/daily_siem_health": "Update Daily SIEM Health & Data Coverage schedule",
+"PUT /tbsiem/ootbReports/weekly_threat_risk": "Update Weekly Threat & Risk Trend schedule",
+"PUT /tbsiem/ootbReports/weekly_attack_techniques": "Update Weekly Attack Technique & Asset Risk schedule",
+"PUT /tbsiem/ootbReports/monthly_cybersecurity_posture": "Update Monthly Cybersecurity Posture schedule",
+"PUT /tbsiem/ootbReports/monthly_mitre_landscape": "Update Monthly Threat Landscape & MITRE schedule",
+"PUT /tbsiem/ootbReports/monthly_compliance": "Update Monthly Compliance & Security Operations schedule",
+"GET /tbsiem/ootbReports/daily_security_summary/download/pdf": "Download Daily Security Summary PDF",
+"GET /tbsiem/ootbReports/daily_threat_report/download/pdf": "Download Daily Threat Report PDF",
+"GET /tbsiem/ootbReports/daily_siem_health/download/pdf": "Download Daily SIEM Health PDF",
+"GET /tbsiem/ootbReports/weekly_threat_risk/download/pdf": "Download Weekly Threat & Risk PDF",
+"GET /tbsiem/ootbReports/weekly_attack_techniques/download/pdf": "Download Weekly Attack Technique PDF",
+"GET /tbsiem/ootbReports/monthly_cybersecurity_posture/download/pdf": "Download Monthly Cybersecurity Posture PDF",
+"GET /tbsiem/ootbReports/monthly_mitre_landscape/download/pdf": "Download Monthly MITRE Landscape PDF",
+"GET /tbsiem/ootbReports/monthly_compliance/download/pdf": "Download Monthly Compliance PDF",
 
 }
 module.exports = {
