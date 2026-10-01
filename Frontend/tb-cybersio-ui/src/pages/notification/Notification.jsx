@@ -582,9 +582,9 @@ export default function Notification() {
                   <input className={input} value={emailSetup.from_name} onChange={(e) => setEmail('from_name', e.target.value)} />
                 </div>
               </div>
-              {emailSetup.updated_at && (
+              {/* {emailSetup.updated_at && (
                 <p className={hint}>Last updated: {new Date(emailSetup.updated_at).toLocaleString()}</p>
-              )}
+              )} */}
             </div>
           )}
           <div className="flex justify-end gap-2 mt-5 pt-4 border-t theme-border-primary">

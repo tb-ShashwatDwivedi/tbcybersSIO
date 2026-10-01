@@ -31,9 +31,6 @@ export function HeroCards({
   // onRuleAlerts,
   onHighAlerts,
 }) {
- 
-  const trendUp = Boolean(hero.activeAlertsTrend?.startsWith("+"));
-  const highTrendUp = Boolean(hero.highAlertsTrend?.startsWith("+"));
   const { eps, epsHistory, epsStatus } = useOpenSearchEps();
   const epsDisplay =
     epsStatus === "live" && eps != null
@@ -70,7 +67,7 @@ export function HeroCards({
         subtitle="SIEM rules · fired in window"
         icon={<Shield className="w-5 h-5 text-violet-400" />}
         accent="violet"
-        actionText="View rule alerts"
+        actionText="View security events"
         onClick={onRuleAlerts}
       />
       */}

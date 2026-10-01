@@ -482,3 +482,38 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
     rangeLabel: data.range
   };
 }
+
+export function mapVulnSummaryToKpi(data) {
+  const summary = data?.summary || {};
+  const scanners = data?.scanners || {};
+  const critical = Number(summary.critical) || 0;
+  const high = Number(summary.high) || 0;
+  const medium = Number(summary.medium) || 0;
+  const low = Number(summary.low) || 0;
+  const informational = Number(summary.informational) || 0;
+  const total =
+    Number(summary.total) || critical + high + medium + low + informational;
+  let status = "elevated";
+  if (critical >= 500) status = "critical";
+  else if (critical >= 100 || high >= 3000) status = "warning";
+  return {
+    kpiKey: "all-scanner-vulns",
+    title: "All Scanner Vulnerabilities",
+    value: total,
+    unit: "vulnerabilities",
+    change: 0,
+    trend: "flat",
+    status,
+    sparkline: [critical, high, medium, low].filter((n) => n > 0),
+    footer: "By severity · all VA scanners",
+    visualType: "severity-bars",
+    meta: { critical, high, medium, low, informational },
+    drillDown: {
+      type: "vuln-scanners",
+      title: "Vulnerability Summary",
+      subtitle: `${total.toLocaleString()} total across all scanners`,
+      summary,
+      scanners,
+    },
+  };
+}

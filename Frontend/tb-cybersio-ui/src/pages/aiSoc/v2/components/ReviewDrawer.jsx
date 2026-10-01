@@ -56,15 +56,26 @@ function formatRiskLevelLabel(level) {
   if (!s) return null;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-function panelRiskFromDetail(entityDetail) {
-  if (!entityDetail || entityDetail.score == null) return null;
-  const score = Math.round(Number(entityDetail.score) * 10) / 10;
-  if (!Number.isFinite(score)) return null;
-  const fromReason = String(entityDetail.reason || "").match(/^(\w+)\s·/i);
-  const level = entityDetail.riskLevel || fromReason?.[1] || null;
+function alertFromDetail(detail) {
+  if (!detail) return null;
+  const det = detail.detection || {};
+  const id = detail.id || det.id;
+  if (!id) return null;
+  const sev = String(det.severity || "medium").toLowerCase();
   return {
-    score,
-    level,
+    id,
+    severity: ["critical", "high", "medium", "low"].includes(sev) ? sev : "medium",
+    title: (detail.summary || det.reason || det.detector_name || "Security alert")
+      .split(".")[0]
+      .trim(),
+    status: detail.analyst_verdict || det.reviewed ? "closed" : "active",
+    entity: det.entity_value,
+    entityType: det.entity_type,
+    host: det.entity_type === "host" ? det.entity_value : undefined,
+    user: det.entity_type === "user" ? det.entity_value : undefined,
+    detector: det.detector_name,
+    module: det.module,
+    score: Math.round(Number(det.score) || 0),
   };
 }
 function entityLabel(type) {
@@ -93,8 +104,6 @@ export function ReviewDrawer({
   mitreFilter,
   entity,
   entityType,
-  entityDetail,
-  alerts,
   onVerdictSaved,
   onRelatedAlertClick,
 }) {
@@ -107,7 +116,9 @@ export function ReviewDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [filteredAlerts, setFilteredAlerts] = useState([]);
+  const [relatedAlerts, setRelatedAlerts] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
+  const activeId = selectedId || alert?.id;
   useEffect(() => {
     setVerdict(null);
     setAnalystNote("");
@@ -117,6 +128,7 @@ export function ReviewDrawer({
     setDetail(null);
     setError(null);
     setFilteredAlerts([]);
+    setRelatedAlerts([]);
     setSelectedId(null);
     if (!open) return;
     if (mitreFilter) {
@@ -164,69 +176,60 @@ export function ReviewDrawer({
     }
   }, [alert?.id, entity, mitreFilter, open, range]);
   useEffect(() => {
-    if (!open || !selectedId) {
+    if (!open || !activeId) {
       setDetail(null);
       return;
     }
     setLoading(true);
     setError(null);
     api
-      .alert(selectedId, range)
+      .alert(activeId, range)
       .then(setDetail)
       .catch((e) =>
         setError(e instanceof Error ? e.message : "Failed to load alert"),
       )
       .finally(() => setLoading(false));
-  }, [open, range, selectedId]);
-  const displayAlert = useMemo(() => {
-    if (alert) return alert;
-    if (selectedId) {
-      const fromFilter = filteredAlerts.find((a) => a.id === selectedId);
-      if (fromFilter) return fromFilter;
+  }, [open, range, activeId]);
+
+  useEffect(() => {
+    if (!open || !detail) {
+      setRelatedAlerts([]);
+      return;
     }
-    return undefined;
-  }, [alert, filteredAlerts, selectedId]);
-  const relatedAlerts = useMemo(() => {
-    if (!displayAlert) return [];
-    const pool = mitreFilter ? filteredAlerts : alerts;
-    const technique =
-      detail?.howFired?.mitre?.split("·")[0]?.trim() ||
-      displayAlert.mitreTechnique ||
-      mitreFilter ||
-      "";
-    return pool
-      .filter((a) => {
-      if (a.id === displayAlert.id) return false;
-      if (mitreFilter || technique) {
-          const t = a.mitreTechnique || "";
-          const base = String(technique).split(".")[0];
-        return t === technique || t.startsWith(`${base}.`) || t === base;
-      }
-        return (
-          a.entity === displayAlert.entity ||
-          (a.host && a.host === displayAlert.host)
+    const det = detail.detection || {};
+    const currentId = detail.id || det.id;
+    const technique = detail.howFired?.mitre?.split("·")[0]?.trim();
+    const query = mitreFilter
+      ? { mitre: mitreFilter, limit: 20 }
+      : technique
+        ? { mitreTechniques: [technique.split(".")[0]], limit: 20 }
+        : det.entity_value
+          ? { entity: det.entity_value, limit: 20 }
+          : null;
+    if (!query) {
+      setRelatedAlerts([]);
+      return;
+    }
+    api
+      .alertsFiltered(range, query)
+      .then((rows) => {
+        setRelatedAlerts(
+          rows.map(mapAlert).filter((a) => a.id !== currentId).slice(0, 4),
         );
       })
-      .slice(0, 4);
-  }, [
-    alerts,
-    detail?.howFired?.mitre,
-    displayAlert,
-    filteredAlerts,
-    mitreFilter,
-  ]);
+      .catch(() => setRelatedAlerts([]));
+  }, [open, detail, mitreFilter, range]);
+
+  const displayAlert = useMemo(() => alertFromDetail(detail), [detail]);
   if (!open) return null;
-  if (!displayAlert && !kpiTitle && !entity && !mitreFilter) return null;
+  if (!activeId && !kpiTitle && !entity && !mitreFilter) return null;
   const det = detail?.detection || {};
   const origins = detail?.origins;
   const primaryHost = origins?.hosts?.[0];
-  const entityTypeRaw = String(
-    det.entity_type || displayAlert?.entityType || entityType || "",
-  );
+  const entityTypeRaw = String(det.entity_type || entityType || "");
   const snapshotEntity =
     String(det.entity_value || "") ||
     (entity && !isMitreId(entity) ? entity : "") ||
-    displayAlert?.entity ||
     "—";
   const processLabel =
     entityTypeRaw === "process" || entityTypeRaw === "process_path"
@@ -234,18 +237,15 @@ export function ReviewDrawer({
       : snapshotEntity;
   const hostname =
     primaryHost?.name ||
-    (entityTypeRaw === "host" ? snapshotEntity : displayAlert?.host) ||
-    "—";
+    (entityTypeRaw === "host" ? snapshotEntity : "—");
   const sourceIp =
-    origins?.ips?.[0]?.ip || primaryHost?.ip || displayAlert?.sourceIp || "—";
+    origins?.ips?.[0]?.ip || primaryHost?.ip || "—";
   const user =
     origins?.users?.[0]?.name ||
     primaryHost?.users?.[0]?.name ||
-    (entityTypeRaw === "user" ? snapshotEntity : displayAlert?.user) ||
-    "—";
-  const panelRisk = panelRiskFromDetail(entityDetail);
-  const entityRisk = detail?.entityRisk || panelRisk;
-  const detectionScoreRaw = Number(det.score ?? displayAlert?.score ?? NaN);
+    (entityTypeRaw === "user" ? snapshotEntity : "—");
+  const entityRisk = detail?.entityRisk;
+  const detectionScoreRaw = Number(det.score ?? NaN);
   const detectionScore = Number.isFinite(detectionScoreRaw)
     ? Math.round(detectionScoreRaw * 10) / 10
     : null;
@@ -257,39 +257,21 @@ export function ReviewDrawer({
     formatRiskLevelLabel(entityRisk?.level) ||
     (score != null && !entityRisk ? riskLevel(score) : null) ||
     formatRiskLevelLabel(det.risk_level || det.severity);
-  const dept = entityDetail?.department || "—";
+  const dept = "—";
   const mitre = detail?.howFired?.mitre
     ? parseMitre(detail.howFired.mitre)
-    : displayAlert?.mitreTechnique
-      ? {
-    technique: displayAlert.mitreTechnique,
-          tactic: displayAlert.mitreTactic || "—",
-        }
-      : parseMitre(undefined);
-  const evidence = uniqueEvidence(
-    detail?.evidenceChips?.length
-      ? detail.evidenceChips
-      : displayAlert?.evidence || [],
-  );
-  const howLines = detail?.howFired?.lines?.length
-    ? detail.howFired.lines
-    : displayAlert?.howItFired
-      ? [displayAlert.howItFired]
-      : [];
+    : parseMitre(undefined);
+  const evidence = uniqueEvidence(detail?.evidenceChips || []);
+  const howLines = detail?.howFired?.lines?.length ? detail.howFired.lines : [];
   const whyFlagged =
-    String(det.reason || "") ||
-    detail?.summary ||
-    entityDetail?.reason ||
-    entityDetail?.signals ||
-    howLines[0] ||
-    "—";
-  const eventCount = origins?.events ?? displayAlert?.eventCount ?? 0;
+    String(det.reason || "") || detail?.summary || howLines[0] || "—";
+  const eventCount = origins?.events ?? 0;
   const confidencePct =
     det.confidence_score != null
       ? Math.round(Number(det.confidence_score))
       : null;
   const handleSave = async () => {
-    const id = selectedId || displayAlert?.id;
+    const id = activeId || displayAlert?.id;
     if (!verdict || !id) return;
     setSaving(true);
     setSaveError(null);
@@ -373,18 +355,18 @@ export function ReviewDrawer({
             <p className="text-xs theme-text-secondary">Loading alert detail…</p>
           )}
           {error && <p className="text-xs text-red-400">{error}</p>}
-          {displayAlert && (
+          {detail && displayAlert && (
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <SeverityBadge severity={displayAlert.severity} />
                 <StatusBadge status={displayAlert.status} />
               </div>
               <h3 className="text-lg font-bold theme-text-primary">
-                {detail?.summary?.split(".")[0] || displayAlert.title}
+                {displayAlert.title}
               </h3>
             </div>
           )}
-          {displayAlert && (
+          {detail && displayAlert && (
             <div className="rounded-lg border theme-border-primary theme-bg-primary p-4">
               <div className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-3">
                 Entity Snapshot
@@ -467,13 +449,13 @@ export function ReviewDrawer({
               </div>
             </div>
           )}
-          {displayAlert && (
+          {detail && displayAlert && (
             <>
-              {(det.module || displayAlert.module) && (
+              {det.module && (
                 <div className="rounded-lg v2-fill-subtle p-3 text-xs">
                   <span className="theme-text-secondary block">Module</span>
                   <span className="theme-text-primary font-mono text-[11px]">
-                    {String(det.module || displayAlert.module)}
+                    {String(det.module)}
                   </span>
                 </div>
               )}
@@ -549,7 +531,7 @@ export function ReviewDrawer({
                     {relatedAlerts.map((a) => (
                       <button
                         key={a.id}
-                        onClick={() => onRelatedAlertClick(a)}
+                        onClick={() => onRelatedAlertClick({ id: a.id })}
                         className="w-full flex items-center justify-between px-3 py-2 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group"
                       >
                         <div className="flex items-center gap-2 min-w-0">

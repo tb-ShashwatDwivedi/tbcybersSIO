@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
 import { api } from "../api";
+import { mapDrillUsers, mapDrillHosts, mapDrillIps } from "../kpiDrill";
+import { fetchAllScannersVulnerabilitySummary } from "../../../../components/api/apiHelpers";
 import { formatClock, DrawerTitleBar } from "./ui";
 function levelStyle(level) {
   const l = level.toLowerCase();
@@ -497,14 +499,45 @@ export function RiskyEntitiesDrawer({
   onBack,
   title,
   subtitle,
-  users,
-  totalCount,
+  cardId,
+  range,
   onUserClick,
   entityNoun = "users",
   emptyLabel = "No entities in this window",
 }) {
+  const [users, setUsers] = useState([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!open || !cardId || !range) {
+      setUsers([]);
+      setTotalCount(0);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    api
+      .securityKpi(range, cardId, { fresh: true })
+      .then((card) => {
+        const drill = card?.drillDown;
+        if (!drill) throw new Error("No drill-down data");
+        let list = [];
+        if (drill.type === "users") list = mapDrillUsers(drill.users);
+        else if (drill.type === "hosts") list = mapDrillHosts(drill.hosts);
+        else if (drill.type === "ips") list = mapDrillIps(drill.ips);
+        setUsers(list);
+        setTotalCount(drill.total ?? card.value ?? list.length);
+      })
+      .catch((e) =>
+        setError(e instanceof Error ? e.message : "Failed to load entities"),
+      )
+      .finally(() => setLoading(false));
+  }, [open, cardId, range]);
+
   if (!open) return null;
-  const list = users || [];
+  const list = users;
   const total = totalCount ?? list.length;
   return (
     <>
@@ -524,6 +557,12 @@ export function RiskyEntitiesDrawer({
           {subtitle && <p className="text-xs theme-text-secondary">{subtitle}</p>}
         </div>
         <div className="p-5 space-y-4">
+          {loading ? (
+            <p className="text-sm theme-text-secondary">Loading entities…</p>
+          ) : error ? (
+            <p className="text-xs text-red-400">{error}</p>
+          ) : (
+            <>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold theme-text-primary tabular-nums">
               {total}
@@ -574,6 +613,8 @@ export function RiskyEntitiesDrawer({
               ))
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
     </>
@@ -682,10 +723,44 @@ export function MitrePickDrawer({
   onBack,
   title,
   subtitle,
-  techniques,
-  tactics,
+  cardId,
+  range,
   onPick,
 }) {
+  const [techniques, setTechniques] = useState([]);
+  const [tactics, setTactics] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!open || !cardId || !range) {
+      setTechniques([]);
+      setTactics([]);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    api
+      .securityKpi(range, cardId, { fresh: true })
+      .then((card) => {
+        const drill = card?.drillDown;
+        if (!drill) throw new Error("No drill-down data");
+        if (drill.type === "mitre-techniques") {
+          setTechniques(drill.techniques || []);
+          setTactics([]);
+        } else if (drill.type === "mitre-tactics") {
+          setTactics(drill.tactics || []);
+          setTechniques([]);
+        } else {
+          throw new Error("Unexpected drill-down type");
+        }
+      })
+      .catch((e) =>
+        setError(e instanceof Error ? e.message : "Failed to load MITRE data"),
+      )
+      .finally(() => setLoading(false));
+  }, [open, cardId, range]);
+
   if (!open) return null;
   const list = techniques?.length
     ? techniques.map((t) => ({
@@ -715,36 +790,161 @@ export function MitrePickDrawer({
           )}
         </div>
         <div className="p-5 space-y-1.5">
-          {list.map((row) => (
-            <button
-              key={row.key}
-              type="button"
-              onClick={() =>
-                onPick(
-                  techniques?.length
-                    ? row.key
-                    : {
-                        name: row.key,
-                        techniqueIds: row.techniqueIds,
-                        count: row.count,
-                      },
-                )
-              }
-              className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg v2-fill-subtle hover:theme-bg-tertiary text-left"
-            >
-              <div className="min-w-0">
-                <div className="text-sm font-mono text-sky-300">
-                  {row.label}
+          {loading ? (
+            <p className="text-sm theme-text-secondary">Loading MITRE data…</p>
+          ) : error ? (
+            <p className="text-xs text-red-400">{error}</p>
+          ) : list.length === 0 ? (
+            <p className="text-sm theme-text-secondary py-8 text-center">
+              No MITRE tags in this window
+            </p>
+          ) : (
+            list.map((row) => (
+              <button
+                key={row.key}
+                type="button"
+                onClick={() =>
+                  onPick(
+                    techniques?.length
+                      ? row.key
+                      : {
+                          name: row.key,
+                          techniqueIds: row.techniqueIds,
+                          count: row.count,
+                        },
+                  )
+                }
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg v2-fill-subtle hover:theme-bg-tertiary text-left"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-mono text-sky-300">
+                    {row.label}
+                  </div>
+                  <div className="text-[10px] theme-text-secondary truncate">
+                    {row.sub}
+                  </div>
                 </div>
-                <div className="text-[10px] theme-text-secondary truncate">
-                  {row.sub}
+                <span className="text-xs theme-text-secondary tabular-nums shrink-0 ml-2">
+                  {row.count}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+const SCANNER_LABELS = {
+  network: "Network",
+  os: "OS",
+  web: "Web",
+  api: "API",
+  container: "Container",
+  db: "Database",
+  fuzzing: "Fuzzing",
+};
+
+function sevPill(label, count, tone) {
+  const tones = {
+    critical: "text-red-300 bg-red-500/10 border-red-500/30",
+    high: "text-orange-300 bg-orange-500/10 border-orange-500/30",
+    medium: "text-amber-300 bg-amber-500/10 border-amber-500/30",
+    low: "text-sky-300 bg-sky-500/10 border-sky-500/30",
+    info: "theme-text-secondary theme-bg-tertiary theme-border-primary",
+  };
+  return (
+    <span
+      key={label}
+      className={`text-[10px] px-1.5 py-0.5 rounded border tabular-nums ${tones[tone] || tones.info}`}
+    >
+      {label}: {fmtNum(count)}
+    </span>
+  );
+}
+
+export function VulnSummaryDrawer({ open, onClose, onBack, title, subtitle, range }) {
+  const [summary, setSummary] = useState(null);
+  const [scanners, setScanners] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!open || !range) {
+      setSummary(null);
+      setScanners(null);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    fetchAllScannersVulnerabilitySummary({ interval: range })
+      .then((data) => {
+        const payload = data?.data && typeof data.data === "object" ? data.data : data;
+        setSummary(payload?.summary || {});
+        setScanners(payload?.scanners || {});
+      })
+      .catch((e) =>
+        setError(e instanceof Error ? e.message : "Failed to load vulnerability summary"),
+      )
+      .finally(() => setLoading(false));
+  }, [open, range]);
+
+  if (!open) return null;
+  const rows = Object.entries(scanners || {})
+    .map(([key, counts]) => ({
+      key,
+      label: SCANNER_LABELS[key] || key,
+      total: Number(counts?.total) || 0,
+      counts,
+    }))
+    .sort((a, b) => b.total - a.total);
+  const s = summary || {};
+  return (
+    <>
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50" onClick={onClose} />
+      <div className="fixed right-0 top-0 bottom-0 w-full max-w-md theme-bg-secondary border-l theme-border-primary z-50 overflow-y-auto shadow-2xl">
+        <div className="sticky top-0 theme-bg-secondary backdrop-blur-md border-b theme-border-primary px-5 py-3 z-10">
+          <DrawerTitleBar title={title || "Vulnerability Summary"} onClose={onClose} onBack={onBack} />
+          {subtitle && <p className="text-xs theme-text-secondary mt-1">{subtitle}</p>}
+        </div>
+        <div className="p-5 space-y-5">
+          {loading ? (
+            <p className="text-sm theme-text-secondary">Loading vulnerability summary…</p>
+          ) : error ? (
+            <p className="text-xs text-red-400">{error}</p>
+          ) : (
+            <>
+          <div className="flex flex-wrap gap-1.5">
+            {sevPill("Crit", s.critical, "critical")}
+            {sevPill("High", s.high, "high")}
+            {sevPill("Med", s.medium, "medium")}
+            {sevPill("Low", s.low, "low")}
+            {sevPill("Info", s.informational, "info")}
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold theme-text-secondary uppercase tracking-wide">By scanner</h3>
+            {rows.map((row) => (
+              <div
+                key={row.key}
+                className="rounded-lg border theme-border-primary v2-fill-subtle px-3 py-2.5"
+              >
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-sm font-medium theme-text-primary">{row.label}</span>
+                  <span className="text-sm font-semibold tabular-nums theme-text-primary">
+                    {fmtNum(row.total)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {row.counts?.critical > 0 && sevPill("C", row.counts.critical, "critical")}
+                  {row.counts?.high > 0 && sevPill("H", row.counts.high, "high")}
+                  {row.counts?.medium > 0 && sevPill("M", row.counts.medium, "medium")}
+                  {row.counts?.low > 0 && sevPill("L", row.counts.low, "low")}
+                  {row.counts?.informational > 0 && sevPill("I", row.counts.informational, "info")}
                 </div>
               </div>
-              <span className="text-xs theme-text-secondary tabular-nums shrink-0 ml-2">
-                {row.count}
-              </span>
-            </button>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </>

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
-import { SeverityBadge, formatIST, DrawerTitleBar, DrawerPagination } from "./ui";
+import { SeverityBadge, formatIST, DrawerTitleBar } from "./ui";
 import { api } from "../api";
 import { mapAlert } from "../adapter";
 
@@ -21,6 +21,13 @@ const severityOptions = [
 
 const severityRank = ["critical", "high", "medium", "low"];
 const lowSeverityLevels = ["low", "informational", "info"];
+const PAGE_SIZE = 100;
+
+function mergeAlerts(prev, rows) {
+  const byId = new Map(prev.map((a) => [a.id, a]));
+  for (const row of rows) byId.set(row.id, row);
+  return [...byId.values()];
+}
 
 function severityQueryFields(severity) {
   if (severity === "low") return { severities: lowSeverityLevels };
@@ -114,14 +121,15 @@ export function TimeSliceDrawer({
   const [uiDetector, setUiDetector] = useState("all");
   const [fetched, setFetched] = useState([]);
   const [osTotal, setOsTotal] = useState(null);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [pageSize, setPageSize] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [serverReady, setServerReady] = useState(false);
   const panelRef = useRef(null);
   const fetchGenRef = useRef(0);
+  const pageRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const loadingRef = useRef(false);
   const severityAutoAdjustedRef = useRef(false);
 
   const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
@@ -132,13 +140,12 @@ export function TimeSliceDrawer({
     setUiSeverity(initialUiSeverity(filter));
     setRelaxDrillSeverity(false);
     setUiDetector(initialUiDetector(filter));
-    setPage(1);
     setFetched([]);
     setOsTotal(null);
     setError(null);
     setServerReady(false);
-    setTotalPages(1);
-    setPageSize(0);
+    pageRef.current = 0;
+    hasMoreRef.current = true;
   }, [open, scopeKey]);
 
   const alertQuery = useMemo(
@@ -146,43 +153,71 @@ export function TimeSliceDrawer({
     [filter, uiSeverity, relaxDrillSeverity, uiDetector],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
-  }, [page, open]);
+  const loadAlertsPage = useCallback(
+    async (pageNum) => {
+      if (!open) return;
+      if (loadingRef.current) return;
+      if (pageNum > 1 && !hasMoreRef.current) return;
+
+      const gen = ++fetchGenRef.current;
+      loadingRef.current = true;
+      setError(null);
+      if (pageNum === 1) {
+        setLoading(true);
+        panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
+      } else {
+        setLoadingMore(true);
+      }
+
+      try {
+        const { items, pagination } = await api.alertsPage(range, {
+          page: pageNum,
+          limit: PAGE_SIZE,
+          ...alertQuery,
+        });
+        if (gen !== fetchGenRef.current) return;
+        const rows = (items || []).map(mapAlert);
+        setFetched((prev) => (pageNum === 1 ? rows : mergeAlerts(prev, rows)));
+        pageRef.current = pageNum;
+        const fullPage = rows.length >= PAGE_SIZE;
+        hasMoreRef.current = fullPage;
+        const total = pagination?.total;
+        if (total != null) setOsTotal(total);
+        else if (pageNum === 1) setOsTotal(rows.length);
+        setServerReady(true);
+      } catch (e) {
+        if (gen !== fetchGenRef.current) return;
+        setError(e instanceof Error ? e.message : "Failed to load alerts");
+        if (pageNum === 1) {
+          setFetched([]);
+          setOsTotal(null);
+        }
+        setServerReady(true);
+      } finally {
+        if (gen === fetchGenRef.current) {
+          loadingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [open, range, alertQuery],
+  );
 
   useEffect(() => {
     if (!open) return;
-    const gen = ++fetchGenRef.current;
-    setLoading(true);
-    setError(null);
-    api
-      .alertsPage(range, {
-        page,
-        limit: 100,
-        ...alertQuery,
-      })
-      .then(({ items, pagination }) => {
-        if (gen !== fetchGenRef.current) return;
-        const rows = (items || []).map(mapAlert);
-        setPageSize(rows.length);
-        setFetched(rows);
-        const total = pagination?.total;
-        setOsTotal(total != null ? total : rows.length);
-        setTotalPages(Math.max(1, pagination?.totalPages || 1));
-        setServerReady(true);
-      })
-      .catch((e) => {
-        if (gen !== fetchGenRef.current) return;
-        setError(e instanceof Error ? e.message : "Failed to load alerts");
-        setFetched([]);
-        setOsTotal(null);
-        setServerReady(true);
-      })
-      .finally(() => {
-        if (gen === fetchGenRef.current) setLoading(false);
-      });
-  }, [open, range, page, alertQuery, scopeKey]);
+    pageRef.current = 0;
+    hasMoreRef.current = true;
+    loadAlertsPage(1);
+  }, [open, range, alertQuery, scopeKey, loadAlertsPage]);
+
+  const onPanelScroll = useCallback(() => {
+    const el = panelRef.current;
+    if (!el || loadingRef.current || !hasMoreRef.current) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
+      loadAlertsPage(pageRef.current + 1);
+    }
+  }, [loadAlertsPage]);
 
   useEffect(() => {
     if (!open || loading || !serverReady || severityAutoAdjustedRef.current) return;
@@ -192,19 +227,16 @@ export function TimeSliceDrawer({
     if (osTotal !== 0) return;
     severityAutoAdjustedRef.current = true;
     setUiSeverity("high");
-    setPage(1);
   }, [open, loading, serverReady, uiSeverity, osTotal, filter]);
 
   const onSeverityChange = useCallback((v) => {
     severityAutoAdjustedRef.current = true;
     setUiSeverity(v);
     setRelaxDrillSeverity(v === "all");
-    setPage(1);
   }, []);
 
   const onDetectorChange = useCallback((v) => {
     setUiDetector(v);
-    setPage(1);
   }, []);
 
   const detectors = useMemo(
@@ -231,6 +263,7 @@ export function TimeSliceDrawer({
       />
       <div
         ref={panelRef}
+        onScroll={onPanelScroll}
         className="fixed right-0 top-0 bottom-0 w-full max-w-lg theme-bg-secondary border-l theme-border-primary z-50 overflow-y-auto shadow-2xl"
       >
         <div className="sticky top-0 theme-bg-secondary backdrop-blur-md border-b theme-border-primary px-5 py-3 z-10">
@@ -331,17 +364,16 @@ export function TimeSliceDrawer({
                 </button>
               ))
             )}
+            {loadingMore && (
+              <div className="flex items-center justify-center gap-2 py-4 text-xs theme-text-secondary">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Loading more…
+              </div>
+            )}
           </div>
-          <DrawerPagination
-            page={page}
-            totalPages={totalPages}
-            loading={loading}
-            scrollRef={panelRef}
-            onChange={setPage}
-          />
           <div className="text-center text-[10px] theme-text-tertiary pt-2 border-t theme-border-primary">
             {serverReady
-              ? `Showing ${fetched.length}${pageSize ? ` on page ${page}` : ""}${osTotal != null ? ` · ${osTotal.toLocaleString("en-IN")} total` : ""}`
+              ? `Showing ${fetched.length.toLocaleString("en-IN")} loaded${osTotal != null ? ` · ${osTotal.toLocaleString("en-IN")} total` : ""}`
               : "Fetching live detections…"}
           </div>
         </div>

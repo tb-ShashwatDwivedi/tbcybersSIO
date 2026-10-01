@@ -156,6 +156,7 @@ export const API = {
     VA_TOP_VULNERABLE_ASSETS: '/api/v1/topvulnerableassetsbyscanner',
     VA_CWE: "/api/v1/webscannercommonweakness",
     VA_CVE: "/api/v1/topcriticalcvesandcpes",
+    ALL_SCANNERS_VULNERABILITY_SUMMARY: '/api/v1/allscannersvulnerabilitysummary',
     NAC_CHART_DATA: '/v1/tbnac/chart_data',
     NAC_AUDIT_LOGS: (time) => `/v1/tbnac/audit_logs_count?hours=${time}`,
     NAC_CLUSTER: '/v1/tbnac/cluster',

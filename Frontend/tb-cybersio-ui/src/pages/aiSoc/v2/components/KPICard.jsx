@@ -258,7 +258,11 @@ export function KPIGrid({ kpis, loading, onKpiClick }) {
               </p>
             )
             : kpis.map((kpi) => (
-                <KPICard key={`${kpi.number}-${kpi.title}`} kpi={kpi} onClick={() => onKpiClick(kpi)} />
+                <KPICard
+                  key={kpi.kpiKey || `${kpi.number}-${kpi.title}`}
+                  kpi={kpi}
+                  onClick={() => onKpiClick(kpi)}
+                />
               ))}
         {loading &&
           kpis.length > 0 &&
