@@ -1,16 +1,22 @@
 const os = require("./os");
 const { MODULES, MODULE_BY_ID, rangeToGte, intervalForRange } = require("./modules");
 const { isJunkEntity, explainHowFired, incidentScore } = require("./summary");
-const { det: df, er: ef, term, terms } = require("./fields");
+const { det: df, er: ef, inc: inf, term, terms } = require("./fields");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
 const {
   reviewableDetectionMustNot,
   liveDetectionBoardQuery,
+  liveIncidentBoardQuery,
   unreviewedDetectionFilter,
   reviewedDetectionFilter,
+  openIncidentFilter,
+  closedIncidentFilter,
+  unreviewedIncidentFilter,
   mapSourceToIncidentShape,
   openCriticalDetectionFilter,
   openHighDetectionFilter,
+  openCriticalIncidentFilter,
+  openHighIncidentFilter,
 } = require("./alertFilters");
 
 function reviewableDetectionsQuery(timeQuery) {
@@ -685,7 +691,7 @@ async function fallbackActiveHosts(timeQuery) {
     .slice(0, 10);
 }
 
-/** Board window: detection time in range (legacy incident index removed). */
+/** Board window: incident lifecycle bounds in range (`tbsiem-incidents-v8`). */
 function incidentInWindowQuery(gte) {
   return {
     bool: {
@@ -1002,11 +1008,11 @@ async function loadKpiContext(range) {
         },
       },
     }),
-    os.search(os.INDICES.detections, {
+    os.search(os.INDICES.incidents, {
       size: 0,
-      query: liveDetectionBoardQuery(incidentWindowQuery),
+      query: liveIncidentBoardQuery(incidentWindowQuery),
       aggs: {
-        modules: { terms: { field: df("module"), size: 20 } },
+        modules: { terms: { field: inf("modules"), size: 20 } },
       },
     }),
     os.search(os.INDICES.baselines, {
@@ -1236,32 +1242,32 @@ async function getDashboard(range = "24h", part = "full") {
       ],
     })),
     fetch(needSummary || needKpi || needPanel, () =>
-      os.search(os.INDICES.detections, {
+      os.search(os.INDICES.incidents, {
       size: 0,
-      query: liveDetectionBoardQuery(incidentWindowQuery),
+      query: liveIncidentBoardQuery(incidentWindowQuery),
       aggs: {
-        severity: { terms: { field: df("severity"), size: 10 } },
-        modules: { terms: { field: df("module"), size: 20 } },
-        open: { filter: unreviewedDetectionFilter() },
-        closed: { filter: reviewedDetectionFilter() },
-        open_critical: { filter: openCriticalDetectionFilter() },
-        open_high: { filter: openHighDetectionFilter() },
+        severity: { terms: { field: inf("severity"), size: 10 } },
+        modules: { terms: { field: inf("modules"), size: 20 } },
+        open: { filter: openIncidentFilter() },
+        closed: { filter: closedIncidentFilter() },
+        open_critical: { filter: openCriticalIncidentFilter() },
+        open_high: { filter: openHighIncidentFilter() },
         open_medium: {
           filter: {
             bool: {
-              must: [term(df, "severity", "medium"), unreviewedDetectionFilter()],
+              must: [term(inf, "severity", "medium"), openIncidentFilter()],
             },
           },
         },
-        entity_types: { terms: { field: df("entity_type"), size: 10 } },
+        entity_types: { terms: { field: inf("entity_type"), size: 10 } },
       },
     })),
     fetch(needPanel, () =>
-      os.search(os.INDICES.detections, {
+      os.search(os.INDICES.incidents, {
       size: 0,
-      query: liveDetectionBoardQuery({ range: { "@timestamp": { gte: "now-30d", lte: "now" } } }),
+      query: liveIncidentBoardQuery({ range: { first_seen: { gte: "now-30d", lte: "now" } } }),
       aggs: {
-        daily: dateHist(null, "now-30d", "1d"),
+        daily: dateHist(null, "now-30d", "1d", "first_seen"),
       },
     })),
     fetch(needSummary || needKpi, () =>
@@ -1335,22 +1341,24 @@ async function getDashboard(range = "24h", part = "full") {
       },
     })),
     fetch(needPanel, () =>
-      os.search(os.INDICES.detections, {
+      os.search(os.INDICES.incidents, {
       size: 20,
-      query: liveDetectionBoardQuery(incidentWindowQuery, unreviewedDetectionFilter()),
-      sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+      query: liveIncidentBoardQuery(incidentWindowQuery, unreviewedIncidentFilter()),
+      sort: [{ incident_score: "desc" }, { first_seen: "desc" }],
       _source: [
-        "@timestamp",
-        "event_time",
+        "incident_id",
+        "first_seen",
+        "last_seen",
         "entity_value",
         "entity_type",
         "severity",
-        "score",
-        "confidence_score",
+        "incident_score",
+        "correlation_score",
         "title",
-        "module",
-        "detector_name",
-        "analyst_verdict",
+        "modules",
+        "detectors",
+        "status",
+        "analyst_action",
       ],
     })),
     fetch(needSummary, () =>
@@ -1422,16 +1430,16 @@ async function getDashboard(range = "24h", part = "full") {
       emptySearch
     )),
     fetch(needPanel, () =>
-      os.search(os.INDICES.detections, {
+      os.search(os.INDICES.incidents, {
       size: 0,
-      query: liveDetectionBoardQuery(incidentWindowQuery),
+      query: liveIncidentBoardQuery(incidentWindowQuery),
       aggs: {
         timeline: {
-          ...dateHist(interval, gte),
+          ...dateHist(interval, gte, undefined, "first_seen"),
           aggs: {
-            high: { filter: term(df, "severity", "high") },
-            medium: { filter: term(df, "severity", "medium") },
-            critical: { filter: term(df, "severity", "critical") },
+            high: { filter: term(inf, "severity", "high") },
+            medium: { filter: term(inf, "severity", "medium") },
+            critical: { filter: term(inf, "severity", "critical") },
           },
         },
       },
@@ -1440,20 +1448,23 @@ async function getDashboard(range = "24h", part = "full") {
       safe(
       "topIncidents",
       () =>
-        os.search(os.INDICES.detections, {
+        os.search(os.INDICES.incidents, {
           size: 40,
-          query: liveDetectionBoardQuery(incidentWindowQuery, unreviewedDetectionFilter()),
-          sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+          query: liveIncidentBoardQuery(incidentWindowQuery, unreviewedIncidentFilter()),
+          sort: [{ incident_score: "desc" }, { first_seen: "desc" }],
           _source: [
+            "incident_id",
             "entity_value",
             "entity_type",
             "severity",
-            "score",
-            "confidence_score",
+            "incident_score",
+            "correlation_score",
             "title",
-            "module",
-            "detector_name",
-            "analyst_verdict",
+            "modules",
+            "detectors",
+            "status",
+            "analyst_action",
+            "first_seen",
           ],
         }),
       emptySearch
@@ -1521,29 +1532,36 @@ async function getDashboard(range = "24h", part = "full") {
   if (needPanel && (os.hitsTotal(timeline) === 0 || os.hitsTotal(topIncidents) === 0)) {
     // When nothing is open, show recent closed — but skip engine-marked volume/productivity
     // noise so the board does not look like those FPs are still the story.
-    const closedRecent = await os.search(os.INDICES.detections, {
+    const closedRecent = await os.search(os.INDICES.incidents, {
       size: 20,
-      query: liveDetectionBoardQuery(incidentWindowQuery, {
+      query: liveIncidentBoardQuery(incidentWindowQuery, {
         bool: {
-          must: [reviewedDetectionFilter()],
+          must: [closedIncidentFilter()],
           must_not: [
-            { terms: { [df("analyst_verdict")]: ["fp", "benign", "expected"] } },
+            {
+              terms: {
+                [inf("close_reason")]: ["analyst_expected", "common_productivity_fp"],
+              },
+            },
           ],
         },
       }),
-      sort: [{ "@timestamp": "desc" }, { score: "desc" }],
+      sort: [{ closed_at: "desc" }, { last_seen: "desc" }, { incident_score: "desc" }],
       _source: [
-        "@timestamp",
-        "event_time",
+        "incident_id",
+        "first_seen",
+        "last_seen",
+        "closed_at",
         "entity_value",
         "entity_type",
         "severity",
-        "score",
-        "confidence_score",
+        "incident_score",
+        "correlation_score",
         "title",
-        "module",
-        "detector_name",
-        "analyst_verdict",
+        "modules",
+        "detectors",
+        "status",
+        "analyst_action",
       ],
     });
     if (os.hitsTotal(timeline) === 0) timelineHits = closedRecent;
@@ -1796,11 +1814,15 @@ async function getDashboard(range = "24h", part = "full") {
       ? safe(
           "userIncidents",
           () =>
-            os.search(os.INDICES.detections, {
+            os.search(os.INDICES.incidents, {
               size: 20,
-              query: liveDetectionBoardQuery(timeQuery, term(df, "entity_type", "user"), terms(df, "entity_value", userNames)),
-              sort: [{ score: "desc" }, { "@timestamp": "desc" }],
-              _source: ["entity_value", "title", "severity", "score", "module", "analyst_verdict"],
+              query: liveIncidentBoardQuery(
+                timeQuery,
+                term(inf, "entity_type", "user"),
+                terms(inf, "entity_value", userNames)
+              ),
+              sort: [{ incident_score: "desc" }, { first_seen: "desc" }],
+              _source: ["incident_id", "entity_value", "title", "severity", "incident_score", "modules", "status", "analyst_action", "close_reason"],
             }),
           emptySearch
         )
@@ -1809,11 +1831,11 @@ async function getDashboard(range = "24h", part = "full") {
       ? safe(
           "hostIncidents",
           () =>
-            os.search(os.INDICES.detections, {
+            os.search(os.INDICES.incidents, {
               size: 20,
-              query: liveDetectionBoardQuery(timeQuery, terms(df, "entity_value", hostNames)),
-              sort: [{ score: "desc" }, { "@timestamp": "desc" }],
-              _source: ["entity_value", "title", "severity", "score", "module", "analyst_verdict"],
+              query: liveIncidentBoardQuery(timeQuery, terms(inf, "entity_value", hostNames)),
+              sort: [{ incident_score: "desc" }, { first_seen: "desc" }],
+              _source: ["incident_id", "entity_value", "title", "severity", "incident_score", "modules", "status", "analyst_action", "close_reason"],
             }),
           emptySearch
         )
@@ -1822,11 +1844,11 @@ async function getDashboard(range = "24h", part = "full") {
       ? safe(
           "ipIncidents",
           () =>
-            os.search(os.INDICES.detections, {
+            os.search(os.INDICES.incidents, {
               size: 20,
-              query: liveDetectionBoardQuery(timeQuery, terms(df, "entity_value", ipNames)),
-              sort: [{ score: "desc" }, { "@timestamp": "desc" }],
-              _source: ["entity_value", "title", "severity", "score", "module", "analyst_verdict"],
+              query: liveIncidentBoardQuery(timeQuery, terms(inf, "entity_value", ipNames)),
+              sort: [{ incident_score: "desc" }, { first_seen: "desc" }],
+              _source: ["incident_id", "entity_value", "title", "severity", "incident_score", "modules", "status", "analyst_action", "close_reason"],
             }),
           emptySearch
         )
@@ -2018,7 +2040,7 @@ async function getDashboard(range = "24h", part = "full") {
             module: mods,
             entity_value: row.entity_value,
             reviewed: status !== "open",
-            verdict: row.analyst_verdict || status,
+            verdict: row.close_reason || row.analyst_action || status,
             status,
           };
         }),

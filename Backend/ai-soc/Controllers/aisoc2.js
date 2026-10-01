@@ -324,24 +324,13 @@ aisoc2Controller.securityKpiCard = async (req, res) => {
     const data = await cached(
       `security-kpi:${cardId}:${range}`,
       ttl,
-      async () => {
-        const all = await cached(`security-kpis:${range}`, ttl, () => getSecurityKpiCards(range), {
-          staleMs: 0,
-        });
-        const card = all.cards.find((c) => c.id === cardId);
-        if (!card) {
-          const err = new Error(`Security KPI card not found: ${cardId}`);
-          err.statusCode = 404;
-          throw err;
-        }
-        return { range: all.range, generatedAt: all.generatedAt, card };
-      },
+      () => getSecurityKpiCard(range, cardId),
       { staleMs: 0 }
     );
     res.json({ success: true, message: 'Security KPI card loaded', data, errors: null });
   } catch (err) {
     const code = err.statusCode || 500;
-    console.error('dashboard/security-kpi card', err);
+    if (code >= 500) console.error('dashboard/security-kpi card', err);
     res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
   }
 };

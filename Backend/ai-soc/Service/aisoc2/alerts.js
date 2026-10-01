@@ -93,13 +93,15 @@ function usageProcessKeyFromDetection(det) {
 }
 const { upsertAnalystFeedbackFromReview } = require("./policies");
 const { REVIEWER, SUPPRESS_TTL_SEC, SIEM_DISCOVER_URL } = require("./config");
-const { det: df, er: ef, term, terms } = require("./fields");
+const { det: df, er: ef, inc: inf, cor: cf, term, terms } = require("./fields");
+const { featureBoolQuery } = require("./baselines");
 const {
   isDimensionStub,
   isReviewableAlertEntity,
   reviewableDetectionMustNot,
-  liveDetectionBoardQuery,
+  liveIncidentBoardQuery,
   detectionStatusFilter,
+  incidentStatusFilter,
   mapSourceToIncidentShape,
   mapSourceToIncidentListItem,
   severityMustClause,
@@ -107,6 +109,17 @@ const {
 const { getPeerGroup, describePeerDeviations } = require("./peers");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
 const { heatmapCellWindows, heatmapCellLabel } = require("./heatmap");
+
+/** SSOT: detections carry `analyst_action` (text); `verdict` lives on reviews index. */
+function verdictFromDetection(d) {
+  if (d?.analyst_verdict) return String(d.analyst_verdict).toLowerCase();
+  const m = String(d?.analyst_action || "").match(/Reviewed \(([^)]+)\)/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
+function reviewedDetection(d) {
+  return Boolean(d?.analyst_action || d?.analyst_verdict);
+}
 
 /** Drop alerts for entities with no feature logs in the dashboard range (stale peer risk). */
 const DET_ALERT_SOURCE = [
@@ -123,9 +136,9 @@ const DET_ALERT_SOURCE = [
   "reason",
   "explanation",
   "evidence",
-  "analyst_verdict",
-  "analyst_note",
-  "reviewed_at",
+  "analyst_action",
+  "source_id",
+  "source_index",
 ];
 
 const DET_ALERT_SORT = [
@@ -173,8 +186,8 @@ async function collectReviewableDetectionPage({
         howFired: explainHowFired(d),
         self_baseline_consistent: Boolean(d.self_baseline_consistent),
         risk_applied: Boolean(d.risk_applied),
-        verdict: d.analyst_verdict || null,
-        reviewed: Boolean(d.analyst_verdict),
+        verdict: verdictFromDetection(d),
+        reviewed: reviewedDetection(d),
       };
     });
   };
@@ -424,9 +437,7 @@ async function listDetectionKpiAlerts({ gte, module, limit = 40, primaryOnly = "
       "reason",
       "explanation",
       "evidence",
-      "analyst_verdict",
-      "analyst_note",
-      "reviewed_at",
+      "analyst_action",
     ],
   });
   const rows = os.sourceHits(resp).filter(isReviewableAlertEntity);
@@ -452,8 +463,8 @@ async function listDetectionKpiAlerts({ gte, module, limit = 40, primaryOnly = "
       howFired: explainHowFired({ ...d, severity }),
       self_baseline_consistent: Boolean(d.self_baseline_consistent),
       risk_applied: Boolean(d.risk_applied),
-      verdict: d.analyst_verdict || null,
-      reviewed: Boolean(d.analyst_verdict),
+      verdict: verdictFromDetection(d),
+      reviewed: reviewedDetection(d),
       kpiMatch: true,
     };
   });
@@ -761,7 +772,7 @@ async function listAlerts({
   if (String(unreviewed) === "true") {
     must.push({
       bool: {
-        must_not: [{ exists: { field: "analyst_verdict" } }],
+        must_not: [{ exists: { field: "analyst_action" } }],
       },
     });
   }
@@ -809,9 +820,13 @@ async function getAlert(id, { range = "24h" } = {}) {
     const item = (detail.breakdown?.detectorsByModule || [])
       .flatMap((g) => g.detectors)
       .find((d) => d.name === name);
-    const raw = (await os.getDoc(os.INDICES.detections, incidentId))?._source?.evidence?.find(
-      (e) => e.detector_name === name
-    );
+    const incDoc = await resolveIncidentDoc(incidentId);
+    const incEvidence = incDoc?.prev?.evidence;
+    const raw = Array.isArray(incEvidence)
+      ? incEvidence.find((e) => e.detector_name === name)
+      : incEvidence && typeof incEvidence === "object" && incEvidence.detector_name === name
+        ? incEvidence
+        : null;
     const det = {
       id,
       module: raw?.module || "",
@@ -970,26 +985,28 @@ async function getAlert(id, { range = "24h" } = {}) {
 
   let incidentId = null;
   try {
-    const inc = await os.search(os.INDICES.detections, {
+    const inc = await os.search(os.INDICES.incidents, {
       size: 1,
-      query: liveDetectionBoardQuery(
-        term(df, "entity_value", det.entity_value || ""),
-        term(df, "entity_type", det.entity_type || "")
+      query: liveIncidentBoardQuery(
+        term(inf, "entity_value", det.entity_value || ""),
+        term(inf, "entity_type", det.entity_type || "")
       ),
-      sort: [{ score: "desc" }, { "@timestamp": "desc" }],
-      _source: ["@timestamp", "severity", "title", "analyst_verdict"],
+      sort: [{ incident_score: "desc" }, { first_seen: "desc" }],
+      _source: ["incident_id", "severity", "title", "status", "analyst_action"],
     });
     const hit = os.sourceHits(inc)[0];
-    incidentId = hit?.id || null;
+    incidentId = hit?.incident_id || hit?.id || null;
   } catch {
     incidentId = null;
   }
 
+  const sourceIds = det.source_id ? [String(det.source_id)] : [];
   const origins = await lookupOrigins(det.entity_type, det.entity_value, {
     range,
     center: det.event_time || det["@timestamp"],
     first: det.event_time || det["@timestamp"],
     last: det["@timestamp"] || det.event_time,
+    sourceIds,
   });
   const howFired = enrichHowFired(det, origins);
   return finishAlertDetail({
@@ -1057,15 +1074,16 @@ async function submitReview(id, { verdict, note, suppress, incident_id } = {}, {
     console.warn("analyst_feedback policy mirror failed", err.message || err);
   }
 
+  const detAction =
+    `Reviewed (${v}) by ${who}` +
+    (det.detector_name ? ` on ${det.detector_name}` : "") +
+    (reviewDoc.note ? `: ${reviewDoc.note}` : "");
   try {
     await os.updateDoc(os.INDICES.detections, id, {
-      analyst_verdict: v,
-      analyst_note: reviewDoc.note,
-      reviewed_at: now,
-      reviewed_by: reviewDoc.reviewer,
+      analyst_action: detAction.slice(0, 2000),
     });
   } catch {
-    // Detection mapping may reject unknown fields on strict indices; review doc is source of truth.
+    // Review doc is source of truth; detection patch is best-effort denormalization.
   }
 
   if (FP_VERDICTS.has(v)) {
@@ -1123,31 +1141,75 @@ async function submitReview(id, { verdict, note, suppress, incident_id } = {}, {
   };
 }
 
-async function closeIncidentAfterReview(incidentId, { verdict, note, reviewer, reviewedAt, detectorName }) {
+async function resolveIncidentDoc(incidentId) {
   const key = String(incidentId || "").trim();
   if (!key) return null;
-
-  let docId = key;
-  let prev = null;
   try {
-    const got = await os.getDoc(os.INDICES.detections, key);
+    const got = await os.getDoc(os.INDICES.incidents, key);
     if (got?.found && got._source) {
-      prev = got._source;
-      docId = got._id || key;
+      return { docId: got._id || key, prev: got._source };
     }
   } catch {
-    prev = null;
+    /* fall through */
   }
-  if (!prev) {
-    const resp = await os.search(os.INDICES.detections, {
+  const resp = await os.search(os.INDICES.incidents, {
+    size: 1,
+    query: {
+      bool: {
+        should: [{ term: { incident_id: key } }, { ids: { values: [key] } }],
+        minimum_should_match: 1,
+      },
+    },
+  });
+  const hit = resp?.hits?.hits?.[0];
+  if (!hit) return null;
+  return { docId: hit._id, prev: hit._source || {} };
+}
+
+async function fetchCorrelationForIncident(inc) {
+  const cid = inc.correlation_id || inc.evidence?.correlation_id;
+  if (cid) {
+    const doc = await os.getDoc(os.INDICES.correlations, cid);
+    if (doc?.found && doc._source) return { id: doc._id, ...doc._source };
+  }
+  if (!inc.entity_type || !inc.entity_value) return null;
+  try {
+    const resp = await os.search(os.INDICES.correlations, {
       size: 1,
-      query: { ids: { values: [key] } },
+      query: {
+        bool: {
+          must: [
+            term(cf, "entity_type", inc.entity_type),
+            term(cf, "entity_value", inc.entity_value),
+          ],
+        },
+      },
+      sort: [{ correlation_score: "desc" }],
+      _source: [
+        "correlation_id",
+        "correlation_score",
+        "correlation_confidence",
+        "detectors",
+        "modules",
+        "severity",
+        "evidence",
+        "ensemble",
+        "signal_stack",
+        "first_seen",
+        "last_seen",
+      ],
     });
-    const hit = resp?.hits?.hits?.[0];
-    if (!hit) return null;
-    docId = hit._id;
-    prev = hit._source || {};
+    return os.sourceHits(resp)[0] || null;
+  } catch {
+    return null;
   }
+}
+
+async function closeIncidentAfterReview(incidentId, { verdict, note, reviewer, reviewedAt, detectorName }) {
+  const resolved = await resolveIncidentDoc(incidentId);
+  if (!resolved) return null;
+  const { docId, prev } = resolved;
+  const key = String(incidentId || "").trim();
 
   const title = String(prev.title || "");
   const closedTitle = /^\[CLOSED/i.test(title)
@@ -1160,11 +1222,9 @@ async function closeIncidentAfterReview(incidentId, { verdict, note, reviewer, r
 
   const fpClose = FP_VERDICTS.has(String(verdict || "").toLowerCase());
   const patch = {
-    analyst_verdict: verdict,
-    analyst_note: note ? String(note).slice(0, 4000) : prev.analyst_note || "",
     analyst_action: action.slice(0, 2000),
-    reviewed_at: reviewedAt,
-    reviewed_by: reviewer,
+    status: "closed",
+    closed_at: reviewedAt,
     title: closedTitle.slice(0, 500),
     ...(fpClose
       ? {
@@ -1174,12 +1234,12 @@ async function closeIncidentAfterReview(incidentId, { verdict, note, reviewer, r
       : {}),
   };
 
-  await os.updateDoc(os.INDICES.detections, docId, patch);
+  await os.updateDoc(os.INDICES.incidents, docId, patch);
   return {
     incident_id: prev.incident_id || key,
     id: docId,
     status: "closed",
-    analyst_verdict: verdict,
+    analyst_action: patch.analyst_action,
     title: patch.title,
   };
 }
@@ -1464,8 +1524,15 @@ function mapOriginsResponse(resp, windowMeta, entityType, entityValue) {
       user,
       sourceIp: evidence.source_ip || s.source?.ip || s["source.ip"] || "",
       process: evidence.process_name || s.process?.name || s["process.name"] || "",
-      eventCode: s.detector_name || s.event?.code || s["event.code"] || "",
-      summary: String(s.title || s.summary || s.event?.description || s.process?.command_line || "")
+      eventCode: s.event?.code || s["event.code"] || s.detector_name || "",
+      summary: String(
+        s.event?.description ||
+          s["event.description"] ||
+          s.process?.command_line ||
+          s.title ||
+          s.summary ||
+          ""
+      )
         .trim()
         .slice(0, 120),
       logUrl: buildDiscoverLogUrl({
@@ -1589,51 +1656,74 @@ function dedupeOriginSamples(samples) {
   return [...map.values()].sort((a, b) => (parseTs(a.time) || 0) - (parseTs(b.time) || 0));
 }
 
-const DETECTION_ORIGIN_SOURCE = [
+const FEATURE_ORIGIN_SOURCE = [
   "@timestamp",
-  "entity_value",
-  "entity_type",
-  "detector_name",
-  "title",
-  "summary",
-  "evidence",
+  "source_type",
+  "host",
+  "user",
+  "source",
+  "destination",
+  "process",
+  "event",
+  "authentication",
 ];
 
-async function searchOrigins(should, gte, lte, { size = 12, light = false, must = [], entityValue } = {}) {
-  const ev = String(entityValue || "").trim();
-  const detMust = [{ range: { "@timestamp": { gte, lte } } }, ...must];
-  if (ev) detMust.push(term(df, "entity_value", ev));
-  const query = { bool: { must: detMust } };
-  if (light) {
-    return os.search(os.INDICES.detections, {
-      size,
-      track_total_hits: true,
-      timeout: "3s",
-      sort: [{ "@timestamp": "desc" }],
-      query,
-      _source: DETECTION_ORIGIN_SOURCE,
-    });
-  }
-  return os.search(os.INDICES.detections, {
-    size,
-    track_total_hits: true,
-    timeout: "4s",
-    sort: [{ "@timestamp": "desc" }],
-    query,
-    _source: DETECTION_ORIGIN_SOURCE,
-    aggs: {
-      first_log: { min: { field: "@timestamp" } },
-      last_log: { max: { field: "@timestamp" } },
-    },
-  });
+function emptyFeatureSearch() {
+  return { hits: { total: 0, hits: [] }, aggregations: {} };
 }
 
-async function lookupOrigins(entityType, entityValue, { range = "24h", first, last, center, sampleSize = 12 } = {}) {
+/** Raw log drill-down — `tbsiem-features-v8` (§6.2 / §7). */
+async function searchFeatureOrigins(
+  entityType,
+  entityValue,
+  gte,
+  lte,
+  { size = 12, light = false, sourceIds = [] } = {}
+) {
+  const timeRange = { range: { "@timestamp": { gte, lte } } };
+  let query;
+  const ids = (sourceIds || []).map((x) => String(x).trim()).filter(Boolean);
+  if (ids.length) {
+    query = { bool: { must: [timeRange, { ids: { values: ids.slice(0, 100) } }] } };
+  } else {
+    query = featureBoolQuery(entityType, entityValue, timeRange);
+    if (!query) return emptyFeatureSearch();
+  }
+  const body = {
+    size,
+    track_total_hits: true,
+    timeout: light ? "3s" : "4s",
+    sort: [{ "@timestamp": "desc" }],
+    query,
+    _source: FEATURE_ORIGIN_SOURCE,
+  };
+  if (!light) {
+    body.aggs = {
+      hosts: {
+        terms: { field: "host.name", size: 10 },
+        aggs: {
+          ip: { terms: { field: "host.ip", size: 1 } },
+          users: { terms: { field: "user.name", size: 6 } },
+        },
+      },
+      users: { terms: { field: "user.name", size: 10 } },
+      ips: { terms: { field: "source.ip", size: 10 } },
+      by_code: { terms: { field: "event.code", size: 12 } },
+      by_process: { terms: { field: "process.name", size: 12 } },
+      first_log: { min: { field: "@timestamp" } },
+      last_log: { max: { field: "@timestamp" } },
+    };
+  }
+  return os.search(os.INDICES.features, body);
+}
+
+async function lookupOrigins(
+  entityType,
+  entityValue,
+  { range = "24h", first, last, center, sampleSize = 12, sourceIds = [] } = {}
+) {
   const ev = String(entityValue || "").trim();
   if (!ev) return emptyOrigins();
-  const should = entityShouldClauses(entityType, entityValue);
-  if (!should.length) return emptyOrigins();
-  const processMust = processPairClauses(entityType, entityValue);
 
   const tight = buildOriginWindow({ first, last, center, padMs: 45 * 60 * 1000 });
   const fallbackGte = rangeToGte(range);
@@ -1642,11 +1732,10 @@ async function lookupOrigins(entityType, entityValue, { range = "24h", first, la
 
   try {
     if (tight) {
-      const resp = await searchOrigins(should, tight.gte, tight.lte, {
+      const resp = await searchFeatureOrigins(entityType, entityValue, tight.gte, tight.lte, {
         size,
         light: false,
-        must: processMust,
-        entityValue: ev,
+        sourceIds,
       });
       if (os.hitsTotal(resp) > 0) {
         return mapOriginsResponse(
@@ -1663,11 +1752,10 @@ async function lookupOrigins(entityType, entityValue, { range = "24h", first, la
       }
       const wide = buildOriginWindow({ first, last, center, padMs: 6 * 60 * 60 * 1000 });
       if (wide) {
-        const wideResp = await searchOrigins(should, wide.gte, wide.lte, {
+        const wideResp = await searchFeatureOrigins(entityType, entityValue, wide.gte, wide.lte, {
           size,
           light: false,
-          must: processMust,
-          entityValue: ev,
+          sourceIds,
         });
         if (os.hitsTotal(wideResp) > 0) {
           return mapOriginsResponse(
@@ -1685,11 +1773,10 @@ async function lookupOrigins(entityType, entityValue, { range = "24h", first, la
       }
     }
     // Full dashboard window: never run heavy terms aggs (can be multi-second on busy hosts).
-    const resp = await searchOrigins(should, fallbackGte, fallbackLte, {
+    const resp = await searchFeatureOrigins(entityType, entityValue, fallbackGte, fallbackLte, {
       size,
       light: true,
-      must: processMust,
-      entityValue: ev,
+      sourceIds,
     });
     return mapOriginsResponse(
       resp,
@@ -1909,7 +1996,7 @@ async function listIncidentAlerts(inc, { limit = 60 } = {}) {
       "reason",
       "explanation",
       "evidence",
-      "analyst_verdict",
+      "analyst_action",
     ],
   });
   const riskById = await loadRiskForDetections(os.sourceHits(resp));
@@ -1950,32 +2037,35 @@ async function fetchEntityRisk(entityType, entityValue) {
 }
 
 async function getIncident(id, { range = "24h" } = {}) {
-  let doc = await os.getDoc(os.INDICES.detections, id);
-  if (!doc?.found) {
-    const resp = await os.search(os.INDICES.detections, {
-      size: 1,
-      query: { ids: { values: [id] } },
-    });
-    const hit = resp?.hits?.hits?.[0];
-    if (!hit) {
-      const err = new Error("Incident not found");
-      err.statusCode = 404;
-      throw err;
-    }
-    doc = { found: true, _id: hit._id, _source: hit._source };
+  const resolved = await resolveIncidentDoc(id);
+  if (!resolved) {
+    const err = new Error("Incident not found");
+    err.statusCode = 404;
+    throw err;
   }
-  const inc = mapSourceToIncidentShape({ id: doc._id, ...(doc._source || {}) });
-  const [origins, entityRisk, detAlerts] = await Promise.all([
+  const inc = mapSourceToIncidentShape({ id: resolved.docId, ...resolved.prev });
+  const timelineIds = Array.isArray(inc.timeline)
+    ? inc.timeline.map((t) => t?.source_id || t?.feature_id || t?.id).filter(Boolean)
+    : [];
+  const [origins, entityRisk, detAlerts, correlation] = await Promise.all([
     lookupOrigins(inc.entity_type, inc.entity_value, {
       range,
       first: inc.first_seen || inc["@timestamp"],
       last: inc.last_seen || inc["@timestamp"],
       center: inc.first_seen || inc["@timestamp"],
       sampleSize: 20,
+      sourceIds: timelineIds,
     }),
     fetchEntityRisk(inc.entity_type, inc.entity_value),
     listIncidentAlerts(inc, { limit: 80 }),
+    fetchCorrelationForIncident(inc),
   ]);
+  if (correlation) {
+    inc.correlation_score = inc.correlation_score ?? correlation.correlation_score;
+    inc.correlation_confidence =
+      inc.correlation_confidence ?? correlation.correlation_confidence;
+    inc.correlation_id = inc.correlation_id || correlation.correlation_id || correlation.id;
+  }
   const alerts = detAlerts.length ? detAlerts : alertsFromIncidentEvidence(inc);
   const whatRan = describeWhatRan(origins);
   const breakdown = buildIncidentBreakdown(inc, { origins, entityRisk, alerts });
@@ -1985,9 +2075,13 @@ async function getIncident(id, { range = "24h" } = {}) {
     title: inc.title || "",
     severity: inc.severity || "",
     status: inc.status || "",
-    analyst_verdict: inc.analyst_verdict || inc.disposition || "",
+    analyst_action: inc.analyst_action || "",
     disposition_reason: inc.disposition_reason || "",
     score: incidentScore(inc.calculated_score ?? inc.incident_score),
+    correlation_score: inc.correlation_score ?? null,
+    correlation_confidence: inc.correlation_confidence ?? null,
+    correlation_id: inc.correlation_id || null,
+    correlation,
     entity_type: inc.entity_type || "",
     entity_value: inc.entity_value || "",
     modules: inc.modules || [],
@@ -1997,9 +2091,10 @@ async function getIncident(id, { range = "24h" } = {}) {
     formed: explainIncident(inc),
     takeaways: incidentTakeaways(inc, origins),
     whatRan,
-    timestamp: inc["@timestamp"] || null,
+    timestamp: inc.first_seen || inc["@timestamp"] || null,
     first_seen: inc.first_seen || null,
     last_seen: inc.last_seen || null,
+    closed_at: inc.closed_at || null,
     origins,
     breakdown,
     alerts,
@@ -2039,29 +2134,38 @@ async function buildEntityContext(kind, value, { range = "24h" } = {}) {
     erMust = [term(ef, "entity_type", "host"), term(ef, "entity_value", name)];
   }
 
-  const detEntityQuery = { bool: { must: [timeQuery, term(df, "entity_value", name)] } };
+  const entityType = kind === "ip" ? "source_ip" : kind === "user" ? "user" : "host";
+  const featureQuery = featureBoolQuery(entityType, name, timeQuery);
   const [alerts, featResp, detSummary, erResp, sampleResp] = await Promise.all([
     listAlerts({ entity: name, range, limit: 20 }).then((r) => r.items),
-    os.search(os.INDICES.detections, {
-      size: 0,
-      track_total_hits: true,
-      timeout: "3s",
-      query: detEntityQuery,
-    }),
+    featureQuery
+      ? os.search(os.INDICES.features, {
+          size: 0,
+          track_total_hits: true,
+          timeout: "3s",
+          query: featureQuery,
+          aggs: {
+            hosts: {
+              terms: { field: "host.name", size: 10 },
+              aggs: {
+                ip: { terms: { field: "host.ip", size: 1 } },
+                users: { terms: { field: "user.name", size: 6 } },
+              },
+            },
+            users: { terms: { field: "user.name", size: 10 } },
+            ips: { terms: { field: "source.ip", size: 10 } },
+          },
+        })
+      : Promise.resolve({ hits: { total: 0 }, aggregations: {} }),
     hostDetectionSummary(timeQuery, [name]),
     os.search(os.INDICES.entityRisk, {
       size: 1,
       query: { bool: { must: erMust } },
       _source: ["risk_score", "risk_level", "detectors_triggered", "entity_class"],
     }),
-    os.search(os.INDICES.detections, {
-      size: 8,
-      track_total_hits: false,
-      timeout: "2s",
-      sort: [{ "@timestamp": "desc" }],
-      query: detEntityQuery,
-      _source: DETECTION_ORIGIN_SOURCE,
-    }),
+    featureQuery
+      ? searchFeatureOrigins(entityType, name, gte, "now", { size: 8, light: true })
+      : Promise.resolve(emptyFeatureSearch()),
   ]);
 
   const origins = originsFromFeatAndSamples(featResp, sampleResp, {
@@ -2258,9 +2362,7 @@ async function listAlertsInWindow({ from, to, limit = 50, page = 1, heatmapDay, 
       "reason",
       "explanation",
       "evidence",
-      "analyst_verdict",
-      "analyst_note",
-      "reviewed_at",
+      "analyst_action",
     ],
   });
   const total = os.hitsTotal(resp);
@@ -2284,8 +2386,8 @@ async function listAlertsInWindow({ from, to, limit = 50, page = 1, heatmapDay, 
       howFired: explainHowFired(d),
       self_baseline_consistent: Boolean(d.self_baseline_consistent),
       risk_applied: Boolean(d.risk_applied),
-      verdict: d.analyst_verdict || null,
-      reviewed: Boolean(d.analyst_verdict),
+      verdict: verdictFromDetection(d),
+      reviewed: reviewedDetection(d),
     };
   });
   return listResult(items, total);
@@ -2311,27 +2413,30 @@ async function listIncidentsInWindow({ from, to, limit = 50, page = 1, status, s
     },
   };
   const must = [windowQ];
-  const statusFilter = detectionStatusFilter(status);
+  const statusFilter = incidentStatusFilter(status);
   if (statusFilter) must.push(statusFilter);
-  if (severity) must.push(term(df, "severity", String(severity).toLowerCase()));
-  const resp = await os.search(os.INDICES.detections, {
+  if (severity) must.push(term(inf, "severity", String(severity).toLowerCase()));
+  const resp = await os.search(os.INDICES.incidents, {
     from: skip,
     size: lim,
     track_total_hits: true,
-    query: liveDetectionBoardQuery(...must),
-    sort: [{ score: "desc" }, { "@timestamp": "desc" }],
+    query: liveIncidentBoardQuery(...must),
+    sort: [{ incident_score: "desc" }, { first_seen: "desc" }],
     _source: [
-      "@timestamp",
-      "event_time",
+      "incident_id",
+      "first_seen",
+      "last_seen",
+      "closed_at",
       "entity_value",
       "entity_type",
       "severity",
-      "score",
-      "confidence_score",
+      "incident_score",
+      "correlation_score",
       "title",
-      "module",
-      "detector_name",
-      "analyst_verdict",
+      "modules",
+      "detectors",
+      "status",
+      "analyst_action",
       "close_reason",
     ],
   });

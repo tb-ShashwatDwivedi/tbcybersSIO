@@ -205,7 +205,7 @@ app.get('/api/captcha', (req, res) => {
     fontSize: 55,
     fontWeight: 'bold',
     fontFamily: 'Arial',
-    charPreset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+    charPreset: 'ABCDEFGHJKLMNOPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789',
   });
   
   const id = captchaStore.issueCaptcha(captcha.text);

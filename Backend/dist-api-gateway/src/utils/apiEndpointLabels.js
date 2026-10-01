@@ -50,6 +50,7 @@ const ENDPOINT_LABELS = {
   "PUT /connect/api/v1/connectors": "Update Connector",
   "DELETE /connect/api/v1/connectors": "Delete Connector",
   "PATCH /connect/api/v1/connectors": "Update Connector",
+
   //report schedule
   "POST /tbsiem/reportSchedule/createSchedule": "Create SIEM Report Schedule",
   "GET /tbsiem/reportSchedule/": "Get SIEM Report Schedule",
@@ -60,6 +61,9 @@ const ENDPOINT_LABELS = {
   "PATCH /tbsiem/reportSchedule/:scheduleId/pause": "Pause SIEM Report Schedule",
   "GET /syslog/list-indices/download-xlsx": "Download Syslog storage usage XLSX",
   "GET /syslog/list-indices/download-pdf": "Download Syslog storage usage PDF",
+  "GET /tbsiem/ootbReports/monthly_cybersecurity_posture/pdf": "Download Monthly Cybersecurity Posture PDF",
+  "PUT /tbsiem/ootbReports/monthly_cybersecurity_posture": "Update Monthly Cybersecurity Posture",
+
   
  
  

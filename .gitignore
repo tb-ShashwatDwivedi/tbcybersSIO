@@ -28,6 +28,10 @@ Backend/tb-rbac-backend/logs/error.log
 /Backend/ai-soc/docs
 
 /Backend/ai-soc/scripts
+# ai-soc local verification scripts (parity / KPI checks)
+/Backend/ai-soc/scripts/verify_*.js
+/Backend/ai-soc/scripts/verify_*.sh
+/Backend/ai-soc/scripts/verify_*.mjs
 
 /Backend/ai-soc/aisoc-deploy
 /project

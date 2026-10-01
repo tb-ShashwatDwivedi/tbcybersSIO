@@ -689,7 +689,7 @@ function buildIncidentBreakdown(inc, { origins = null, entityRisk = null, alerts
     origins?.hosts?.[0]?.ip ||
     (String(inc.entity_type || "").toLowerCase().includes("ip") ? inc.entity_value : "");
   const activity = buildActivitySummary(origins);
-  const verdict = String(inc.analyst_verdict || inc.disposition || "").toLowerCase();
+  const verdict = String(inc.analyst_verdict || inc.disposition || inc.close_reason || "").toLowerCase();
   const isFp =
     verdict === "fp" ||
     verdict === "false_positive" ||
@@ -782,7 +782,7 @@ function buildIncidentBreakdown(inc, { origins = null, entityRisk = null, alerts
       primaryUser,
       severity: sev,
       status: inc.status || "",
-      analystVerdict: inc.analyst_verdict || inc.disposition || "",
+      analystVerdict: inc.analyst_verdict || inc.disposition || inc.close_reason || "",
       dispositionReason: inc.disposition_reason || "",
       incidentScore: round1(inc.calculated_score ?? inc.incident_score),
       correlationScore: round1(inc.correlation_score),
