@@ -9,6 +9,99 @@ const fs = require('fs');
 // Load environment variables directly from .env
 require('dotenv').config();
 
+const TBIAM_PRODUCT = { label: 'tbiam', value: 'tbiam' };
+
+const roleProductsIncludeTbiam = (role) =>
+  (Array.isArray(role?.product) ? role.product : []).some((entry) => {
+    const value = String(entry?.value ?? entry?.label ?? entry ?? '')
+      .trim()
+      .toLowerCase();
+    return value === 'tbiam';
+  });
+
+const mergeRoleProducts = (products, extraProducts = []) => {
+  const merged = [];
+  const seen = new Set();
+  const add = (entry) => {
+    const value = String(entry?.value ?? entry?.label ?? entry ?? '')
+      .trim()
+      .toLowerCase();
+    if (!value || value === '[object object]' || seen.has(value)) return;
+    seen.add(value);
+    if (entry && typeof entry === 'object' && entry.value != null) {
+      merged.push({
+        label: entry.label ?? entry.value,
+        value: entry.value
+      });
+      return;
+    }
+    merged.push({ label: value, value });
+  };
+  (Array.isArray(products) ? products : []).forEach(add);
+  extraProducts.forEach(add);
+  return merged;
+};
+
+const collectProductKeysFromProfile = (profile) => {
+  const keys = new Set();
+  (profile?.role_assignments || []).forEach((assignment) => {
+    mergeRoleProducts(assignment?.role?.product).forEach((entry) => {
+      keys.add(String(entry.value).trim().toLowerCase());
+    });
+  });
+  keys.add('tbiam');
+  return [...keys].sort();
+};
+
+const ensureTbiamProductAccess = (profile) => {
+  if (!profile || typeof profile !== 'object') return profile;
+
+  const assignments = Array.isArray(profile.role_assignments)
+    ? profile.role_assignments
+    : [];
+  const hasTbiam = assignments.some((assignment) =>
+    roleProductsIncludeTbiam(assignment?.role)
+  );
+
+  let role_assignments = assignments;
+  if (!hasTbiam) {
+    if (assignments.length > 0) {
+      role_assignments = assignments.map((assignment, index) =>
+        index === 0
+          ? {
+              ...assignment,
+              role: {
+                ...assignment.role,
+                product: mergeRoleProducts(assignment.role?.product, [TBIAM_PRODUCT])
+              }
+            }
+          : assignment
+      );
+    } else {
+      role_assignments = [
+        {
+          mapping_id: null,
+          mapping_created_at: null,
+          role: {
+            id: null,
+            role_name: 'tbiam-baseline',
+            product: [TBIAM_PRODUCT],
+            status: 'active',
+            description: 'Baseline TB IAM product access'
+          },
+          catalog_permissions: []
+        }
+      ];
+    }
+  }
+
+  return {
+    ...profile,
+    role_assignments,
+    products: collectProductKeysFromProfile({ role_assignments })
+  };
+};
+
 class AuthorizationService {
   constructor() {
     this.rbacEnforcer = null;
@@ -52,9 +145,6 @@ class AuthorizationService {
       
       // Load initial policies
       await this.loadInitialPolicies();
-
-      await this.ensureTbiamAdminCasbinGrouping();
-      await database.ensureTbiamAdminCatalogDefaults();
       
       this.isInitialized = true;
       logger.info('Authorization Service initialized successfully');
@@ -166,8 +256,6 @@ class AuthorizationService {
         // This allows policies like ['user', '/syslog/*', 'GET'] to match when subject is 'user'
         ['user', 'user'],
         ['admin', 'admin'],
-        ['tbiam-admin', 'tbiam-admin'],
-        ['tbiam-admin', 'admin'],
         ['tbsysloguser', 'tbsysloguser'],
         ['tbsyslogadmin', 'tbsyslogadmin']
       ];
@@ -354,38 +442,6 @@ class AuthorizationService {
     }
   }
 
-  /**
-   * tbiam-admin inherits CyberSIO admin Casbin policies (same as gateway role expansion).
-   */
-  async ensureTbiamAdminCasbinGrouping() {
-    if (!this.rbacEnforcer) {
-      return;
-    }
-    const pairs = [
-      ['tbiam-admin', 'tbiam-admin'],
-      ['tbiam-admin', 'admin']
-    ];
-    for (const [child, parent] of pairs) {
-      try {
-        const hasPolicy = await this.rbacEnforcer.hasGroupingPolicy(child, parent);
-        if (!hasPolicy) {
-          await this.rbacEnforcer.addGroupingPolicy(child, parent);
-        }
-      } catch (e) {
-        logger.warn('Casbin tbiam-admin grouping ensure skipped', {
-          child,
-          parent,
-          error: e.message
-        });
-      }
-    }
-    try {
-      await this.safePersistPolicy();
-    } catch (e) {
-      logger.warn('Casbin persist after tbiam-admin grouping skipped', { error: e.message });
-    }
-  }
-
   // RBAC Methods
   async enforceRBAC(subject, object, action, environment = {}) {
     const cacheKey = `rbac:${subject}:${object}:${action}`;
@@ -569,108 +625,87 @@ class AuthorizationService {
     return { ok: true, mapping: row };
   }
 
-  /**
-   * Resolve catalog permission for a TB IAM role name (tbiam-admin, tbiam-manager-2, …).
-   */
-  resolveTbiamRoleCatalogMeta(roleName) {
-    const key = String(roleName || '')
-      .trim()
-      .toLowerCase()
-      .replace(/_/g, '-');
-    const product = [{ label: 'tbiam', value: 'tbiam' }];
-    if (key === 'tbiam-admin') {
-      return {
-        permissionNames: ['tbiam.admin', 'cyb.admin'],
-        permissionName: 'tbiam.admin',
-        product,
-        description: 'TB IAM admin — /iam console'
-      };
-    }
-    if (key === 'tbiam-manager' || /^tbiam-manager-\d+$/.test(key)) {
-      return {
-        permissionName: 'tbiam.manager',
-        product,
-        description: 'TB IAM manager — /iamuser'
-      };
-    }
-    if (
-      key === 'tbiam-user' ||
-      key === 'tbiam-read-only-user' ||
-      /^tbiam-user-\d+$/.test(key)
-    ) {
-      return {
-        permissionName: 'tbiam.user',
-        product,
-        description: 'TB IAM end user — /iamuser'
-      };
-    }
-    return null;
+  roleGrantsTbiamProduct(role) {
+    return roleProductsIncludeTbiam(role);
   }
 
-  isTbiamCatalogRoleName(roleName) {
-    return this.resolveTbiamRoleCatalogMeta(roleName) != null;
-  }
+  async ensureTbiamBaselineRoleIds(roleIds = []) {
+    const merged = [...new Set((Array.isArray(roleIds) ? roleIds : []).map((id) => Number(id)).filter((id) => !Number.isNaN(id) && id > 0))];
+    let hasTbiam = false;
 
-  async mergeTbiamAdminRequiredPermissionIds(permIds = []) {
-    const merged = [...(Array.isArray(permIds) ? permIds : [])];
-    for (const permName of ['cyb.admin', 'tbiam.admin']) {
-      const perm = await database.getPermissionByName(permName);
-      if (perm && !merged.includes(perm.id)) {
-        merged.push(perm.id);
+    for (const roleId of merged) {
+      const role = await database.getRoleById(roleId);
+      if (this.roleGrantsTbiamProduct(role)) {
+        hasTbiam = true;
+        break;
       }
+    }
+
+    if (hasTbiam) return merged;
+
+    const userRoleId = await this.resolveCatalogRoleId('user');
+    if (userRoleId != null && !merged.includes(userRoleId)) {
+      merged.push(userRoleId);
     }
     return merged;
   }
 
-  async ensureTbiamCatalogRole(roleName) {
-    const meta = this.resolveTbiamRoleCatalogMeta(roleName);
-    if (!meta) return { ok: false, error: 'NOT_TBIAM_ROLE', roleName };
-
-    let role = await database.getRole(roleName);
-    if (!role) {
-      role = await database.createRole(roleName, null, 'active', meta.description);
-      if (meta.product && meta.product.length > 0) {
-        await database.query(
-          `
-            UPDATE rbac_roles
-            SET product = $1::jsonb
-            WHERE role_name = $2
-              AND (
-                product IS NULL
-                OR product = '[]'::jsonb
-                OR jsonb_array_length(product) = 0
-              )
-          `,
-          [JSON.stringify(meta.product), roleName],
-          { isWrite: true }
-        );
-        role = await database.getRole(roleName);
-      }
+  async ensureTbiamBaselineForSsoUser({ sso_user_id, realm, keycloak_id, username }) {
+    const ssoUserId = String(sso_user_id || '').trim();
+    const realmName = String(realm || '').trim();
+    if (!ssoUserId || !realmName) {
+      return { ok: false, error: 'SSO_USER_ID_AND_REALM_REQUIRED' };
     }
 
-    const permNames = Array.isArray(meta.permissionNames)
-      ? meta.permissionNames
-      : meta.permissionName
-        ? [meta.permissionName]
-        : [];
-    for (const permName of permNames) {
-      const perm = await database.getPermissionByName(permName);
-      if (perm) {
-        await database.addRolePermissionMapping(role.id, perm.id);
-      }
+    const rows = await database.listSsoUserRoleMappings({
+      sso_user_id: ssoUserId,
+      realm: realmName,
+      limit: 500
+    });
+    const currentRoleIds = rows.map((row) => Number(row.role_id)).filter((id) => !Number.isNaN(id));
+    const nextRoleIds = await this.ensureTbiamBaselineRoleIds(currentRoleIds);
+
+    if (nextRoleIds.length === currentRoleIds.length) {
+      return { ok: true, sso_user_id: ssoUserId, realm: realmName, ensured: false };
     }
 
-    const normalizedKey = String(roleName || '').trim().toLowerCase().replace(/_/g, '-');
-    if (normalizedKey === 'tbiam-admin') {
-      await database.ensureTbiamAdminCatalogDefaults();
+    for (const roleId of nextRoleIds) {
+      if (currentRoleIds.includes(roleId)) continue;
+      await database.upsertSsoUserRoleMapping({
+        sso_user_id: ssoUserId,
+        realm: realmName,
+        keycloak_id: keycloak_id || null,
+        username: username || null,
+        role_id: roleId
+      });
     }
 
-    // Never overwrite product on existing catalog roles (admin UI assignments must persist).
-    return { ok: true, role };
+    return { ok: true, sso_user_id: ssoUserId, realm: realmName, ensured: true };
+  }
+
+  async ensureTbiamBaselineForExternalUser(externalUserId) {
+    const extId = String(externalUserId || '').trim();
+    if (!extId) return { ok: false, error: 'EXTERNAL_USER_ID_REQUIRED' };
+
+    const existing = await database.listExternalUserRoles(extId);
+    const currentRoleIds = existing.map((row) => Number(row.role_id)).filter((id) => !Number.isNaN(id));
+    const nextRoleIds = await this.ensureTbiamBaselineRoleIds(currentRoleIds);
+
+    if (nextRoleIds.length === currentRoleIds.length) {
+      return { ok: true, external_user_id: extId, ensured: false };
+    }
+
+    for (const roleId of nextRoleIds) {
+      if (currentRoleIds.includes(roleId)) continue;
+      await database.addExternalUserRole(extId, roleId);
+    }
+
+    return { ok: true, external_user_id: extId, ensured: true };
   }
 
   /**
    * Replace external-user catalog mappings from IAM/Keycloak role names (SSO sync).
+   * Only roles that already exist in the RBAC catalog are mapped.
    */
   async syncExternalUserCatalogRoles(externalUserId, roleNames = []) {
     const extId = String(externalUserId || '').trim();
@@ -680,20 +715,32 @@ class AuthorizationService {
       ...new Set(
         (Array.isArray(roleNames) ? roleNames : [])
           .map((r) => String(r || '').trim())
-          .filter((r) => r && this.isTbiamCatalogRoleName(r))
+          .filter(Boolean)
       )
     ];
 
     const existing = await database.listExternalUserRoles(extId);
-    const desiredSet = new Set(desired);
+    const desiredRoleIds = [];
+    for (const roleName of desired) {
+      const roleId = await this.resolveCatalogRoleId(roleName);
+      if (roleId != null) desiredRoleIds.push(roleId);
+    }
+    const roleIdsWithTbiam = await this.ensureTbiamBaselineRoleIds(desiredRoleIds);
+    const desiredRoleNames = [];
+    for (const roleId of roleIdsWithTbiam) {
+      const role = await database.getRoleById(roleId);
+      if (role?.role_name) desiredRoleNames.push(role.role_name);
+    }
+    const desiredSet = new Set(desiredRoleNames);
     const assigned = [];
 
-    for (const roleName of desired) {
-      const ensured = await this.ensureTbiamCatalogRole(roleName);
-      if (!ensured.ok) continue;
+    for (const roleName of desiredRoleNames) {
+      const roleId = await this.resolveCatalogRoleId(roleName);
+      if (roleId == null) continue;
+
       const already = existing.some((row) => row.role_name === roleName);
       if (!already) {
-        await database.addExternalUserRole(extId, ensured.role.id);
+        await database.addExternalUserRole(extId, roleId);
       }
       assigned.push(roleName);
       if (this.rbacEnforcer) {
@@ -813,7 +860,7 @@ class AuthorizationService {
       logger.warn('Casbin profile enrichment failed:', e.message);
     }
 
-    return {
+    return ensureTbiamProductAccess({
       external_user_id: externalUserId,
       role_assignments,
       roles_summary: role_assignments.map((a) => ({
@@ -827,7 +874,7 @@ class AuthorizationService {
       catalog_permissions,
       casbin_roles,
       casbin_implicit_permissions
-    };
+    });
   }
 
   /**
@@ -907,7 +954,7 @@ class AuthorizationService {
       logger.warn('Casbin SSO profile enrichment failed:', e.message);
     }
 
-    return {
+    return ensureTbiamProductAccess({
       sso_user_id: extId,
       realm: realmName,
       keycloak_id: rows[0]?.keycloak_id || null,
@@ -924,7 +971,7 @@ class AuthorizationService {
       catalog_permissions,
       casbin_roles,
       casbin_implicit_permissions
-    };
+    });
   }
 
   /**
@@ -937,24 +984,26 @@ class AuthorizationService {
       return { ok: false, error: 'SSO_USER_ID_AND_REALM_REQUIRED' };
     }
 
-    const desiredRoleIds = [];
     const assigned = [];
 
     const normalizedNames = [
       ...new Set(
         (Array.isArray(role_names) ? role_names : [])
-          .map((r) => String(r || '').trim().toLowerCase().replace(/_/g, '-'))
-          .filter((r) => r && this.isTbiamCatalogRoleName(r))
+          .map((r) => String(r || '').trim())
+          .filter(Boolean)
       )
     ];
 
+    const resolvedRoleIds = [];
     for (const roleName of normalizedNames) {
-      let roleId = await this.resolveCatalogRoleId(roleName);
-      if (roleId == null && this.isTbiamCatalogRoleName(roleName)) {
-        const ensured = await this.ensureTbiamCatalogRole(roleName);
-        if (ensured.ok) roleId = ensured.role.id;
-      }
-      if (roleId == null) continue;
+      const roleId = await this.resolveCatalogRoleId(roleName);
+      if (roleId != null) resolvedRoleIds.push(roleId);
+    }
+    const desiredRoleIds = await this.ensureTbiamBaselineRoleIds(resolvedRoleIds);
+
+    for (const roleId of desiredRoleIds) {
+      const role = await database.getRoleById(roleId);
+      if (!role) continue;
 
       await database.upsertSsoUserRoleMapping({
         sso_user_id: ssoUserId,
@@ -963,8 +1012,7 @@ class AuthorizationService {
         username: username || null,
         role_id: roleId
       });
-      desiredRoleIds.push(roleId);
-      assigned.push(roleName);
+      assigned.push(role.role_name);
     }
 
     await database.deleteSsoUserRoleMappingsExcept(ssoUserId, realmName, desiredRoleIds);
@@ -1005,7 +1053,10 @@ class AuthorizationService {
       if (!role) {
         const created = await database.createRole(
           normalized,
-          [{ label: 'cybersio', value: 'cybersio' }],
+          [
+            { label: 'cybersio', value: 'cybersio' },
+            { label: 'tbiam', value: 'tbiam' }
+          ],
           'active',
           `CyberSIO platform ${normalized} role`
         );
@@ -1022,6 +1073,7 @@ class AuthorizationService {
     if (!role) return { ok: false, error: 'ROLE_NOT_FOUND' };
     try {
       const row = await database.createExternalUserRoleMappingStrict(externalUserId, roleId);
+      await this.ensureTbiamBaselineForExternalUser(externalUserId);
       await database.logAction('CREATE_EXTERNAL_USER_ROLE_MAP', externalUserId, String(row.id), {
         roleId,
         type: 'external_user_role_mapping'
@@ -1188,11 +1240,7 @@ class AuthorizationService {
 
       // Map catalog permission ids → role (before Casbin so we can delete the role row on failure)
       if (catalogPermissionIds !== undefined) {
-        let permIdsToSync = catalogPermissionIds;
-        if (String(role || '').trim().toLowerCase().replace(/_/g, '-') === 'tbiam-admin') {
-          permIdsToSync = await this.mergeTbiamAdminRequiredPermissionIds(catalogPermissionIds);
-        }
-        const sync = await this.replaceCatalogPermissionsForRole(dbRole.id, permIdsToSync);
+        const sync = await this.replaceCatalogPermissionsForRole(dbRole.id, catalogPermissionIds);
         if (!sync.ok) {
           await database.deleteRole(role);
           if (sync.error === 'PERMISSION_NOT_FOUND') {
@@ -1651,11 +1699,7 @@ class AuthorizationService {
           logger.error(`Cannot set catalog permissions: role ${roleName} not in database`);
           return false;
         }
-        let permIdsToSync = catalogPermissionIds;
-        if (String(roleName || '').trim().toLowerCase().replace(/_/g, '-') === 'tbiam-admin') {
-          permIdsToSync = await this.mergeTbiamAdminRequiredPermissionIds(catalogPermissionIds);
-        }
-        const sync = await this.replaceCatalogPermissionsForRole(dbRow.id, permIdsToSync);
+        const sync = await this.replaceCatalogPermissionsForRole(dbRow.id, catalogPermissionIds);
         if (!sync.ok) {
           if (sync.error === 'PERMISSION_NOT_FOUND') {
             logger.error(`Unknown permission id when updating role ${roleName}: ${sync.permId}`);

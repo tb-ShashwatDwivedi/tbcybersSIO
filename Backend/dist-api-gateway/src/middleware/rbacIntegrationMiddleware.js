@@ -15,7 +15,7 @@ const { verifyToken } = require('./verifyTokenMiddleware');
  */
 const checkFallbackPermission = (role, method) => {
   // If role is directly admin or user
-  if (role === 'admin' || role === 'super_admin' || role === 'tbsiemadmin' || role === 'tbiam-admin') {
+  if (role === 'admin' || role === 'super_admin' || role === 'tbsiemadmin') {
     return true; // Admin can do everything
   }
   if (role === 'user' || role === 'tbsiemuser' || role === 'super_user' ) {
@@ -45,7 +45,7 @@ const checkRbacPermission = async (req, res, next) => {
     
     // Check if user has admin or user role (or inherits from them)
     // Only admin and user are valid parent roles
-    const hasAdminRole = roles.includes('admin') || roles.includes('super_admin') || roles.includes('tbsiemadmin') || roles.includes('tbiam-admin');
+    const hasAdminRole = roles.includes('admin') || roles.includes('super_admin') || roles.includes('tbsiemadmin');
     const hasUserRole = roles.includes('user') || roles.includes('tbsiemuser') || roles.includes('super_user');
     
     // Check if any role inherits from admin or user (this will be checked via RBAC service)
@@ -211,7 +211,7 @@ const fallbackPermissionCheck = (req, res, next) => {
     
     // Simple fallback logic based on roles
     // Only admin and user are valid parent roles
-    const hasAdminRole = roles.includes('admin') || roles.includes('super_admin') || roles.includes('tbsiemadmin') || roles.includes('tbiam-admin');
+    const hasAdminRole = roles.includes('admin') || roles.includes('super_admin') || roles.includes('tbsiemadmin');
     const hasUserRole = roles.includes('user') || roles.includes('tbsiemuser') || roles.includes('super_user');
     
     // Admin can do everything

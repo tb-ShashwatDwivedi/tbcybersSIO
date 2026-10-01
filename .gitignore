@@ -38,3 +38,4 @@ Backend/tb-rbac-backend/logs/error.log
 
 /ai-soc-dashboard
 /Backend/dist-api-gateway/dist*
+/Backend/tb-rbac-backend/dist*

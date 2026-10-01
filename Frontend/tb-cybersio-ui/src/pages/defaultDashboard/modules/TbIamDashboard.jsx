@@ -73,19 +73,30 @@ function TbIamDashboard() {
   const failedLoginsPayload =
     data.iamFailedLogins && typeof data.iamFailedLogins === 'object' ? data.iamFailedLogins : {};
 
-  const failedLoginAttempts = useMemo(() => {
-    const n = Number(failedLoginsPayload.totalEvents);
-    return Number.isFinite(n) ? n : null;
-  }, [failedLoginsPayload.totalEvents]);
-
   const failedLoginSeries = useMemo(() => {
     const buckets = failedLoginsPayload.buckets;
-    if (!Array.isArray(buckets)) return [];
-    return buckets.map((row) => ({
-      label: row?.label ?? '',
-      count: Number(row?.count) || 0,
-    }));
-  }, [failedLoginsPayload.buckets]);
+    if (Array.isArray(buckets)) {
+      return buckets.map((row) => ({
+        label: row?.label ?? row?.date ?? '',
+        count: Number(row?.count) || 0,
+      }));
+    }
+    const series = failedLoginsPayload.series;
+    if (Array.isArray(series)) {
+      return series.map((row) => ({
+        label: row?.date ?? row?.label ?? '',
+        count: Number(row?.count) || 0,
+      }));
+    }
+    return [];
+  }, [failedLoginsPayload.buckets, failedLoginsPayload.series]);
+
+  const failedLoginAttempts = useMemo(() => {
+    const n = Number(failedLoginsPayload.totalEvents);
+    if (Number.isFinite(n)) return n;
+    if (!failedLoginSeries.length) return null;
+    return failedLoginSeries.reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+  }, [failedLoginsPayload.totalEvents, failedLoginSeries]);
 
   return (
     <div className="space-y-2 theme-text-primary">

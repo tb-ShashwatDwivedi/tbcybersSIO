@@ -104,10 +104,7 @@ export function syncTbiamSessionRoles(extraRoles = []) {
   return enriched;
 }
 
-/**
- * Canonical TB IAM role key: lowercase, hyphens only.
- * Legacy Keycloak names like `tbiam_manager_1` become `tbiam-manager-1`.
- */
+/** Normalize role keys: lowercase, hyphens only (Keycloak underscore aliases included). */
 export function normalizeTbiamRoleKey(role) {
   return String(role ?? "")
     .trim()
@@ -115,79 +112,24 @@ export function normalizeTbiamRoleKey(role) {
     .replace(/_/g, "-");
 }
 
-/** `tbiam-manager`, `tbiam-manager-1`, `tbiam-manager-2`, etc. */
-export function isTbiamManagerRoleName(role) {
-  const key = normalizeTbiamRoleKey(role);
-  return key === "tbiam-manager" || key.startsWith("tbiam-manager-");
+function readStoredUserProfileForAccess() {
+  try {
+    const raw = localStorage.getItem("user_profile");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 }
 
-/** `tbiam-user`, `tbiam-user-1`, `tbiam-user-2`, etc. */
-export function isTbiamUserRoleName(role) {
-  const key = normalizeTbiamRoleKey(role);
-  return key === "tbiam-user" || key.startsWith("tbiam-user-");
-}
-
-/** Team index from numbered roles (`tbiam-manager-1` → `1`), or null if not numbered. */
-export function getTbiamRoleTeamIndex(role) {
-  const key = normalizeTbiamRoleKey(role);
-  const match = key.match(/^(?:tbiam-manager|tbiam-user)-(\d+)$/);
-  return match ? match[1] : null;
-}
-
-/** Primary manager realm role (`tbiam-manager-1`, …) in canonical hyphen form. */
-export function getPrimaryTbiamManagerRole(user) {
-  const roles = collectTbiamRoles(user).map(normalizeTbiamRoleKey);
-  const numbered = roles
-    .filter((r) => /^tbiam-manager-\d+$/.test(r))
-    .sort((a, b) => {
-      const na = Number(a.split("-").pop());
-      const nb = Number(b.split("-").pop());
-      return na - nb;
-    });
-  if (numbered.length) return numbered[0];
-  if (roles.includes("tbiam-manager")) return "tbiam-manager";
-  return "";
-}
-
-/** Primary user realm role (`tbiam-user-1`, …) in canonical hyphen form. */
-export function getPrimaryTbiamUserRole(user) {
-  const roles = collectTbiamRoles(user).map(normalizeTbiamRoleKey);
-  const numbered = roles
-    .filter((r) => /^tbiam-user-\d+$/.test(r))
-    .sort((a, b) => {
-      const na = Number(a.split("-").pop());
-      const nb = Number(b.split("-").pop());
-      return na - nb;
-    });
-  if (numbered.length) return numbered[0];
-  if (roles.includes("tbiam-user")) return "tbiam-user";
-  return "";
-}
-
-/**
- * Keycloak realm role name the self-service API still validates (underscore).
- * `tbiam-manager-1` → `tbiam_manager_1`, `tbiam-user-1` → `tbiam_user_1`.
- */
-export function toLegacyApiRealmRoleName(canonicalRole) {
-  const key = normalizeTbiamRoleKey(canonicalRole);
-  const manager = key.match(/^tbiam-manager-(\d+)$/);
-  if (manager) return `tbiam_manager_${manager[1]}`;
-  const endUser = key.match(/^tbiam-user-(\d+)$/);
-  if (endUser) return `tbiam_user_${endUser[1]}`;
-  return null;
-}
-
-/** True when Keycloak already has the legacy API alias for a hyphen role. */
-export function hasLegacyApiRealmRole(roleNames, canonicalRole) {
-  const legacy = toLegacyApiRealmRoleName(canonicalRole);
-  if (!legacy) return true;
-  const legacyKey = legacy.toLowerCase();
-  return (roleNames || []).some(
-    (r) => String(r).trim().toLowerCase().replace(/-/g, "_") === legacyKey
+/** Check RBAC catalog permission from login profile (SSO users may have any role name). */
+export function hasCatalogPermission(permissionName, userProfile = null) {
+  const profile = userProfile ?? readStoredUserProfileForAccess();
+  return (profile?.catalog_permissions ?? []).some(
+    (entry) => entry?.permission_name === permissionName
   );
 }
 
-/** Normalize TB IAM role lists on user_info (hyphen form only). */
+/** Normalize IdP role lists on user_info. */
 export function enrichUserWithTbiamRoles(user) {
   if (!user || typeof user !== "object") return user;
   const canonical = [
@@ -208,83 +150,49 @@ export function enrichUserWithTbiamRoles(user) {
   };
 }
 
-export function hasTbiamManagerRole(user) {
-  return collectTbiamRoles(user).some(isTbiamManagerRoleName);
-}
-
-export function hasTbiamUserRole(user) {
-  return collectTbiamRoles(user).some(isTbiamUserRoleName);
-}
-
-/**
- * Roles that count as “known” for TB IAM microfrontends (must match IAM menu / product).
- * Users with none of these are sent to `/cybersio` (strict mode).
- */
-const TBIAM_DEFINED_APP_ROLES = new Set([
-  "admin",
-  "user",
-  "tbiam-admin",
-  "tbiam-read-only-user",
-  "tbiam-user",
-  "tbiam-manager",
-]);
-
-function isKnownTbiamAppRole(role) {
-  const key = normalizeTbiamRoleKey(role);
-  if (!key) return false;
-  if (TBIAM_DEFINED_APP_ROLES.has(key)) return true;
-  return isTbiamManagerRoleName(role) || isTbiamUserRoleName(role);
-}
-
-/** True if the user has at least one TB IAM app role (explicit realm/client roles only). */
-export function hasAnyDefinedTbiamAppRole(user) {
-  const roles = collectTbiamRoles(user);
-  return roles.some(isKnownTbiamAppRole);
-}
-
-/**
- * Full `/iam` admin console (strict): only `tbiam-admin`.
- * `tbiam-read-only-user` and other roles use `/iamuser` or `/cybersio` only.
- */
-export function canAccessTbiamAdmin(user) {
-  if (!user || typeof user !== "object") return false;
-  return collectTbiamRoles(user).some(
-    (r) => normalizeTbiamRoleKey(r) === "tbiam-admin"
+/** True when the user has TB IAM admin access via RBAC catalog permissions. */
+export function canAccessTbiamAdmin(_user) {
+  return (
+    hasCatalogPermission("tbiam.admin") || hasCatalogPermission("cyb.admin")
   );
 }
 
-/** End-user account console only (`tbiam-user`), no `/iam` admin access. */
-export function isTbiamEndUserOnly(user) {
-  if (!user || typeof user !== "object") return false;
-  return hasTbiamUserRole(user) && !canAccessTbiamAdmin(user);
+/** End-user account console only — no `/iam` admin access. */
+export function isTbiamEndUserOnly(_user) {
+  return (
+    hasCatalogPermission("tbiam.user") &&
+    !canAccessTbiamAdmin() &&
+    !hasCatalogPermission("tbiam.manager")
+  );
 }
 
 /** `/iamuser` → Request Access (employees; admins can use all self-service screens). */
-export function canAccessIamUserRequestAccess(user) {
-  if (!user || typeof user !== "object") return false;
-  if (canAccessTbiamAdmin(user)) return true;
-  return hasTbiamUserRole(user) && !hasTbiamManagerRole(user);
+export function canAccessIamUserRequestAccess(_user) {
+  if (canAccessTbiamAdmin()) return true;
+  return (
+    hasCatalogPermission("tbiam.user") || hasCatalogPermission("tbiam.manager")
+  );
 }
 
 /** `/iamuser` → Grant Access + audit logs (managers; admins included). */
-export function canAccessIamUserGrantAccess(user) {
-  if (!user || typeof user !== "object") return false;
-  if (canAccessTbiamAdmin(user)) return true;
-  return hasTbiamManagerRole(user);
+export function canAccessIamUserGrantAccess(_user) {
+  if (canAccessTbiamAdmin()) return true;
+  return hasCatalogPermission("tbiam.manager");
 }
 
-/** Realm role names assigned in Keycloak (for diagnostics). */
-export function listTbiamRealmRoleNames(user) {
-  return collectTbiamRoles(user)
-    .map(normalizeTbiamRoleKey)
-    .filter((r) => r.startsWith("tbiam-"));
+/** True if the user has any TB IAM catalog permission (admin, manager, or user). */
+export function hasAnyDefinedTbiamAppRole(_user) {
+  return (
+    canAccessTbiamAdmin() ||
+    hasCatalogPermission("tbiam.manager") ||
+    hasCatalogPermission("tbiam.user")
+  );
 }
 
 /** After TB IAM login (SSO, ROPC, or password), send the user to the right shell route. */
 export function redirectByTbiamRoles(user) {
-  const roles = collectTbiamRoles(user);
-
-  const has = (r) => roles.includes(r);
+  const roles = collectTbiamRoles(user).map(normalizeTbiamRoleKey);
+  const has = (r) => roles.includes(normalizeTbiamRoleKey(r));
 
   if (canAccessTbiamAdmin(user)) {
     window.location.href = "/iam/dashboard";

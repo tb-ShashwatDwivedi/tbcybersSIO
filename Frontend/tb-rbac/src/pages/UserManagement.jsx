@@ -193,6 +193,10 @@ function fetchUsers() {
             user_contact: user.user_contact,
             is_deleted: Boolean(user.is_deleted),
             mfa_status: user.mfa_status || "off",
+            account_type: user.account_type || "local",
+            realm: user.realm || null,
+            keycloak_id: user.keycloak_id || null,
+            sso_user_id: user.sso_user_id || user.user_id || null,
           };
         })
         .filter(Boolean); // Remove any null entries
@@ -446,10 +450,12 @@ export default function UserManagement() {
     const mappedUser = {
       ...user,
       status: user.loginstatus === "True" ? "active" : "inactive",
-      // Ensure we have the original roles array for editing
       roles: user.roles || [],
-      // Ensure we have the original groups array for editing
       groups: user.groups || [],
+      account_type: user.account_type || "local",
+      realm: user.realm || null,
+      keycloak_id: user.keycloak_id || null,
+      sso_user_id: user.sso_user_id || user.id || null,
     };
     setEditUser(mappedUser);
     setModalOpen(true);
@@ -605,7 +611,21 @@ export default function UserManagement() {
       const trimmedName = String(formData.name ?? "").trim();
       const payload = { ...formData, name: trimmedName, roles: roleIds };
 
-      if (editUser) {
+      if (editUser?.account_type === "sso") {
+        await rbacAPI.syncSsoUserCatalogRoles({
+          sso_user_id: editUser.sso_user_id || editUser.id,
+          realm: editUser.realm,
+          keycloak_id: editUser.keycloak_id,
+          username: editUser.name,
+          roles: roleIds,
+        });
+        const nextActive = formData.status === "active";
+        const wasActive = editUser.loginstatus === "True";
+        if (nextActive !== wasActive) {
+          await toggleUserStatus(editUser.id, editUser.loginstatus || "False");
+        }
+        Swal.fire("Success!", "SSO user updated successfully.", "success");
+      } else if (editUser) {
         await updateUser(editUser.id, payload);
         await syncExternalRoleMappings({
           externalUserId: trimmedName,
@@ -672,6 +692,17 @@ export default function UserManagement() {
   const columns = [
     { key: "name", label: "Name", sortable: true },
     { key: "email", label: "Email", sortable: true },
+    {
+      key: "account_type",
+      label: "Type",
+      sortable: true,
+      render: (value) => (
+        <StatusBadge
+          status={value === "sso" ? "SSO" : "Local"}
+          variant={value === "sso" ? "info" : "default"}
+        />
+      ),
+    },
     {
       key: "role",
       label: "Role",
@@ -946,7 +977,7 @@ export default function UserManagement() {
           }}
           actions={(user) => (
             <div className="inline-flex shrink-0 items-center justify-center gap-2">
-              {user.mfa_status === "off" && (
+              {user.account_type !== "sso" && user.mfa_status === "off" && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -958,7 +989,7 @@ export default function UserManagement() {
                   <Shield className="h-4 w-4 shrink-0" />
                 </button>
               )}
-              {user.mfa_status !== "off" && (
+              {user.account_type !== "sso" && user.mfa_status !== "off" && (
                 <>
                   <button
                     onClick={(e) => {
@@ -1024,26 +1055,28 @@ export default function UserManagement() {
               >
                 <Edit className="h-4 w-4 shrink-0" />
               </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDelete(user);
-                }}
-                disabled={
-                  togglingUsers.has(user.id) || deletingUsers.has(user.id)
-                }
-                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
-                  ? "text-gray-400 cursor-not-allowed"
-                  : "text-red-600 hover:text-red-800"
-                  }`}
-                title="Delete user"
-              >
-                {deletingUsers.has(user.id) ? (
-                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                ) : (
-                  <Trash2 className="h-4 w-4 shrink-0" />
-                )}
-              </button>
+              {user.account_type !== "sso" && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDelete(user);
+                  }}
+                  disabled={
+                    togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                  }
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                    ? "text-gray-400 cursor-not-allowed"
+                    : "text-red-600 hover:text-red-800"
+                    }`}
+                  title="Delete user"
+                >
+                  {deletingUsers.has(user.id) ? (
+                    <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
+                  ) : (
+                    <Trash2 className="h-4 w-4 shrink-0" />
+                  )}
+                </button>
+              )}
             </div>
           )}
         />
