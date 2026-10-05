@@ -238,7 +238,7 @@ pipeline {
                         "root-config": [
                             baseDir: "Frontend",
                             items: [
-                                [source: "config.json", dest: "config.json"],
+                                [source: "public/config.json", dest: "config.json"],
                                 [source: "config.txt", dest: "config.txt"],
                                 [source: "microfrontends.json", dest: "microfrontends.json"],
                                 [source: "generate_microfrontends.sh", dest: "generate_microfrontends.sh"]
