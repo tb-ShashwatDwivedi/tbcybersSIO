@@ -45,6 +45,21 @@ const isBcryptHash = (value) =>
 
 const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 
+const normalizeUsername = (username) => {
+  const value = String(username ?? '').trim();
+  if (!value) {
+    const err = new Error('Username is required');
+    err.status = 400;
+    throw err;
+  }
+  if (/\s/.test(value)) {
+    const err = new Error('Username must not contain spaces');
+    err.status = 400;
+    throw err;
+  }
+  return value;
+};
+
 const verifyStoredPassword = async (plain, stored) => {
   if (plain == null || stored == null) return false;
   const s = String(stored);
@@ -1997,6 +2012,8 @@ const registerUser = async (userData) => {
       admin_id
     } = userData;
 
+    username = normalizeUsername(username);
+
     const skipTbpamSync = Boolean(userData?.skipTbpamSync);
 
     // ==============================
@@ -3911,9 +3928,13 @@ const updateUser = async (userId, userData, token, options = {}) => {
   const { username, email, password, user_active_status } = userData || {};
 
   if (username !== undefined) {
+    userData.username = normalizeUsername(username);
+  }
+
+  if (userData.username !== undefined) {
     const dupUser = await query(
       `SELECT 1 FROM users WHERE user_name = $1 AND user_id != $2 AND is_deleted = false LIMIT 1`,
-      [username, userId]
+      [userData.username, userId]
     );
     if (dupUser.rowCount > 0) {
       const err = new Error('Username already exists');

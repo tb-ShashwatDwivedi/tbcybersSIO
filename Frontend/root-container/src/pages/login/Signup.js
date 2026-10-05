@@ -85,7 +85,11 @@ function Signup(props) {
                   name="user_name"
                   type="text"
                   placeholder="Enter your username"
-                  {...register("user_name", { required: "User name is required" })}
+                  {...register("user_name", {
+                    required: "User name is required",
+                    validate: (v) =>
+                      !/\s/.test(String(v ?? "")) || "Username must not contain spaces",
+                  })}
                   error={errors?.user_name?.message}
                   required
                   icon={PersonIcon}

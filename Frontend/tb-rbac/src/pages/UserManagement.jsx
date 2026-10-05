@@ -246,7 +246,7 @@ function fetchDropdownRoles() {
 }
 
 function createUser(data) {
-  const username = String(data.name ?? "").trim();
+  const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
@@ -283,7 +283,7 @@ function createUser(data) {
 }
 
 function updateUser(id, data) {
-  const username = String(data.name ?? "").trim();
+  const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
@@ -392,6 +392,16 @@ export default function UserManagement() {
   const [dropdownRoles, setDropdownRoles] = useState([]);
   const { user_info, userProfile } = useSharedUser();
 
+  const currentUserId = user_info?.user_id ?? null;
+  const currentUsername = String(user_info?.user_name ?? "").trim().toLowerCase();
+
+  const isSelfUser = (user) => {
+    if (!user) return false;
+    if (currentUserId && String(user.id) === String(currentUserId)) return true;
+    const rowUsername = String(user.name ?? "").trim().toLowerCase();
+    return Boolean(rowUsername && currentUsername && rowUsername === currentUsername);
+  };
+
   const isSuperAdmin =
     user_info?.roles?.includes("super_admin") ||
     userProfile?.catalog_permissions?.some(
@@ -462,6 +472,15 @@ export default function UserManagement() {
   }
 
   function handleDelete(user) {
+    if (isSelfUser(user)) {
+      Swal.fire({
+        title: "Not allowed",
+        text: "You cannot delete your own account.",
+        icon: "warning",
+      });
+      return;
+    }
+
     Swal.fire({
       title: "Are you sure?",
       text: `Do you want to delete user ${user.name}? This action cannot be undone.`,
@@ -608,8 +627,8 @@ export default function UserManagement() {
       const roleIds = normalizeRoleIds(
         Array.isArray(formData.roles) ? formData.roles : formData.role,
       );
-      const trimmedName = String(formData.name ?? "").trim();
-      const payload = { ...formData, name: trimmedName, roles: roleIds };
+      const trimmedUsername = String(formData.username ?? "").trim();
+      const payload = { ...formData, username: trimmedUsername, name: trimmedUsername, roles: roleIds };
 
       if (editUser?.account_type === "sso") {
         await rbacAPI.syncSsoUserCatalogRoles({
@@ -628,7 +647,7 @@ export default function UserManagement() {
       } else if (editUser) {
         await updateUser(editUser.id, payload);
         await syncExternalRoleMappings({
-          externalUserId: trimmedName,
+          externalUserId: trimmedUsername,
           previousExternalUserId: editUser.name,
           previousRoleIds: editUser.roles,
           nextRoleIds: roleIds,
@@ -643,7 +662,7 @@ export default function UserManagement() {
         };
 
         await createUser(apiData);
-        await createExternalRoleMappings(trimmedName, roleIds);
+        await createExternalRoleMappings(trimmedUsername, roleIds);
         Swal.fire("Success!", "User created successfully.", "success");
       }
       setModalOpen(false);
@@ -690,7 +709,7 @@ export default function UserManagement() {
   }
 
   const columns = [
-    { key: "name", label: "Name", sortable: true },
+    { key: "name", label: "Username", sortable: true },
     { key: "email", label: "Email", sortable: true },
     {
       key: "account_type",
@@ -1062,13 +1081,21 @@ export default function UserManagement() {
                     handleDelete(user);
                   }}
                   disabled={
-                    togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                    isSelfUser(user) ||
+                    togglingUsers.has(user.id) ||
+                    deletingUsers.has(user.id)
                   }
-                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id) || deletingUsers.has(user.id)
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${isSelfUser(user) ||
+                    togglingUsers.has(user.id) ||
+                    deletingUsers.has(user.id)
                     ? "text-gray-400 cursor-not-allowed"
                     : "text-red-600 hover:text-red-800"
                     }`}
-                  title="Delete user"
+                  title={
+                    isSelfUser(user)
+                      ? "You cannot delete your own account"
+                      : "Delete user"
+                  }
                 >
                   {deletingUsers.has(user.id) ? (
                     <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
