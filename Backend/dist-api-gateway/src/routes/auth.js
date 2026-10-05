@@ -449,7 +449,9 @@ router.post('/sso/tbiam/ropc',
 router.post('/register',
   enforcePlatformProductLicense({ type: 'user' }),
   [
-    body('username').notEmpty().withMessage('Username is required'),
+    body('username').trim().notEmpty().withMessage('Username is required')
+      .matches(/^\S+$/)
+      .withMessage('Username must not contain spaces'),
     body('email').isEmail().withMessage('Valid email is required'),
     body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
     body('user_contact').optional().isString().withMessage('User contact must be a string'),
@@ -777,7 +779,9 @@ router.patch('/:userId/status',
 router.put('/:userId',
   [
     param('userId').isUUID().withMessage('VaSlid user ID is required'),
-    body('username').optional().isString().withMessage('Username must be a string'),
+    body('username').optional().trim().isString().withMessage('Username must be a string')
+      .matches(/^\S+$/)
+      .withMessage('Username must not contain spaces'),
     body('email').optional().isEmail().withMessage('Valid email is required'),
     body('password').optional().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
     body('roles').optional().isArray().withMessage('Roles must be an array'),
@@ -788,6 +792,12 @@ router.put('/:userId',
     body('groups').optional().isArray().withMessage('Groups must be an array')
   ],
   asyncHandler(async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      const msg = errors.array()[0]?.msg || 'Validation failed';
+      return res.status(400).json({ success: false, message: msg, error: { message: msg } });
+    }
+
     const { userId } = req.params;
     const {
       username,
@@ -898,6 +908,7 @@ router.get('/current-user',
 
 // Delete user
 router.delete('/:userId',
+  verifyToken,
   [
     param('userId').isUUID().withMessage('Valid user ID is required'),
     body('roles').optional().isArray().withMessage('Roles must be an array')
@@ -906,14 +917,15 @@ router.delete('/:userId',
     const { userId } = req.params;
     const { roles } = req.body;
 
-    // Get token from Authorization header
-    const token = req.headers.authorization?.replace('Bearer ', '');
-    if (!token) {
-      return res.status(401).json({
-        error: 'Authentication token required',
-        code: 'TOKEN_REQUIRED'
+    if (String(req.user?.userId) === String(userId)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You cannot delete your own account',
+        error: { message: 'You cannot delete your own account' }
       });
     }
+
+    const token = req.headers.authorization?.replace('Bearer ', '');
 
     const result = await authIntegration.deleteUser(userId, roles, token);
 

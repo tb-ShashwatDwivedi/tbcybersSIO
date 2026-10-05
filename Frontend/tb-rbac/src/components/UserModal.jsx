@@ -41,7 +41,7 @@ export default function UserModal({
   const isSsoUser = editUser?.account_type === 'sso';
 
   const [form, setForm] = useState({
-    name: '',
+    username: '',
     email: '',
     password: '',
     roles: [],
@@ -59,14 +59,14 @@ export default function UserModal({
           ? [editUser.role]
           : [];
       setForm({
-        name: editUser.name,
+        username: editUser.name,
         email: editUser.email,
         password: '',
         roles: userRoles.map((id) => Number(id)).filter((n) => !Number.isNaN(n)),
         status: editUser.status || 'active'
       });
     } else {
-      setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
+      setForm({ username: '', email: '', password: '', roles: [], status: 'active' });
     }
     setValidationErrors({});
     setShowPassword(false);
@@ -74,7 +74,8 @@ export default function UserModal({
 
   function handleChange(e) {
     const { name, value } = e.target;
-    setForm(f => ({ ...f, [name]: value }));
+    const nextValue = name === 'username' ? value.replace(/\s/g, '') : value;
+    setForm(f => ({ ...f, [name]: nextValue }));
 
     // Clear validation errors when user starts typing
     if (validationErrors[name]) {
@@ -85,13 +86,15 @@ export default function UserModal({
   function validateForm() {
     const errors = {};
 
-    // Name validation
-    if (!form.name.trim()) {
-      errors.name = 'Name is required';
-    } else if (form.name.trim().length < 3) {
-      errors.name = 'Name must be at least 3 characters long';
-    } else if (form.name.trim().length > 100) {
-      errors.name = 'Name must not exceed 100 characters';
+    // Username validation (stored as user_name)
+    if (!form.username.trim()) {
+      errors.username = 'Username is required';
+    } else if (/\s/.test(form.username)) {
+      errors.username = 'Username must not contain spaces';
+    } else if (form.username.trim().length < 3) {
+      errors.username = 'Username must be at least 3 characters long';
+    } else if (form.username.trim().length > 100) {
+      errors.username = 'Username must not exceed 100 characters';
     }
 
     // Email validation
@@ -137,7 +140,7 @@ export default function UserModal({
 
     try {
       await onSubmit(form);
-      setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
+      setForm({ username: '', email: '', password: '', roles: [], status: 'active' });
       setValidationErrors({});
       setShowPassword(false);
     } catch {
@@ -154,7 +157,7 @@ export default function UserModal({
     <Modal
       isOpen={isOpen}
       onClose={() => {
-        setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
+        setForm({ username: '', email: '', password: '', roles: [], status: 'active' });
         onClose();
       }}
       title={
@@ -168,22 +171,22 @@ export default function UserModal({
       <form className="space-y-6" onSubmit={handleSubmit}>
         {isSsoUser && (
           <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-100">
-            SSO users are provisioned by Keycloak. You can update catalog roles and active status here; name and email are managed in the identity provider.
+            SSO users are provisioned by Keycloak. You can update catalog roles and active status here; username and email are managed in the identity provider.
             {editUser?.realm ? (
               <span className="mt-1 block text-xs opacity-80">Realm: {editUser.realm}</span>
             ) : null}
           </div>
         )}
         <FormInput
-          label="Name"
-          name="name"
-          value={form.name}
+          label="Username"
+          name="username"
+          value={form.username}
           onChange={handleChange}
           disabled={!!editUser || isSsoUser}
           maxLength={100}
           required
-          error={validationErrors.name}
-          placeholder="Enter full name"
+          error={validationErrors.username}
+          placeholder="Enter username (no spaces)"
         />
 
         <div>
@@ -327,7 +330,7 @@ export default function UserModal({
           <button
             type="button"
             onClick={() => {
-              setForm({ name: '', email: '', password: '', roles: [], status: 'active' });
+              setForm({ username: '', email: '', password: '', roles: [], status: 'active' });
               onClose();
             }}
             className="px-6 py-3 text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-600 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors min-h-[44px] text-base font-medium"
