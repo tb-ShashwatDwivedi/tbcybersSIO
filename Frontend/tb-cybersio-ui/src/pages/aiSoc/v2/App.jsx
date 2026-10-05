@@ -16,8 +16,9 @@ import {
   MitrePickDrawer,
   VulnSummaryDrawer,
 } from './components/SpecialDrawers';
+import { fetchConfig } from '@tb/cybersio-platform-shared';
 import { api } from './api';
-import { usePolling } from './polling';
+import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling';
 import {
   fetchIncidentStatusMixByPeriod,
   // fetchThreatHuntingAlertCount,
@@ -53,6 +54,7 @@ export default function App() {
   const [drawerStack, setDrawerStack] = useState([]);
   const [securityKpis, setSecurityKpis] = useState([]);
   const [highHero, setHighHero] = useState(null);
+  const [refreshMs, setRefreshMs] = useState(AI_SOC_V2_POLL_MS);
   const [kpisLoading, setKpisLoading] = useState(true);
   const [incidentStatusMix, setIncidentStatusMix] = useState(null);
   const [ruleBasedCount, setRuleBasedCount] = useState(null);
@@ -177,7 +179,13 @@ export default function App() {
   //   loadRuleBasedCount();
   // }, [timeRange, loadRuleBasedCount]);
 
-  /** Silent refresh of every dashboard GET every 45s (see polling.js). */
+  useEffect(() => {
+    fetchConfig()
+      .then((cfg) => setRefreshMs(resolveAiSocRefreshMs(cfg)))
+      .catch(() => setRefreshMs(AI_SOC_V2_POLL_MS));
+  }, []);
+
+  /** Silent refresh — interval from config.json `AISOC_NGSIEM_Refresh_Time` (ms). */
   usePolling(
     async () => {
       await Promise.all([
@@ -188,7 +196,8 @@ export default function App() {
         // loadRuleBasedCount({ silent: true }),
       ]);
     },
-    [timeRange, load, loadSecurityKpis, loadIncidentStatusMix, loadVulnKpi]
+    [timeRange, load, loadSecurityKpis, loadIncidentStatusMix, loadVulnKpi],
+    refreshMs,
   );
 
   const alertItems = alerts.map(a => ({
