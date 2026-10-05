@@ -249,7 +249,7 @@ function privilegeEscalationMust() {
   };
 }
 
-/** KPI drill-down lists must match dashboard OpenSearch counts (no feature-activity gate). */
+/** KPI drill-down + live recent strip skip feature-activity gate (show what OS indexed). */
 function drillSkipsFeatureActivity({
   recentM,
   severities,
@@ -260,7 +260,7 @@ function drillSkipsFeatureActivity({
   entity,
   kpiKey,
 }) {
-  if (recentM > 0) return false;
+  if (recentM > 0) return true;
   const sevList = Array.isArray(severities)
     ? severities.map((s) => String(s).toLowerCase()).filter(Boolean)
     : [];

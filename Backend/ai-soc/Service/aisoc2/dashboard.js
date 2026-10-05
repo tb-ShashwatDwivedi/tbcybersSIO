@@ -1532,38 +1532,46 @@ async function getDashboard(range = "24h", part = "full") {
   if (needPanel && (os.hitsTotal(timeline) === 0 || os.hitsTotal(topIncidents) === 0)) {
     // When nothing is open, show recent closed — but skip engine-marked volume/productivity
     // noise so the board does not look like those FPs are still the story.
-    const closedRecent = await os.search(os.INDICES.incidents, {
-      size: 20,
-      query: liveIncidentBoardQuery(incidentWindowQuery, {
-        bool: {
-          must: [closedIncidentFilter()],
-          must_not: [
-            {
-              terms: {
-                [inf("close_reason")]: ["analyst_expected", "common_productivity_fp"],
-              },
+    // Sort on last_seen/first_seen — older indices may lack closed_at (sort on missing field → OS 400).
+    const closedRecent = await safe(
+      "closedRecentIncidents",
+      () =>
+        os.search(os.INDICES.incidents, {
+          size: 20,
+          query: liveIncidentBoardQuery(incidentWindowQuery, {
+            bool: {
+              must: [closedIncidentFilter()],
+              must_not: [
+                {
+                  terms: {
+                    [inf("close_reason")]: ["analyst_expected", "common_productivity_fp"],
+                  },
+                },
+              ],
             },
+          }),
+          sort: [{ last_seen: "desc" }, { first_seen: "desc" }, { incident_score: "desc" }],
+          _source: [
+            "incident_id",
+            "first_seen",
+            "last_seen",
+            "closed_at",
+            "entity_value",
+            "entity_type",
+            "severity",
+            "incident_score",
+            "correlation_score",
+            "title",
+            "modules",
+            "detectors",
+            "status",
+            "analyst_action",
+            "close_reason",
+            "analyst_verdict",
           ],
-        },
-      }),
-      sort: [{ closed_at: "desc" }, { last_seen: "desc" }, { incident_score: "desc" }],
-      _source: [
-        "incident_id",
-        "first_seen",
-        "last_seen",
-        "closed_at",
-        "entity_value",
-        "entity_type",
-        "severity",
-        "incident_score",
-        "correlation_score",
-        "title",
-        "modules",
-        "detectors",
-        "status",
-        "analyst_action",
-      ],
-    });
+        }),
+      emptySearch
+    );
     if (os.hitsTotal(timeline) === 0) timelineHits = closedRecent;
     if (os.hitsTotal(topIncidents) === 0) topIncidentHits = closedRecent;
   }
