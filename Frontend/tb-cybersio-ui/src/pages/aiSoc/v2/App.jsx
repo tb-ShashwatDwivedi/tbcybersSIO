@@ -530,9 +530,9 @@ export default function App() {
                   {},
                 )
               }
-              onRuleAlerts={() =>
-                window.open('/siem/securityEvents', '_blank', 'noopener,noreferrer')
-              }
+              onRuleAlerts={() => {
+                window.location.href = '/siem/securityEvents';
+              }}
               onHighAlerts={() => {
                 const drill = heroForCards?.highHeroDrill;
                 if (drill?.type === 'alerts') {
