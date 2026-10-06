@@ -36,7 +36,7 @@
   }
 }
 
-/* Hero: 1 → 3 (EPS · Model · High; rule-based commented out) */
+/* Hero: 1 → 4 (EPS · Model · Rule · High) */
 .ai-soc-v2-hero-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -47,7 +47,13 @@
 
 @media (min-width: 640px) {
   .ai-soc-v2-hero-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .ai-soc-v2-hero-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

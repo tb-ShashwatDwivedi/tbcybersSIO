@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Brain,
-  // Shield, // rule-based card hidden
+  Shield,
   Activity,
   ArrowRight,
   TrendingUp,
@@ -25,10 +25,10 @@ function formatCompactCount(n) {
 
 export function HeroCards({
   hero,
-  // ruleBasedCount,
-  // ruleBasedLoading,
+  ruleBasedCount,
+  ruleBasedLoading,
   onModelAlerts,
-  // onRuleAlerts,
+  onRuleAlerts,
   onHighAlerts,
 }) {
   const { eps, epsHistory, epsStatus } = useOpenSearchEps();
@@ -38,9 +38,9 @@ export function HeroCards({
       : epsStatus === "error"
         ? "—"
         : "…";
-  // const ruleValue = ruleBasedLoading
-  //   ? "…"
-  //   : formatCompactCount(ruleBasedCount);
+  const ruleValue = ruleBasedLoading
+    ? "…"
+    : formatCompactCount(ruleBasedCount);
   return (
     <div className="ai-soc-v2-hero-grid">
       <EpsHeroCard
@@ -60,9 +60,8 @@ export function HeroCards({
         actionText="View model alerts"
         onClick={onModelAlerts}
       />
-      {/* Rule-based hero — temporarily hidden
       <HeroCard
-        label="Rule-based Alert"
+        label="Rule-based Active Alert"
         value={ruleValue}
         subtitle="SIEM rules · fired in window"
         icon={<Shield className="w-5 h-5 text-violet-400" />}
@@ -70,7 +69,6 @@ export function HeroCards({
         actionText="View security events"
         onClick={onRuleAlerts}
       />
-      */}
       <HeroCard
         label="High"
         value={formatCompactCount(hero.highAlerts ?? 0)}

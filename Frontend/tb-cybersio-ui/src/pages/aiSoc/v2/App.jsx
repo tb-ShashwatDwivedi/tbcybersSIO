@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-// import { useNavigate } from 'react-router-dom';
 import { Header } from './components/Header';
 import { HeroCards } from './components/HeroCards';
 import { RecentAlertsSection } from './components/RecentAlerts';
@@ -7,7 +6,6 @@ import { KPIGrid } from './components/KPICard';
 import { DetailPanels } from './components/DetailPanels';
 import { ReviewDrawer } from './components/ReviewDrawer';
 import { TimeSliceDrawer } from './components/TimeSliceDrawer';
-import { RuleBasedDrawer } from './components/RuleBasedDrawer';
 import {
   BaselineDrawer,
   PeerGroupDrawer,
@@ -17,11 +15,11 @@ import {
   VulnSummaryDrawer,
 } from './components/SpecialDrawers';
 import { fetchConfig } from '@tb/cybersio-platform-shared';
-import { api } from './api';
+import { api, rangeToIsoFrom } from './api';
 import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling';
 import {
   fetchIncidentStatusMixByPeriod,
-  // fetchThreatHuntingAlertCount,
+  fetchThreatHuntingAlertCount,
   fetchAllScannersVulnerabilitySummary,
 } from '../../../components/api/apiHelpers';
 import {
@@ -174,10 +172,23 @@ export default function App() {
     loadVulnKpi();
   }, [timeRange, loadVulnKpi]);
 
-  // Rule-based count — paused while hero card is commented out
-  // useEffect(() => {
-  //   loadRuleBasedCount();
-  // }, [timeRange, loadRuleBasedCount]);
+  useEffect(() => {
+    loadRuleBasedCount();
+  }, [timeRange, loadRuleBasedCount]);
+
+  const refreshDashboard = useCallback(
+    async (opts = {}) => {
+      const silent = Boolean(opts.silent);
+      await Promise.all([
+        load({ fresh: true, silent }),
+        loadSecurityKpis({ fresh: true, silent }),
+        loadIncidentStatusMix({ silent }),
+        loadVulnKpi(),
+        loadRuleBasedCount({ silent }),
+      ]);
+    },
+    [load, loadSecurityKpis, loadIncidentStatusMix, loadVulnKpi, loadRuleBasedCount],
+  );
 
   useEffect(() => {
     fetchConfig()
@@ -187,16 +198,8 @@ export default function App() {
 
   /** Silent refresh — interval from config.json `AISOC_NGSIEM_Refresh_Time` (ms). */
   usePolling(
-    async () => {
-      await Promise.all([
-        load({ fresh: true, silent: true }),
-        loadSecurityKpis({ fresh: true, silent: true }),
-        loadIncidentStatusMix({ silent: true }),
-        loadVulnKpi(),
-        // loadRuleBasedCount({ silent: true }),
-      ]);
-    },
-    [timeRange, load, loadSecurityKpis, loadIncidentStatusMix, loadVulnKpi],
+    () => refreshDashboard({ silent: true }),
+    [timeRange, refreshDashboard],
     refreshMs,
   );
 
@@ -488,7 +491,7 @@ export default function App() {
           lastUpdated={lastUpdated}
           onRefresh={() => {
             setLoading(true);
-            load({ fresh: true });
+            void refreshDashboard();
           }}
           timeRange={timeRange}
           setTimeRange={setTimeRange}
@@ -518,8 +521,8 @@ export default function App() {
           <>
             <HeroCards
               hero={heroForCards}
-              // ruleBasedCount={ruleBasedCount}
-              // ruleBasedLoading={ruleBasedLoading}
+              ruleBasedCount={ruleBasedCount}
+              ruleBasedLoading={ruleBasedLoading}
               onModelAlerts={() =>
                 openTimeSlice(
                   'Model-based Alerts',
@@ -527,7 +530,9 @@ export default function App() {
                   {},
                 )
               }
-              // onRuleAlerts={() => navigate('/siem/securityEvents')}
+              onRuleAlerts={() =>
+                window.open('/siem/securityEvents', '_blank', 'noopener,noreferrer')
+              }
               onHighAlerts={() => {
                 const drill = heroForCards?.highHeroDrill;
                 if (drill?.type === 'alerts') {
@@ -604,14 +609,6 @@ export default function App() {
         filter={top?.timeSliceFilter}
         range={timeRange}
         onAlertClick={openReviewForAlert}
-      />
-
-      <RuleBasedDrawer
-        open={top?.type === 'rule-based'}
-        onClose={closeDrawer}
-        onBack={drawerBack}
-        range={timeRange}
-        totalHint={ruleBasedCount}
       />
 
       <BaselineDrawer
