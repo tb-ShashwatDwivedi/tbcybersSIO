@@ -751,79 +751,20 @@ async function listAlerts({
     // else fall through and let detections merge below
   }
 
-  const must = [{ range: { "@timestamp": { gte, lte: "now" } } }];
-  if (since) {
-    const iso = new Date(since).toISOString();
-    if (Number.isFinite(Date.parse(iso))) {
-      must.push({
-        bool: {
-          should: [
-            { range: { event_time: { gt: iso, lte: "now" } } },
-            {
-              bool: {
-                must: [{ range: { "@timestamp": { gt: iso, lte: "now" } } }],
-                must_not: [{ exists: { field: "event_time" } }],
-              },
-            },
-          ],
-          minimum_should_match: 1,
-        },
-      });
-    }
-  }
-  const sevList = Array.isArray(severities)
-    ? severities.map((s) => String(s).toLowerCase()).filter(Boolean)
-    : [];
-  if (module) must.push(term(df, "module", module));
-  if (kpiKey === "unusualUsers") {
-    must.push(term(df, "entity_type", "user"));
-    if (!sevList.length && !severity) {
-      must.push(terms(df, "severity", ["high", "critical"]));
-    }
-  }
-  if (entity) {
-    const base = String(entity).split(/[/\\]/).pop() || entity;
-    const should = [term(df, "entity_value", entity), term(df, "entity_value", base)];
-    const looksLikeProcess = /[/\\]/.test(String(entity)) || /\.(exe|dll|bin|scr)$/i.test(String(base));
-    if (looksLikeProcess && String(base).length >= 4) {
-      const escaped = String(base).replace(/[?*\\]/g, "\\$&");
-      should.push({ wildcard: { [df("entity_value")]: `*${escaped}` } });
-    }
-    must.push({ bool: { should, minimum_should_match: 1 } });
-  }
-  const severityScoped = sevList.length > 0 || Boolean(severity);
-  const detectorScoped = Boolean(detector);
-  if (detector) {
-    const d = String(detector).trim();
-    if (d === "privilege") {
-      must.push(privilegeEscalationMust());
-    } else if (detectorExact) {
-      must.push(term(df, "detector_name", d));
-    } else if (d) {
-      must.push({
-        wildcard: { [df("detector_name")]: d.includes("*") ? d : `*${d}*` },
-      });
-    }
-  }
-  const severityClause = severityMustClause(severity, sevList);
-  if (severityClause) must.push(severityClause);
-  const techIds = Array.isArray(mitreTechniques)
-    ? mitreTechniques
-    : mitreTechniques
-      ? String(mitreTechniques)
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
-  const mitreClause = buildMitreMustClause(mitre, techIds);
-  if (mitreClause) must.push(mitreClause);
-  if (String(unreviewed) === "true") {
-    must.push({
-      bool: {
-        must_not: [{ exists: { field: "analyst_action" } }],
-      },
-    });
-  }
+  const must = buildAlertMust({
+    gte,
+    since,
+    module,
+    kpiKey,
+    entity,
+    detector,
+    detectorExact,
+    severity,
+    severities,
+    mitre,
+    mitreTechniques,
+    unreviewed,
+  });
 
   const detPage = await collectReviewableDetectionPage({
     must,
@@ -874,6 +815,127 @@ async function listAlerts({
 
   if (out.length) return listResult(out, total);
   return listResult([], total);
+}
+
+/** Distinct detector names for the drill scope (detector/severity picks ignored) — drawer dropdown. */
+async function listAlertDetectors({
+  range = "24h",
+  module,
+  unreviewed,
+  entity,
+  mitre,
+  mitreTechniques,
+  kpiKey,
+  detector,
+} = {}) {
+  const must = buildAlertMust({
+    gte: rangeToGte(range),
+    module,
+    kpiKey,
+    entity,
+    detector,
+    mitre,
+    mitreTechniques,
+    unreviewed,
+  });
+  const resp = await os.search(os.INDICES.detections, {
+    size: 0,
+    query: { bool: { must, must_not: reviewableDetectionMustNot() } },
+    aggs: { detectors: { terms: { field: df("detector_name"), size: 500 } } },
+  });
+  return (resp?.aggregations?.detectors?.buckets || [])
+    .map((b) => String(b.key || "").trim())
+    .filter(Boolean)
+    .sort();
+}
+
+function buildAlertMust({
+  gte,
+  since,
+  module,
+  kpiKey,
+  entity,
+  detector,
+  detectorExact,
+  severity,
+  severities,
+  mitre,
+  mitreTechniques,
+  unreviewed,
+}) {
+  const must = [{ range: { "@timestamp": { gte, lte: "now" } } }];
+  if (since) {
+    const iso = new Date(since).toISOString();
+    if (Number.isFinite(Date.parse(iso))) {
+      must.push({
+        bool: {
+          should: [
+            { range: { event_time: { gt: iso, lte: "now" } } },
+            {
+              bool: {
+                must: [{ range: { "@timestamp": { gt: iso, lte: "now" } } }],
+                must_not: [{ exists: { field: "event_time" } }],
+              },
+            },
+          ],
+          minimum_should_match: 1,
+        },
+      });
+    }
+  }
+  const sevList = Array.isArray(severities)
+    ? severities.map((s) => String(s).toLowerCase()).filter(Boolean)
+    : [];
+  if (module) must.push(term(df, "module", module));
+  if (kpiKey === "unusualUsers") {
+    must.push(term(df, "entity_type", "user"));
+    if (!sevList.length && !severity) {
+      must.push(terms(df, "severity", ["high", "critical"]));
+    }
+  }
+  if (entity) {
+    const base = String(entity).split(/[/\\]/).pop() || entity;
+    const should = [term(df, "entity_value", entity), term(df, "entity_value", base)];
+    const looksLikeProcess = /[/\\]/.test(String(entity)) || /\.(exe|dll|bin|scr)$/i.test(String(base));
+    if (looksLikeProcess && String(base).length >= 4) {
+      const escaped = String(base).replace(/[?*\\]/g, "\\$&");
+      should.push({ wildcard: { [df("entity_value")]: `*${escaped}` } });
+    }
+    must.push({ bool: { should, minimum_should_match: 1 } });
+  }
+  if (detector) {
+    const d = String(detector).trim();
+    if (d === "privilege") {
+      must.push(privilegeEscalationMust());
+    } else if (detectorExact) {
+      must.push(term(df, "detector_name", d));
+    } else if (d) {
+      must.push({
+        wildcard: { [df("detector_name")]: d.includes("*") ? d : `*${d}*` },
+      });
+    }
+  }
+  const severityClause = severityMustClause(severity, sevList);
+  if (severityClause) must.push(severityClause);
+  const techIds = Array.isArray(mitreTechniques)
+    ? mitreTechniques
+    : mitreTechniques
+      ? String(mitreTechniques)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+  const mitreClause = buildMitreMustClause(mitre, techIds);
+  if (mitreClause) must.push(mitreClause);
+  if (String(unreviewed) === "true") {
+    must.push({
+      bool: {
+        must_not: [{ exists: { field: "analyst_action" } }],
+      },
+    });
+  }
+
+  return must;
 }
 
 async function getAlert(id, { range = "24h" } = {}) {
@@ -2520,6 +2582,7 @@ async function listIncidentsInWindow({ from, to, limit = 50, page = 1, status, s
 
 module.exports = {
   listAlerts,
+  listAlertDetectors,
   countModelAlertsInWindow,
   countListableDetections,
   listAlertsInWindow,

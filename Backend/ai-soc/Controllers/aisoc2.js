@@ -10,6 +10,7 @@ const {
 const { MODULES } = require('../Service/aisoc2/modules');
 const {
   listAlerts,
+  listAlertDetectors,
   listAlertsInWindow,
   listIncidentsInWindow,
   getAlert,
@@ -374,6 +375,29 @@ aisoc2Controller.alerts = async (req, res) => {
     if (String(req.query.fresh || '') === '1') invalidate(key);
     const { items, total } = await cached(key, TTL.alerts, () => listAlerts(q), { staleMs: 0 });
     sendPagedList(res, 'Alerts loaded', items, total, page, limit);
+  } catch (err) {
+    const code = err.statusCode || 500;
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
+aisoc2Controller.alertDetectors = async (req, res) => {
+  try {
+    const q = {
+      range: req.query.range,
+      module: req.query.module,
+      unreviewed: req.query.unreviewed,
+      entity: req.query.entity,
+      mitre: req.query.mitre,
+      mitreTechniques: req.query.mitreTechniques
+        ? String(req.query.mitreTechniques).split(',').map((s) => s.trim()).filter(Boolean)
+        : undefined,
+      kpiKey: req.query.kpiKey,
+      detector: req.query.detector,
+    };
+    const key = `alertDetectors:${q.range || ''}:${q.module || ''}:${q.unreviewed || ''}:${q.entity || ''}:${q.mitre || ''}:${(q.mitreTechniques || []).join(',')}:${q.kpiKey || ''}:${q.detector || ''}`;
+    const data = await cached(key, TTL.alerts, () => listAlertDetectors(q), { staleMs: 0 });
+    sendOk(res, 'Alert detectors loaded', data);
   } catch (err) {
     const code = err.statusCode || 500;
     res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
