@@ -41,7 +41,7 @@ async function finishAlertDetail(payload) {
   }
   return attachEvidenceChips(entityRisk ? { ...payload, entityRisk } : payload);
 }
-const { hostDetectionSummary, riskLevelFromScore } = require("./dashboard");
+const { hostDetectionSummary, hostsForIps, riskLevelFromScore } = require("./dashboard");
 const { FP_VERDICTS, ALLOWED_VERDICTS, muteDecision } = require("./mute");
 
 function processBasename(value) {
@@ -263,6 +263,7 @@ function drillSkipsFeatureActivity({
   severity,
   detector,
   mitre,
+  mitreTechniques,
   module,
   entity,
   kpiKey,
@@ -271,11 +272,20 @@ function drillSkipsFeatureActivity({
   const sevList = Array.isArray(severities)
     ? severities.map((s) => String(s).toLowerCase()).filter(Boolean)
     : [];
+  const techIds = Array.isArray(mitreTechniques)
+    ? mitreTechniques.map((x) => String(x || "").trim()).filter(Boolean)
+    : mitreTechniques
+      ? String(mitreTechniques)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
   return Boolean(
     sevList.length ||
       severity ||
       detector ||
       mitre ||
+      techIds.length ||
       module ||
       entity ||
       kpiKey
@@ -681,6 +691,7 @@ async function listAlerts({
     severity,
     detector,
     mitre,
+    mitreTechniques,
     module,
     entity,
     kpiKey,
@@ -751,7 +762,7 @@ async function listAlerts({
     // else fall through and let detections merge below
   }
 
-  const must = buildAlertMust({
+  const must = await buildAlertMustAsync({
     gte,
     since,
     module,
@@ -828,7 +839,7 @@ async function listAlertDetectors({
   kpiKey,
   detector,
 } = {}) {
-  const must = buildAlertMust({
+  const must = await buildAlertMustAsync({
     gte: rangeToGte(range),
     module,
     kpiKey,
@@ -847,6 +858,36 @@ async function listAlertDetectors({
     .map((b) => String(b.key || "").trim())
     .filter(Boolean)
     .sort();
+}
+
+/** Detections index filter for entity drill — IPs match linked hosts (same as Top Risky IPs panel). */
+async function entityValueMust({ gte, entity, entityType }) {
+  const ent = String(entity || "").trim();
+  if (!ent) return null;
+  if (entityType === "ip" || isIpLike(ent)) {
+    const timeQuery = { range: { "@timestamp": { gte, lte: "now" } } };
+    const hostMap = await hostsForIps(timeQuery, [ent]);
+    const hosts = hostMap.get(ent) || [];
+    const should = [term(df, "entity_value", ent)];
+    if (hosts.length) should.push(terms(df, "entity_value", hosts));
+    return { bool: { should, minimum_should_match: 1 } };
+  }
+  const base = ent.split(/[/\\]/).pop() || ent;
+  const should = [term(df, "entity_value", ent), term(df, "entity_value", base)];
+  const looksLikeProcess = /[/\\]/.test(ent) || /\.(exe|dll|bin|scr)$/i.test(String(base));
+  if (looksLikeProcess && String(base).length >= 4) {
+    const escaped = String(base).replace(/[?*\\]/g, "\\$&");
+    should.push({ wildcard: { [df("entity_value")]: `*${escaped}` } });
+  }
+  return { bool: { should, minimum_should_match: 1 } };
+}
+
+async function buildAlertMustAsync(params) {
+  const { entity, entityType, gte, ...rest } = params;
+  const must = buildAlertMust({ ...rest, gte, entity: undefined });
+  const entMust = await entityValueMust({ gte, entity, entityType });
+  if (entMust) must.push(entMust);
+  return must;
 }
 
 function buildAlertMust({
@@ -892,16 +933,6 @@ function buildAlertMust({
     if (!sevList.length && !severity) {
       must.push(terms(df, "severity", ["high", "critical"]));
     }
-  }
-  if (entity) {
-    const base = String(entity).split(/[/\\]/).pop() || entity;
-    const should = [term(df, "entity_value", entity), term(df, "entity_value", base)];
-    const looksLikeProcess = /[/\\]/.test(String(entity)) || /\.(exe|dll|bin|scr)$/i.test(String(base));
-    if (looksLikeProcess && String(base).length >= 4) {
-      const escaped = String(base).replace(/[?*\\]/g, "\\$&");
-      should.push({ wildcard: { [df("entity_value")]: `*${escaped}` } });
-    }
-    must.push({ bool: { should, minimum_should_match: 1 } });
   }
   if (detector) {
     const d = String(detector).trim();

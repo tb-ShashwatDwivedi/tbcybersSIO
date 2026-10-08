@@ -134,10 +134,12 @@ export function ReviewDrawer({
     if (mitreFilter) {
       setLoading(true);
       api
-        .alertsFiltered(range, {
-        mitre: mitreFilter,
-          limit: 80,
+        .alertsPage(range, {
+          mitre: mitreFilter,
+          page: 1,
+          limit: 100,
         })
+        .then(({ items }) => items)
         .then((rows) => {
         const mapped = rows.map(mapAlert);
         setFilteredAlerts(mapped);
@@ -154,10 +156,12 @@ export function ReviewDrawer({
     if (!alert?.id && entity && !isMitreId(entity)) {
       setLoading(true);
       api
-        .alertsFiltered(range, {
-        entity,
-          limit: 80,
+        .alertsPage(range, {
+          entity,
+          page: 1,
+          limit: 100,
         })
+        .then(({ items }) => items)
         .then((rows) => {
         const mapped = rows.map(mapAlert);
         setFilteredAlerts(mapped);
@@ -191,34 +195,45 @@ export function ReviewDrawer({
       .finally(() => setLoading(false));
   }, [open, range, activeId]);
 
+  const detailId = detail?.id || detail?.detection?.id;
+  const relatedMitreParent = detail?.howFired?.mitre?.split("·")[0]?.trim()?.split(".")[0];
+  const relatedEntity = detail?.detection?.entity_value;
+
   useEffect(() => {
-    if (!open || !detail) {
+    if (!open || !detailId) {
       setRelatedAlerts([]);
       return;
     }
-    const det = detail.detection || {};
-    const currentId = detail.id || det.id;
-    const technique = detail.howFired?.mitre?.split("·")[0]?.trim();
     const query = mitreFilter
-      ? { mitre: mitreFilter, limit: 20 }
-      : technique
-        ? { mitreTechniques: [technique.split(".")[0]], limit: 20 }
-        : det.entity_value
-          ? { entity: det.entity_value, limit: 20 }
+      ? { mitre: mitreFilter, page: 1, limit: 8 }
+      : relatedMitreParent
+        ? { mitreTechniques: [relatedMitreParent], page: 1, limit: 8 }
+        : relatedEntity
+          ? { entity: relatedEntity, page: 1, limit: 8 }
           : null;
     if (!query) {
       setRelatedAlerts([]);
       return;
     }
+    let cancelled = false;
     api
-      .alertsFiltered(range, query)
-      .then((rows) => {
+      .alertsPage(range, query)
+      .then(({ items }) => {
+        if (cancelled) return;
         setRelatedAlerts(
-          rows.map(mapAlert).filter((a) => a.id !== currentId).slice(0, 4),
+          (items || [])
+            .map(mapAlert)
+            .filter((a) => a.id !== detailId)
+            .slice(0, 4),
         );
       })
-      .catch(() => setRelatedAlerts([]));
-  }, [open, detail, mitreFilter, range]);
+      .catch(() => {
+        if (!cancelled) setRelatedAlerts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, range, mitreFilter, detailId, relatedMitreParent, relatedEntity]);
 
   const displayAlert = useMemo(() => alertFromDetail(detail), [detail]);
   if (!open) return null;

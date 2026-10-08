@@ -4,6 +4,7 @@ const { getHighAlertsHero } = require("./heroMetrics");
 const { listPeerGroups } = require("./peers");
 const { rangeToGte } = require("./modules");
 const { det: df, term, terms } = require("./fields");
+const { reviewableDetectionMustNot } = require("./alertFilters");
 
 const CARD_IDS = [
   "01",
@@ -127,6 +128,7 @@ async function countUnusualUserActivities(range) {
           term(df, "entity_type", "user"),
           terms(df, "severity", ["high", "critical"]),
         ],
+        must_not: reviewableDetectionMustNot(),
       },
     },
   });
@@ -293,6 +295,7 @@ function buildSecurityKpiCards(bundle) {
         title: "Risky users",
         subtitle: "Users with detections in window · ranked by entity-risk score",
         total: riskyUsers,
+        pageSize: 50,
         users: userRoster,
       },
     }),

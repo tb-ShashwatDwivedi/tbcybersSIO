@@ -284,30 +284,35 @@ export function severityDistribution(alerts) {
   for (const a of alerts) out[sev(a.severity)] += 1;
   return out;
 }
+function mapUnusualActivityRow(row) {
+  return {
+    time: fmtTime(row.time),
+    type: "behavior",
+    description: row.event || row.title || row.detector_name,
+    severity: sev(row.severity),
+    alertId: row.id,
+  };
+}
+
+/** Same scope as KPI card 11: behavior_analysis · user · high/critical (not incident timeline). */
 export function unusualTimeline(data, alerts) {
-  const fromAlerts = alerts
+  const panelRows = (data.panels?.unusualUserActivities || []).map(mapUnusualActivityRow);
+  if (panelRows.length) return panelRows;
+  return alerts
     .filter(
       (a) =>
-        /behavior/i.test(a.module || "") &&
+        a.module === "behavior_analysis" &&
         String(a.entity_type || "").toLowerCase() === "user" &&
-        /high|critical/i.test(String(a.severity || ""))
+        (a.severity === "high" || a.severity === "critical")
     )
     .slice(0, 8)
     .map((a) => ({
-    time: fmtTime(a.time),
-    type: /peer/i.test(a.module) ? "peer" : "behavior",
-    description: a.title || a.summary?.slice(0, 80) || a.detector_name,
-    severity: sev(a.severity),
-    alertId: a.id
-  }));
-  if (fromAlerts.length) return fromAlerts;
-  return data.panels.timeline.slice(0, 8).map(ev => ({
-    time: fmtTime(ev.time),
-    type: ev.module?.includes("peer") ? "peer" : ev.module?.includes("rarity") ? "rarity" : "behavior",
-    description: ev.event,
-    severity: sev(ev.severity),
-    alertId: ev.id
-  }));
+      time: fmtTime(a.time),
+      type: "behavior",
+      description: a.title || a.summary?.slice(0, 80) || a.detector_name,
+      severity: sev(a.severity),
+      alertId: a.id,
+    }));
 }
 function detectorSamples(alerts, match, limit = 5) {
   return alerts.filter(a => match.test(a.detector_name || "") || match.test(a.module || "")).slice(0, limit).map(a => ({
@@ -465,6 +470,7 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
     openIncidents: data.header.activeIncidents || 0,
     closedIncidents: data.header.closedIncidents ?? 0,
     unusualActivityTimeline: unusualTimeline(data, liveList),
+    unusualUserActivityTotal: data.panels?.unusualUserActivityTotal ?? null,
     rareEventTimeline,
     peerGroups: mapPeerGroups(peerGroups),
     totalAlerts: data.header.openAlerts,

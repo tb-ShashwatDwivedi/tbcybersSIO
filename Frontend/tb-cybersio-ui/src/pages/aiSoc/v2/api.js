@@ -167,6 +167,25 @@ export const api = {
       range,
       ...(opts.fresh ? { fresh: '1' } : {}),
     }),
+  /** Paginated risky-users roster (KPI card 03 drill-down). */
+  riskyUsersPage: async (range, opts = {}) => {
+    const page = opts.page ?? 1;
+    const limit = opts.limit ?? 50;
+    const body = await getV2('/api/dashboard/risky-users', {
+      range,
+      page: String(page),
+      limit: String(limit),
+      fresh: '1',
+    });
+    const items = Array.isArray(body?.data) ? body.data : [];
+    const pagination = body?.pagination || {
+      page,
+      limit,
+      total: items.length,
+      totalPages: 1,
+    };
+    return { items, pagination };
+  },
   incidentsPage: async (range, opts = {}) => {
     const page = opts.page ?? 1;
     const limit = opts.limit ?? 100;

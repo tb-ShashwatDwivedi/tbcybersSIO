@@ -4,6 +4,7 @@ const { cached, invalidate } = require('../Service/aisoc2/cache');
 const {
   getDashboard,
   getDashboardKpisList,
+  getRiskyUsersRoster,
   loadKpiContext,
   buildDashboardKpis,
 } = require('../Service/aisoc2/dashboard');
@@ -325,6 +326,22 @@ aisoc2Controller.securityKpiCard = async (req, res) => {
   } catch (err) {
     const code = err.statusCode || 500;
     if (code >= 500) console.error('dashboard/security-kpi card', err);
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
+aisoc2Controller.riskyUsers = async (req, res) => {
+  try {
+    const range = dashboardRange(req);
+    const { page, limit } = parsePagination(req.query);
+    if (String(req.query.fresh || '') === '1') invalidate(`risky-users:${range}`);
+    const ttl = dashboardTtl(range);
+    const key = `risky-users:${range}:${page}:${limit}`;
+    const data = await cached(key, ttl, () => getRiskyUsersRoster(range, { page, limit }), { staleMs: 0 });
+    sendPagedList(res, 'Risky users loaded', data.users, data.total, data.page, data.limit);
+  } catch (err) {
+    const code = err.statusCode || 500;
+    if (code >= 500) console.error('dashboard/risky-users', err);
     res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
   }
 };

@@ -29,6 +29,7 @@ export function DetailPanels({
     alertTrendData,
     alertTrendLabels,
     unusualActivityTimeline,
+    unusualUserActivityTotal,
     rareEventTimeline,
     openIncidentPct,
     openIncidents,
@@ -350,7 +351,7 @@ export function DetailPanels({
                       {t.name}
                     </span>
                     <span className="text-xs theme-text-secondary tabular-nums">
-                      {t.count} · {t.techniqueCount} tech
+                      {t.count}
                     </span>
                   </div>
                   <div className="h-2 v2-fill-subtle rounded-full overflow-hidden">
@@ -369,13 +370,18 @@ export function DetailPanels({
       </div>
       <div className="ai-soc-v2-split-grid">
         <div className={cardClass}>
-          <h3 className={cardTitle}>
-            <span className={`${barClass} bg-violet-500`} />
-            Unusual User Activities
+          <h3 className={`${cardTitle} flex items-center justify-between gap-2`}>
+            <span className="flex items-center min-w-0">
+              <span className={`${barClass} bg-violet-500`} />
+              Unusual User Activities
+            </span>
+            {unusualUserActivityTotal != null && (
+              <span className="text-xs font-normal theme-text-secondary tabular-nums shrink-0">
+                {unusualUserActivityTotal} in window
+              </span>
+            )}
           </h3>
-          <div className="relative">
-            {/* Center line on dot column: time w-12 + gap-3 + half of w-2 */}
-            <div className="pointer-events-none absolute left-[calc(3rem+0.75rem+0.25rem)] top-1 bottom-1 w-px -translate-x-1/2 v2-fill-muted" />
+          <div>
             <div className={`${listScroll} space-y-3`}>
               {unusualActivityTimeline.length === 0 && (
                 <p className="text-xs theme-text-secondary px-3">
@@ -425,8 +431,7 @@ export function DetailPanels({
             <span className={`${barClass} bg-rose-500`} />
             High-Risk Rare Events
           </h3>
-          <div className="relative">
-            <div className="pointer-events-none absolute left-[calc(3rem+0.75rem+0.25rem)] top-1 bottom-1 w-px -translate-x-1/2 v2-fill-muted" />
+          <div>
             <div className={`${listScroll} space-y-3`}>
               {rareEventTimeline.length === 0 && (
                 <p className="text-xs theme-text-secondary px-3">

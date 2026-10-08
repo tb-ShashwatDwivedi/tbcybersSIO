@@ -14,6 +14,7 @@ aisoc2Router.get('/api/dashboard/kpis', aisoc2Controller.dashboardKpis);
 aisoc2Router.get('/api/dashboard/panels', aisoc2Controller.dashboardPanels);
 aisoc2Router.get('/api/dashboard/security-kpis/:cardId', aisoc2Controller.securityKpiCard);
 aisoc2Router.get('/api/dashboard/security-kpis', aisoc2Controller.securityKpis);
+aisoc2Router.get('/api/dashboard/risky-users', aisoc2Controller.riskyUsers);
 aisoc2Router.get('/api/dashboard', aisoc2Controller.dashboard);
 aisoc2Router.get('/api/dashboard/hero/critical-alerts', aisoc2Controller.heroCriticalAlerts);
 aisoc2Router.get('/api/alerts', aisoc2Controller.alerts);
