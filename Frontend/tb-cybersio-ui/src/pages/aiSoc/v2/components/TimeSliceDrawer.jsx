@@ -29,29 +29,29 @@ function mergeAlerts(prev, rows) {
   return [...byId.values()];
 }
 
+/** Combined picks are "+"-joined keys, e.g. "critical+high" (from a crit+high KPI drill). */
 function severityQueryFields(severity) {
+  const parts = String(severity).split("+");
+  if (parts.length > 1) {
+    return {
+      severities: parts.includes("low") ? [...new Set([...parts, ...lowSeverityLevels])] : parts,
+    };
+  }
   if (severity === "low") return { severities: lowSeverityLevels };
   return { severity };
 }
 
 function severitiesKey(sevs) {
-  return sevs.map((s) => String(s).toLowerCase()).sort().join("+");
+  const normalized = sevs.map((s) => String(s).toLowerCase());
+  return severityRank.filter((s) => normalized.includes(s)).join("+") || normalized.join("+");
 }
 
 function labelForSeverityValue(value) {
   if (value === "all") return "All Severities";
-  return severityLabels[value] || value;
-}
-
-function defaultSeverityFromList(sevs, counts) {
-  const normalized = sevs.map((s) => String(s).toLowerCase());
-  if (counts) {
-    const withData = severityRank.find(
-      (s) => normalized.includes(s) && (Number(counts[s]) || 0) > 0,
-    );
-    if (withData) return withData;
-  }
-  return severityRank.find((s) => normalized.includes(s)) || normalized[0] || "all";
+  return String(value)
+    .split("+")
+    .map((s) => severityLabels[s] || s)
+    .join(" + ");
 }
 
 /**
@@ -96,10 +96,14 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
 
 function initialUiSeverity(filter) {
   if (filter?.severity) return String(filter.severity).toLowerCase();
-  if (filter?.severities?.length) {
-    return defaultSeverityFromList(filter.severities, filter.severityCounts);
-  }
+  if (filter?.severities?.length) return severitiesKey(filter.severities);
   return "all";
+}
+
+function severityOptionsFor(filter) {
+  if (!(filter?.severities?.length > 1)) return severityOptions;
+  const key = severitiesKey(filter.severities);
+  return [severityOptions[0], [key, labelForSeverityValue(key)], ...severityOptions.slice(1)];
 }
 
 export function TimeSliceDrawer({
@@ -127,13 +131,11 @@ export function TimeSliceDrawer({
   const pageRef = useRef(0);
   const hasMoreRef = useRef(true);
   const loadingRef = useRef(false);
-  const severityAutoAdjustedRef = useRef(false);
 
   const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
 
   useEffect(() => {
     if (!open) return;
-    severityAutoAdjustedRef.current = false;
     setUiSeverity(initialUiSeverity(filter));
     setRelaxDrillSeverity(false);
     setUiDetector("all");
@@ -248,18 +250,7 @@ export function TimeSliceDrawer({
     }
   }, [loadAlertsPage]);
 
-  useEffect(() => {
-    if (!open || loading || !serverReady || severityAutoAdjustedRef.current) return;
-    if (uiSeverity !== "critical") return;
-    const normalized = (filter?.severities || []).map((s) => String(s).toLowerCase());
-    if (!normalized.includes("high")) return;
-    if (osTotal !== 0) return;
-    severityAutoAdjustedRef.current = true;
-    setUiSeverity("high");
-  }, [open, loading, serverReady, uiSeverity, osTotal, filter]);
-
   const onSeverityChange = useCallback((v) => {
-    severityAutoAdjustedRef.current = true;
     setUiSeverity(v);
     setRelaxDrillSeverity(v === "all");
   }, []);
@@ -344,7 +335,7 @@ export function TimeSliceDrawer({
             <FilterSelect
               value={uiSeverity}
               onChange={onSeverityChange}
-              options={severityOptions}
+              options={severityOptionsFor(filter)}
             />
             <FilterSelect
               value={uiDetector}
@@ -415,11 +406,11 @@ function FilterChip({ label }) {
 
 function FilterSelect({ value, onChange, options, wide }) {
   return (
-    <div className={`relative ${wide ? "max-w-[200px]" : ""}`}>
+    <div className={`relative ${wide ? "max-w-[200px]" : "min-w-[140px]"}`}>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="appearance-none theme-bg-tertiary theme-text-primary text-xs font-medium px-3 py-2 pr-8 rounded-md border theme-border-primary cursor-pointer hover:theme-border-secondary transition-colors focus:outline-none w-full"
+        className="appearance-none theme-bg-tertiary theme-text-primary text-xs font-medium pl-3 pr-9 py-2 rounded-md border theme-border-primary cursor-pointer hover:theme-border-secondary transition-colors focus:outline-none w-full truncate"
       >
         {options.map(([v, label]) => (
           <option key={v} value={v}>
@@ -427,7 +418,7 @@ function FilterSelect({ value, onChange, options, wide }) {
           </option>
         ))}
       </select>
-      <ChevronDown className="w-3 h-3 theme-text-secondary absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <ChevronDown className="w-3.5 h-3.5 theme-text-secondary absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
     </div>
   );
 }

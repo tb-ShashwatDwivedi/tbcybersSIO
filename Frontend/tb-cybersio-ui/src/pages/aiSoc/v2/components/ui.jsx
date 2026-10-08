@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { ChevronLeft, X } from "lucide-react";
+
+/** Description of the KPI that opened the top drawer; DrawerTitleBar renders it under the title. */
+export const DrawerInfoContext = createContext("");
 
 export const severityConfig = {
   critical: {
@@ -97,36 +100,40 @@ export function formatClock(d) {
 
 /** Sticky drawer title row with optional Back for nested drill-down. */
 export function DrawerTitleBar({ title, onClose, onBack }) {
+  const info = useContext(DrawerInfoContext);
   return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-1 min-w-0">
-        {onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="p-1 rounded-md hover:theme-bg-tertiary shrink-0"
-            aria-label="Back"
-            title="Back"
-          >
-            <ChevronLeft className="w-4 h-4 theme-text-secondary" />
-          </button>
-        ) : null}
-        {typeof title === "string" ? (
-          <h2 className="text-sm font-semibold theme-text-primary truncate">
-            {title}
-          </h2>
-        ) : (
-          title
-        )}
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 min-w-0">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="p-1 rounded-md hover:theme-bg-tertiary shrink-0"
+              aria-label="Back"
+              title="Back"
+            >
+              <ChevronLeft className="w-4 h-4 theme-text-secondary" />
+            </button>
+          ) : null}
+          {typeof title === "string" ? (
+            <h2 className="text-sm font-semibold theme-text-primary truncate">
+              {title}
+            </h2>
+          ) : (
+            title
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 rounded-md hover:theme-bg-tertiary shrink-0"
+          aria-label="Close"
+        >
+          <X className="w-4 h-4 theme-text-secondary" />
+        </button>
       </div>
-      <button
-        type="button"
-        onClick={onClose}
-        className="p-1 rounded-md hover:theme-bg-tertiary shrink-0"
-        aria-label="Close"
-      >
-        <X className="w-4 h-4 theme-text-secondary" />
-      </button>
+      {info ? <p className="text-[11px] theme-text-tertiary leading-snug mt-1">{info}</p> : null}
     </div>
   );
 }

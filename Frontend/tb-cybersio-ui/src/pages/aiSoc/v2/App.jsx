@@ -6,6 +6,7 @@ import { KPIGrid } from './components/KPICard';
 import { DetailPanels } from './components/DetailPanels';
 import { ReviewDrawer } from './components/ReviewDrawer';
 import { TimeSliceDrawer } from './components/TimeSliceDrawer';
+import { DrawerInfoContext } from './components/ui';
 import {
   BaselineDrawer,
   PeerGroupDrawer,
@@ -30,6 +31,7 @@ import {
   buildAiSummary,
   filterSecurityKpis,
   heroStats,
+  drawerDescription,
   isHiddenAlertModule,
   mapVulnSummaryToKpi,
 } from './adapter';
@@ -79,9 +81,7 @@ export default function App() {
         .filter((a) => !isHiddenAlertModule(a.module, a.detector_name))
         .map(mapAlert);
       setAlerts(mapped);
-      const windowLive = liveFeed
-        .filter((a) => !isHiddenAlertModule(a.module, a.detector_name))
-        .map(mapAlert);
+      const windowLive = liveFeed.map(mapAlert);
       setRecentAlerts(recentStripFromWindow(windowLive));
       setError(null);
       setLastUpdated(formatTime(new Date()));
@@ -198,7 +198,7 @@ export default function App() {
 
   /** Silent refresh — interval from config.json `AISOC_NGSIEM_Refresh_Time` (ms). */
   usePolling(
-    () => refreshDashboard({ silent: true }),
+    () => (drawerStack.length ? undefined : refreshDashboard({ silent: true })),
     [timeRange, refreshDashboard],
     refreshMs,
   );
@@ -260,7 +260,8 @@ export default function App() {
     ];
   }, [securityKpis, vulnKpi]);
   const pushDrawer = useCallback((entry) => {
-    setDrawerStack((stack) => [...stack, entry]);
+    const withInfo = { ...entry, description: entry.description || drawerDescription(entry) };
+    setDrawerStack((stack) => [...stack, withInfo]);
   }, []);
   const goBack = useCallback(() => {
     setDrawerStack((stack) => (stack.length <= 1 ? [] : stack.slice(0, -1)));
@@ -268,6 +269,12 @@ export default function App() {
   const closeDrawer = useCallback(() => {
     setDrawerStack([]);
   }, []);
+  const hadDrawerRef = useRef(false);
+  useEffect(() => {
+    const open = drawerStack.length > 0;
+    if (hadDrawerRef.current && !open) refreshDashboard({ silent: true });
+    hadDrawerRef.current = open;
+  }, [drawerStack.length, refreshDashboard]);
   const top = drawerStack[drawerStack.length - 1] ?? null;
   const canGoBack = drawerStack.length > 1;
   const drawerBack = canGoBack ? goBack : undefined;
@@ -283,39 +290,26 @@ export default function App() {
       reviewEntityType: undefined,
     });
   }, [pushDrawer]);
-  const enrichTimeSliceFilter = useCallback(
-    (filter, severityCounts) => {
-      if (!filter?.severities?.length) return filter;
-      const counts =
-        severityCounts ??
-        (panelData?.severityDistribution
-          ? {
-              critical: panelData.severityDistribution.critical,
-              high: panelData.severityDistribution.high,
-              medium: panelData.severityDistribution.medium,
-              low: panelData.severityDistribution.low,
-            }
-          : null);
-      return counts ? { ...filter, severityCounts: counts } : filter;
-    },
-    [panelData],
-  );
   const openTimeSlice = useCallback(
-    (title, subtitle, filter, severityCounts) => {
+    (title, subtitle, filter, extra) => {
       pushDrawer({
         type: 'time-slice',
         timeSliceTitle: title,
         timeSliceSubtitle: subtitle,
-        timeSliceFilter: enrichTimeSliceFilter(filter, severityCounts),
+        timeSliceFilter: filter,
+        ...extra,
       });
     },
-    [pushDrawer, enrichTimeSliceFilter],
+    [pushDrawer],
   );
   const openReviewForKpi = useCallback(
     (kpi) => {
       const drill = kpi.drillDown;
+      const info = { description: kpi.description || '' };
+      const pushKpiDrawer = (entry) => pushDrawer({ ...entry, ...info });
+      const openKpiSlice = (title, subtitle, filter) => openTimeSlice(title, subtitle, filter, info);
       if (drill?.type === 'users') {
-        pushDrawer({
+        pushKpiDrawer({
           type: 'entities',
           entityDrawer: {
             kind: 'user',
@@ -328,7 +322,7 @@ export default function App() {
         return;
       }
       if (drill?.type === 'hosts') {
-        pushDrawer({
+        pushKpiDrawer({
           type: 'entities',
           entityDrawer: {
             kind: 'host',
@@ -341,7 +335,7 @@ export default function App() {
         return;
       }
       if (drill?.type === 'ips') {
-        pushDrawer({
+        pushKpiDrawer({
           type: 'entities',
           entityDrawer: {
             kind: 'ip',
@@ -354,7 +348,7 @@ export default function App() {
         return;
       }
       if (drill?.type === 'incidents') {
-        pushDrawer({
+        pushKpiDrawer({
           type: 'incidents',
           incidentsDrawer: {
             title: drill.title || kpi.title,
@@ -365,7 +359,7 @@ export default function App() {
         return;
       }
       if (drill?.type === 'mitre-techniques') {
-        pushDrawer({
+        pushKpiDrawer({
           type: 'mitre-pick',
           mitrePickDrawer: {
             cardId: kpi.id || '06',
@@ -376,7 +370,7 @@ export default function App() {
         return;
       }
       if (drill?.type === 'mitre-tactics') {
-        pushDrawer({
+        pushKpiDrawer({
           type: 'mitre-pick',
           mitrePickDrawer: {
             cardId: kpi.id || '07',
@@ -387,7 +381,7 @@ export default function App() {
         return;
       }
       if (drill?.type === 'vuln-scanners') {
-        pushDrawer({
+        pushKpiDrawer({
           type: 'vuln-summary',
           vulnDrawer: {
             title: drill.title,
@@ -397,24 +391,20 @@ export default function App() {
         return;
       }
       if (drill?.type === 'alerts') {
-        const counts =
-          kpi.meta?.critical != null
-            ? kpi.meta
-            : panelData?.severityDistribution;
-        openTimeSlice(drill.title || kpi.title, drill.subtitle, drill.filter || {}, counts);
+        openKpiSlice(drill.title || kpi.title, drill.subtitle, drill.filter || {});
         return;
       }
       if (kpi.module) {
-        openTimeSlice(kpi.title, `Module: ${kpi.module.replace(/_/g, ' ')}`, {
+        openKpiSlice(kpi.title, `Module: ${kpi.module.replace(/_/g, ' ')}`, {
           module: kpi.module,
           kpiKey: kpi.kpiKey,
           mitre: kpi.mitre,
         });
         return;
       }
-      openTimeSlice(kpi.title, kpi.timeSliceSubtitle, kpi.timeSliceFilter);
+      openKpiSlice(kpi.title, kpi.timeSliceSubtitle, kpi.timeSliceFilter);
     },
-    [openTimeSlice, pushDrawer, panelData],
+    [openTimeSlice, pushDrawer],
   );
   const openReviewForUser = useCallback((user) => {
     if (!user?.name) return;
@@ -458,10 +448,11 @@ export default function App() {
   const handleMitreClick = useCallback((target) => {
     if (target && typeof target === 'object' && target.name) {
       const nTech = (target.techniqueIds || []).length;
+      const techs = `${nTech} technique${nTech === 1 ? '' : 's'}`;
       const sub =
         target.count != null
-          ? `${target.count} detection(s) · ${nTech} technique(s) in this tactic`
-          : `${nTech} technique(s)`;
+          ? `${target.count} detection${target.count === 1 ? '' : 's'} · ${techs} in this tactic`
+          : techs;
       openTimeSlice(`MITRE ${target.name}`, sub, {
         mitre: target.name,
         mitreTechniques: target.techniqueIds,
@@ -577,6 +568,8 @@ export default function App() {
         ) : null}
       </main>
 
+      <DrawerInfoContext.Provider value={top?.description || ''}>
+
       <ReviewDrawer
         open={top?.type === 'review'}
         range={timeRange}
@@ -683,6 +676,7 @@ export default function App() {
           handleMitreClick(pick);
         }}
       />
+      </DrawerInfoContext.Provider>
     </div>
   );
 }

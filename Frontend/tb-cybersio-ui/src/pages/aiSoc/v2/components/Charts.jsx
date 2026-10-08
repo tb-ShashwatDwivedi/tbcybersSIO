@@ -1,4 +1,196 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+  ResponsiveContainer,
+} from "recharts";
+
+const compactFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+export const compactNumber = (n) => compactFmt.format(Number(n) || 0);
+
+/** Spike = ≥5× the median non-zero bucket (and ≥10); log scale auto-on when peak ≥20× median. */
+export function trendStats(data) {
+  const vals = (data || []).map((v) => Number(v) || 0);
+  const total = vals.reduce((s, v) => s + v, 0);
+  const max = vals.length ? Math.max(...vals) : 0;
+  const peakIdx = vals.indexOf(max);
+  const nonZero = vals.filter((v) => v > 0).sort((a, b) => a - b);
+  const median = nonZero.length ? nonZero[Math.floor(nonZero.length / 2)] : 0;
+  const spikeThreshold = Math.max(10, median * 5);
+  return {
+    total,
+    max,
+    peakIdx,
+    avg: vals.length ? total / vals.length : 0,
+    median,
+    zeroCount: vals.length - nonZero.length,
+    spikeThreshold,
+    skewed: median > 0 && max >= median * 20,
+  };
+}
+
+function TrendTooltip({ active, payload, stats }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  const pct = stats.total > 0 ? ((p.value / stats.total) * 100).toFixed(1) : "0";
+  return (
+    <div className="rounded-lg border theme-border-primary theme-bg-secondary px-3 py-2 text-xs shadow-lg">
+      <div className="theme-text-secondary mb-0.5">{p.label}</div>
+      <div className="theme-text-primary font-semibold tabular-nums">
+        {p.value === 0 ? "No alerts" : `${p.value.toLocaleString("en-IN")} alerts`}
+      </div>
+      {p.value > 0 && <div className="theme-text-tertiary tabular-nums">{pct}% of window</div>}
+      {p.spike && (
+        <div className="text-red-400 font-medium mt-0.5">
+          Spike · {stats.median > 0 ? `${Math.round(p.value / stats.median)}× typical` : "unusually high"}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8", bucketLabel = "bucket" }) {
+  const stats = useMemo(() => trendStats(data), [data]);
+  const [scaleChoice, setScaleChoice] = useState(null);
+  const useLog = (scaleChoice ?? (stats.skewed ? "log" : "linear")) === "log";
+  const toY = (v) => (useLog ? Math.log10(v + 1) : v);
+  const rows = (data || []).map((raw, i) => {
+    const value = Number(raw) || 0;
+    return { label: labels?.[i] ?? String(i), value, y: toY(value), spike: value >= stats.spikeThreshold };
+  });
+  const logTicks = [0];
+  for (let t = 10; ; t *= 10) {
+    logTicks.push(Math.log10(t + 1));
+    if (t >= stats.max) break;
+  }
+  const fromY = (y) => (useLog ? Math.round(10 ** y - 1) : y);
+
+  const renderDot = ({ cx, cy, payload, index }) => {
+    if (cx == null || cy == null) return null;
+    if (payload.value === 0) {
+      return <circle key={index} cx={cx} cy={cy} r={2.5} fill="none" stroke="#64748b" strokeWidth={1.5} />;
+    }
+    if (payload.spike) {
+      return (
+        <g key={index}>
+          <circle cx={cx} cy={cy} r={8} fill="rgba(239,68,68,0.2)" />
+          <circle cx={cx} cy={cy} r={4} fill="#ef4444" stroke="#fff" strokeWidth={1.5} />
+        </g>
+      );
+    }
+    return <circle key={index} cx={cx} cy={cy} r={3} fill={color} stroke="rgba(15,23,42,0.8)" strokeWidth={1.5} />;
+  };
+
+  const peakLabel = rows[stats.peakIdx]?.label;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-[11px] theme-text-secondary">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+          <span>
+            Total <strong className="theme-text-primary">{stats.total.toLocaleString("en-IN")}</strong>
+          </span>
+          {stats.max > 0 && (
+            <span>
+              Peak <strong className="theme-text-primary">{compactNumber(stats.max)}</strong> on {peakLabel}
+            </span>
+          )}
+          <span>
+            Avg/{bucketLabel} <strong className="theme-text-primary">{compactNumber(Math.round(stats.avg))}</strong>
+          </span>
+          {stats.zeroCount > 0 && (
+            <span>
+              {stats.zeroCount} empty {bucketLabel}
+              {stats.zeroCount === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+        <div className="inline-flex rounded-md border theme-border-primary overflow-hidden" role="group" aria-label="Y-axis scale">
+          {["linear", "log"].map((s) => {
+            const on = (s === "log") === useLog;
+            return (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={on}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setScaleChoice(s);
+                }}
+                className={`px-2 py-0.5 text-[10px] font-medium capitalize transition-colors ${
+                  on ? "bg-sky-500/20 text-sky-400" : "theme-text-secondary hover:theme-bg-tertiary"
+                }`}
+              >
+                {s}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <ResponsiveContainer width="100%" height={height}>
+        <AreaChart data={rows} margin={{ top: 12, right: 12, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id="alertTrendFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity={0.35} />
+              <stop offset="100%" stopColor={color} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.15)" />
+          <XAxis
+            dataKey="label"
+            tick={{ fontSize: 10, fill: "#64748b" }}
+            tickLine={false}
+            axisLine={false}
+            interval="preserveStartEnd"
+            minTickGap={16}
+          />
+          <YAxis
+            width={44}
+            tick={{ fontSize: 10, fill: "#64748b" }}
+            tickLine={false}
+            axisLine={false}
+            ticks={useLog ? logTicks : undefined}
+            domain={useLog ? [0, logTicks[logTicks.length - 1]] : [0, "auto"]}
+            tickFormatter={(y) => compactNumber(fromY(y))}
+            allowDecimals={false}
+          />
+          <Tooltip
+            content={<TrendTooltip stats={stats} />}
+            cursor={{ stroke: "rgba(148,163,184,0.4)", strokeDasharray: "3 3" }}
+          />
+          {stats.avg > 0 && (
+            <ReferenceLine
+              y={toY(stats.avg)}
+              stroke="#94a3b8"
+              strokeDasharray="4 4"
+              label={{ value: `avg ${compactNumber(Math.round(stats.avg))}`, position: "insideTopRight", fontSize: 10, fill: "#94a3b8" }}
+            />
+          )}
+          <Area
+            type="monotone"
+            dataKey="y"
+            stroke={color}
+            strokeWidth={2}
+            fill="url(#alertTrendFill)"
+            dot={renderDot}
+            activeDot={{ r: 6, stroke: "#fff", strokeWidth: 2, fill: color }}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+      {useLog && (
+        <p className="text-[10px] theme-text-tertiary mt-1">
+          Log scale: low-volume {bucketLabel}s stay visible next to spikes. Hover a point for the exact count.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Sparkline({
   data,
   width = 80,

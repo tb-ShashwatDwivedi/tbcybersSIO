@@ -250,7 +250,7 @@ function buildSecurityKpiCards(bundle) {
 
   return [
     card(1, "High Severity Alerts", {
-      description: "Unreviewed high-severity detections in the selected time window. Trend compares with the previous window.",
+      description: "High-severity detections in the selected window that no analyst has reviewed yet.",
       value: highOpen,
       unit: "alerts",
       ...t1,
@@ -262,7 +262,7 @@ function buildSecurityKpiCards(bundle) {
         alertFilter(
           { severity: "high", unreviewed: true },
           "High Alerts",
-          "High severity · unreviewed · tbsiem-detections-v8"
+          "High severity · unreviewed"
         ),
     }),
     card(2, "Open vs Closed Incidents", {
@@ -284,7 +284,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(3, "Risky Users", {
-      description: "Distinct user accounts with at least one detection in the window. Open to see them ranked by entity-risk score.",
+      description: "User accounts with at least one detection in the selected window, ranked by entity-risk score.",
       value: riskyUsers,
       unit: "users",
       ...kpiTrend(riskyUsers, alertSparkUse.slice(-10), header.alertsTrendPercent),
@@ -300,7 +300,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(4, "Risky Assets (Hosts)", {
-      description: "Hosts with detections in the window and a risk score above 0, ranked by entity-risk score (top 10).",
+      description: "Hosts with detections in the selected window and a risk score above 0, ranked by entity-risk score (top 10).",
       value: riskyHosts,
       unit: "hosts",
       ...kpiTrend(riskyHosts, alertSparkUse.slice(-10), header.alertsTrendPercent),
@@ -334,7 +334,7 @@ function buildSecurityKpiCards(bundle) {
     }),
     */
     card(6, "MITRE ATT&CK Techniques", {
-      description: "Detections in the window tagged with a MITRE ATT&CK technique (each detection counted once). Shows distinct techniques and the top 3.",
+      description: "Detections in the selected window tagged with a MITRE ATT&CK technique, grouped by technique. Each detection is counted once.",
       value: mitreTaggedTotal,
       displayValue: String(mitreTaggedTotal),
       unit: "tagged alerts",
@@ -346,12 +346,12 @@ function buildSecurityKpiCards(bundle) {
       drillDown: {
         type: "mitre-techniques",
         title: "MITRE ATT&CK techniques",
-        subtitle: `${mitreTechAll.length} technique(s) · counts match alert drill-down`,
+        subtitle: `${mitreTechAll.length} technique${mitreTechAll.length === 1 ? "" : "s"} in window`,
         techniques: mitreTechAll,
       },
     }),
     card(7, "Top MITRE Tactics", {
-      description: "The same MITRE-tagged detections grouped by ATT&CK tactic (the attacker's goal). Shows distinct tactics and the top 3.",
+      description: "Detections in the selected window tagged with MITRE ATT&CK, grouped by tactic (the attacker's goal). Each detection is counted once.",
       value: mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0),
       displayValue: String(mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0)),
       unit: "tagged alerts",
@@ -363,12 +363,12 @@ function buildSecurityKpiCards(bundle) {
       drillDown: {
         type: "mitre-tactics",
         title: "MITRE tactics",
-        subtitle: `${mitreTac.length} tactic(s) · counts match alert drill-down`,
+        subtitle: `${mitreTac.length} tactic${mitreTac.length === 1 ? "" : "s"} in window`,
         tactics: mitreTac,
       },
     }),
     card(8, "Alert Severity Distribution", {
-      description: "Detections in the window rated critical or high severity. Bars show the critical vs high split.",
+      description: "Detections in the selected window rated critical or high severity.",
       value: critHigh,
       displayValue: String(critHigh),
       unit: "crit+high",
@@ -384,7 +384,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(9, "Security Alert Trend", {
-      description: "Total detections in the selected window. The line shows detection volume over time.",
+      description: "All detections in the selected window.",
       value: header.openAlerts ?? 0,
       unit: "alerts",
       ...tAlerts,
@@ -418,7 +418,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(11, "Unusual User Activities", {
-      description: "High or critical behavior-analysis detections on user accounts, such as logins at unusual times or abnormal volumes.",
+      description: "High or critical behavior-analysis detections on user accounts in the selected window, such as logins at unusual times or abnormal volumes.",
       value: unusualN,
       unit: "high-risk",
       ...tUnusual,
@@ -431,7 +431,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(12, "Top Risky IPs", {
-      description: "Source IPs with detections in the window and an elevated risk score (top 10).",
+      description: "Source IPs with detections in the selected window, ranked by risk score (top 10).",
       value: ipRoster.length,
       unit: "IPs",
       ...tIps,
@@ -446,7 +446,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(13, "High-Risk Rare Events", {
-      description: "Critical or high severity detections from event-rarity analysis: activity rarely or never seen before for that entity.",
+      description: "Critical or high severity event-rarity detections in the selected window: activity rarely or never seen before for that entity.",
       value: rareN,
       unit: "rare events",
       ...tRare,
@@ -460,7 +460,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(14, "Brute-Force Attacks", {
-      description: "Detections mapped to MITRE T1110 (Brute Force): repeated failed logins, often followed by a success.",
+      description: "Detections in the selected window mapped to MITRE T1110 (Brute Force): repeated failed logins, often followed by a success.",
       value: bruteN,
       unit: "T1110",
       ...tBrute,
@@ -474,7 +474,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(15, "Privilege Escalation", {
-      description: "Detections mapped to MITRE T1548 or from privilege-abuse detectors: unusual use of elevated privileges.",
+      description: "Detections in the selected window mapped to MITRE T1548 or raised by privilege-abuse detectors: unusual use of elevated privileges.",
       value: privN,
       unit: "T1548",
       ...tPriv,

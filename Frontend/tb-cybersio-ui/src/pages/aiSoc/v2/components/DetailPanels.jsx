@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { Donut, SeverityBars, LineChart } from "./Charts";
+import { Donut, SeverityBars, AlertTrendChart } from "./Charts";
 import { severityConfig, SeverityBadge } from "./ui";
 const cardClass =
   "min-w-0 rounded-xl border theme-border-primary theme-bg-primary p-5 hover:theme-border-secondary transition-colors";
@@ -34,8 +34,6 @@ export function DetailPanels({
     openIncidentPct,
     openIncidents,
     closedIncidents,
-    totalAlerts,
-    alertTrendMax,
     bruteForceSamples,
     privilegeSamples,
     rangeLabel,
@@ -133,35 +131,25 @@ export function DetailPanels({
       </div>
       <div className="ai-soc-v2-split-grid">
         <div className={cardClass}>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 mb-4">
-            <h3 className={cardTitle}>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 mb-2">
+            <h3 className={cardTitle.replace("mb-4", "mb-0")}>
               <span className={`${barClass} bg-sky-500`} />
               Security Alert Trend
             </h3>
             <span className="text-xs theme-text-secondary">
-              {totalAlerts} alerts · {rangeLabel} window
+              {rangeLabel} window · {isMultiDay ? "daily (IST)" : "hourly (IST)"}
             </span>
           </div>
           <div
             onClick={() => onTimeSliceClick("Alert Trend")}
             className="cursor-pointer"
           >
-            <LineChart
+            <AlertTrendChart
               data={alertTrendData}
-              height={180}
-              color="#38bdf8"
               labels={trendLabels}
-              yLabels={[
-                0,
-                Math.round(alertTrendMax * 0.25),
-                Math.round(alertTrendMax * 0.5),
-                Math.round(alertTrendMax * 0.75),
-                alertTrendMax,
-              ]}
+              height={200}
+              bucketLabel={isMultiDay ? "day" : "hour"}
             />
-          </div>
-          <div className="text-center text-[10px] theme-text-tertiary mt-1">
-            {isMultiDay ? "Day (IST)" : "Time IST"}
           </div>
         </div>
         <div className={cardClass}>
@@ -238,7 +226,7 @@ export function DetailPanels({
                     {/* <td className="py-2 theme-text-secondary font-mono">{h.ip}</td> */}
                     <td className="py-2 text-right">
                       <span
-                        className={`font-bold tabular-nums ${h.score > 80 ? "text-red-400" : h.score > 70 ? "text-orange-400" : "theme-text-secondary"}`}
+                        className={`font-bold tabular-nums ${h.score > 80 ? "text-red-400" : h.score > 60 ? "text-orange-400" : h.score > 40 ? "text-amber-400" : "text-sky-400"}`}
                       >
                         {h.score}
                       </span>

@@ -116,8 +116,8 @@ function KpiVisual({ kpi, sparkColor, mainValue }) {
         {uniq != null && (
           <p className="text-[10px] theme-text-tertiary mb-1.5 tabular-nums">
             {kpi.meta?.uniqueTechniques != null
-              ? `${uniq} distinct technique(s)`
-              : `${uniq} distinct tactic(s)`}
+              ? `${uniq} distinct technique${uniq === 1 ? '' : 's'}`
+              : `${uniq} distinct tactic${uniq === 1 ? '' : 's'}`}
           </p>
         )}
         <div className="flex flex-wrap gap-1">
