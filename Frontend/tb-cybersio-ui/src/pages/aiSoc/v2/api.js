@@ -206,6 +206,15 @@ export const api = {
     return items;
   },
   alertsPage,
+  /** Distinct detector names in drill scope (ignores detector/severity picks). */
+  alertDetectors: async (range, opts = {}) => {
+    const { detectorExact, severity, severities, ...scope } = opts;
+    const params = alertQueryParams(range, 1, 1, { ...scope, fresh: false });
+    delete params.page;
+    delete params.limit;
+    const data = await json('/api/alerts/detectors', params);
+    return Array.isArray(data) ? data : [];
+  },
   alertsAllInWindow: (range, opts = {}) => fetchAllAlertPages(range, opts),
   alertsFiltered: async (range, opts = {}) => {
     const { items } = await fetchAllAlertPages(range, opts);

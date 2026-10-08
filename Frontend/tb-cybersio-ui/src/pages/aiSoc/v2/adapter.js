@@ -499,6 +499,7 @@ export function mapVulnSummaryToKpi(data) {
   return {
     kpiKey: "all-scanner-vulns",
     title: "All Scanner Vulnerabilities",
+    description: "Vulnerabilities reported by all vulnerability-assessment scanners, split by severity.",
     value: total,
     unit: "vulnerabilities",
     change: 0,

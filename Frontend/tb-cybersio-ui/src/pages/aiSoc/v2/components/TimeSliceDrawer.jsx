@@ -102,10 +102,6 @@ function initialUiSeverity(filter) {
   return "all";
 }
 
-function initialUiDetector(filter) {
-  return filter?.detector || "all";
-}
-
 export function TimeSliceDrawer({
   open,
   onClose,
@@ -120,6 +116,7 @@ export function TimeSliceDrawer({
   const [relaxDrillSeverity, setRelaxDrillSeverity] = useState(false);
   const [uiDetector, setUiDetector] = useState("all");
   const [fetched, setFetched] = useState([]);
+  const [detectors, setDetectors] = useState([]);
   const [osTotal, setOsTotal] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -139,13 +136,37 @@ export function TimeSliceDrawer({
     severityAutoAdjustedRef.current = false;
     setUiSeverity(initialUiSeverity(filter));
     setRelaxDrillSeverity(false);
-    setUiDetector(initialUiDetector(filter));
+    setUiDetector("all");
+    setDetectors([]);
     setFetched([]);
     setOsTotal(null);
     setError(null);
     setServerReady(false);
     pageRef.current = 0;
     hasMoreRef.current = true;
+  }, [open, scopeKey]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api
+      .alertDetectors(range, {
+        module: filter?.module,
+        mitre: filter?.mitre,
+        mitreTechniques: filter?.mitreTechniques,
+        entity: filter?.entity,
+        kpiKey: filter?.kpiKey,
+        detector: filter?.detector,
+        unreviewed: filter?.unreviewed,
+      })
+      .then((names) => {
+        if (cancelled || !names.length) return;
+        setDetectors((prev) => [...new Set([...prev, ...names])].sort());
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [open, scopeKey]);
 
   const alertQuery = useMemo(
@@ -177,6 +198,11 @@ export function TimeSliceDrawer({
         });
         if (gen !== fetchGenRef.current) return;
         const rows = (items || []).map(mapAlert);
+        setDetectors((prev) => {
+          const next = new Set(prev);
+          for (const r of rows) if (r.detector) next.add(r.detector);
+          return next.size === prev.length ? prev : [...next].sort();
+        });
         pageRef.current = pageNum;
         const totalPages = Math.max(1, Number(pagination?.totalPages) || 1);
         hasMoreRef.current = pageNum < totalPages;
@@ -241,12 +267,6 @@ export function TimeSliceDrawer({
   const onDetectorChange = useCallback((v) => {
     setUiDetector(v);
   }, []);
-
-  const detectors = useMemo(
-    () =>
-      Array.from(new Set(fetched.map((a) => a.detector).filter(Boolean))).sort(),
-    [fetched],
-  );
 
   const headlineCount = osTotal != null ? osTotal : fetched.length;
 
