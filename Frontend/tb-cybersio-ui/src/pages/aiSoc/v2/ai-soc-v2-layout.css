@@ -18,7 +18,7 @@
 /* Security KPIs: 1 → 2 → 4 per row */
 .ai-soc-v2-kpi-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;
@@ -39,7 +39,7 @@
 /* Hero: 1 → 4 (EPS · Model · Rule · High) */
 .ai-soc-v2-hero-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;
@@ -60,7 +60,7 @@
 /* Recent alerts + summary: 1 → 3 (alerts span 2) */
 .ai-soc-v2-alerts-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;
@@ -79,7 +79,7 @@
 /* Detail analytics pairs */
 .ai-soc-v2-split-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;

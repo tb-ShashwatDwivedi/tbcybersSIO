@@ -37,7 +37,7 @@ export function KPICard({ kpi, onClick }) {
           <span className="text-[9px] font-bold theme-text-tertiary tabular-nums">{kpi.number}</span>
           <span className={`w-1.5 h-1.5 rounded-full ${statusDot[kpi.status] || statusDot.elevated}`} />
         </div>
-        {Number(kpi.change) !== 0 && kpi.trend !== 'flat' ? (
+        {/* {Number(kpi.change) !== 0 && kpi.trend !== 'flat' ? (
           <div
             className={`flex items-center gap-0.5 text-[10px] font-semibold tabular-nums ${
               kpi.trend === 'up' ? 'text-red-400' : 'text-emerald-400'
@@ -49,7 +49,7 @@ export function KPICard({ kpi, onClick }) {
           </div>
         ) : (
           <span className="text-[10px] theme-text-tertiary tabular-nums">—</span>
-        )}
+        )} */}
       </div>
       <h3 className="text-xs font-medium theme-text-secondary leading-tight min-h-[2rem] mb-2 flex items-start gap-1">
         <span>{kpi.title}</span>

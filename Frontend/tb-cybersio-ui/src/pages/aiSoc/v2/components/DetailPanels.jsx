@@ -2,9 +2,9 @@ import { ChevronRight } from "lucide-react";
 import { Donut, SeverityBars, LineChart } from "./Charts";
 import { severityConfig, SeverityBadge } from "./ui";
 const cardClass =
-  "rounded-xl border theme-border-primary theme-bg-primary p-5 hover:theme-border-secondary transition-colors";
+  "min-w-0 rounded-xl border theme-border-primary theme-bg-primary p-5 hover:theme-border-secondary transition-colors";
 const cardTitle =
-  "text-sm font-semibold theme-text-primary flex items-center gap-2 mb-4";
+  "text-sm font-semibold theme-text-primary flex flex-wrap items-center gap-2 mb-4 min-w-0";
 const barClass = "w-1 h-4 rounded-full";
 const listScroll = "max-h-80 overflow-y-auto scrollbar-thin";
 const tableHead =
@@ -121,21 +121,19 @@ export function DetailPanels({
             ]}
             onBarClick={(severity) => onSeverityClick(severity)}
           />
-          <div className="mt-4 text-xs theme-text-secondary">
-            Total:
-            <span className="theme-text-secondary font-semibold">
+          <div className="mt-4 text-xs theme-text-secondary flex items-center gap-1">
+            Total : <span className="theme-text-secondary font-semibold">
               {severityDistribution.critical +
                 severityDistribution.high +
-                severityDistribution.medium +
-                severityDistribution.low}
-            </span>
+                severityDistribution.medium + severityDistribution.low}
+            </span>{" "}
             alerts
           </div>
         </div>
       </div>
       <div className="ai-soc-v2-split-grid">
         <div className={cardClass}>
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 mb-4">
             <h3 className={cardTitle}>
               <span className={`${barClass} bg-sky-500`} />
               Security Alert Trend
@@ -310,13 +308,13 @@ export function DetailPanels({
                 onClick={() => onMitreClick(t.techniqueId)}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group"
               >
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono text-sky-400 font-bold">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-xs font-mono text-sky-400 font-bold shrink-0">
                     {t.techniqueId}
                   </span>
-                  <span className="text-sm theme-text-primary">{t.name}</span>
+                  <span className="text-sm theme-text-primary truncate" title={t.name}>{t.name}</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="text-sm font-bold theme-text-primary tabular-nums">
                     {t.count}
                   </span>
@@ -476,7 +474,7 @@ export function DetailPanels({
           <h3 className={cardTitle}>
             <span className={`${barClass} bg-red-500`} />
             Brute-Force Attacks
-            <span className="text-[10px] font-mono theme-text-secondary ml-2">
+            <span className="text-[10px] font-mono theme-text-secondary truncate max-w-full">
               behavior_login_failure_ratio
             </span>
           </h3>
@@ -514,7 +512,7 @@ export function DetailPanels({
           <h3 className={cardTitle}>
             <span className={`${barClass} bg-orange-500`} />
             Privilege Escalation
-            <span className="text-[10px] font-mono theme-text-secondary ml-2">
+            <span className="text-[10px] font-mono theme-text-secondary truncate max-w-full">
               behavior_privilege_abuse
             </span>
           </h3>
