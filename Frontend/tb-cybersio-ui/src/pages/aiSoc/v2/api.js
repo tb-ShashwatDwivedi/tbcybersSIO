@@ -50,10 +50,12 @@ export async function openSearchIndexingStreamUrl() {
 function alertQueryParams(range, page, limit, opts = {}) {
   const params = {
     range,
-    fresh: '1',
     limit: String(limit),
     page: String(page),
   };
+  if (opts.fresh !== false && (opts.fresh || page === 1)) {
+    params.fresh = '1';
+  }
   if (opts.recentMinutes) params.recentMinutes = String(opts.recentMinutes);
   if (opts.since) params.since = opts.since;
   if (opts.mitre) params.mitre = opts.mitre;

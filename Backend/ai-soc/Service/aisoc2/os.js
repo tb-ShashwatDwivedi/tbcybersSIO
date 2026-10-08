@@ -134,14 +134,11 @@ async function clusterHealth() {
   return osRequest("GET", "/_cluster/health");
 }
 
-/** Sum `indices.indexing.index_total` across all nodes (cluster-wide docs indexed counter). */
-async function nodesIndexingIndexTotal() {
-  const stats = await osRequest("GET", "/_nodes/stats/indices");
-  let sum = 0;
-  for (const node of Object.values(stats.nodes || {})) {
-    sum += Number(node.indices?.indexing?.index_total) || 0;
-  }
-  return sum;
+/** Doc count in the last 1s on v2 alerts index(es) only (`NG_SIEM_DETECTIONS_INDEX`). */
+async function alertsPerSecond() {
+  const query = { range: { "@timestamp": { gte: "now-1s", lte: "now" } } };
+  const resp = await count(INDICES.detections, { query });
+  return Number(resp.count) || 0;
 }
 
 async function indexExists(name) {
@@ -281,8 +278,8 @@ function hitsTotal(resp) {
 
 function sourceHits(resp) {
   return (resp?.hits?.hits || []).map((h) => ({
-    id: h._id,
     ...(h._source || {}),
+    id: h._id,
   }));
 }
 
@@ -300,7 +297,7 @@ module.exports = {
   ensureTiFeedsIndex,
   ensureAdProvidersIndex,
   healthSnapshot,
-  nodesIndexingIndexTotal,
+  alertsPerSecond,
   hitsTotal,
   sourceHits,
 };

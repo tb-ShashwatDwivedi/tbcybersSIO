@@ -1,4 +1,4 @@
-const { healthSnapshot, nodesIndexingIndexTotal } = require('../Service/aisoc2/os');
+const { healthSnapshot, alertsPerSecond } = require('../Service/aisoc2/os');
 const { redisStatus } = require('../Service/aisoc2/redis');
 const { cached, invalidate } = require('../Service/aisoc2/cache');
 const {
@@ -81,9 +81,10 @@ aisoc2Controller.health = (_req, res) => {
 
 aisoc2Controller.openSearchIndexing = async (_req, res) => {
   try {
-    const indexTotal = await nodesIndexingIndexTotal();
-    sendOk(res, 'OpenSearch indexing counter', {
-      indexTotal,
+    const eps = await alertsPerSecond();
+    sendOk(res, 'Alerts EPS (detections index, last 1s)', {
+      eps,
+      index: 'detections',
       at: new Date().toISOString(),
     });
   } catch (err) {
@@ -97,7 +98,7 @@ aisoc2Controller.openSearchIndexing = async (_req, res) => {
   }
 };
 
-/** SSE: `event: eps` every 1s — `{ indexTotal, eps, at }` (eps null on first tick). */
+/** SSE: `event: eps` every 1s — `{ eps, at }` from detections index only (last 1s doc count). */
 aisoc2Controller.heroCriticalAlerts = async (req, res) => {
   try {
     const range = dashboardRange(req);
@@ -119,7 +120,6 @@ aisoc2Controller.openSearchIndexingStream = (req, res) => {
   res.setHeader('X-Accel-Buffering', 'no');
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
-  let prev = null;
   let timer = null;
   let closed = false;
 
@@ -139,16 +139,9 @@ aisoc2Controller.openSearchIndexingStream = (req, res) => {
   const tick = async () => {
     if (closed) return;
     try {
-      const indexTotal = await nodesIndexingIndexTotal();
-      let eps = null;
-      if (prev != null) {
-        const delta = indexTotal - prev;
-        eps = delta >= 0 ? delta : 0;
-      }
-      prev = indexTotal;
+      const eps = await alertsPerSecond();
       res.write(
         `event: eps\ndata: ${JSON.stringify({
-          indexTotal,
           eps,
           at: new Date().toISOString(),
         })}\n\n`

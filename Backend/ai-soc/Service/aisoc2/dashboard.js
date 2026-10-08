@@ -3,6 +3,7 @@ const { MODULES, MODULE_BY_ID, rangeToGte, intervalForRange } = require("./modul
 const { isJunkEntity, explainHowFired, incidentScore } = require("./summary");
 const { det: df, er: ef, inc: inf, term, terms } = require("./fields");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
+const { countModelAlertsInWindow } = require("./alertCounts");
 const {
   reviewableDetectionMustNot,
   liveDetectionBoardQuery,
@@ -1291,11 +1292,7 @@ async function getDashboard(range = "24h", part = "full") {
         "peer_group_risk_level",
       ],
     })),
-    fetchCount(needSummary, () =>
-      os.count(os.INDICES.detections, {
-        query: { range: { "@timestamp": { gte: "now-60s", lte: "now" } } },
-      })
-    ),
+    fetchCount(needSummary, async () => ({ count: await os.alertsPerSecond() })),
     fetch(needSummary, () =>
       os.search(os.INDICES.detections, {
         size: 0,
@@ -1481,7 +1478,7 @@ async function getDashboard(range = "24h", part = "full") {
 
   if (part === "summary") {
     const baselineTypes = termsMap(baselines.aggregations?.types);
-    const openAlerts = os.hitsTotal(detAgg);
+    const openAlerts = await countModelAlertsInWindow(range);
     const criticalAlerts = openCritical;
     const alertsTrendPercent = clampChange(changePercent(sparkFromHistogram(detAgg.aggregations?.timeline)));
     const criticalAlertsTrendPercent = clampChange(
@@ -2069,7 +2066,7 @@ async function getDashboard(range = "24h", part = "full") {
   }
 
   const baselineTypes = termsMap(baselines.aggregations?.types);
-  const openAlerts = os.hitsTotal(detAgg);
+  const openAlerts = await countModelAlertsInWindow(range);
   const criticalAlerts = openCritical;
   const alertsTrendPercent = clampChange(changePercent(sparkFromHistogram(detAgg.aggregations?.timeline)));
   const criticalAlertsTrendPercent = clampChange(

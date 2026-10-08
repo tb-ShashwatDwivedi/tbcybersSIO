@@ -109,6 +109,7 @@ const {
 const { getPeerGroup, describePeerDeviations } = require("./peers");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
 const { heatmapCellWindows, heatmapCellLabel } = require("./heatmap");
+const { countListableDetections, countModelAlertsInWindow } = require("./alertCounts");
 
 /** SSOT: detections carry `analyst_action` (text); `verdict` lives on reviews index. */
 function verdictFromDetection(d) {
@@ -144,6 +145,7 @@ const DET_ALERT_SOURCE = [
 const DET_ALERT_SORT = [
   { event_time: { order: "desc", missing: "_last", unmapped_type: "date" } },
   { "@timestamp": "desc" },
+  { _id: "desc" },
 ];
 
 /** OS page is pre-filter; walk batches until `limit` reviewable + in-range entities (or exhaust index). */
@@ -193,6 +195,7 @@ async function collectReviewableDetectionPage({
   };
 
   const out = [];
+  const seenIds = new Set();
   let skipped = 0;
   let osFrom = 0;
   let total = 0;
@@ -221,10 +224,14 @@ async function collectReviewableDetectionPage({
       ? ranked
       : await filterAlertsByFeatureActivity(ranked, range);
     for (const row of activity) {
+      const rowId = row?.id;
+      if (rowId && seenIds.has(rowId)) continue;
       if (skipped < skipTarget) {
         skipped++;
+        if (rowId) seenIds.add(rowId);
         continue;
       }
+      if (rowId) seenIds.add(rowId);
       out.push(row);
       if (out.length >= lim) break;
     }
@@ -405,6 +412,47 @@ async function listRiskAlerts({ gte, module, entity, limit = 40, primaryOnly = f
     if (out.length >= (Number(limit) || 40)) break;
   }
   return out;
+}
+
+/** Unique risk signals (matches listRiskAlerts collapse on source_detection_id). */
+async function countRiskAlertSignals({
+  gte,
+  module,
+  entity,
+  primaryOnly = false,
+  excludePrimary = false,
+} = {}) {
+  const must = [{ range: { "@timestamp": { gte, lte: "now" } } }, { term: { module } }];
+  if (entity) {
+    const base = String(entity).split(/[/\\]/).pop() || entity;
+    must.push({
+      bool: {
+        should: [{ term: { entity_value: entity } }, { term: { entity_value: base } }],
+        minimum_should_match: 1,
+      },
+    });
+  }
+  if (primaryOnly === "high") {
+    must.push({ terms: { risk_level: ["high", "critical"] } });
+  } else if (primaryOnly === "high_conf") {
+    must.push({ range: { confidence_score: { gte: 80 } } });
+  }
+  const mustNot = [];
+  if (excludePrimary === "high") {
+    mustNot.push({ terms: { risk_level: ["high", "critical"] } });
+  } else if (excludePrimary === "high_conf") {
+    mustNot.push({ range: { confidence_score: { gte: 80 } } });
+  }
+  const resp = await os.search(os.INDICES.risk, {
+    size: 0,
+    query: { bool: { must, ...(mustNot.length ? { must_not: mustNot } : {}) } },
+    aggs: {
+      unique: { cardinality: { field: "source_detection_id", precision_threshold: 400 } },
+    },
+  });
+  const n = resp?.aggregations?.unique?.value;
+  if (Number.isFinite(n) && n >= 0) return n;
+  return os.hitsTotal(resp);
 }
 
 /** KPI highRisk/high_conf list when risk index has no matching rows (detections still do). */
@@ -788,9 +836,15 @@ async function listAlerts({
     recentM,
     skipActivityFilter: skipActivityDrill,
   });
-  const { out, total } = detPage;
+  const { out } = detPage;
+  const total = await countListableDetections({
+    must,
+    range,
+    skipActivityFilter: skipActivityDrill,
+  });
 
-  if (module && !mitre) {
+  // Card 11 / unusualUsers is detection-scoped (user + high/critical); do not swap in risk rows.
+  if (module && !mitre && kpiKey !== "unusualUsers") {
     let riskAlerts = [];
     if (primaryKind) {
       riskAlerts = (await listRiskAlerts({ gte, module, entity, limit: lim, primaryOnly: primaryKind })).map(
@@ -803,7 +857,17 @@ async function listAlerts({
       // Prefer risk only when it covers the page or detections have nothing more useful.
       // Do NOT return a thin risk page for rate/conversion when detections are richer.
       if (!out.length || riskAlerts.length >= out.length || riskAlerts.length >= lim) {
-        return listResult(await gateFeatureActivity(riskAlerts, range, skipActivityDrill), total);
+        const items = await gateFeatureActivity(riskAlerts, range, skipActivityDrill);
+        let listTotal = items.length;
+        if (items.length >= lim) {
+          listTotal = await countRiskAlertSignals({
+            gte,
+            module,
+            entity,
+            primaryOnly: primaryKind || false,
+          });
+        }
+        return listResult(items, listTotal);
       }
     }
   }
@@ -952,6 +1016,15 @@ async function getAlert(id, { range = "24h" } = {}) {
     }
   }
   if (!doc?.found) {
+    const resolved = await resolveIncidentDoc(id);
+    if (resolved) {
+      const inc = mapSourceToIncidentShape({ id: resolved.docId, ...resolved.prev });
+      const linked = await listIncidentAlerts(inc, { limit: 1 });
+      const fallbackId = linked[0]?.id || alertsFromIncidentEvidence(inc)[0]?.id;
+      if (fallbackId && fallbackId !== id) {
+        return getAlert(fallbackId, { range });
+      }
+    }
     const err = new Error("Detection not found");
     err.statusCode = 404;
     throw err;
@@ -2447,6 +2520,8 @@ async function listIncidentsInWindow({ from, to, limit = 50, page = 1, status, s
 
 module.exports = {
   listAlerts,
+  countModelAlertsInWindow,
+  countListableDetections,
   listAlertsInWindow,
   listIncidentsInWindow,
   getAlert,

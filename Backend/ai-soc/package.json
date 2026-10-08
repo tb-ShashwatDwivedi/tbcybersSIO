@@ -8,7 +8,8 @@
     "dev": "nodemon --config nodemon.json index.js",
     "dev:clean": "fuser -k 9010/tcp 2>/dev/null || true; nodemon --config nodemon.json index.js",
     "build": "webpack --config webpack.config.js",
-    "start:dist": "node dist/bundle.js"
+    "start:dist": "node dist/bundle.js",
+    "verify:v2-indices": "node scripts/verify_v2_index_env.js"
   },
   "author": "",
   "license": "ISC",

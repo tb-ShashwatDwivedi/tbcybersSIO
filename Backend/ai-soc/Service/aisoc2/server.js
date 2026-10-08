@@ -15,7 +15,9 @@ function requireEnv(keys) {
   }
 }
 
-requireEnv(["OPENSEARCH_URL", "OPENSEARCH_USERNAME", "OPENSEARCH_PASSWORD"]);
+const { NG_SIEM_INDEX_ENV_KEYS } = require("./indices");
+
+requireEnv(["OPENSEARCH_URL", "OPENSEARCH_USERNAME", "OPENSEARCH_PASSWORD", ...NG_SIEM_INDEX_ENV_KEYS]);
 
 const app = express();
 

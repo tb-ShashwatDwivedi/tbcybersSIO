@@ -177,13 +177,16 @@ export function TimeSliceDrawer({
         });
         if (gen !== fetchGenRef.current) return;
         const rows = (items || []).map(mapAlert);
-        setFetched((prev) => (pageNum === 1 ? rows : mergeAlerts(prev, rows)));
         pageRef.current = pageNum;
-        const fullPage = rows.length >= PAGE_SIZE;
-        hasMoreRef.current = fullPage;
+        const totalPages = Math.max(1, Number(pagination?.totalPages) || 1);
+        hasMoreRef.current = pageNum < totalPages;
         const total = pagination?.total;
-        if (total != null) setOsTotal(total);
-        else if (pageNum === 1) setOsTotal(rows.length);
+        setFetched((prev) => {
+          const merged = pageNum === 1 ? rows : mergeAlerts(prev, rows);
+          if (total != null) setOsTotal(total);
+          else if (pageNum === 1) setOsTotal(merged.length);
+          return merged;
+        });
         setServerReady(true);
       } catch (e) {
         if (gen !== fetchGenRef.current) return;

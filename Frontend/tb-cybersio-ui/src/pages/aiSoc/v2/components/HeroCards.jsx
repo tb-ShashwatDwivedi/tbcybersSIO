@@ -160,7 +160,7 @@ function EpsHeroCard({ eps, history, live, error }) {
             </span>
           )}
         </div>
-        <div className="text-xs theme-text-secondary mt-0.5">logs / sec</div>
+        <div className="text-xs theme-text-secondary mt-0.5">alerts / sec</div>
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
         <div className="min-w-0">

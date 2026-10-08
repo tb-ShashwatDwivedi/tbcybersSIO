@@ -1,27 +1,33 @@
-/** NG-SIEM v8 OpenSearch indices for ai-soc v2 (pre-provisioned on cluster). */
+/** NG-SIEM v8 OpenSearch indices for ai-soc v2 only. Legacy *_INDEX_NAME vars are v1 (/ai-soc) — not read here. */
 
-function envIndex(envKey, fallback) {
+const { NG_SIEM_INDEX_ENV_KEYS, LEGACY_V1_INDEX_ENV_KEYS } = require("./indexEnvKeys");
+
+function requireNgSiemIndex(envKey) {
   const v = process.env[envKey];
-  if (v != null && String(v).trim()) return String(v).trim();
-  return fallback;
+  if (v == null || !String(v).trim()) {
+    throw new Error(
+      `FATAL: ${envKey} is required for ai-soc v2. Set NG_SIEM_* in .env; legacy v1 *_INDEX_NAME vars are not used by v2.`
+    );
+  }
+  return String(v).trim();
 }
 
 const INDICES = {
-  detections: envIndex("NG_SIEM_DETECTIONS_INDEX", "tbsiem-detections-v8"),
-  incidents: envIndex("NG_SIEM_INCIDENTS_INDEX", "tbsiem-incidents-v8"),
-  correlations: envIndex("NG_SIEM_CORRELATIONS_INDEX", "tbsiem-correlations-v8"),
-  risk: envIndex("NG_SIEM_RISK_INDEX", "tbsiem-risk-v8"),
-  entityRisk: envIndex("NG_SIEM_ENTITY_RISK_INDEX", "tbsiem-entity-risk-v8"),
-  baselines: envIndex("NG_SIEM_BASELINES_INDEX", "tbsiem-baselines-v8"),
-  peerGroups: envIndex("NG_SIEM_PEER_GROUPS_INDEX", "tbsiem-peer-groups-v8"),
-  features: envIndex("NG_SIEM_FEATURES_INDEX", "tbsiem-features-v8"),
-  policies: envIndex("NG_SIEM_POLICIES_INDEX", "tbsiem-policies-v8"),
-  tiFeeds: envIndex("NG_SIEM_TI_FEEDS_INDEX", "tbsiem-ti-feeds-v8"),
-  adProviders: envIndex("NG_SIEM_AD_PROVIDERS_INDEX", "tbsiem-ad-providers-v8"),
-  adUsers: envIndex("NG_SIEM_AD_USERS_INDEX", "tbsiem-ad-users-v8"),
-  reviews: envIndex("NG_SIEM_REVIEWS_INDEX", "tbsiem-analyst-reviews-v8"),
-  suppressions: envIndex("NG_SIEM_SUPPRESSIONS_INDEX", "tbsiem-suppressions-v8"),
-  modelState: envIndex("NG_SIEM_MODEL_STATE_INDEX", "tbsiem-model-state-v8"),
+  detections: requireNgSiemIndex("NG_SIEM_DETECTIONS_INDEX"),
+  incidents: requireNgSiemIndex("NG_SIEM_INCIDENTS_INDEX"),
+  correlations: requireNgSiemIndex("NG_SIEM_CORRELATIONS_INDEX"),
+  risk: requireNgSiemIndex("NG_SIEM_RISK_INDEX"),
+  entityRisk: requireNgSiemIndex("NG_SIEM_ENTITY_RISK_INDEX"),
+  baselines: requireNgSiemIndex("NG_SIEM_BASELINES_INDEX"),
+  peerGroups: requireNgSiemIndex("NG_SIEM_PEER_GROUPS_INDEX"),
+  features: requireNgSiemIndex("NG_SIEM_FEATURES_INDEX"),
+  policies: requireNgSiemIndex("NG_SIEM_POLICIES_INDEX"),
+  tiFeeds: requireNgSiemIndex("NG_SIEM_TI_FEEDS_INDEX"),
+  adProviders: requireNgSiemIndex("NG_SIEM_AD_PROVIDERS_INDEX"),
+  adUsers: requireNgSiemIndex("NG_SIEM_AD_USERS_INDEX"),
+  reviews: requireNgSiemIndex("NG_SIEM_REVIEWS_INDEX"),
+  suppressions: requireNgSiemIndex("NG_SIEM_SUPPRESSIONS_INDEX"),
+  modelState: requireNgSiemIndex("NG_SIEM_MODEL_STATE_INDEX"),
 };
 
-module.exports = { INDICES };
+module.exports = { INDICES, NG_SIEM_INDEX_ENV_KEYS, LEGACY_V1_INDEX_ENV_KEYS };
