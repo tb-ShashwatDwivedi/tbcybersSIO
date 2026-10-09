@@ -594,6 +594,10 @@ export default function App() {
               onTimeSliceClick={(label, filter) =>
                 openTimeSlice(label, filter ? undefined : 'Alerts for selected time window', filter)
               }
+              onSeverityClick={(severity) => {
+                const label = severity.charAt(0).toUpperCase() + severity.slice(1);
+                openTimeSlice(`${label} Alerts`, `${label} severity in window`, { severity });
+              }}
               onMitreClick={handleMitreClick}
             />
 

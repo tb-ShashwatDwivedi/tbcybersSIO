@@ -242,7 +242,8 @@ function buildSecurityKpiCards(bundle) {
     mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0),
     mitreTacSpark
   );
-  const tSev = kpiTrend(highOpen, [sev.critical, sev.high, sev.medium, sev.low]);
+  const critHigh = (sev.critical || 0) + (sev.high || 0);
+  const tSev = kpiTrend(critHigh, [sev.critical, sev.high, sev.medium, sev.low]);
   const tConv = kpiTrend(convAvg, [convBeh, convPeer, convStr]);
   const tUnusual = kpiTrend(unusualN, alertSparkUse.slice(-8));
   const tIps = kpiTrend(ipRoster.length, ipSpark);
@@ -372,19 +373,19 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(8, "Alert Severity Distribution", {
-      description: "High severity detections in the selected window (stored severity field).",
-      value: highOpen,
-      displayValue: String(highOpen),
-      unit: "high",
+      description: "Critical and high severity detections in the selected window.",
+      value: critHigh,
+      displayValue: String(critHigh),
+      unit: "alerts",
       ...tSev,
-      status: highOpen > 0 ? "warning" : "normal",
+      status: critHigh > 0 ? "warning" : "normal",
       sparkline: [sev.critical, sev.high, sev.medium, sev.low],
       visualType: "severity-bars",
       meta: sev,
       drillDown: alertFilter(
-        { severity: "high" },
-        "High alerts",
-        `${highOpen} detections · high severity only`
+        { severities: ["critical", "high"] },
+        "Critical and high alerts",
+        `${critHigh} detections · critical + high`
       ),
     }),
     card(9, "Security Alert Trend", {

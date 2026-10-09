@@ -109,6 +109,7 @@ export function DetailPanels({
   onHostClick,
   onIPClick,
   onTimeSliceClick,
+  onSeverityClick,
   onMitreClick,
 }) {
   const {
@@ -224,7 +225,7 @@ export function DetailPanels({
                 severity: "low",
               },
             ]}
-            onBarClick={(severity) => openSoarIncidents({ severity })}
+            onBarClick={(severity) => onSeverityClick(severity)}
           />
           <div className="mt-4 text-xs theme-text-secondary flex items-center gap-1">
             Total : <span className="theme-text-secondary font-semibold">

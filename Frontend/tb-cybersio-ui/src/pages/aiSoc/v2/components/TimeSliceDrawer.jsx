@@ -100,10 +100,29 @@ function initialUiSeverity(filter) {
   return "all";
 }
 
-function severityOptionsFor(filter) {
-  if (!(filter?.severities?.length > 1)) return severityOptions;
-  const key = severitiesKey(filter.severities);
-  return [severityOptions[0], [key, labelForSeverityValue(key)], ...severityOptions.slice(1)];
+/** null = card has no severity limit, so the drawer lists every level. */
+function scopedSeverityLevels(filter) {
+  const listed = Array.isArray(filter?.severities)
+    ? filter.severities.map((s) => String(s).toLowerCase()).filter(Boolean)
+    : [];
+  if (listed.length) {
+    const known = severityRank.filter((s) => listed.includes(s));
+    return known.length ? known : listed;
+  }
+  if (filter?.severity) {
+    const s = String(filter.severity).toLowerCase();
+    if (s && s !== "all") return [s];
+  }
+  return null;
+}
+
+/** Full list only when the card covers every severity. Otherwise just those levels. */
+export function severityOptionsFor(filter) {
+  const scoped = scopedSeverityLevels(filter);
+  if (!scoped) return severityOptions;
+  if (scoped.length === 1) return [[scoped[0], severityLabels[scoped[0]] || scoped[0]]];
+  const key = severitiesKey(scoped);
+  return [[key, labelForSeverityValue(key)], ...scoped.map((s) => [s, severityLabels[s] || s])];
 }
 
 export function TimeSliceDrawer({
