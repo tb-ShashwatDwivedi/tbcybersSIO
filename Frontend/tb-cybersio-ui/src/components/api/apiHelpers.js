@@ -40,6 +40,12 @@ export const fetchThreatHuntingAlertCount = async (date_from, date_to) => {
   return total;
 };
 
+/** Rule-based SIEM critical alert count (`backend.critical`) for a date window. */
+export const fetchRuleCriticalCount = async (date_from, date_to) => {
+  const raw = await getData(API.SIEM_SEVERITY_COUNT, { date_from, date_to });
+  return Number(raw?.backend?.critical) || 0;
+};
+
 /** Paginated rule-based SIEM alerts (`threatHuntingSearch`). Page is 0-based. */
 export const fetchThreatHuntingAlerts = async (
   date_from,

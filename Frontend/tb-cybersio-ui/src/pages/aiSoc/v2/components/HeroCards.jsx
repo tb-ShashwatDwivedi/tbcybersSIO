@@ -27,6 +27,8 @@ export function HeroCards({
   hero,
   ruleBasedCount,
   ruleBasedLoading,
+  ruleCriticalCount,
+  onRuleCritical,
   onModelAlerts,
   onRuleAlerts,
   onHighAlerts,
@@ -70,7 +72,16 @@ export function HeroCards({
         onClick={onRuleAlerts}
       />
       <HeroCard
-        label="High"
+        label="Rule-based Critical Alert"
+        value={ruleBasedLoading ? "…" : formatCompactCount(ruleCriticalCount)}
+        subtitle="SIEM rules · level ≥ 12"
+        icon={<AlertTriangle className="w-5 h-5 text-red-400" />}
+        accent="red"
+        actionText="View critical events"
+        onClick={onRuleCritical}
+      />
+      <HeroCard
+        label="Model-based High Alerts"
         value={formatCompactCount(hero.highAlerts ?? 0)}
         // trend={hero.highAlertsTrend}
         // trendUp={highTrendUp}
@@ -195,6 +206,11 @@ const ACCENT = {
     border: "border-violet-500/25",
     wash: "from-violet-500/[0.08]",
     action: "text-violet-400",
+  },
+  red: {
+    border: "border-red-500/25",
+    wash: "from-red-500/[0.08]",
+    action: "text-red-400",
   },
   orange: {
     border: "border-orange-500/25",

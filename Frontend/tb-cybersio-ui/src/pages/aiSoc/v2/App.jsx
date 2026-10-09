@@ -21,6 +21,7 @@ import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling'
 import {
   fetchIncidentStatusMixByPeriod,
   fetchThreatHuntingAlertCount,
+  fetchRuleCriticalCount,
   fetchAllScannersVulnerabilitySummary,
 } from '../../../components/api/apiHelpers';
 import {
@@ -61,6 +62,7 @@ export default function App() {
   const [incidentStatusMix, setIncidentStatusMix] = useState(null);
   const [ruleBasedCount, setRuleBasedCount] = useState(null);
   const [ruleBasedLoading, setRuleBasedLoading] = useState(true);
+  const [ruleCriticalCount, setRuleCriticalCount] = useState(null);
   const [vulnKpi, setVulnKpi] = useState(null);
   const rangeRef = useRef(timeRange);
   const windowRef = useRef(queryWindow);
@@ -161,12 +163,18 @@ export default function App() {
     const preset = rangeRef.current;
     const silent = Boolean(opts?.silent);
     if (!silent) setRuleBasedLoading(true);
+    const date_to = new Date().toISOString();
+    const date_from = rangeToIsoFrom(range);
+    const [total, critical] = await Promise.allSettled([
+      fetchThreatHuntingAlertCount(date_from, date_to),
+      fetchRuleCriticalCount(date_from, date_to),
+    ]);
     try {
-      const { date_from, date_to } = windowRef.current;
-      const n = await fetchThreatHuntingAlertCount(date_from, date_to);
-      if (preset === rangeRef.current) setRuleBasedCount(n);
-    } catch {
-      if (preset === rangeRef.current && !silent) setRuleBasedCount(null);
+      if (range !== rangeRef.current) return;
+      if (total.status === 'fulfilled') setRuleBasedCount(total.value);
+      else if (!silent) setRuleBasedCount(null);
+      if (critical.status === 'fulfilled') setRuleCriticalCount(critical.value);
+      else if (!silent) setRuleCriticalCount(null);
     } finally {
       if (preset === rangeRef.current && !silent) setRuleBasedLoading(false);
     }
@@ -541,6 +549,14 @@ export default function App() {
               hero={heroForCards}
               ruleBasedCount={ruleBasedCount}
               ruleBasedLoading={ruleBasedLoading}
+              ruleCriticalCount={ruleCriticalCount}
+              onRuleCritical={() =>
+                window.open(
+                  `/siem/securityEvents?filter=${encodeURIComponent('rule.level>=12')}`,
+                  '_blank',
+                  'noopener,noreferrer',
+                )
+              }
               onModelAlerts={() =>
                 openTimeSlice(
                   'Model-based Alerts',
