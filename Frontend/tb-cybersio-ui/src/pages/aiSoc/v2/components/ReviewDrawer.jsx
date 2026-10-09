@@ -355,7 +355,7 @@ export function ReviewDrawer({
                       onClick={() => setSelectedId(a.id)}
                       className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors ${selectedId === a.id ? "bg-sky-500/15 border border-sky-500/30 text-sky-200" : "v2-fill-subtle hover:theme-bg-tertiary theme-text-secondary"}`}
                     >
-                      <span className="font-medium truncate block">
+                      <span className="font-medium truncate block" title={a.title || undefined}>
                         {a.title}
                       </span>
                       <span className="text-[10px] theme-text-secondary">
@@ -417,7 +417,7 @@ export function ReviewDrawer({
                     {riskLevelLabel || "—"}
                   </span>
                 </div>
-                {detectionScore != null &&
+                {/* {detectionScore != null &&
                   score != null &&
                   Math.abs(detectionScore - score) >= 1 && (
                     <div className="col-span-2">
@@ -428,7 +428,7 @@ export function ReviewDrawer({
                         {detectionScore}
                       </span>
                     </div>
-                  )}
+                  )} */}
                 {entityTypeRaw !== "user" && user !== "—" && (
                   <div>
                     <span className="theme-text-secondary">User: </span>
@@ -553,7 +553,7 @@ export function ReviewDrawer({
                           <span className="text-[10px] theme-text-secondary tabular-nums shrink-0">
                             {formatIST(a.timestamp)}
                           </span>
-                          <span className="text-xs theme-text-primary truncate">
+                          <span className="text-xs theme-text-primary truncate" title={a.title || undefined}>
                             {a.title}
                           </span>
                         </div>

@@ -19,12 +19,40 @@ function cleanParams(params = {}) {
   return out;
 }
 
+/** Gateway failure body, e.g. `{ error, code: "AISOC_ALL_TARGETS_UNHEALTHY", message }`. */
+export function aisocErrorFromBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  if (body.success === true || body.data != null) return null;
+  const message = typeof body.message === 'string' && body.message
+    ? body.message
+    : typeof body.error === 'string'
+      ? body.error
+      : '';
+  if (!message || (!body.code && !body.error)) return null;
+  const err = new Error(message);
+  if (body.code) err.code = body.code;
+  return err;
+}
+
+async function callAisoc(run) {
+  try {
+    const raw = await run();
+    const parsed = aisocErrorFromBody(raw);
+    if (parsed) throw parsed;
+    return raw;
+  } catch (err) {
+    const parsed = aisocErrorFromBody(err?.response?.data);
+    if (parsed) throw parsed;
+    throw err;
+  }
+}
+
 /**
  * GET via shared-lib axios interceptor (`api` + session token).
  * Returns unwrapped `data` (or full envelope when pagination meta is present — see getData).
  */
 async function getV2(path, params = {}) {
-  const raw = await getData(v2Url(path), cleanParams(params));
+  const raw = await callAisoc(() => getData(v2Url(path), cleanParams(params)));
   if (raw == null) return null;
   if (raw.success === false) {
     throw new Error(raw.message || 'Request failed');
@@ -290,7 +318,7 @@ export const api = {
   alert: (id, range) => json(`/api/alerts/${encodeURIComponent(id)}`, exactWindow(range)),
   /** CyberSIO gateway → ai-soc v2 → analytics (or local OS). Body: ng-siem review shape. */
   submitReview: (id, body) =>
-    postData(v2Url(`/api/alerts/${encodeURIComponent(id)}/review`), body || {}),
+    callAisoc(() => postData(v2Url(`/api/alerts/${encodeURIComponent(id)}/review`), body || {})),
   userContext: (username, range) =>
     json(`/api/users/${encodeURIComponent(username)}`, exactWindow(range)),
   hostContext: (hostname, range) =>

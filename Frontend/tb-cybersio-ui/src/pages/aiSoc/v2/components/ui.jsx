@@ -117,7 +117,7 @@ export function DrawerTitleBar({ title, onClose, onBack }) {
             </button>
           ) : null}
           {typeof title === "string" ? (
-            <h2 className="text-sm font-semibold theme-text-primary truncate">
+            <h2 className="text-sm font-semibold theme-text-primary truncate" title={title}>
               {title}
             </h2>
           ) : (
@@ -133,7 +133,11 @@ export function DrawerTitleBar({ title, onClose, onBack }) {
           <X className="w-4 h-4 theme-text-secondary" />
         </button>
       </div>
-      {info ? <p className="text-[11px] theme-text-tertiary leading-snug mt-1">{info}</p> : null}
+      {info ? (
+        <p className="text-[11px] theme-text-tertiary leading-snug mt-1" title={info}>
+          {info}
+        </p>
+      ) : null}
     </div>
   );
 }

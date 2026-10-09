@@ -100,7 +100,7 @@ function AIDetectionSummary({ summary }) {
           <div className="text-2xl font-bold theme-text-primary tabular-nums">
             {summary.accuracy}%
           </div>
-          <div className="flex items-center gap-1.5 mt-1">
+          {/* <div className="flex items-center gap-1.5 mt-1">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span className="text-xs text-emerald-400 font-medium">
               {summary.accuracyLabel}
@@ -108,7 +108,7 @@ function AIDetectionSummary({ summary }) {
                 ? ` · ${summary.highSevShare}% high`
                 : ""}
             </span>
-          </div>
+          </div> */}
         </SummaryRow>
         <div className="border-t theme-border-primary" />
         {/* <SummaryRow

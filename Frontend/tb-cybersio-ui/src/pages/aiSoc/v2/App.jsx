@@ -161,16 +161,16 @@ export default function App() {
 
   const loadRuleBasedCount = useCallback(async (opts) => {
     const preset = rangeRef.current;
+    const range = windowRef.current;
+    const stamp = `${range.date_from}|${range.date_to}`;
     const silent = Boolean(opts?.silent);
     if (!silent) setRuleBasedLoading(true);
-    const date_to = new Date().toISOString();
-    const date_from = rangeToIsoFrom(range);
     const [total, critical] = await Promise.allSettled([
-      fetchThreatHuntingAlertCount(date_from, date_to),
-      fetchRuleCriticalCount(date_from, date_to),
+      fetchThreatHuntingAlertCount(range.date_from, range.date_to),
+      fetchRuleCriticalCount(range.date_from, range.date_to),
     ]);
     try {
-      if (range !== rangeRef.current) return;
+      if (preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
       if (total.status === 'fulfilled') setRuleBasedCount(total.value);
       else if (!silent) setRuleBasedCount(null);
       if (critical.status === 'fulfilled') setRuleCriticalCount(critical.value);
@@ -501,13 +501,6 @@ export default function App() {
     setVerdictFlash(true);
     setTimeout(() => setVerdictFlash(false), 2000);
   }, []);
-  const severityLabels = {
-    critical: 'Critical',
-    high: 'High',
-    medium: 'Medium',
-    low: 'Low',
-  };
-
   const mainClass = `ai-soc-v2-main space-y-3 transition-opacity ${loading ? 'opacity-40' : 'opacity-100'} ${verdictFlash ? 'ring-2 ring-emerald-500/20' : ''}`;
 
   return (
@@ -593,15 +586,13 @@ export default function App() {
 
             <DetailPanels
               data={panelData}
+              range={queryWindow}
               onAlertClick={(a) => openReviewForAlert(a)}
               onUserClick={openReviewForUser}
               onHostClick={openReviewForHost}
               onIPClick={openReviewForIP}
               onTimeSliceClick={(label, filter) =>
                 openTimeSlice(label, filter ? undefined : 'Alerts for selected time window', filter)
-              }
-              onSeverityClick={(severity) =>
-                openTimeSlice(`${severityLabels[severity]} Alerts`, `${severity} severity in window`, { severity })
               }
               onMitreClick={handleMitreClick}
             />

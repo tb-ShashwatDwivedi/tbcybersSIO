@@ -10,7 +10,7 @@ const out = await build({
   platform: "node",
   logLevel: "silent",
 });
-const { drawerDescription } = await import(
+const { drawerDescription, mergeUnusualRows } = await import(
   `data:text/javascript,${encodeURIComponent(out.outputFiles[0].text)}`
 );
 
@@ -33,4 +33,14 @@ assert.equal(slice({ mitreTechniques: ["T1110"] }), "Detections in the selected 
 assert.match(drawerDescription({ type: "review", reviewEntityType: "host" }), /^Risk profile for this host/);
 assert.match(drawerDescription({ type: "review", reviewAlert: { id: "x" } }), /^A single detection/);
 assert.equal(drawerDescription({ type: "unknown" }), "");
+const merged = mergeUnusualRows(
+  [{ alertId: "a", description: "one" }],
+  [
+    { id: "a", title: "dup" },
+    { id: "b", title: "two", severity: "high", time: "2026-01-01T00:00:00Z" },
+  ],
+);
+assert.equal(merged.length, 2);
+assert.equal(merged[1].alertId, "b");
+assert.equal(merged[1].description, "two");
 console.log("drawerDescription ok");

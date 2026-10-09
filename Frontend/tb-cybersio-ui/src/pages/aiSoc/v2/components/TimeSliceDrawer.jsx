@@ -369,10 +369,16 @@ export function TimeSliceDrawer({
                   <span className="text-[10px] theme-text-secondary tabular-nums w-12 shrink-0">
                     {formatIST(alert.timestamp).split(" ")[0]}
                   </span>
-                  <span className="text-xs theme-text-primary flex-1 truncate group-hover:text-sky-400 transition-colors">
+                  <span
+                    className="text-xs theme-text-primary flex-1 truncate group-hover:text-sky-400 transition-colors"
+                    title={alert.title || undefined}
+                  >
                     {alert.title}
                   </span>
-                  <span className="text-[10px] theme-text-secondary shrink-0 max-w-[100px] truncate">
+                  <span
+                    className="text-[10px] theme-text-secondary shrink-0 max-w-[100px] truncate"
+                    title={alert.entity || undefined}
+                  >
                     {alert.entity}
                   </span>
                 </button>
@@ -405,11 +411,13 @@ function FilterChip({ label }) {
 }
 
 function FilterSelect({ value, onChange, options, wide }) {
+  const selected = options.find(([v]) => v === value);
   return (
     <div className={`relative ${wide ? "max-w-[200px]" : "min-w-[140px]"}`}>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        title={selected?.[1] || undefined}
         className="appearance-none theme-bg-tertiary theme-text-primary text-xs font-medium pl-3 pr-9 py-2 rounded-md border theme-border-primary cursor-pointer hover:theme-border-secondary transition-colors focus:outline-none w-full truncate"
       >
         {options.map(([v, label]) => (

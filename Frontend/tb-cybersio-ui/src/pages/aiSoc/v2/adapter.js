@@ -311,6 +311,24 @@ function mapUnusualActivityRow(row) {
   };
 }
 
+/** Append alert-API rows onto the panel list, skipping ids already shown. */
+export function mergeUnusualRows(existing, items) {
+  const ids = new Set((existing || []).map((r) => r.alertId).filter(Boolean));
+  const add = [];
+  for (const raw of items || []) {
+    const row = mapUnusualActivityRow({
+      id: raw.id,
+      time: raw.time,
+      event: raw.title || raw.detector_name || raw.summary,
+      severity: raw.severity || "medium",
+    });
+    if (!row.alertId || ids.has(row.alertId)) continue;
+    ids.add(row.alertId);
+    add.push(row);
+  }
+  return (existing || []).concat(add);
+}
+
 /** Same scope as KPI card 11: behavior_analysis · user · high/critical (not incident timeline). */
 export function unusualTimeline(data, alerts) {
   const panelRows = (data.panels?.unusualUserActivities || []).map(mapUnusualActivityRow);
