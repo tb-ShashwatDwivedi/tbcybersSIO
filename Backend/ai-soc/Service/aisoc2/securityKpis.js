@@ -1,10 +1,14 @@
 const os = require("./os");
-const { getDashboard, getDashboardKpisList } = require("./dashboard");
-const { getHighAlertsHero } = require("./heroMetrics");
+const { getDashboard } = require("./dashboard");
 const { listPeerGroups } = require("./peers");
-const { rangeToGte } = require("./modules");
+const { rangeToGte, rangeToLte, rangeFields } = require("./modules");
 const { det: df, term, terms } = require("./fields");
-const { reviewableDetectionMustNot } = require("./alertFilters");
+const { countReviewableDetectionDocs } = require("./alertCounts");
+const {
+  reviewableDetectionMustNot,
+  detectionWindowRange,
+  highOnlyDetectionFilter,
+} = require("./alertFilters");
 
 const CARD_IDS = [
   "01",
@@ -108,25 +112,30 @@ function mapMitreTactics(panels) {
     .slice(0, 8);
 }
 
+function highOnlyFromPanels(panels) {
+  const sev = panels?.severityBreakdown || {};
+  return Number(sev.high) || 0;
+}
+
 function countTimelineMatches(timeline, re) {
   return (timeline || []).filter(
     (ev) => re.test(ev.module || "") || re.test(ev.event || "") || re.test(ev.source || "")
   ).length;
 }
 
-/** Card 11 — behavior high/critical on user entities (not process/host paths). */
+/** Card 11 — behavior + peer_group on user entities. */
 async function countUnusualUserActivities(range) {
   const gte = rangeToGte(range);
+  const lte = rangeToLte(range);
   const resp = await os.search(os.INDICES.detections, {
     size: 0,
     track_total_hits: true,
     query: {
       bool: {
         must: [
-          { range: { "@timestamp": { gte, lte: "now" } } },
-          term(df, "module", "behavior_analysis"),
+          detectionWindowRange(gte, lte),
+          terms(df, "module", ["behavior_analysis", "peer_group_analysis"]),
           term(df, "entity_type", "user"),
-          terms(df, "severity", ["high", "critical"]),
         ],
         must_not: reviewableDetectionMustNot(),
       },
@@ -175,13 +184,10 @@ function buildSecurityKpiCards(bundle) {
   const alertSpark = alertHourlyFromHeatmap(panels.alertHeatmap);
   const alertSparkUse = alertSpark.some((v) => v > 0) ? alertSpark : eventsSpark;
 
-  const highOpen =
-    bundle.highHero?.highAlerts ?? header.openHighIncidents ?? panels.threatTrend?.highIncidents ?? 0;
-  const openPct = openIncidentPct(header);
   const sev = panels.severityBreakdown || { critical: 0, high: 0, medium: 0, low: 0 };
-  const critHigh = (sev.critical || 0) + (sev.high || 0);
-  const riskyUsers =
-    panels.riskyUserCount ?? panels.riskyUserRoster?.length ?? panels.topRiskyUsers?.length ?? 0;
+  const highOpen = highOnlyFromPanels(panels);
+  const openPct = openIncidentPct(header);
+  const riskyUsers = panels.riskyUserCount ?? 0;
   const hostRoster = (panels.topHosts || []).map((h) => ({
     name: h.hostname,
     score: Number(h.score) || 0,
@@ -196,7 +202,7 @@ function buildSecurityKpiCards(bundle) {
     reason: row.why || "Elevated IP risk",
   }));
   const userRoster = panels.riskyUserRoster || [];
-  const riskyHosts = hostRoster.length || panels.topHosts?.length || 0;
+  const riskyHosts = panels.riskyHostCount ?? hostRoster.length ?? 0;
   const mitreTechAll = mapMitreTechniques(panels);
   const mitreTechTop = (panels?.mitre || []).map((m) => ({
     techniqueId: m.id,
@@ -210,7 +216,7 @@ function buildSecurityKpiCards(bundle) {
   const mitreTac = mapMitreTactics(panels);
   const timeline = panels.timeline || [];
   const unusualN = bundle.unusualUserCount ?? 0;
-  const rareN = modKpiValue(kpis, "event_rarity", "highRisk") ?? 0;
+  const rareN = panels.highRiskRareEventTotal ?? 0;
   const bruteN = panels.bruteForceCount ?? 0;
   const privN = panels.privilegeEscalationCount ?? 0;
   const convBeh = modKpiValue(kpis, "behavior_analysis", "conversion") ?? 0;
@@ -224,7 +230,9 @@ function buildSecurityKpiCards(bundle) {
   const closedInc = header.closedIncidents ?? 0;
 
   const t1 = kpiTrend(highOpen, eventsSpark, bundle.highHero?.highAlertsTrendPercent);
-  const tAlerts = kpiTrend(header.openAlerts ?? 0, alertSparkUse, header.alertsTrendPercent);
+  const totalAlerts =
+    panels.threatTrend?.totalEvents ?? header.totalAlerts ?? header.openAlerts ?? 0;
+  const tAlerts = kpiTrend(totalAlerts, alertSparkUse, header.alertsTrendPercent);
   const mitreTechSpark = mitreTechTop.map((m) => m.count).slice(0, 10);
   const mitreTacSpark = mitreTac.map((m) => m.count).slice(0, 10);
   const ipSpark = ipRoster.map((ip) => ip.score || 0).slice(0, 10);
@@ -234,7 +242,7 @@ function buildSecurityKpiCards(bundle) {
     mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0),
     mitreTacSpark
   );
-  const tSev = kpiTrend(critHigh, [sev.critical, sev.high, sev.medium, sev.low]);
+  const tSev = kpiTrend(highOpen, [sev.critical, sev.high, sev.medium, sev.low]);
   const tConv = kpiTrend(convAvg, [convBeh, convPeer, convStr]);
   const tUnusual = kpiTrend(unusualN, alertSparkUse.slice(-8));
   const tIps = kpiTrend(ipRoster.length, ipSpark);
@@ -250,7 +258,7 @@ function buildSecurityKpiCards(bundle) {
 
   return [
     card(1, "High Severity Alerts", {
-      description: "High-severity detections in the selected window that no analyst has reviewed yet.",
+      description: "Detections in the selected window with stored severity high.",
       value: highOpen,
       unit: "alerts",
       ...t1,
@@ -259,11 +267,7 @@ function buildSecurityKpiCards(bundle) {
       visualType: "number-trend",
       drillDown:
         bundle.highHero?.drillDown ||
-        alertFilter(
-          { severity: "high", unreviewed: true },
-          "High Alerts",
-          "High severity · unreviewed"
-        ),
+        alertFilter({ severity: "high" }, "High Alerts", "High severity only"),
     }),
     card(2, "Open vs Closed Incidents", {
       description: "Share of incidents in the window that are still open (not yet closed by an analyst).",
@@ -284,7 +288,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(3, "Risky Users", {
-      description: "User accounts with at least one detection in the selected window, ranked by entity-risk score.",
+      description: "User accounts with entity-risk score ≥ 30 and last_seen in the selected window.",
       value: riskyUsers,
       unit: "users",
       ...kpiTrend(riskyUsers, alertSparkUse.slice(-10), header.alertsTrendPercent),
@@ -293,14 +297,14 @@ function buildSecurityKpiCards(bundle) {
       drillDown: {
         type: "users",
         title: "Risky users",
-        subtitle: "Users with detections in window · ranked by entity-risk score",
+        subtitle: "Entity-risk score ≥ 30 · last_seen in window",
         total: riskyUsers,
         pageSize: 50,
         users: userRoster,
       },
     }),
     card(4, "Risky Assets (Hosts)", {
-      description: "Hosts with detections in the selected window and a risk score above 0, ranked by entity-risk score (top 10).",
+      description: "Hosts with entity-risk score ≥ 30 and last_seen in the selected window (top 10).",
       value: riskyHosts,
       unit: "hosts",
       ...kpiTrend(riskyHosts, alertSparkUse.slice(-10), header.alertsTrendPercent),
@@ -368,24 +372,24 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(8, "Alert Severity Distribution", {
-      description: "Detections in the selected window rated critical or high severity.",
-      value: critHigh,
-      displayValue: String(critHigh),
-      unit: "crit+high",
+      description: "High severity detections in the selected window (stored severity field).",
+      value: highOpen,
+      displayValue: String(highOpen),
+      unit: "high",
       ...tSev,
-      status: critHigh > 0 ? "warning" : "normal",
+      status: highOpen > 0 ? "warning" : "normal",
       sparkline: [sev.critical, sev.high, sev.medium, sev.low],
       visualType: "severity-bars",
       meta: sev,
       drillDown: alertFilter(
-        { severities: ["critical", "high"] },
-        "High & critical alerts",
-        `${critHigh} detections · critical + high severity`
+        { severity: "high" },
+        "High alerts",
+        `${highOpen} detections · high severity only`
       ),
     }),
     card(9, "Security Alert Trend", {
       description: "All detections in the selected window.",
-      value: header.openAlerts ?? 0,
+      value: totalAlerts,
       unit: "alerts",
       ...tAlerts,
       sparkline: alertSparkUse.slice(-12),
@@ -393,7 +397,7 @@ function buildSecurityKpiCards(bundle) {
       drillDown: alertFilter(
         {},
         "All alerts",
-        `${header.openAlerts ?? 0} detections in window`
+        `${totalAlerts} detections in window`
       ),
     }),
     card(10, "Alert → Incident Conversion", {
@@ -425,14 +429,14 @@ function buildSecurityKpiCards(bundle) {
       sparkline: alertSparkUse.slice(-8),
       visualType: "timeline",
       drillDown: alertFilter(
-        { module: "behavior_analysis", kpiKey: "unusualUsers" },
+        { kpiKey: "unusualUsers" },
         "Unusual user activities",
-        "Behavior analysis · high/critical · user accounts only"
+        "Behavior + peer group · user accounts only"
       ),
     }),
     card(12, "Top Risky IPs", {
-      description: "Source IPs with detections in the selected window, ranked by risk score (top 10).",
-      value: ipRoster.length,
+      description: "IPs with entity-risk score ≥ 30 and activity in the selected window (top 10).",
+      value: panels.riskyIpCount ?? ipRoster.length,
       unit: "IPs",
       ...tIps,
       sparkline: ipSpark,
@@ -440,8 +444,9 @@ function buildSecurityKpiCards(bundle) {
       drillDown: {
         type: "ips",
         title: "Risky IPs",
-        subtitle: "Source IPs with live detections in window",
-        total: ipRoster.length,
+        subtitle: "Entity-risk score ≥ 30 · last_seen in window",
+        total: panels.riskyIpCount ?? ipRoster.length,
+        pageSize: 50,
         ips: ipRoster,
       },
     }),
@@ -454,13 +459,13 @@ function buildSecurityKpiCards(bundle) {
       sparkline: rareN > 0 ? alertSparkUse.slice(-6) : [],
       visualType: "timeline",
       drillDown: alertFilter(
-        { module: "event_rarity", kpiKey: "highRisk", severities: ["critical", "high"] },
+        { module: "event_rarity", severity: "high" },
         "High-risk rare events",
-        `${rareN} detections · event_rarity · critical + high`
+        `${rareN} detections · event_rarity · high severity`
       ),
     }),
     card(14, "Brute-Force Attacks", {
-      description: "Detections in the selected window mapped to MITRE T1110 (Brute Force): repeated failed logins, often followed by a success.",
+      description: "Detections from brute-force and credential-stuffing detectors in the selected window.",
       value: bruteN,
       unit: "T1110",
       ...tBrute,
@@ -468,54 +473,62 @@ function buildSecurityKpiCards(bundle) {
       sparkline: bruteN > 0 ? alertSparkUse.slice(-10) : [],
       visualType: "number-trend",
       drillDown: alertFilter(
-        { module: "behavior_analysis", mitre: "T1110" },
+        { detector: "bruteforce" },
         "Brute-force detections",
-        `${bruteN} detections · MITRE T1110 · behavior analysis`
+        `${bruteN} detections · auth-failure / credential-stuffing detectors`
       ),
     }),
     card(15, "Privilege Escalation", {
-      description: "Detections in the selected window mapped to MITRE T1548 or raised by privilege-abuse detectors: unusual use of elevated privileges.",
+      description: "Detections in the selected window tagged with MITRE tactic privilege-escalation.",
       value: privN,
       unit: "T1548",
       ...tPriv,
       status: privN > 0 ? "warning" : "normal",
       sparkline: privN > 0 ? alertSparkUse.slice(-8) : [],
-      visualType: "baseline-indicator",
-      widget: "gauge",
+      visualType: "number-trend",
       drillDown: alertFilter(
-        { detector: "privilege" },
+        { mitre: "privilege-escalation" },
         "Privilege escalation",
-        `${privN} detections · behavior_privilege_abuse · peer privilege`
+        `${privN} detections · MITRE privilege-escalation tactic`
       ),
     }),
   ];
 }
 
 async function loadSecurityKpiBundle(range) {
-  const [summary, panels, kpis, peers, unusualUserCount, highHero] = await Promise.all([
-    getDashboard(range, "summary"),
-    getDashboard(range, "panels"),
-    getDashboardKpisList(range),
+  const gte = rangeToGte(range);
+  const lte = rangeToLte(range);
+  const timeQuery = detectionWindowRange(gte, lte);
+  const [dash, peers, unusualUserCount, highCount] = await Promise.all([
+    getDashboard(range, "full"),
     listPeerGroups({ range, page: 1, limit: 50 }),
     countUnusualUserActivities(range),
-    getHighAlertsHero(range),
+    countReviewableDetectionDocs([timeQuery, highOnlyDetectionFilter()]),
   ]);
   return {
     range,
-    generatedAt: summary.generatedAt,
-    summary,
-    panels,
-    kpis,
+    generatedAt: dash.generatedAt,
+    summary: { header: dash.header, generatedAt: dash.generatedAt, ...rangeFields(range) },
+    panels: { panels: dash.panels },
+    kpis: { kpis: dash.kpis || [] },
     peers,
     unusualUserCount,
-    highHero,
+    highHero: {
+      highAlerts: highCount,
+      drillDown: {
+        type: "alerts",
+        title: "High Alerts",
+        subtitle: "High severity only",
+        filter: { severity: "high" },
+      },
+    },
   };
 }
 
 async function getSecurityKpiCards(range) {
   const bundle = await loadSecurityKpiBundle(range);
   const cards = buildSecurityKpiCards(bundle).filter((c) => !HIDDEN_SECURITY_KPI_IDS.has(c.id));
-  return { range, generatedAt: bundle.generatedAt, cards };
+  return { ...rangeFields(range), generatedAt: bundle.generatedAt, cards };
 }
 
 async function getSecurityKpiCard(range, cardId) {
@@ -537,7 +550,7 @@ async function getSecurityKpiCard(range, cardId) {
     err.statusCode = 404;
     throw err;
   }
-  return { range: r, generatedAt, card: cardRow };
+  return { ...rangeFields(r), generatedAt, card: cardRow };
 }
 
 module.exports = {

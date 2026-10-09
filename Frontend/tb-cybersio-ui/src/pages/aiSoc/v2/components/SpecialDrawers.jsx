@@ -516,7 +516,9 @@ export function RiskyEntitiesDrawer({
   const pageRef = useRef(0);
   const hasMoreRef = useRef(true);
   const loadingRef = useRef(false);
-  const paginateUsers = String(cardId).padStart(2, "0") === "03";
+  const catalogId = String(cardId).padStart(2, "0");
+  const paginateUsers = catalogId === "03";
+  const paginateIps = catalogId === "12";
 
   const loadPage = useCallback(
     async (pageNum) => {
@@ -534,6 +536,20 @@ export function RiskyEntitiesDrawer({
             limit: RISKY_USERS_PAGE,
           });
           const list = mapDrillUsers(items);
+          const total = pagination?.total ?? list.length;
+          const totalPages = Math.max(1, pagination?.totalPages ?? 1);
+          pageRef.current = pageNum;
+          hasMoreRef.current = pageNum < totalPages;
+          setTotalCount(total);
+          setUsers((prev) => (pageNum === 1 ? list : [...prev, ...list]));
+          return;
+        }
+        if (paginateIps) {
+          const { items, pagination } = await api.riskyIpsPage(range, {
+            page: pageNum,
+            limit: RISKY_USERS_PAGE,
+          });
+          const list = mapDrillIps(items);
           const total = pagination?.total ?? list.length;
           const totalPages = Math.max(1, pagination?.totalPages ?? 1);
           pageRef.current = pageNum;
@@ -565,11 +581,11 @@ export function RiskyEntitiesDrawer({
         setLoadingMore(false);
       }
     },
-    [open, cardId, range, paginateUsers],
+    [open, cardId, range, paginateUsers, paginateIps],
   );
 
   useEffect(() => {
-    if (!open || !range || (!paginateUsers && !cardId)) {
+    if (!open || !range || (!paginateUsers && !paginateIps && !cardId)) {
       setUsers([]);
       setTotalCount(0);
       pageRef.current = 0;
@@ -579,16 +595,16 @@ export function RiskyEntitiesDrawer({
     pageRef.current = 0;
     hasMoreRef.current = true;
     loadPage(1);
-  }, [open, cardId, range, paginateUsers, loadPage]);
+  }, [open, cardId, range, paginateUsers, paginateIps, loadPage]);
 
   const onPanelScroll = useCallback(() => {
-    if (!paginateUsers) return;
+    if (!paginateUsers && !paginateIps) return;
     const el = panelRef.current;
     if (!el || loadingRef.current || !hasMoreRef.current) return;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
       loadPage(pageRef.current + 1);
     }
-  }, [paginateUsers, loadPage]);
+  }, [paginateUsers, paginateIps, loadPage]);
 
   if (!open) return null;
   const list = users;
@@ -629,7 +645,7 @@ export function RiskyEntitiesDrawer({
               {entityNoun} in window
             </span>
           </div>
-          {paginateUsers && list.length < total && (
+          {(paginateUsers || paginateIps) && list.length < total && (
             <p className="text-[10px] theme-text-secondary">
               Showing {list.length} of {total} · scroll for more
             </p>
@@ -944,7 +960,8 @@ export function VulnSummaryDrawer({ open, onClose, onBack, title, subtitle, rang
     }
     setLoading(true);
     setError(null);
-    fetchAllScannersVulnerabilitySummary({ interval: range })
+    const preset = typeof range === 'object' && range?.timeRange ? range.timeRange : range;
+    fetchAllScannersVulnerabilitySummary({ interval: preset })
       .then((data) => {
         setSummary(data?.summary || {});
         setScanners(data?.scanners || {});

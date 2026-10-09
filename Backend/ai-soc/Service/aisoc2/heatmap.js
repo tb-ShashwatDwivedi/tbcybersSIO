@@ -1,4 +1,4 @@
-const { rangeToGte } = require("./modules");
+const { rangeToGte, rangeToLte } = require("./modules");
 
 function rangeStartMs(range) {
   const gte = rangeToGte(range);
@@ -48,9 +48,16 @@ function istParts(date) {
  * Windows aligned with dashboard heatmap rollup: UTC calendar-hour buckets whose
  * IST label matches the clicked day/hour cell (same as date_histogram key → istParts).
  */
+function rangeEndMs(range) {
+  const lte = rangeToLte(range);
+  if (!lte || lte === "now") return Date.now();
+  const parsed = Date.parse(lte);
+  return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
 function heatmapCellWindows(dayIdx, hour, range = "7d") {
   const startMs = rangeStartMs(range);
-  const endMs = Date.now();
+  const endMs = rangeEndMs(range);
   if (startMs >= endMs) return [];
   const windows = [];
   let t = Math.floor(startMs / 3600000) * 3600000;

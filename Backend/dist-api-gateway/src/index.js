@@ -116,7 +116,7 @@ app.use(limiter);
 // Body parsing: apply ONLY to local gateway routes that read req.body.
 // Global express.json() consumes the request stream and breaks http-proxy-middleware
 // (proxied POST/JSON to /tbsiem, /tbsoar, /syslog, etc. will hang upstream).
-const jsonParser = express.json({ limit: '10mb' });
+const jsonParser = express.json({ limit: '100mb' });
 const urlencodedParser = express.urlencoded({ extended: true, limit: '100mb' });
 
 const LOCAL_BODY_PARSER_PREFIXES = [

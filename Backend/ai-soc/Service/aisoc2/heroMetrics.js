@@ -1,6 +1,11 @@
 const os = require("./os");
-const { rangeToGte, intervalForRange } = require("./modules");
-const { reviewableDetectionMustNot, openHighDetectionFilter } = require("./alertFilters");
+const { rangeToGte, rangeToLte, intervalForRange, rangeFields } = require("./modules");
+const { countReviewableDetectionDocs } = require("./alertCounts");
+const {
+  reviewableDetectionMustNot,
+  detectionWindowRange,
+  highOnlyDetectionFilter,
+} = require("./alertFilters");
 
 function bucketCount(b) {
   return Number(b?.doc_count) || 0;
@@ -30,13 +35,13 @@ function clampChange(n) {
   return Math.round(Math.max(-100, Math.min(100, v)) * 10) / 10;
 }
 
-function dateHist(interval, gte) {
+function dateHist(interval, gte, lte = "now") {
   return {
     date_histogram: {
       field: "@timestamp",
       fixed_interval: interval,
       min_doc_count: 0,
-      extended_bounds: { min: gte, max: "now" },
+      extended_bounds: { min: gte, max: lte },
     },
   };
 }
@@ -44,41 +49,39 @@ function dateHist(interval, gte) {
 /** Hero high-severity card (`/api/dashboard/hero/critical-alerts`). */
 async function getHighAlertsHero(range = "24h") {
   const gte = rangeToGte(range);
+  const lte = rangeToLte(range);
   const interval = intervalForRange(range);
-  const timeQuery = { range: { "@timestamp": { gte, lte: "now" } } };
+  const timeQuery = detectionWindowRange(gte, lte);
 
   const resp = await os.search(os.INDICES.detections, {
     size: 0,
     query: {
       bool: {
-        must: [timeQuery],
+        must: [timeQuery, highOnlyDetectionFilter()],
         must_not: reviewableDetectionMustNot(),
       },
     },
     aggs: {
-      high_sev: {
-        filter: openHighDetectionFilter(),
-        aggs: { timeline: dateHist(interval, gte) },
-      },
+      timeline: dateHist(interval, gte, lte),
     },
   });
 
-  const highAlerts = bucketCount(resp.aggregations?.high_sev);
+  const highAlerts = await countReviewableDetectionDocs([timeQuery, highOnlyDetectionFilter()]);
   const highAlertsTrendPercent = clampChange(
-    changePercent(sparkFromHistogram(resp.aggregations?.high_sev?.timeline))
+    changePercent(sparkFromHistogram(resp.aggregations?.timeline))
   );
 
   return {
-    range,
+    ...rangeFields(range),
     generatedAt: new Date().toISOString(),
     highAlerts,
     highAlertsTrendPercent,
-    subtitle: "High · unreviewed",
+    subtitle: "High severity only",
     drillDown: {
       type: "alerts",
       title: "High Alerts",
-      subtitle: "High severity · unreviewed",
-      filter: { severity: "high", unreviewed: true },
+      subtitle: "High severity only",
+      filter: { severity: "high" },
     },
   };
 }

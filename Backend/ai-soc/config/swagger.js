@@ -70,12 +70,19 @@ const swaggerDefinition = {
         description: 'Page size for list endpoints (max 100)',
         example: 15,
       },
+      TimeRange: {
+        name: 'timeRange',
+        in: 'query',
+        required: false,
+        schema: { type: 'string', enum: ['24h', '7d', '30d'], default: '24h' },
+        description: 'Preset window. Ignored for filtering when `date_from` and `date_to` are set; those exact bounds are used instead.',
+      },
       Range: {
         name: 'range',
         in: 'query',
         required: false,
         schema: { type: 'string', enum: ['24h', '7d', '30d'], default: '24h' },
-        description: 'Dashboard time window',
+        description: 'Alias of `timeRange`. Prefer `timeRange` with `date_from` and `date_to`.',
       },
       Fresh: {
         name: 'fresh',

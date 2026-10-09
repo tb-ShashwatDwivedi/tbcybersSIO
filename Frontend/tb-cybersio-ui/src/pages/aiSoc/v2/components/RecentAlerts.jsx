@@ -104,6 +104,9 @@ function AIDetectionSummary({ summary }) {
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span className="text-xs text-emerald-400 font-medium">
               {summary.accuracyLabel}
+              {summary.highSevShare != null
+                ? ` · ${summary.highSevShare}% high`
+                : ""}
             </span>
           </div>
         </SummaryRow>

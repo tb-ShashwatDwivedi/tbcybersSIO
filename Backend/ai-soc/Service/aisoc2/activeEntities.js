@@ -1,5 +1,5 @@
 const os = require("./os");
-const { rangeToGte } = require("./modules");
+const { rangeToGte, rangeToLte } = require("./modules");
 
 function entityBasename(value) {
   const s = String(value || "").trim();
@@ -34,7 +34,7 @@ function userMetricsEligible(metrics) {
   return events >= PEER_MIN_COMPARE_EVENTS || logins >= PEER_MIN_COMPARE_LOGINS;
 }
 
-async function fetchActiveEntitySets(gte) {
+async function fetchActiveEntitySets(gte, lte = "now") {
   const empty = {
     users: new Set(),
     userMetrics: new Map(),
@@ -48,7 +48,7 @@ async function fetchActiveEntitySets(gte) {
       size: 0,
       timeout: "8s",
       track_total_hits: false,
-      query: { bool: { must: [{ range: { "@timestamp": { gte, lte: "now" } } }] } },
+      query: { bool: { must: [{ range: { "@timestamp": { gte, lte } } }] } },
       aggs: {
         users: {
           terms: { field: "user.name", size: 5000, min_doc_count: ACTIVE_USER_MIN_EVENTS },
@@ -106,27 +106,26 @@ async function fetchActiveEntitySets(gte) {
 }
 
 async function loadActiveEntitySets(rangeOrGte = "24h") {
-  const gte =
-    String(rangeOrGte || "").startsWith("now-") || String(rangeOrGte || "").includes("T")
-      ? rangeOrGte
-      : rangeToGte(rangeOrGte || "24h");
-  const hit = cache.get(gte);
+  const gte = rangeToGte(rangeOrGte || "24h");
+  const lte = rangeToLte(rangeOrGte || "24h");
+  const cacheKey = `${gte}|${lte}`;
+  const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.data;
 
-  if (inflight.has(gte)) return inflight.get(gte);
+  if (inflight.has(cacheKey)) return inflight.get(cacheKey);
 
-  const pending = fetchActiveEntitySets(gte)
+  const pending = fetchActiveEntitySets(gte, lte)
     .then((data) => {
-      cache.set(gte, { at: Date.now(), data });
-      inflight.delete(gte);
+      cache.set(cacheKey, { at: Date.now(), data });
+      inflight.delete(cacheKey);
       return data;
     })
     .catch((err) => {
-      inflight.delete(gte);
+      inflight.delete(cacheKey);
       throw err;
     });
 
-  inflight.set(gte, pending);
+  inflight.set(cacheKey, pending);
   return pending;
 }
 

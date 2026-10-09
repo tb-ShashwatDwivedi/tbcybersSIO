@@ -740,7 +740,7 @@ export const kpis = [{
   status: 'warning',
   sparkline: sparklineData.privilege,
   footer: 'See what fired',
-  visualType: 'baseline-indicator'
+  visualType: 'number-trend'
 }];
 export const alertTrendData = [82, 78, 65, 70, 85, 110, 135, 155, 170, 162, 148, 155, 168, 175, 160, 145, 130, 120, 135, 155, 172, 165, 148, 142];
 export const heatmapData = Array.from({

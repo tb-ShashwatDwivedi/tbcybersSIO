@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { DrawerTitleBar, DrawerPagination } from "./ui";
 import { fetchThreatHuntingAlerts } from "../../../../components/api/apiHelpers";
-import { rangeToIsoFrom } from "../api";
+import { exactWindow, windowPreset } from "../api";
 
 const PAGE_SIZE = 100;
 
@@ -208,8 +208,7 @@ export function RuleBasedDrawer({ open, onClose, onBack, range, totalHint }) {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    const date_to = new Date().toISOString();
-    const date_from = rangeToIsoFrom(range || "24h");
+    const { date_from, date_to } = exactWindow(range || "24h");
     fetchThreatHuntingAlerts(date_from, date_to, { page, limit: PAGE_SIZE })
       .then(({ items, total: t, pagination }) => {
         if (cancelled) return;
@@ -236,8 +235,8 @@ export function RuleBasedDrawer({ open, onClose, onBack, range, totalHint }) {
   const headline = total != null ? total : totalHint;
   const subtitle =
     headline != null
-      ? `${Number(headline).toLocaleString("en-IN")} SIEM rule hits · ${range || "24h"} window`
-      : `SIEM rule hits · ${range || "24h"} window`;
+      ? `${Number(headline).toLocaleString("en-IN")} SIEM rule hits · ${windowPreset(range)} window`
+      : `SIEM rule hits · ${windowPreset(range)} window`;
 
   const listBack = selected
     ? () => setSelected(null)

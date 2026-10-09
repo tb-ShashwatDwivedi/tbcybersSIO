@@ -54,7 +54,7 @@ export function HeroCards({
         value={formatCompactCount(hero.activeAlerts)}
         // trend={hero.activeAlertsTrend}
         // trendUp={trendUp}
-        subtitle="AI detections · open in window"
+        subtitle="AI detections in window"
         icon={<Brain className="w-5 h-5 text-sky-400" />}
         accent="sky"
         actionText="View model alerts"

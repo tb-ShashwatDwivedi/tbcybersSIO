@@ -47,9 +47,37 @@ export async function openSearchIndexingStreamUrl() {
   return buildBackendSseUrl(`${V2_PREFIX}/api/metrics/opensearch-indexing/stream`);
 }
 
+/** Query params for v2: `timeRange`, `date_from`, `date_to`. */
+export function exactWindow(range) {
+  if (range && typeof range === 'object') {
+    const date_from = range.date_from || range.from;
+    const date_to = range.date_to || range.to;
+    if (date_from && date_to) {
+      const params = { date_from, date_to };
+      if (range.timeRange) params.timeRange = range.timeRange;
+      return params;
+    }
+  }
+  const hours = range === '30d' ? 30 * 24 : range === '7d' ? 7 * 24 : 24;
+  const date_to = new Date();
+  const date_from = new Date(date_to.getTime() - hours * 3600000);
+  const params = {
+    date_from: date_from.toISOString(),
+    date_to: date_to.toISOString(),
+  };
+  if (range === '24h' || range === '7d' || range === '30d') params.timeRange = range;
+  return params;
+}
+
+/** Preset id from a frozen window or a raw `24h` | `7d` | `30d` token. */
+export function windowPreset(range) {
+  if (range && typeof range === 'object' && range.timeRange) return range.timeRange;
+  return typeof range === 'string' && range ? range : '24h';
+}
+
 function alertQueryParams(range, page, limit, opts = {}) {
   const params = {
-    range,
+    ...exactWindow(range),
     limit: String(limit),
     page: String(page),
   };
@@ -72,8 +100,7 @@ function alertQueryParams(range, page, limit, opts = {}) {
 }
 
 export function rangeToIsoFrom(range) {
-  const hours = range === '30d' ? 30 * 24 : range === '7d' ? 7 * 24 : 24;
-  return new Date(Date.now() - hours * 3600000).toISOString();
+  return exactWindow(range).date_from;
 }
 
 /** One alerts page — includes `pagination` (use for drawer prev/next). */
@@ -134,29 +161,29 @@ export const api = {
   health: () => json('/api/health'),
   ingestStatus: () => json('/api/ingest/status'),
   dashboard: (range, opts) =>
-    json('/api/dashboard', { range, ...(opts?.fresh ? { fresh: '1' } : {}) }),
+    json('/api/dashboard', { ...exactWindow(range), ...(opts?.fresh ? { fresh: '1' } : {}) }),
   /** Hero third card — high severity (route id legacy: critical-alerts). */
   heroHighAlerts: (range, opts = {}) =>
     json('/api/dashboard/hero/critical-alerts', {
-      range,
+      ...exactWindow(range),
       ...(opts.fresh ? { fresh: '1' } : {}),
     }),
   dashboardSummary: (range, opts) =>
-    json('/api/dashboard/summary', { range, ...(opts?.fresh ? { fresh: '1' } : {}) }),
+    json('/api/dashboard/summary', { ...exactWindow(range), ...(opts?.fresh ? { fresh: '1' } : {}) }),
   dashboardKpis: (range, opts) =>
-    json('/api/dashboard/kpis', { range, ...(opts?.fresh ? { fresh: '1' } : {}) }),
+    json('/api/dashboard/kpis', { ...exactWindow(range), ...(opts?.fresh ? { fresh: '1' } : {}) }),
   dashboardKpiModule: (range, moduleId, opts) =>
     json(`/api/dashboard/kpis/${encodeURIComponent(moduleId)}`, {
-      range,
+      ...exactWindow(range),
       ...(opts?.fresh ? { fresh: '1' } : {}),
     }),
   dashboardPanels: (range, opts) =>
-    json('/api/dashboard/panels', { range, ...(opts?.fresh ? { fresh: '1' } : {}) }),
+    json('/api/dashboard/panels', { ...exactWindow(range), ...(opts?.fresh ? { fresh: '1' } : {}) }),
   /** Single Security KPI card (01–15). */
   securityKpi: async (range, cardId, opts = {}) => {
     const id = String(cardId).padStart(2, '0');
     const data = await json(`/api/dashboard/security-kpis/${id}`, {
-      range,
+      ...exactWindow(range),
       ...(opts.fresh ? { fresh: '1' } : {}),
     });
     return data?.card ?? data;
@@ -164,7 +191,7 @@ export const api = {
   /** All Security KPI cards (one response). */
   securityKpis: (range, opts = {}) =>
     json('/api/dashboard/security-kpis', {
-      range,
+      ...exactWindow(range),
       ...(opts.fresh ? { fresh: '1' } : {}),
     }),
   /** Paginated risky-users roster (KPI card 03 drill-down). */
@@ -172,7 +199,25 @@ export const api = {
     const page = opts.page ?? 1;
     const limit = opts.limit ?? 50;
     const body = await getV2('/api/dashboard/risky-users', {
-      range,
+      ...exactWindow(range),
+      page: String(page),
+      limit: String(limit),
+      fresh: '1',
+    });
+    const items = Array.isArray(body?.data) ? body.data : [];
+    const pagination = body?.pagination || {
+      page,
+      limit,
+      total: items.length,
+      totalPages: 1,
+    };
+    return { items, pagination };
+  },
+  riskyIpsPage: async (range, opts = {}) => {
+    const page = opts.page ?? 1;
+    const limit = opts.limit ?? 50;
+    const body = await getV2('/api/dashboard/risky-ips', {
+      ...exactWindow(range),
       page: String(page),
       limit: String(limit),
       fresh: '1',
@@ -189,9 +234,11 @@ export const api = {
   incidentsPage: async (range, opts = {}) => {
     const page = opts.page ?? 1;
     const limit = opts.limit ?? 100;
+    const win = exactWindow(range);
     const params = {
-      range,
-      from: opts.from || rangeToIsoFrom(range),
+      date_from: opts.date_from || opts.from || win.date_from,
+      date_to: opts.date_to || opts.to || win.date_to,
+      ...(win.timeRange ? { timeRange: win.timeRange } : {}),
       page: String(page),
       limit: String(limit),
       fresh: '1',
@@ -240,23 +287,23 @@ export const api = {
     return items;
   },
   alertsFilteredPage: (range, opts = {}) => alertsPage(range, opts),
-  alert: (id, range) => json(`/api/alerts/${encodeURIComponent(id)}`, { range }),
+  alert: (id, range) => json(`/api/alerts/${encodeURIComponent(id)}`, exactWindow(range)),
   /** CyberSIO gateway → ai-soc v2 → analytics (or local OS). Body: ng-siem review shape. */
   submitReview: (id, body) =>
     postData(v2Url(`/api/alerts/${encodeURIComponent(id)}/review`), body || {}),
   userContext: (username, range) =>
-    json(`/api/users/${encodeURIComponent(username)}`, { range }),
+    json(`/api/users/${encodeURIComponent(username)}`, exactWindow(range)),
   hostContext: (hostname, range) =>
-    json(`/api/hosts/${encodeURIComponent(hostname)}`, { range }),
-  ipContext: (ip, range) => json(`/api/ips/${encodeURIComponent(ip)}`, { range }),
+    json(`/api/hosts/${encodeURIComponent(hostname)}`, exactWindow(range)),
+  ipContext: (ip, range) => json(`/api/ips/${encodeURIComponent(ip)}`, exactWindow(range)),
   peerGroups: (range, opts = {}) =>
     json('/api/peer-groups', {
-      range,
+      ...exactWindow(range),
       limit: String(opts.limit ?? 50),
       page: String(opts.page ?? 1),
       ...(opts.fresh ? { fresh: '1' } : {}),
     }),
   peerGroup: (id, range) =>
-    json(`/api/peer-groups/${encodeURIComponent(id)}`, { range }),
+    json(`/api/peer-groups/${encodeURIComponent(id)}`, exactWindow(range)),
   openSearchIndexing: () => json('/api/metrics/opensearch-indexing'),
 };

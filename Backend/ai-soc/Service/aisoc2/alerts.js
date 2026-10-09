@@ -12,7 +12,7 @@ const {
   buildIncidentBreakdown,
 } = require("./summary");
 const { buildEvidenceChips } = require("./evidence");
-const { MODULE_BY_ID, rangeToGte } = require("./modules");
+const { MODULE_BY_ID, rangeToGte, rangeToLte } = require("./modules");
 const { parsePagination } = require("../../Utils/pagination");
 const { listResult } = require("./listResult");
 const { buildMitreMustClause } = require("./mitreQuery");
@@ -99,6 +99,9 @@ const {
   isDimensionStub,
   isReviewableAlertEntity,
   reviewableDetectionMustNot,
+  detectionWindowRange,
+  bruteForceDetectionMust,
+  privilegeEscalationMust,
   liveIncidentBoardQuery,
   detectionStatusFilter,
   incidentStatusFilter,
@@ -109,7 +112,11 @@ const {
 const { getPeerGroup, describePeerDeviations } = require("./peers");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
 const { heatmapCellWindows, heatmapCellLabel } = require("./heatmap");
-const { countListableDetections, countModelAlertsInWindow } = require("./alertCounts");
+const {
+  countListableDetections,
+  countModelAlertsInWindow,
+  countReviewableDetectionDocs,
+} = require("./alertCounts");
 
 /** SSOT: detections carry `analyst_action` (text); `verdict` lives on reviews index. */
 function verdictFromDetection(d) {
@@ -243,53 +250,9 @@ async function collectReviewableDetectionPage({
   return { out, total };
 }
 
-function privilegeEscalationMust() {
-  return {
-    bool: {
-      should: [
-        { term: { "evidence.mitre_technique.keyword": "T1548" } },
-        { wildcard: { [df("detector_name")]: "*privilege*" } },
-        { wildcard: { [df("detector_name")]: "*peer_privilege*" } },
-      ],
-      minimum_should_match: 1,
-    },
-  };
-}
-
-/** KPI drill-down + live recent strip skip feature-activity gate (show what OS indexed). */
-function drillSkipsFeatureActivity({
-  recentM,
-  severities,
-  severity,
-  detector,
-  mitre,
-  mitreTechniques,
-  module,
-  entity,
-  kpiKey,
-}) {
-  if (recentM > 0) return true;
-  const sevList = Array.isArray(severities)
-    ? severities.map((s) => String(s).toLowerCase()).filter(Boolean)
-    : [];
-  const techIds = Array.isArray(mitreTechniques)
-    ? mitreTechniques.map((x) => String(x || "").trim()).filter(Boolean)
-    : mitreTechniques
-      ? String(mitreTechniques)
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
-  return Boolean(
-    sevList.length ||
-      severity ||
-      detector ||
-      mitre ||
-      techIds.length ||
-      module ||
-      entity ||
-      kpiKey
-  );
+/** v2 dashboard drills count raw reviewable detections — same base query as KPI aggs. */
+function drillSkipsFeatureActivity() {
+  return true;
 }
 
 async function gateFeatureActivity(alerts, range, skip) {
@@ -377,8 +340,8 @@ function mapRiskRowToAlert(r) {
   };
 }
 
-async function listRiskAlerts({ gte, module, entity, limit = 40, primaryOnly = false, excludePrimary = false }) {
-  const must = [{ range: { "@timestamp": { gte, lte: "now" } } }, { term: { module } }];
+async function listRiskAlerts({ gte, lte = "now", module, entity, limit = 40, primaryOnly = false, excludePrimary = false }) {
+  const must = [{ range: { "@timestamp": { gte, lte } } }, { term: { module } }];
   if (entity) {
     const base = String(entity).split(/[/\\]/).pop() || entity;
     must.push({
@@ -427,12 +390,13 @@ async function listRiskAlerts({ gte, module, entity, limit = 40, primaryOnly = f
 /** Unique risk signals (matches listRiskAlerts collapse on source_detection_id). */
 async function countRiskAlertSignals({
   gte,
+  lte = "now",
   module,
   entity,
   primaryOnly = false,
   excludePrimary = false,
 } = {}) {
-  const must = [{ range: { "@timestamp": { gte, lte: "now" } } }, { term: { module } }];
+  const must = [{ range: { "@timestamp": { gte, lte } } }, { term: { module } }];
   if (entity) {
     const base = String(entity).split(/[/\\]/).pop() || entity;
     must.push({
@@ -466,16 +430,16 @@ async function countRiskAlertSignals({
 }
 
 /** KPI highRisk/high_conf list when risk index has no matching rows (detections still do). */
-async function listDetectionKpiAlerts({ gte, module, limit = 40, primaryOnly = "high", entityType } = {}) {
+async function listDetectionKpiAlerts({ gte, lte = "now", module, limit = 40, primaryOnly = "high", entityType } = {}) {
   const must = [
-    { range: { "@timestamp": { gte, lte: "now" } } },
+    { range: { "@timestamp": { gte, lte } } },
     term(df, "module", module),
   ];
   if (entityType) must.push(term(df, "entity_type", String(entityType).toLowerCase()));
   if (primaryOnly === "high_conf") {
     must.push({ range: { confidence_score: { gte: 80 } } });
   } else {
-    must.push(terms(df, "severity", ["high", "critical"]));
+    must.push(term(df, "severity", "high"));
   }
   const resp = await os.search(os.INDICES.detections, {
     size: Math.min(Math.max(Number(limit) || 40, 40), 100),
@@ -531,15 +495,17 @@ async function listDetectionKpiAlerts({ gte, module, limit = 40, primaryOnly = "
 function alertMatchesKpi(a, kpiKey, module) {
   if (!kpiKey || kpiKey === "rate") return true;
   if (kpiKey === "unusualUsers") {
-    if (module !== "behavior_analysis") return false;
+    const mod = String(a.module || "").toLowerCase();
     const et = String(a.entity_type || "").toLowerCase();
-    const sev = String(a.severity || "").toLowerCase();
-    return et === "user" && (sev === "high" || sev === "critical");
+    return (
+      et === "user" &&
+      (mod === "behavior_analysis" || mod === "peer_group_analysis")
+    );
   }
   if (kpiKey === "highRisk") {
     if (module === "string_comparators") return Number(a.confidence_score) >= 80;
     const sev = String(a.severity || "").toLowerCase();
-    return sev === "high" || sev === "critical";
+    return sev === "high";
   }
   if (kpiKey === "conversion") {
     // Review-TP cards (string/peer/rarity/DGA) vs incident-conversion cards (behavior/robotic/sequence).
@@ -634,7 +600,7 @@ async function listPeerOutlierAlerts({ gte, range = "24h", limit = 40 }) {
     query: {
       bool: {
         must: [
-          { range: { "@timestamp": { gte, lte: "now" } } },
+          { range: { "@timestamp": { gte, lte: rangeToLte(range) } } },
           { range: { outlier_count: { gt: 0 } } },
         ],
       },
@@ -679,10 +645,12 @@ async function listAlerts({
   detectorExact,
 } = {}) {
   let gte = rangeToGte(range);
+  let lte = rangeToLte(range);
   const recentM = Number(recentMinutes);
   if (Number.isFinite(recentM) && recentM > 0) {
     const clamped = Math.min(Math.max(1, Math.floor(recentM)), 1440);
     gte = `now-${clamped}m`;
+    lte = "now";
   }
   const { limit: lim, from: skip } = parsePagination({ page, limit });
   const skipActivityDrill = drillSkipsFeatureActivity({
@@ -702,7 +670,7 @@ async function listAlerts({
 
   // Fast path for KPI "see what fired": prefer risk; fall back / merge detections when richer.
   // highRisk often counts detections.high_sev while risk has not scored those rows yet.
-  if (module && !mitre && !entity && kpiKey && kpiKey !== "unusualUsers") {
+  if (module && !mitre && !entity && kpiKey && kpiKey !== "unusualUsers" && !severity && !severities?.length) {
     // Peer highRisk / rate cards count peer-group outliers — not raw peer_* risk docs.
     if (module === "peer_group_analysis" && (kpiKey === "highRisk" || kpiKey === "rate")) {
       const outliers = await listPeerOutlierAlerts({ gte, range, limit: lim });
@@ -721,12 +689,14 @@ async function listAlerts({
     if (primaryKind) {
       const primary = await listRiskAlerts({
         gte,
+        lte,
         module,
         limit: lim,
         primaryOnly: primaryKind,
       });
       const fromDet = await listDetectionKpiAlerts({
         gte,
+        lte,
         module,
         limit: lim,
         primaryOnly: primaryKind,
@@ -753,7 +723,7 @@ async function listAlerts({
       return listResult(await gateFeatureActivity(merged, range, skipActivityDrill));
     }
     // rate / conversion: only take risk-only shortcut when it fills the page
-    const rows = await listRiskAlerts({ gte, module, limit: lim });
+    const rows = await listRiskAlerts({ gte, lte, module, limit: lim });
     if (rows.length >= lim) {
       return listResult(
         await gateFeatureActivity(prioritizeByKpi(rows, kpiKey, module), range, skipActivityDrill)
@@ -764,6 +734,7 @@ async function listAlerts({
 
   const must = await buildAlertMustAsync({
     gte,
+    lte,
     since,
     module,
     kpiKey,
@@ -789,21 +760,17 @@ async function listAlerts({
     skipActivityFilter: skipActivityDrill,
   });
   const { out } = detPage;
-  const total = await countListableDetections({
-    must,
-    range,
-    skipActivityFilter: skipActivityDrill,
-  });
+  const total = await countReviewableDetectionDocs(must);
 
-  // Card 11 / unusualUsers is detection-scoped (user + high/critical); do not swap in risk rows.
-  if (module && !mitre && kpiKey !== "unusualUsers") {
+  // KPI module drills only — plain module+severity filters stay on detections index.
+  if (module && !mitre && kpiKey && kpiKey !== "unusualUsers") {
     let riskAlerts = [];
     if (primaryKind) {
-      riskAlerts = (await listRiskAlerts({ gte, module, entity, limit: lim, primaryOnly: primaryKind })).map(
+      riskAlerts = (await listRiskAlerts({ gte, lte, module, entity, limit: lim, primaryOnly: primaryKind })).map(
         (a) => ({ ...a, kpiMatch: true })
       );
     } else {
-      riskAlerts = prioritizeByKpi(await listRiskAlerts({ gte, module, entity, limit: lim }), kpiKey, module);
+      riskAlerts = prioritizeByKpi(await listRiskAlerts({ gte, lte, module, entity, limit: lim }), kpiKey, module);
     }
     if (riskAlerts.length) {
       // Prefer risk only when it covers the page or detections have nothing more useful.
@@ -814,6 +781,7 @@ async function listAlerts({
         if (items.length >= lim) {
           listTotal = await countRiskAlertSignals({
             gte,
+            lte,
             module,
             entity,
             primaryOnly: primaryKind || false,
@@ -841,6 +809,7 @@ async function listAlertDetectors({
 } = {}) {
   const must = await buildAlertMustAsync({
     gte: rangeToGte(range),
+    lte: rangeToLte(range),
     module,
     kpiKey,
     entity,
@@ -861,11 +830,11 @@ async function listAlertDetectors({
 }
 
 /** Detections index filter for entity drill — IPs match linked hosts (same as Top Risky IPs panel). */
-async function entityValueMust({ gte, entity, entityType }) {
+async function entityValueMust({ gte, lte = "now", entity, entityType }) {
   const ent = String(entity || "").trim();
   if (!ent) return null;
   if (entityType === "ip" || isIpLike(ent)) {
-    const timeQuery = { range: { "@timestamp": { gte, lte: "now" } } };
+    const timeQuery = detectionWindowRange(gte, lte);
     const hostMap = await hostsForIps(timeQuery, [ent]);
     const hosts = hostMap.get(ent) || [];
     const should = [term(df, "entity_value", ent)];
@@ -883,15 +852,16 @@ async function entityValueMust({ gte, entity, entityType }) {
 }
 
 async function buildAlertMustAsync(params) {
-  const { entity, entityType, gte, ...rest } = params;
-  const must = buildAlertMust({ ...rest, gte, entity: undefined });
-  const entMust = await entityValueMust({ gte, entity, entityType });
+  const { entity, entityType, gte, lte, ...rest } = params;
+  const must = buildAlertMust({ ...rest, gte, lte, entity: undefined });
+  const entMust = await entityValueMust({ gte, lte, entity, entityType });
   if (entMust) must.push(entMust);
   return must;
 }
 
 function buildAlertMust({
   gte,
+  lte = "now",
   since,
   module,
   kpiKey,
@@ -902,9 +872,10 @@ function buildAlertMust({
   severities,
   mitre,
   mitreTechniques,
+  mitreTactic,
   unreviewed,
 }) {
-  const must = [{ range: { "@timestamp": { gte, lte: "now" } } }];
+  const must = [detectionWindowRange(gte, lte)];
   if (since) {
     const iso = new Date(since).toISOString();
     if (Number.isFinite(Date.parse(iso))) {
@@ -927,17 +898,18 @@ function buildAlertMust({
   const sevList = Array.isArray(severities)
     ? severities.map((s) => String(s).toLowerCase()).filter(Boolean)
     : [];
-  if (module) must.push(term(df, "module", module));
   if (kpiKey === "unusualUsers") {
     must.push(term(df, "entity_type", "user"));
-    if (!sevList.length && !severity) {
-      must.push(terms(df, "severity", ["high", "critical"]));
-    }
+    must.push(terms(df, "module", ["behavior_analysis", "peer_group_analysis"]));
+  } else if (module) {
+    must.push(term(df, "module", module));
   }
   if (detector) {
     const d = String(detector).trim();
-    if (d === "privilege") {
+    if (d === "privilege" || d === "privilege-escalation") {
       must.push(privilegeEscalationMust());
+    } else if (d === "bruteforce") {
+      must.push(bruteForceDetectionMust());
     } else if (detectorExact) {
       must.push(term(df, "detector_name", d));
     } else if (d) {
@@ -956,7 +928,7 @@ function buildAlertMust({
           .map((s) => s.trim())
           .filter(Boolean)
       : [];
-  const mitreClause = buildMitreMustClause(mitre, techIds);
+  const mitreClause = buildMitreMustClause(mitreTactic || mitre, techIds);
   if (mitreClause) must.push(mitreClause);
   if (String(unreviewed) === "true") {
     must.push({
@@ -1893,7 +1865,7 @@ async function lookupOrigins(
 
   const tight = buildOriginWindow({ first, last, center, padMs: 45 * 60 * 1000 });
   const fallbackGte = rangeToGte(range);
-  const fallbackLte = "now";
+  const fallbackLte = rangeToLte(range);
   const size = Math.min(Math.max(Number(sampleSize) || 12, 4), 40);
 
   try {
@@ -2275,7 +2247,8 @@ async function buildEntityContext(kind, value, { range = "24h" } = {}) {
     throw err;
   }
   const gte = rangeToGte(range);
-  const timeQuery = { range: { "@timestamp": { gte, lte: "now" } } };
+  const lte = rangeToLte(range);
+  const timeQuery = { range: { "@timestamp": { gte, lte } } };
   const originType = kind === "ip" ? "source_ip" : kind === "user" ? "user" : "host";
 
   let erMust;
