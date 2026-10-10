@@ -2,12 +2,13 @@ const express = require('express');
 const bodyParser = require('body-parser');
 const cors = require('cors');
 const dotenv = require('dotenv');
+dotenv.config();
+
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
+const aisoc3Router = require('./Routes/aisoc3');
 const { buildHttpsOptions } = require('./Utils/tlsOptions');
-
-dotenv.config();
 
 const aisocRouter = require('./Routes/aisoc');
 const aisoc2Router = require('./Routes/aisoc2');
@@ -43,6 +44,7 @@ app.use((req, res, next) => {
 
 app.use('/ai-soc', aisocRouter);
 app.use('/ai-soc/v2', aisoc2Router);
+app.use('/ai-soc/v3', aisoc3Router);
 
 app.use('/api/docs', swaggerRouter);
 
