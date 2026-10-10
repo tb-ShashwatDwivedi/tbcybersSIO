@@ -25,7 +25,7 @@ function Login(props) {
   const { login, applyCyberSioLoginSession } = useSharedUser();
   const navigate = useNavigate();
   const location = useLocation();
-  const [captchaSvgUrl, setCaptchaSvgUrl] = useState("");
+  const [captchaQuestion, setCaptchaQuestion] = useState("");
   const [captchaId, setCaptchaId] = useState("");
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [inputCaptcha, setInputCaptcha] = useState("");
@@ -216,12 +216,9 @@ function Login(props) {
   const loadCaptcha = async () => {
     try {
       setCaptchaLoading(true);
-      const { blob, captchaId: id } = await fetchCaptcha();
+      const { question, captchaId: id } = await fetchCaptcha();
       setCaptchaId(id || "");
-      setCaptchaSvgUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return URL.createObjectURL(blob);
-      });
+      setCaptchaQuestion(question || "");
       setInputCaptcha("");
     } catch (err) {
       console.error("Failed to load captcha:", err);
@@ -232,12 +229,6 @@ function Login(props) {
 
   useEffect(() => {
     loadCaptcha();
-    return () => {
-      setCaptchaSvgUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return "";
-      });
-    };
   }, []);
 
   useEffect(() => {
@@ -705,12 +696,10 @@ function Login(props) {
                     >
                       {captchaLoading ? (
                         <span className="text-sm text-gray-500">Loading…</span>
-                      ) : captchaSvgUrl ? (
-                        <img
-                          src={captchaSvgUrl}
-                          alt="Captcha"
-                          className="h-[50px] w-full object-contain"
-                        />
+                      ) : captchaQuestion ? (
+                        <span className="text-2xl font-semibold text-blue-900 tracking-wide select-none">
+                          {captchaQuestion}
+                        </span>
                       ) : (
                         <span className="text-sm text-gray-500">Captcha unavailable</span>
                       )}
@@ -729,7 +718,7 @@ function Login(props) {
                     id="login-captcha"
                     name="captchaInput"
                     type="text"
-                    placeholder="Enter the characters shown"
+                    placeholder="Enter the answer (e.g. 12)"
                     value={inputCaptcha}
                     onChange={handleInputChange}
                     required

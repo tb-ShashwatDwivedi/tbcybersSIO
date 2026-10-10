@@ -173,30 +173,10 @@ app.use('/api/docs', swaggerRoutes);
 app.use('/api/internal/tbpam', internalTbpamRoutes);
  
 const cookie = require('cookie');
-const svgCaptcha = require('svg-captcha');
+const { createSimpleMathCaptcha } = require('./utils/simpleMathCaptcha');
 
 app.get('/api/captcha', (req, res) => {
-  // const captcha = svgCaptcha.create({
-  //   background: '#ffffff',
-  //   color: 'black',
-  //   size: 6,
-  //   noise: 2,
-  //   fontSize: 55,
-  //   fontWeight: 'bold',
-  //   fontFamily: 'Arial',
-  //   charPreset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
-  //   charPreset: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
-  // });
-  const captcha = svgCaptcha.create({
-    background: '#ffffff',
-    color: '#1e40af',   // ← CAPTCHA text/lines color
-    size: 6,
-    noise: 2,
-    fontSize: 55,
-    fontWeight: 'bold',
-    fontFamily: 'Arial',
-    charPreset: 'ABCDEFGHJKLMNOPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789',
-  });
+  const captcha = createSimpleMathCaptcha({ mathMin: 1, mathMax: 20 });
   
   const id = captchaStore.issueCaptcha(captcha.text);
   res.setHeader(captchaStore.ID_HEADER, id);
@@ -209,8 +189,7 @@ app.get('/api/captcha', (req, res) => {
       path: '/'
     })
   );
-  res.type('svg');
-  res.status(200).send(captcha.data);
+  res.status(200).json({ question: captcha.question });
 });
 // Gateway routes
 app.use('', routes);
