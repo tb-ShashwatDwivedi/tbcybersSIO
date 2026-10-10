@@ -109,7 +109,7 @@ function alertQueryParams(range, page, limit, opts = {}) {
     limit: String(limit),
     page: String(page),
   };
-  if (opts.fresh !== false && (opts.fresh || page === 1)) {
+  if (opts.fresh) {
     params.fresh = '1';
   }
   if (opts.recentMinutes) params.recentMinutes = String(opts.recentMinutes);
@@ -230,7 +230,25 @@ export const api = {
       ...exactWindow(range),
       page: String(page),
       limit: String(limit),
-      fresh: '1',
+      ...(opts.fresh ? { fresh: '1' } : {}),
+    });
+    const items = Array.isArray(body?.data) ? body.data : [];
+    const pagination = body?.pagination || {
+      page,
+      limit,
+      total: items.length,
+      totalPages: 1,
+    };
+    return { items, pagination };
+  },
+  riskyHostsPage: async (range, opts = {}) => {
+    const page = opts.page ?? 1;
+    const limit = opts.limit ?? 50;
+    const body = await getV2('/api/dashboard/risky-hosts', {
+      ...exactWindow(range),
+      page: String(page),
+      limit: String(limit),
+      ...(opts.fresh ? { fresh: '1' } : {}),
     });
     const items = Array.isArray(body?.data) ? body.data : [];
     const pagination = body?.pagination || {
@@ -248,7 +266,7 @@ export const api = {
       ...exactWindow(range),
       page: String(page),
       limit: String(limit),
-      fresh: '1',
+      ...(opts.fresh ? { fresh: '1' } : {}),
     });
     const items = Array.isArray(body?.data) ? body.data : [];
     const pagination = body?.pagination || {

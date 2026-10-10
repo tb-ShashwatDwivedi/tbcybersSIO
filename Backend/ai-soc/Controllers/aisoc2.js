@@ -5,6 +5,7 @@ const {
   getDashboard,
   getDashboardKpisList,
   getRiskyUsersRoster,
+  getRiskyHostsRoster,
   getRiskyIpsRoster,
   loadKpiContext,
   buildDashboardKpis,
@@ -211,6 +212,9 @@ function invalidateDashboardCache(range) {
   }
   invalidate(`security-kpis:${range}`);
   invalidate(`hero:high-alerts:${range}`);
+  invalidate(`risky-users:${range}`);
+  invalidate(`risky-hosts:${range}`);
+  invalidate(`risky-ips:${range}`);
   for (const id of CARD_IDS) {
     invalidate(`security-kpi:${id}:${range}`);
   }
@@ -345,6 +349,22 @@ aisoc2Controller.riskyUsers = async (req, res) => {
   } catch (err) {
     const code = err.statusCode || 500;
     if (code >= 500) console.error('dashboard/risky-users', err);
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
+aisoc2Controller.riskyHosts = async (req, res) => {
+  try {
+    const range = dashboardRange(req);
+    const { page, limit } = parsePagination(req.query);
+    if (String(req.query.fresh || '') === '1') invalidate(`risky-hosts:${range}`);
+    const ttl = dashboardTtl(range);
+    const key = `risky-hosts:${range}:${page}:${limit}`;
+    const data = await cached(key, ttl, () => getRiskyHostsRoster(range, { page, limit }), { staleMs: 0 });
+    sendPagedList(res, 'Risky hosts loaded', data.hosts, data.total, data.page, data.limit);
+  } catch (err) {
+    const code = err.statusCode || 500;
+    if (code >= 500) console.error('dashboard/risky-hosts', err);
     res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
   }
 };

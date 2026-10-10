@@ -1,7 +1,7 @@
 const { Client } = require('@opensearch-project/opensearch');
 const parseOpenSearchNodes = (rawValue) => {
     if (!rawValue || typeof rawValue !== 'string') {
-        throw new Error('SERVER_IP is required and must be a string');
+        throw new Error('OPENSEARCH_URL is required and must be a string');
     }
 
     const cleaned = rawValue.trim();
@@ -24,7 +24,7 @@ const parseOpenSearchNodes = (rawValue) => {
         .filter(Boolean);
 
     if (fallbackNodes.length === 0) {
-        throw new Error(`Unable to parse SERVER_IP value: ${rawValue}`);
+        throw new Error(`Unable to parse OPENSEARCH_URL value: ${rawValue}`);
     }
 
     return fallbackNodes;

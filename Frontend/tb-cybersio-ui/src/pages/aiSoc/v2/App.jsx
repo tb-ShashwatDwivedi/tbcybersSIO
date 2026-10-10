@@ -66,6 +66,7 @@ export default function App() {
   const [vulnKpi, setVulnKpi] = useState(null);
   const rangeRef = useRef(timeRange);
   const windowRef = useRef(queryWindow);
+  const loadEpochRef = useRef(0);
   rangeRef.current = timeRange;
   windowRef.current = queryWindow;
 
@@ -77,6 +78,7 @@ export default function App() {
   }, []);
 
   const selectTimeRange = useCallback((id) => {
+    loadEpochRef.current += 1;
     commitWindow(id);
     setTimeRange(id);
   }, [commitWindow]);
@@ -85,6 +87,7 @@ export default function App() {
     const preset = rangeRef.current;
     const range = windowRef.current;
     const stamp = `${range.date_from}|${range.date_to}`;
+    const epoch = loadEpochRef.current;
     const silent = Boolean(opts?.silent);
     try {
       const [dash, alertRes, liveFeed, peers, highHeroData] = await Promise.all([
@@ -94,7 +97,7 @@ export default function App() {
         api.peerGroups(range, { fresh: opts?.fresh }).catch(() => null),
         api.heroHighAlerts(range, { fresh: opts?.fresh }).catch(() => null),
       ]);
-      if (preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
+      if (epoch !== loadEpochRef.current || preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
       setDashboard(dash);
       setHighHero(highHeroData);
       setPeerGroups(peers);
@@ -119,14 +122,15 @@ export default function App() {
     const preset = rangeRef.current;
     const range = windowRef.current;
     const stamp = `${range.date_from}|${range.date_to}`;
+    const epoch = loadEpochRef.current;
     const silent = Boolean(opts?.silent);
     if (!silent) {
       setKpisLoading(true);
       setSecurityKpis([]);
     }
     try {
-      const data = await api.securityKpis(range, { fresh: true });
-      if (preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
+      const data = await api.securityKpis(range, { fresh: opts?.fresh });
+      if (epoch !== loadEpochRef.current || preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
       const cards = Array.isArray(data?.cards) ? data.cards : Array.isArray(data) ? data : [];
       setSecurityKpis(filterSecurityKpis(cards));
     } catch {
@@ -207,7 +211,10 @@ export default function App() {
   const refreshDashboard = useCallback(
     async (opts = {}) => {
       const silent = Boolean(opts.silent);
-      if (!silent) commitWindow(rangeRef.current);
+      if (!silent) {
+        loadEpochRef.current += 1;
+        commitWindow(rangeRef.current);
+      }
       await Promise.all([
         load({ fresh: true, silent }),
         loadSecurityKpis({ fresh: true, silent }),

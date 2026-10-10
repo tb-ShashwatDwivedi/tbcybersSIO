@@ -185,7 +185,7 @@ function buildSecurityKpiCards(bundle) {
   const alertSparkUse = alertSpark.some((v) => v > 0) ? alertSpark : eventsSpark;
 
   const sev = panels.severityBreakdown || { critical: 0, high: 0, medium: 0, low: 0 };
-  const highOpen = highOnlyFromPanels(panels);
+  const highOpen = bundle.highHero?.highAlerts ?? highOnlyFromPanels(panels);
   const openPct = openIncidentPct(header);
   const riskyUsers = panels.riskyUserCount ?? 0;
   const hostRoster = (panels.topHosts || []).map((h) => ({
@@ -214,6 +214,9 @@ function buildSecurityKpiCards(bundle) {
     panels.mitreTaggedTotal ??
     mitreTechAll.reduce((s, m) => s + (Number(m.count) || 0), 0);
   const mitreTac = mapMitreTactics(panels);
+  const mitreTacticTotal =
+    panels.mitreTacticTaggedTotal ??
+    mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0);
   const timeline = panels.timeline || [];
   const unusualN = bundle.unusualUserCount ?? 0;
   const rareN = panels.highRiskRareEventTotal ?? 0;
@@ -238,10 +241,7 @@ function buildSecurityKpiCards(bundle) {
   const ipSpark = ipRoster.map((ip) => ip.score || 0).slice(0, 10);
   const tPeer = kpiTrend(outlierRate, [0, outlierRate]);
   const tMitreTech = kpiTrend(mitreTaggedTotal, mitreTechSpark);
-  const tMitreTac = kpiTrend(
-    mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0),
-    mitreTacSpark
-  );
+  const tMitreTac = kpiTrend(mitreTacticTotal, mitreTacSpark);
   const critHigh = (sev.critical || 0) + (sev.high || 0);
   const tSev = kpiTrend(critHigh, [sev.critical, sev.high, sev.medium, sev.low]);
   const tConv = kpiTrend(convAvg, [convBeh, convPeer, convStr]);
@@ -357,8 +357,8 @@ function buildSecurityKpiCards(bundle) {
     }),
     card(7, "Top MITRE Tactics", {
       description: "Detections in the selected window tagged with MITRE ATT&CK, grouped by tactic (the attacker's goal). Each detection is counted once.",
-      value: mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0),
-      displayValue: String(mitreTac.reduce((s, t) => s + (Number(t.count) || 0), 0)),
+      value: mitreTacticTotal,
+      displayValue: String(mitreTacticTotal),
       unit: "tagged alerts",
       ...tMitreTac,
       meta: { uniqueTactics: mitreTac.length },

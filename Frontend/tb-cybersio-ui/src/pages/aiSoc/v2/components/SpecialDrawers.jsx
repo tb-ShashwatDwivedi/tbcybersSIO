@@ -518,6 +518,7 @@ export function RiskyEntitiesDrawer({
   const loadingRef = useRef(false);
   const catalogId = String(cardId).padStart(2, "0");
   const paginateUsers = catalogId === "03";
+  const paginateHosts = catalogId === "04";
   const paginateIps = catalogId === "12";
 
   const loadPage = useCallback(
@@ -536,6 +537,20 @@ export function RiskyEntitiesDrawer({
             limit: RISKY_USERS_PAGE,
           });
           const list = mapDrillUsers(items);
+          const total = pagination?.total ?? list.length;
+          const totalPages = Math.max(1, pagination?.totalPages ?? 1);
+          pageRef.current = pageNum;
+          hasMoreRef.current = pageNum < totalPages;
+          setTotalCount(total);
+          setUsers((prev) => (pageNum === 1 ? list : [...prev, ...list]));
+          return;
+        }
+        if (paginateHosts) {
+          const { items, pagination } = await api.riskyHostsPage(range, {
+            page: pageNum,
+            limit: RISKY_USERS_PAGE,
+          });
+          const list = mapDrillHosts(items);
           const total = pagination?.total ?? list.length;
           const totalPages = Math.max(1, pagination?.totalPages ?? 1);
           pageRef.current = pageNum;
@@ -581,11 +596,11 @@ export function RiskyEntitiesDrawer({
         setLoadingMore(false);
       }
     },
-    [open, cardId, range, paginateUsers, paginateIps],
+    [open, cardId, range, paginateUsers, paginateHosts, paginateIps],
   );
 
   useEffect(() => {
-    if (!open || !range || (!paginateUsers && !paginateIps && !cardId)) {
+    if (!open || !range || (!paginateUsers && !paginateHosts && !paginateIps && !cardId)) {
       setUsers([]);
       setTotalCount(0);
       pageRef.current = 0;
@@ -595,7 +610,7 @@ export function RiskyEntitiesDrawer({
     pageRef.current = 0;
     hasMoreRef.current = true;
     loadPage(1);
-  }, [open, cardId, range, paginateUsers, paginateIps, loadPage]);
+  }, [open, cardId, range, paginateUsers, paginateHosts, paginateIps, loadPage]);
 
   const onPanelScroll = useCallback(() => {
     if (!paginateUsers && !paginateIps) return;

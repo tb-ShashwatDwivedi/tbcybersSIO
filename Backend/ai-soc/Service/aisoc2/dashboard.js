@@ -600,6 +600,19 @@ function riskyUsersEntityRiskQuery(gte, lte) {
   };
 }
 
+function riskyHostsEntityRiskQuery(gte, lte) {
+  return {
+    bool: {
+      must: [
+        term(ef, "entity_type", "host"),
+        { range: { last_seen: { gte, lte } } },
+        riskyEntityScoreFilter(),
+      ],
+      must_not: fixtureMustNot(),
+    },
+  };
+}
+
 function riskyIpsEntityRiskQuery(gte, lte) {
   return {
     bool: {
@@ -613,6 +626,18 @@ function riskyIpsEntityRiskQuery(gte, lte) {
   };
 }
 
+function rosterRowFromEntityRiskHost(row) {
+  const score = Number(row.risk_score) || 0;
+  return {
+    name: row.entity_value,
+    score,
+    level: String(row.risk_level || displayRiskLevel(score, row.risk_level || null)).toLowerCase(),
+    detections: Number(row.detection_count) || 0,
+    modules: row.modules || [],
+    reason: whyFromDetectors(row.modules, row.detectors_triggered, row.entity_class),
+  };
+}
+
 function rosterRowFromEntityRiskIp(row) {
   const score = Number(row.risk_score) || 0;
   const kind = String(row.entity_type || "").replace(/_/g, " ");
@@ -621,6 +646,35 @@ function rosterRowFromEntityRiskIp(row) {
     score,
     level: String(row.risk_level || displayRiskLevel(score, row.risk_level || null)).toLowerCase(),
     reason: whyFromDetectors(row.modules, row.detectors_triggered, kind || row.entity_class),
+  };
+}
+
+/** KPI card + drill SSOT — entity-risk row → panel host shape. */
+function kpiPanelHostFromEr(row) {
+  const score = Math.round((Number(row.risk_score) || 0) * 10) / 10;
+  return {
+    hostname: row.entity_value,
+    ip: "",
+    score,
+    level: displayRiskLevel(score, row.risk_level),
+    signals: row.detectors_triggered || [],
+    why: whyFromDetectors(row.modules, row.detectors_triggered, row.entity_class),
+    threats: Number(row.detection_count) || 0,
+    modules: row.modules || [],
+  };
+}
+
+/** KPI card + drill SSOT — entity-risk row → panel IP shape. */
+function kpiPanelIpFromEr(row) {
+  const score = Math.round((Number(row.risk_score) || 0) * 10) / 10;
+  const kind = String(row.entity_type || "").replace(/_/g, " ");
+  return {
+    ip: row.entity_value,
+    score,
+    level: displayRiskLevel(score, row.risk_level),
+    threats: Number(row.detection_count) || 0,
+    why: whyFromDetectors(row.modules, row.detectors_triggered, kind || row.entity_class),
+    modules: row.modules || [],
   };
 }
 
@@ -638,6 +692,34 @@ async function loadRiskyUserHits(timeQuery, topUsersErHits = []) {
   }
   const allUserHits = windowUserRows.map((win) => mapWindowUserHitRow(win, erUserByName)).filter(Boolean).sort(sortUserHits);
   return { allUserHits };
+}
+
+async function getRiskyHostsRoster(range = "24h", { page = 1, limit = 50 } = {}) {
+  const gte = rangeToGte(range);
+  const lte = rangeToLte(range);
+  const query = riskyHostsEntityRiskQuery(gte, lte);
+  const pg = Math.max(1, Number(page) || 1);
+  const lim = Math.min(100, Math.max(1, Number(limit) || 50));
+  const from = (pg - 1) * lim;
+  const [listResp, countResp] = await Promise.all([
+    os.search(os.INDICES.entityRisk, {
+      from,
+      size: lim,
+      query,
+      sort: [{ risk_score: "desc" }],
+      _source: HOST_RISK_SOURCE,
+    }),
+    os.count(os.INDICES.entityRisk, { query }),
+  ]);
+  const total = Number(countResp?.count) || 0;
+  const hosts = os.sourceHits(listResp).map(rosterRowFromEntityRiskHost);
+  return {
+    total,
+    page: pg,
+    limit: lim,
+    totalPages: total ? Math.ceil(total / lim) : 0,
+    hosts,
+  };
 }
 
 async function getRiskyIpsRoster(range = "24h", { page = 1, limit = 50 } = {}) {
@@ -1150,6 +1232,17 @@ function mitreTaggedTotalFromAgg(techniquesAgg) {
   let n = 0;
   for (const b of techniquesAgg?.buckets || []) n += bucketCount(b);
   n += Number(techniquesAgg?.sum_other_doc_count) || 0;
+  return n;
+}
+
+function mitreTacticTaggedTotalFromAgg(byTacticAgg) {
+  let n = 0;
+  for (const b of byTacticAgg?.buckets || []) {
+    const name = String(b.key || "").trim();
+    if (!name || name === "unknown") continue;
+    n += bucketCount(b);
+  }
+  n += Number(byTacticAgg?.sum_other_doc_count) || 0;
   return n;
 }
 
@@ -2392,6 +2485,61 @@ async function getDashboard(range = "24h", part = "full") {
     ? await loadPrivilegeEscalationPanel(timeQuery, 8)
     : { total: 0, items: [] };
   const mitreByTactic = rollupMitreByTactic(mitre.aggregations?.by_tactic);
+
+  // KPI card + drill SSOT: same entity-risk queries as /risky-users|hosts|ips roster APIs.
+  let kpiUserRoster = topUsersEr.slice(0, 50).map(rosterRowFromEntityRiskUser);
+  let kpiTopHosts = hostHits
+    .map((h) => {
+      const inc = hostIncMap[h.entity_value];
+      const signals = h._signals?.length ? h._signals : (h.detectors_triggered || []).slice(0, 5);
+      const score = Math.round((Number(h._erScore ?? h.risk_score) || 0) * 10) / 10;
+      const level = displayRiskLevel(score, h.risk_level);
+      return {
+        hostname: h.entity_value,
+        ip: ipMap[h.entity_value] || h._host_ip || "",
+        threats: Number(h.detection_count) || 0,
+        detMax: null,
+        entityRisk: score,
+        level,
+        signals,
+        why: signals.length ? signals.join(", ") : whyFromDetectors(h.modules, h.detectors_triggered, h.entity_class),
+        incident: inc ? `${inc.severity || ""} ${inc.title || ""}`.trim() : "",
+        category: h.entity_class || "",
+        score,
+        modules: h.modules || [],
+      };
+    })
+    .filter((h) => h.score > 0)
+    .slice(0, 10);
+  let kpiTopIps = ipHits.map((row) => kpiPanelIpFromEr(row));
+
+  if (needPanel) {
+    const [erUsers, erHosts, erIps] = await Promise.all([
+      getRiskyUsersRoster(range, { page: 1, limit: 50 }),
+      getRiskyHostsRoster(range, { page: 1, limit: 10 }),
+      getRiskyIpsRoster(range, { page: 1, limit: 10 }),
+    ]);
+    kpiUserRoster = erUsers.users.map(rosterRowFromEntityRiskUser);
+    kpiTopHosts = erHosts.hosts.map((h) => ({
+      hostname: h.name,
+      ip: "",
+      score: h.score,
+      level: h.level,
+      signals: [],
+      why: h.reason || "Elevated host risk",
+      threats: h.detections || 0,
+      modules: h.modules || [],
+    }));
+    kpiTopIps = erIps.ips.map((row) => ({
+      ip: row.name,
+      score: row.score,
+      level: row.level,
+      threats: 0,
+      why: row.reason || "Elevated IP risk",
+      modules: [],
+    }));
+  }
+
   const panels = {
       severityBreakdown,
       highRiskRareEvents: highRiskRarePanel.items,
@@ -2437,7 +2585,7 @@ async function getDashboard(range = "24h", part = "full") {
       riskyUserCount,
       riskyHostCount,
       riskyIpCount,
-      riskyUserRoster: topUsersEr.slice(0, 50).map(rosterRowFromEntityRiskUser),
+      riskyUserRoster: kpiUserRoster,
       topRiskyUsers: userHits.map((u) => {
         const inc = userIncMap[u.entity_value];
         const incScore = inc ? incidentScore(inc.calculated_score ?? inc.incident_score) : null;
@@ -2454,47 +2602,12 @@ async function getDashboard(range = "24h", part = "full") {
           modules: u.modules || [],
         };
       }),
-      topHosts: hostHits
-        .map((h) => {
-        const inc = hostIncMap[h.entity_value];
-        const signals = h._signals?.length ? h._signals : (h.detectors_triggered || []).slice(0, 5);
-        const score = Math.round((Number(h._erScore ?? h.risk_score) || 0) * 10) / 10;
-        const level = displayRiskLevel(score, h.risk_level);
-        return {
-          hostname: h.entity_value,
-          ip: ipMap[h.entity_value] || h._host_ip || "",
-          threats: Number(h.detection_count) || 0,
-          detMax: null,
-          entityRisk: score,
-          level,
-          signals,
-          why: signals.length ? signals.join(", ") : whyFromDetectors(h.modules, h.detectors_triggered, h.entity_class),
-          incident: inc ? `${inc.severity || ""} ${inc.title || ""}`.trim() : "",
-          category: h.entity_class || "",
-          score,
-          modules: h.modules || [],
-        };
-      })
-        .filter((h) => h.score > 0)
-        .slice(0, 10),
-      topRiskyIps: ipHits.map((row) => {
-        const inc = ipIncMap[row.entity_value];
-        const score = Math.round((Number(row.risk_score) || 0) * 10) / 10;
-        const kind = String(row.entity_type || "").replace(/_/g, " ");
-        return {
-          ip: row.entity_value,
-          score,
-          level: displayRiskLevel(score, row.risk_level),
-          threats: Number(row.detection_count) || 0,
-          detMax: null,
-          why: whyFromDetectors(row.modules, row.detectors_triggered, kind || row.entity_class),
-          incident: inc ? `${inc.severity || ""} ${inc.title || ""}`.trim() : "",
-          modules: row.modules || [],
-        };
-      }),
+      topHosts: kpiTopHosts,
+      topRiskyIps: kpiTopIps,
       mitre: rollupMitreFromAgg(mitre.aggregations?.techniques, 8),
       mitreTechniquesAll: rollupMitreFromAgg(mitre.aggregations?.techniques, 50),
       mitreTaggedTotal: mitreTaggedTotalFromAgg(mitre.aggregations?.techniques),
+      mitreTacticTaggedTotal: mitreTacticTaggedTotalFromAgg(mitre.aggregations?.by_tactic),
       mitreByTactic,
       timeline: os
         .sourceHits(timelineHits)
@@ -2610,6 +2723,7 @@ module.exports = {
   getDashboardKpisList,
   getDashboardModuleKpis,
   getRiskyUsersRoster,
+  getRiskyHostsRoster,
   getRiskyIpsRoster,
   loadKpiContext,
   buildDashboardKpis,
