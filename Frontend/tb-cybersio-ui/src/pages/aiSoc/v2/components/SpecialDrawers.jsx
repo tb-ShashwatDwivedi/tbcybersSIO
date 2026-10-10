@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
-import { api } from "../api";
+import { api, windowPreset } from "../api";
 import { mapDrillUsers, mapDrillHosts, mapDrillIps } from "../kpiDrill";
 import { fetchAllScannersVulnerabilitySummary } from "../../../../components/api/apiHelpers";
 import { formatClock, DrawerTitleBar } from "./ui";
@@ -975,8 +975,7 @@ export function VulnSummaryDrawer({ open, onClose, onBack, title, subtitle, rang
     }
     setLoading(true);
     setError(null);
-    const preset = typeof range === 'object' && range?.timeRange ? range.timeRange : range;
-    fetchAllScannersVulnerabilitySummary({ interval: preset })
+    fetchAllScannersVulnerabilitySummary({ interval: windowPreset(range) })
       .then((data) => {
         setSummary(data?.summary || {});
         setScanners(data?.scanners || {});

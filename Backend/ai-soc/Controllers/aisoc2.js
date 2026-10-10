@@ -1,4 +1,5 @@
 const { healthSnapshot, alertsPerSecond } = require('../Service/aisoc2/os');
+const { noteEpsSample } = require('../Service/aisoc2/epsPeak');
 const { redisStatus } = require('../Service/aisoc2/redis');
 const { cached, invalidate } = require('../Service/aisoc2/cache');
 const {
@@ -86,8 +87,11 @@ aisoc2Controller.health = (_req, res) => {
 aisoc2Controller.openSearchIndexing = async (_req, res) => {
   try {
     const eps = await alertsPerSecond();
+    const { peakEps, peakAt } = await noteEpsSample(eps);
     sendOk(res, 'Alerts EPS (detections index, last 1s)', {
       eps,
+      peakEps,
+      peakAt,
       index: 'detections',
       at: new Date().toISOString(),
     });
@@ -144,9 +148,12 @@ aisoc2Controller.openSearchIndexingStream = (req, res) => {
     if (closed) return;
     try {
       const eps = await alertsPerSecond();
+      const { peakEps, peakAt } = await noteEpsSample(eps);
       res.write(
         `event: eps\ndata: ${JSON.stringify({
           eps,
+          peakEps,
+          peakAt,
           at: new Date().toISOString(),
         })}\n\n`
       );

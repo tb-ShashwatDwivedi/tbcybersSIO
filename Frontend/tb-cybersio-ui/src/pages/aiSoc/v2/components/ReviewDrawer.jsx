@@ -56,6 +56,13 @@ function formatRiskLevelLabel(level) {
   if (!s) return null;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+function alertTitleFromDetail(detail, det) {
+  const raw = detail.summary || det.reason || det.detector_name || "Security alert";
+  const s = String(raw).trim();
+  const end = s.search(/\.\s+/);
+  return end >= 0 ? s.slice(0, end).trim() : s;
+}
+
 function alertFromDetail(detail) {
   if (!detail) return null;
   const det = detail.detection || {};
@@ -65,9 +72,7 @@ function alertFromDetail(detail) {
   return {
     id,
     severity: ["critical", "high", "medium", "low"].includes(sev) ? sev : "medium",
-    title: (detail.summary || det.reason || det.detector_name || "Security alert")
-      .split(".")[0]
-      .trim(),
+    title: alertTitleFromDetail(detail, det),
     status: detail.analyst_verdict || det.reviewed ? "closed" : "active",
     entity: det.entity_value,
     entityType: det.entity_type,
@@ -85,6 +90,11 @@ function entityLabel(type) {
   if (type === "source_ip" || type === "ip") return "Source IP";
   return "Entity";
 }
+function showDetailValue(value) {
+  const n = Number(value);
+  return !(Number.isFinite(n) && n === 0);
+}
+
 function uniqueEvidence(items) {
   const seen = new Set();
   return items.filter((item) => {
@@ -403,14 +413,16 @@ export function ReviewDrawer({
                     </span>
                   </div>
                 )}
-                <div>
-                  <span className="theme-text-secondary">Risk Score: </span>
-                  <span
-                    className={`font-bold ${score != null && score > 80 ? "text-red-400" : score != null && score > 60 ? "text-orange-400" : "theme-text-secondary"}`}
-                  >
-                    {score ?? "—"}
-                  </span>
-                </div>
+                {showDetailValue(score) && (
+                  <div>
+                    <span className="theme-text-secondary">Risk Score: </span>
+                    <span
+                      className={`font-bold ${score != null && score > 80 ? "text-red-400" : score != null && score > 60 ? "text-orange-400" : "theme-text-secondary"}`}
+                    >
+                      {score ?? "—"}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <span className="theme-text-secondary">Risk Level: </span>
                   <span className="theme-text-primary">
@@ -574,40 +586,52 @@ export function ReviewDrawer({
                       {String(det.severity || displayAlert.severity)}
                     </span>
                   </div>
-                  <div>
-                    <span className="theme-text-secondary">Risk Score: </span>
-                    <span className="theme-text-primary">{score ?? "—"}</span>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="theme-text-secondary">Entity: </span>
-                    <span className="theme-text-primary break-all">
-                      {snapshotEntity}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">Event Count: </span>
-                    <span className="theme-text-primary tabular-nums">
-                      {eventCount}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">Confidence: </span>
-                    <span className="theme-text-primary">
-                      {confidencePct != null ? `${confidencePct}%` : "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">MITRE Tactic: </span>
-                    <span className="theme-text-primary capitalize">
-                      {mitre.tactic}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">MITRE Technique:</span>
-                    <span className="text-sky-400 font-mono">
-                      {mitre.technique}
-                    </span>
-                  </div>
+                  {showDetailValue(score) && (
+                    <div>
+                      <span className="theme-text-secondary">Risk Score: </span>
+                      <span className="theme-text-primary">{score ?? "—"}</span>
+                    </div>
+                  )}
+                  {snapshotEntity !== "—" && (
+                    <div className="col-span-2">
+                      <span className="theme-text-secondary">Entity: </span>
+                      <span className="theme-text-primary break-all">
+                        {snapshotEntity}
+                      </span>
+                    </div>
+                  )}
+                  {showDetailValue(eventCount) && (
+                    <div>
+                      <span className="theme-text-secondary">Event Count: </span>
+                      <span className="theme-text-primary tabular-nums">
+                        {eventCount}
+                      </span>
+                    </div>
+                  )}
+                  {confidencePct != null && showDetailValue(confidencePct) && (
+                    <div>
+                      <span className="theme-text-secondary">Confidence: </span>
+                      <span className="theme-text-primary">
+                        {confidencePct}%
+                      </span>
+                    </div>
+                  )}
+                  {mitre.tactic !== "—" && (
+                    <div>
+                      <span className="theme-text-secondary">MITRE Tactic: </span>
+                      <span className="theme-text-primary capitalize">
+                        {mitre.tactic}
+                      </span>
+                    </div>
+                  )}
+                  {mitre.technique !== "—" && (
+                    <div>
+                      <span className="theme-text-secondary">MITRE Technique:</span>
+                      <span className="text-sky-400 font-mono">
+                        {mitre.technique}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </Section>
             </>

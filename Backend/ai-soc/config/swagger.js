@@ -12,8 +12,8 @@ const swaggerDefinition = {
     title: `${serviceName} API`,
     version: serviceVersion,
     description:
-      'AI-SOC OpenSearch analytics microservice (legacy `/ai-soc` + ng-siem-style dashboard `/ai-soc/v2`). ' +
-      'v2 alert review persists to `tbsiem-analyst-reviews-v8` via OpenSearch (same as ng-siem).',
+      'AI-SOC OpenSearch analytics microservice (legacy `/ai-soc`, dashboard `/ai-soc/v2`, KPI/drilldown APIs `/ai-soc/v3`). ' +
+      'v2/v3 alert review persists to `tbsiem-analyst-reviews-v8` via OpenSearch (same as ng-siem).',
   },
   servers: [
     {
@@ -35,6 +35,11 @@ const swaggerDefinition = {
     { name: 'AI-SOC v2 — Alerts', description: 'Alerts, incidents, analyst review' },
     { name: 'AI-SOC v2 — Entities', description: 'Host, user, IP context' },
     { name: 'AI-SOC v2 — Baselines & peers', description: 'Baselines and peer groups' },
+    { name: 'AI-SOC v3 — Alerts', description: 'Model-based detections, investigation, review' },
+    { name: 'AI-SOC v3 — Dashboard', description: 'Detection summary, security alert trend' },
+    { name: 'AI-SOC v3 — Entity risk', description: 'Risky entities count, drilldown, profile' },
+    { name: 'AI-SOC v3 — MITRE', description: 'MITRE techniques and tactics' },
+    { name: 'AI-SOC v3 — Security KPIs', description: 'Unusual users, rare events, brute force, privilege escalation' },
   ],
   components: {
     parameters: {
@@ -90,6 +95,69 @@ const swaggerDefinition = {
         required: false,
         schema: { type: 'string', enum: ['0', '1'], default: '0' },
         description: 'Set to `1` to bypass short-lived server cache',
+      },
+      PageV3: {
+        name: 'page',
+        in: 'query',
+        required: false,
+        schema: { type: 'integer', minimum: 0, default: 0 },
+        description: '0-based page index (v3 drilldowns)',
+        example: 0,
+      },
+      LimitV3: {
+        name: 'limit',
+        in: 'query',
+        required: false,
+        schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+        description: 'Page size for v3 drilldowns (max 100)',
+        example: 50,
+      },
+      SeverityV3: {
+        name: 'severity',
+        in: 'query',
+        required: false,
+        schema: {
+          type: 'string',
+          enum: ['critical', 'high', 'medium', 'low', 'informational'],
+        },
+        description: 'Stored detection severity (`informational` matches `info` in index)',
+      },
+      EntityTypeV3: {
+        name: 'entity_type',
+        in: 'query',
+        required: false,
+        schema: {
+          type: 'string',
+          enum: ['user', 'host', 'ip', 'source_ip', 'destination_ip'],
+        },
+        description: 'Entity-risk roster type (`ip` matches source/destination/ip/host_ip detections)',
+      },
+      EntityValueV3: {
+        name: 'entity_value',
+        in: 'query',
+        required: false,
+        schema: { type: 'string' },
+        description: 'Filter detections or load entity profile for this value',
+      },
+      DetectorNameV3: {
+        name: 'detector_name',
+        in: 'query',
+        required: false,
+        schema: { type: 'string' },
+      },
+      MitreV3: {
+        name: 'mitre',
+        in: 'query',
+        required: false,
+        schema: { type: 'string' },
+        description: 'MITRE tactic slug for tactic drilldown',
+      },
+      MitreTechniquesV3: {
+        name: 'mitre_techniques',
+        in: 'query',
+        required: false,
+        schema: { type: 'string' },
+        description: 'Comma-separated technique IDs (e.g. T1059,T1078)',
       },
     },
     schemas: {
@@ -178,6 +246,48 @@ const swaggerDefinition = {
           incidentClosed: { type: 'object', nullable: true, additionalProperties: true },
         },
       },
+      V3CountData: {
+        type: 'integer',
+        description: 'OpenSearch document count',
+        example: 1859,
+      },
+      DetectionSummaryV3: {
+        type: 'object',
+        properties: {
+          totalAlerts: { type: 'integer' },
+          highConfidenceAlerts: { type: 'integer' },
+          highConfidenceRate: { type: 'number', example: 96.1 },
+          highSevShare: { type: 'number', example: 1.1 },
+          confidenceThreshold: { type: 'integer', example: 50 },
+          accuracyLabel: { type: 'string', example: 'High Quality' },
+          severityBreakdown: {
+            type: 'object',
+            properties: {
+              critical: { type: 'integer' },
+              high: { type: 'integer' },
+              medium: { type: 'integer' },
+              low: { type: 'integer' },
+              informational: { type: 'integer' },
+            },
+          },
+        },
+      },
+      SecurityAlertTrendV3: {
+        type: 'object',
+        properties: {
+          totalEvents: { type: 'integer' },
+          events: { type: 'array', items: { type: 'integer' } },
+          eventsChart: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { t: { type: 'integer' }, count: { type: 'integer' } },
+            },
+          },
+          alertsTrendPercent: { type: 'number' },
+          interval: { type: 'string', enum: ['1h', '1d'] },
+        },
+      },
     },
     responses: {
       Success: {
@@ -214,6 +324,14 @@ const swaggerDefinition = {
       },
       V2BadRequest: {
         description: 'Validation error (e.g. invalid verdict)',
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/V2Envelope' },
+          },
+        },
+      },
+      V3Ok: {
+        description: 'v3 success envelope (`success`, `message`, `data`, optional `pagination`)',
         content: {
           'application/json': {
             schema: { $ref: '#/components/schemas/V2Envelope' },

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Header } from './components/Header';
 import { HeroCards } from './components/HeroCards';
 import { RecentAlertsSection } from './components/RecentAlerts';
@@ -17,6 +18,7 @@ import {
 } from './components/SpecialDrawers';
 import { fetchConfig } from '@tb/cybersio-platform-shared';
 import { api, exactWindow } from './api';
+import { buildRuleAlertsPath } from '../ruleBased/navigate';
 import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling';
 import {
   fetchIncidentStatusMixByPeriod,
@@ -28,6 +30,8 @@ import {
   mapAlert,
   recentStripFromWindow,
   recentAlertWindowMinutes,
+  recentAlertDisplayLimit,
+  filterAlertsByRecentMinutes,
   buildPanelData,
   buildAiSummary,
   filterSecurityKpis,
@@ -42,6 +46,7 @@ function formatTime(date) {
 }
 
 export default function App() {
+  const navigate = useNavigate();
   const [timeRange, setTimeRange] = useState('24h');
   /** Frozen date_from/date_to. New stamps only on range switch, Refresh, or auto-refresh. */
   const [queryWindow, setQueryWindow] = useState(() => exactWindow('24h'));
@@ -101,12 +106,15 @@ export default function App() {
       setDashboard(dash);
       setHighHero(highHeroData);
       setPeerGroups(peers);
-      const mapped = alertRes
-        .filter((a) => !isHiddenAlertModule(a.module, a.detector_name))
-        .map(mapAlert);
+      const mapped = filterVisibleRecentAlerts(alertRes.map(mapAlert));
       setAlerts(mapped);
       const windowLive = liveFeed.map(mapAlert);
-      setRecentAlerts(recentStripFromWindow(windowLive));
+      setRecentAlerts(
+        recentStripFromWindow(
+          filterAlertsByRecentMinutes(windowLive, recentAlertWindowMinutes),
+          recentAlertDisplayLimit,
+        ),
+      );
       setError(null);
       setLastUpdated(formatTime(new Date()));
     } catch (e) {
@@ -448,6 +456,29 @@ export default function App() {
     },
     [openTimeSlice, pushDrawer],
   );
+  const openSeverityBarForKpi = useCallback(
+    (kpi, severity) => {
+      const drill = kpi?.drillDown;
+      if (drill?.type === 'vuln-scanners' || kpi?.kpiKey === 'all-scanner-vulns') {
+        pushDrawer({
+          type: 'vuln-summary',
+          vulnDrawer: {
+            title: drill?.title || kpi?.title,
+            subtitle: drill?.subtitle,
+          },
+          description: kpi?.description || '',
+        });
+        return;
+      }
+      const level = String(severity || '').toLowerCase();
+      if (!level) return;
+      const label = level.charAt(0).toUpperCase() + level.slice(1);
+      openTimeSlice(`${label} Alerts`, `${label} severity in window`, { severity: level }, {
+        description: kpi?.description || '',
+      });
+    },
+    [openTimeSlice, pushDrawer],
+  );
   const openReviewForUser = useCallback((user) => {
     if (!user?.name) return;
     pushDrawer({
@@ -551,11 +582,11 @@ export default function App() {
               ruleBasedLoading={ruleBasedLoading}
               ruleCriticalCount={ruleCriticalCount}
               onRuleCritical={() =>
-                window.open(
-                  `/siem/securityEvents?filter=${encodeURIComponent('rule.level>=12')}`,
-                  '_blank',
-                  'noopener,noreferrer',
-                )
+                navigate(buildRuleAlertsPath({
+                  ...windowRef.current,
+                  range: timeRange,
+                  critical: true,
+                }))
               }
               onModelAlerts={() =>
                 openTimeSlice(
@@ -565,7 +596,10 @@ export default function App() {
                 )
               }
               onRuleAlerts={() =>
-                window.open('/siem/securityEvents', '_blank', 'noopener,noreferrer')
+                navigate(buildRuleAlertsPath({
+                  ...windowRef.current,
+                  range: timeRange,
+                }))
               }
               onHighAlerts={() => {
                 const drill = heroForCards?.highHeroDrill;
@@ -589,7 +623,12 @@ export default function App() {
               }
             />
 
-            <KPIGrid kpis={kpisForGrid} loading={kpisLoading && securityKpis.length === 0} onKpiClick={openReviewForKpi} />
+            <KPIGrid
+              kpis={kpisForGrid}
+              loading={kpisLoading && securityKpis.length === 0}
+              onKpiClick={openReviewForKpi}
+              onSeverityBarClick={openSeverityBarForKpi}
+            />
 
             <DetailPanels
               data={panelData}

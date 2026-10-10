@@ -287,7 +287,10 @@ export function SeverityBars({ data, onBarClick }) {
           key={d.label}
           type="button"
           disabled={!onBarClick || d.count === 0}
-          onClick={() => d.severity && onBarClick?.(d.severity)}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (d.severity) onBarClick?.(d.severity);
+          }}
           className={`w-full flex items-center gap-2 text-left rounded-md px-1 py-0.5 -mx-1 transition-colors ${onBarClick && d.count > 0 ? "hover:theme-bg-tertiary cursor-pointer" : "cursor-default"}`}
         >
           <span className="text-[10px] theme-text-secondary w-12 shrink-0">

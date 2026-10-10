@@ -259,6 +259,8 @@ export { default as ConfirmDialog } from "./components/Common/ConfirmDialog";
 export { default as SearchInput } from "./components/search/SearchInput";
 export { default as SearchByTime } from "./components/search/SearchByTime";
 export { default as SearchBar } from "./components/search/SearchBar";
+export { default as Popup } from "./components/Common/Popup";
+export { default as TqlContent } from "./components/search/TqlContent";
 export { default as SearchableFieldSelect } from "./components/Common/SearchableFieldSelect";
 export { default as NotFound } from "./components/reusables/NotFound";
 export { default as DetailsContent } from "./components/reusables/drawer/DetailsContent";

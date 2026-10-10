@@ -2,9 +2,127 @@ const aisoc3Service = {}
 
 const aiSocOpenSearchClient = require('../Utils/opensearch');
 const { mapDetectionHitToAlert } = require('./aisoc3/mapDetectionAlert');
+const { mitreName } = require('./aisoc3/mitreNames');
+const { buildMitreMustClause } = require('./aisoc2/mitreQuery');
+const { reviewableDetectionMustNot } = require('./aisoc2/alertFilters');
+
+const HIGH_CONFIDENCE_MIN_SCORE = 50;
 
 const detectionsIndex = () =>
     process.env.NG_SIEM_DETECTIONS_INDEX || 'tbsiem-detections-v8';
+
+/** aisoc3 only — v2 dashboard still defaults RISKY_ENTITY_MIN_SCORE to 30 */
+const AISOC3_RISKY_MIN_SCORE =
+    Number(process.env.AISOC3_RISKY_MIN_SCORE) || 40;
+
+const RISKY_IP_ENTITY_TYPES = [
+    'source_ip',
+    'destination_ip',
+    'ip',
+    'host_ip'
+];
+
+const entityRiskIndex = () =>
+    process.env.NG_SIEM_ENTITY_RISK_INDEX || 'tbsiem-entity-risk-v8';
+
+const featuresIndex = () =>
+    process.env.NG_SIEM_FEATURES_INDEX || 'tbsiem-features-v8';
+
+function osSearchBody(body) {
+    return { track_total_hits: true, ...body };
+}
+
+async function countQuery(index, query) {
+    const result = await aiSocOpenSearchClient.search({
+        index,
+        body: osSearchBody({ size: 0, query })
+    });
+    return hitsTotal(result?.body);
+}
+
+function hitsTotal(body) {
+    const total = body?.hits?.total;
+    if (total == null) return 0;
+    if (typeof total === 'number') return total;
+    return Number(total.value) || 0;
+}
+
+function drilldownPagination(page, limit, total, rowCount) {
+    return {
+        page,
+        limit,
+        total,
+        totalPages: total ? Math.ceil(total / limit) : 0,
+        hasSearch: false,
+        searchQuery: '',
+        pageStart: total ? page * limit : 0,
+        pageEnd: page * limit + rowCount
+    };
+}
+
+function paginateList(items, page = 0, limit = 50) {
+    const safePage = Math.max(0, Number(page) || 0);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+    const list = Array.isArray(items) ? items : [];
+    const start = safePage * safeLimit;
+    const pageItems = list.slice(start, start + safeLimit);
+    return {
+        items: pageItems,
+        pagination: drilldownPagination(safePage, safeLimit, list.length, pageItems.length)
+    };
+}
+
+const MITRE_TECHNIQUE_TERMS_SIZE = 500;
+const MITRE_TACTIC_TERMS_SIZE = 50;
+
+function mapEntityRiskHit(hit) {
+    const s = hit._source || {};
+    const score = Number(s.risk_score) || 0;
+    return {
+        id: hit._id,
+        name: s.entity_value,
+        entity_value: s.entity_value,
+        entity_type: s.entity_type,
+        score,
+        risk_score: score,
+        level: String(s.risk_level || '').toLowerCase(),
+        risk_level: s.risk_level,
+        detections: Number(s.detection_count) || 0,
+        detection_count: s.detection_count,
+        modules: s.modules || [],
+        detectors_triggered: s.detectors_triggered || [],
+        last_seen: s.last_seen,
+        timestamp: s.last_seen
+    };
+}
+
+function riskyEntityTypeFilter(entity_type) {
+    const et = String(entity_type || '').trim().toLowerCase();
+    if (!et) return null;
+    if (et === 'ip') {
+        return { terms: { entity_type: RISKY_IP_ENTITY_TYPES } };
+    }
+    return { term: { entity_type: et } };
+}
+
+/** Entity-risk roster — last_seen in window, risk_score ≥ AISOC3_RISKY_MIN_SCORE (40). */
+function riskyFilter(date_from, date_to, entity_type) {
+    const filter = [
+        {
+            range: {
+                last_seen: {
+                    gte: date_from,
+                    lte: date_to,
+                    format: 'strict_date_optional_time'
+                }
+            }
+        },
+        { range: { risk_score: { gte: AISOC3_RISKY_MIN_SCORE } } }
+    ];
+    const typeFilter = riskyEntityTypeFilter(entity_type);
+    if (typeFilter) filter.push(typeFilter);
+    return filter;
+}
 
 function detectionTimeFilter(date_from, date_to) {
     return {
@@ -56,15 +174,24 @@ const BRUTE_FORCE_DETECTORS = [
     'robotic_account_enumeration'
 ];
 
+const INFORMATIONAL_SEVERITY_LEVELS = ['informational', 'info'];
+
+function detectionSeverityClause(severity) {
+    const sev = String(severity || '').trim().toLowerCase();
+    if (!sev) return null;
+    if (sev === 'informational' || sev === 'info') {
+        return { terms: { severity: INFORMATIONAL_SEVERITY_LEVELS } };
+    }
+    return { term: { severity: sev } };
+}
+
 function appendSeverityAndDetector(filter, { severity, detector_name } = {}) {
     const detector = String(detector_name || '').trim();
     if (detector) {
         filter.push({ term: { detector_name: detector } });
     }
-    const sev = String(severity || '').trim().toLowerCase();
-    if (sev) {
-        filter.push({ term: { severity: sev } });
-    }
+    const clause = detectionSeverityClause(severity);
+    if (clause) filter.push(clause);
     return filter;
 }
 
@@ -102,6 +229,122 @@ function bucketCount(b) {
     return Number(b?.doc_count) || 0;
 }
 
+function severityCountsFromTerms(agg) {
+    const out = { critical: 0, high: 0, medium: 0, low: 0, informational: 0 };
+    for (const b of agg?.buckets || []) {
+        const k = String(b.key || '').toLowerCase();
+        const n = bucketCount(b);
+        if (k === 'critical') out.critical += n;
+        else if (k === 'high') out.high += n;
+        else if (k === 'medium') out.medium += n;
+        else if (k === 'low') out.low += n;
+        else if (k === 'informational' || k === 'info') out.informational += n;
+    }
+    return out;
+}
+
+function reviewableDetectionsInWindowQuery(date_from, date_to) {
+    return modelBasedDetectionsQuery(date_from, date_to);
+}
+
+function entityValueDetectionFilter(entity_type, entity_value) {
+    const ev = String(entity_value || '').trim();
+    if (!ev) return null;
+    const et = String(entity_type || '').trim().toLowerCase();
+    if (et === 'ip') {
+        return {
+            bool: {
+                filter: [
+                    { term: { entity_value: ev } },
+                    { terms: { entity_type: RISKY_IP_ENTITY_TYPES } }
+                ]
+            }
+        };
+    }
+    if (et) {
+        return {
+            bool: {
+                filter: [
+                    { term: { entity_value: ev } },
+                    { term: { entity_type: et } }
+                ]
+            }
+        };
+    }
+    return { term: { entity_value: ev } };
+}
+
+function modelBasedDetectionsQuery(
+    date_from,
+    date_to,
+    { severity, detector_name, entity_type, entity_value } = {}
+) {
+    const filter = [detectionTimeFilter(date_from, date_to)];
+    const sevClause = detectionSeverityClause(severity);
+    if (sevClause) filter.push(sevClause);
+    if (detector_name) {
+        filter.push({ term: { detector_name: String(detector_name) } });
+    }
+    const entityClause = entityValueDetectionFilter(entity_type, entity_value);
+    if (entityClause) filter.push(entityClause);
+    return {
+        bool: {
+            filter,
+            must_not: reviewableDetectionMustNot()
+        }
+    };
+}
+
+function bucketKeys(agg, keyField = 'key') {
+    return (agg?.buckets || []).map((b) => ({
+        name: String(b[keyField] || b.key || ''),
+        count: bucketCount(b)
+    }));
+}
+
+function trendHistogramInterval(date_from, date_to) {
+    const from = Date.parse(date_from);
+    const to = Date.parse(date_to);
+    const spanMs =
+        Number.isFinite(from) && Number.isFinite(to) && to > from
+            ? to - from
+            : 24 * 3600000;
+    return spanMs > 36 * 3600000 ? '1d' : '1h';
+}
+
+function detectionTrendDateHist(date_from, date_to, field = '@timestamp') {
+    const interval = trendHistogramInterval(date_from, date_to);
+    const body = {
+        field,
+        min_doc_count: 0,
+        extended_bounds: { min: date_from, max: date_to }
+    };
+    if (interval === '1d') body.calendar_interval = '1d';
+    else body.fixed_interval = interval;
+    return { date_histogram: body };
+}
+
+function sparkFromHistogram(hist) {
+    return (hist?.buckets || []).map((b) => bucketCount(b));
+}
+
+function alertsTrendPercent(events) {
+    const trend = events || [];
+    if (trend.length < 2) return 0;
+    let start = 0;
+    while (start < trend.length - 1 && trend[start] === 0) start++;
+    const sliced = trend.slice(start);
+    if (sliced.length < 2) return 0;
+    const mid = Math.floor(sliced.length / 2);
+    if (mid < 1) return 0;
+    const prev = sliced.slice(0, mid).reduce((a, b) => a + b, 0) / mid;
+    const next =
+        sliced.slice(mid).reduce((a, b) => a + b, 0) / (sliced.length - mid);
+    if (prev === 0 || next === 0) return 0;
+    const v = Math.round(((next - prev) / prev) * 1000) / 10;
+    return Math.round(Math.max(-100, Math.min(100, v)) * 10) / 10;
+}
+
 function mitreTaggedTotalFromTechniquesAgg(techniquesAgg) {
     let n = 0;
     for (const b of techniquesAgg?.buckets || []) n += bucketCount(b);
@@ -126,14 +369,18 @@ function rollupMitreTechniquesFromAgg(agg, limit = 50) {
         const techniqueId = String(b.key || '').trim();
         if (!techniqueId) continue;
         const tactic = b.tactic?.buckets?.[0]?.key || 'unknown';
+        const name = mitreName(techniqueId);
         out.push({
             techniqueId,
-            name: techniqueId,
+            name,
+            description: name,
             tactic,
             count: bucketCount(b)
         });
     }
-    return out.sort((a, b) => b.count - a.count).slice(0, limit);
+    const sorted = out.sort((a, b) => b.count - a.count);
+    if (limit == null) return sorted;
+    return sorted.slice(0, limit);
 }
 
 function countDistinctMitreTactics(byTacticAgg) {
@@ -162,37 +409,21 @@ function rollupMitreTacticsFromAgg(byTacticAgg, limit = 12) {
             techniqueIds
         });
     }
-    return out.sort((a, b) => b.count - a.count).slice(0, limit);
+    const sorted = out.sort((a, b) => b.count - a.count);
+    if (limit == null) return sorted;
+    return sorted.slice(0, limit);
 }
 
 aisoc3Service.getModelBasedActiveAlert = async (date_to, date_from, severity) => {
     try {
-        const filter = [
-            {
-                range: {
-                    '@timestamp': {
-                        gte: date_from,
-                        lte: date_to,
-                        format: 'strict_date_optional_time'
-                    }
-                }
-            }
-        ];
-        if (severity) {
-            filter.push({ term: { severity: String(severity).toLowerCase() } });
-        }
-        const result = await aiSocOpenSearchClient.count({
-            index:
-                process.env.NG_SIEM_DETECTIONS_INDEX ||
-                'tbsiem-detections-v8',
-            body: {
-                query: { bool: { filter } }
-            }
-        });
+        const count = await countQuery(
+            detectionsIndex(),
+            modelBasedDetectionsQuery(date_from, date_to, { severity })
+        );
 
-        console.log(severity ? `Severity: ${severity}` : 'All severities', 'Detection count:', result.body.count);
+        console.log(severity ? `Severity: ${severity}` : 'All severities', 'Detection count:', count);
 
-        return result?.body?.count ?? 0;
+        return count;
     } catch (error) {
         console.error(
             'Error counting active detections:',
@@ -208,37 +439,25 @@ aisoc3Service.getModelBasedActiveAlertDrilldown = async ({
     date_to,
     detector_name,
     severity,
+    entity_type,
+    entity_value,
     page = 0,
     limit = 50
 }) => {
     try {
-        const filter = [
-            {
-                range: {
-                    '@timestamp': {
-                        gte: date_from,
-                        lte: date_to,
-                        format: 'strict_date_optional_time'
-                    }
-                }
-            }
-        ];
-        if (detector_name) {
-            filter.push({ term: { detector_name: String(detector_name) } });
-        }
-        if (severity) {
-            filter.push({ term: { severity: String(severity).toLowerCase() } });
-        }
-
         const result = await aiSocOpenSearchClient.search({
-            index: process.env.NG_SIEM_DETECTIONS_INDEX || 'tbsiem-detections-v8',
-            body: {
-                query: { bool: { filter } },
+            index: detectionsIndex(),
+            body: osSearchBody({
+                query: modelBasedDetectionsQuery(date_from, date_to, {
+                    severity,
+                    detector_name,
+                    entity_type,
+                    entity_value
+                }),
                 sort: [{ '@timestamp': { order: 'desc' } }],
                 from: page * limit,
-                size: limit,
-                track_total_hits: true
-            }
+                size: limit
+            })
         });
 
         const hits = result?.body?.hits?.hits ?? [];
@@ -268,7 +487,39 @@ aisoc3Service.getModelBasedActiveAlertDrilldown = async ({
 
 aisoc3Service.getRiskyUsers = async (date_to, date_from, entity_type) => {
     try {
-        const filter = [
+        return countQuery(entityRiskIndex(), {
+            bool: { filter: riskyFilter(date_from, date_to, entity_type) }
+        });
+    } catch (error) {
+        console.error(`Error getting risky : ${entity_type}`, error);
+        throw error;
+    }
+};
+
+aisoc3Service.getRiskyEntityProfile = async ({
+    date_from,
+    date_to,
+    entity_type,
+    entity_value
+}) => {
+    try {
+        const et = String(entity_type || 'user').trim().toLowerCase();
+        const ev = String(entity_value || '').trim();
+        if (!ev) {
+            return { entity: null, related: { hosts: [], ips: [], users: [] }, alerts: [] };
+        }
+
+        const riskFilter = [
+            ...riskyFilter(date_from, date_to, et),
+            { term: { entity_value: ev } }
+        ];
+
+        const detectionQuery = modelBasedDetectionsQuery(date_from, date_to, {
+            entity_type: et,
+            entity_value: ev
+        });
+
+        const featureMust = [
             {
                 range: {
                     '@timestamp': {
@@ -279,27 +530,141 @@ aisoc3Service.getRiskyUsers = async (date_to, date_from, entity_type) => {
                 }
             }
         ];
-
-        if (entity_type) {
-            filter.push({
-                term: {
-                    entity_type: String(entity_type).toLowerCase()
+        if (et === 'user') {
+            featureMust.push({ term: { 'user.name': ev } });
+        } else if (et === 'host') {
+            featureMust.push({ term: { 'host.name': ev } });
+        } else if (et === 'ip') {
+            featureMust.push({
+                bool: {
+                    should: [
+                        { term: { 'source.ip': ev } },
+                        { term: { 'host.ip': ev } },
+                        { term: { 'destination.ip': ev } }
+                    ],
+                    minimum_should_match: 1
                 }
             });
         }
 
-        const result = await aiSocOpenSearchClient.count({
-            index: process.env.NG_SIEM_RISK_INDEX || 'tbsiem-risk-v8',
-            body: {
-                query: {
-                    bool: { filter }
-                }
-            }
+        const [riskResp, detResp, featResp] = await Promise.all([
+            aiSocOpenSearchClient.search({
+                index: entityRiskIndex(),
+                body: osSearchBody({
+                    size: 1,
+                    query: { bool: { filter: riskFilter } },
+                    sort: [{ risk_score: { order: 'desc' } }],
+                    _source: [
+                        'entity_value',
+                        'entity_type',
+                        'risk_score',
+                        'risk_level',
+                        'detection_count',
+                        'modules',
+                        'detectors_triggered',
+                        'last_seen'
+                    ]
+                })
+            }),
+            aiSocOpenSearchClient.search({
+                index: detectionsIndex(),
+                body: osSearchBody({
+                    size: 25,
+                    query: detectionQuery,
+                    sort: [{ '@timestamp': { order: 'desc' } }]
+                })
+            }),
+            aiSocOpenSearchClient
+                .search({
+                    index: featuresIndex(),
+                    body: osSearchBody({
+                        size: 0,
+                        query: { bool: { filter: featureMust } },
+                        aggs: {
+                            hosts: { terms: { field: 'host.name', size: 8 } },
+                            users: { terms: { field: 'user.name', size: 8 } },
+                            ips: { terms: { field: 'source.ip', size: 8 } }
+                        }
+                    })
+                })
+                .catch(() => ({ body: { aggregations: {} } }))
+        ]);
+
+        const riskHit = riskResp?.body?.hits?.hits?.[0];
+        const entity = riskHit ? mapEntityRiskHit(riskHit) : {
+            entity_value: ev,
+            entity_type: et,
+            name: ev,
+            score: 0,
+            risk_score: 0,
+            level: '',
+            modules: [],
+            detectors_triggered: []
+        };
+
+        const alerts = (detResp?.body?.hits?.hits || []).map(mapDetectionHitToAlert);
+        const aggs = featResp?.body?.aggregations || {};
+
+        return {
+            entity,
+            related: {
+                hosts: bucketKeys(aggs.hosts),
+                users: bucketKeys(aggs.users),
+                ips: bucketKeys(aggs.ips).map((row) => ({
+                    ip: row.name,
+                    count: row.count
+                }))
+            },
+            alertTotal: hitsTotal(detResp?.body),
+            alerts
+        };
+    } catch (error) {
+        console.error('Error getting risky entity profile:', error);
+        throw error;
+    }
+};
+
+aisoc3Service.getRiskyUsersDrilldown = async ({
+    date_from,
+    date_to,
+    entity_type,
+    page = 0,
+    limit = 50
+}) => {
+    try {
+        const safePage = Math.max(0, Number(page) || 0);
+        const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+        const filter = riskyFilter(date_from, date_to, entity_type);
+        const result = await aiSocOpenSearchClient.search({
+            index: entityRiskIndex(),
+            body: osSearchBody({
+                query: { bool: { filter } },
+                sort: [{ risk_score: { order: 'desc' } }],
+                from: safePage * safeLimit,
+                size: safeLimit,
+                _source: [
+                    'entity_value',
+                    'entity_type',
+                    'risk_score',
+                    'risk_level',
+                    'detection_count',
+                    'modules',
+                    'detectors_triggered',
+                    'last_seen'
+                ]
+            })
         });
 
-        return result?.body?.count ?? 0;
+        const hits = result?.body?.hits?.hits ?? [];
+        const total = hitsTotal(result?.body);
+        const rows = hits.map(mapEntityRiskHit);
+
+        return {
+            data: rows,
+            pagination: drilldownPagination(safePage, safeLimit, total, rows.length)
+        };
     } catch (error) {
-        console.error('Error getting risky users:', error);
+        console.error(`Error getting risky users drilldown: ${entity_type}`, error);
         throw error;
     }
 };
@@ -308,9 +673,8 @@ aisoc3Service.getMitreTechniquesCount = async (date_from, date_to) => {
     try {
         const result = await aiSocOpenSearchClient.search({
             index: detectionsIndex(),
-            body: {
+            body: osSearchBody({
                 size: 0,
-                track_total_hits: true,
                 query: mitreTaggedQuery(date_from, date_to),
                 aggs: {
                     distinct_techniques: {
@@ -319,10 +683,10 @@ aisoc3Service.getMitreTechniquesCount = async (date_from, date_to) => {
                         }
                     }
                 }
-            }
+            })
         });
 
-        const taggedAlerts = result?.body?.hits?.total?.value ?? 0;
+        const taggedAlerts = hitsTotal(result?.body);
         const distinctTechniques =
             result?.body?.aggregations?.distinct_techniques?.value ?? 0;
 
@@ -349,9 +713,8 @@ aisoc3Service.getMitreTacticsCount = async (date_from, date_to) => {
     try {
         const result = await aiSocOpenSearchClient.search({
             index: detectionsIndex(),
-            body: {
+            body: osSearchBody({
                 size: 0,
-                track_total_hits: true,
                 query: mitreTacticTaggedQuery(date_from, date_to),
                 aggs: {
                     distinct_tactics: {
@@ -360,10 +723,10 @@ aisoc3Service.getMitreTacticsCount = async (date_from, date_to) => {
                         }
                     }
                 }
-            }
+            })
         });
 
-        const taggedAlerts = result?.body?.hits?.total?.value ?? 0;
+        const taggedAlerts = hitsTotal(result?.body);
         const distinctTactics =
             result?.body?.aggregations?.distinct_tactics?.value ?? 0;
 
@@ -374,18 +737,23 @@ aisoc3Service.getMitreTacticsCount = async (date_from, date_to) => {
     }
 };
 
-aisoc3Service.getMitreTechniques = async (date_from, date_to) => {
+aisoc3Service.getMitreTechniques = async (
+    date_from,
+    date_to,
+    page = 0,
+    limit = 50
+) => {
     try {
         const result = await aiSocOpenSearchClient.search({
             index: detectionsIndex(),
-            body: {
+            body: osSearchBody({
                 size: 0,
                 query: mitreTaggedQuery(date_from, date_to),
                 aggs: {
                     techniques: {
                         terms: {
                             field: 'evidence.mitre_technique.keyword',
-                            size: 50
+                            size: MITRE_TECHNIQUE_TERMS_SIZE
                         },
                         aggs: {
                             tactic: {
@@ -402,21 +770,27 @@ aisoc3Service.getMitreTechniques = async (date_from, date_to) => {
                         }
                     }
                 }
-            }
+            })
         });
 
         const techniquesAgg = result?.body?.aggregations?.techniques;
-        const techniques = rollupMitreTechniquesFromAgg(techniquesAgg, 50);
-        const taggedAlerts = mitreTaggedTotalFromTechniquesAgg(techniquesAgg);
+        const allTechniques = rollupMitreTechniquesFromAgg(techniquesAgg, null);
+        const taggedAlerts = hitsTotal(result?.body);
         const distinctTechniques =
             result?.body?.aggregations?.distinct_techniques?.value ??
-            techniques.length;
+            allTechniques.length;
+        const { items: techniques, pagination } = paginateList(
+            allTechniques,
+            page,
+            limit
+        );
 
         return {
             taggedAlerts,
             distinctTechniques,
-            tags: techniques.slice(0, 3).map((t) => t.techniqueId),
-            techniques
+            tags: allTechniques.slice(0, 3).map((t) => t.techniqueId),
+            techniques,
+            pagination
         };
     } catch (error) {
         console.error('Error getting MITRE techniques:', error);
@@ -424,18 +798,18 @@ aisoc3Service.getMitreTechniques = async (date_from, date_to) => {
     }
 };
 
-aisoc3Service.getMitreTactics = async (date_from, date_to) => {
+aisoc3Service.getMitreTactics = async (date_from, date_to, page = 0, limit = 50) => {
     try {
         const result = await aiSocOpenSearchClient.search({
             index: detectionsIndex(),
-            body: {
+            body: osSearchBody({
                 size: 0,
                 query: mitreTaggedQuery(date_from, date_to),
                 aggs: {
                     by_tactic: {
                         terms: {
                             field: 'evidence.mitre_tactic.keyword',
-                            size: 30
+                            size: MITRE_TACTIC_TERMS_SIZE
                         },
                         aggs: {
                             techniques: {
@@ -445,21 +819,30 @@ aisoc3Service.getMitreTactics = async (date_from, date_to) => {
                                 }
                             }
                         }
+                    },
+                    distinct_tactics: {
+                        cardinality: {
+                            field: 'evidence.mitre_tactic.keyword'
+                        }
                     }
                 }
-            }
+            })
         });
 
         const byTacticAgg = result?.body?.aggregations?.by_tactic;
-        const tactics = rollupMitreTacticsFromAgg(byTacticAgg, 12);
-        const taggedAlerts = mitreTaggedTotalFromTacticsAgg(byTacticAgg);
-        const distinctTactics = countDistinctMitreTactics(byTacticAgg);
+        const allTactics = rollupMitreTacticsFromAgg(byTacticAgg, null);
+        const taggedAlerts = hitsTotal(result?.body);
+        const distinctTactics =
+            result?.body?.aggregations?.distinct_tactics?.value ??
+            allTactics.length;
+        const { items: tactics, pagination } = paginateList(allTactics, page, limit);
 
         return {
             taggedAlerts,
             distinctTactics,
-            tags: tactics.slice(0, 3).map((t) => t.name),
-            tactics
+            tags: allTactics.slice(0, 3).map((t) => t.name),
+            tactics,
+            pagination
         };
     } catch (error) {
         console.error('Error getting MITRE tactics:', error);
@@ -469,19 +852,11 @@ aisoc3Service.getMitreTactics = async (date_from, date_to) => {
 
 aisoc3Service.getUnusualUserActivitiesCount = async (date_from, date_to, module) => {
     try {
-        const result = await aiSocOpenSearchClient.count({
-            index: detectionsIndex(),
-            body: {
-                query: {
-                    bool: {
-                        filter: unusualUserActivitiesFilter(date_from, date_to, {
-                            module
-                        })
-                    }
-                }
+        return countQuery(detectionsIndex(), {
+            bool: {
+                filter: unusualUserActivitiesFilter(date_from, date_to, { module })
             }
         });
-        return result?.body?.count ?? 0;
     } catch (error) {
         console.error('Error counting unusual user activities:', error);
         throw error;
@@ -506,34 +881,7 @@ aisoc3Service.getUnusualUserActivitiesDrilldown = async ({
             filter.push({ term: { severity: String(severity).toLowerCase() } });
         }
 
-        const result = await aiSocOpenSearchClient.search({
-            index: detectionsIndex(),
-            body: {
-                query: { bool: { filter } },
-                sort: [{ '@timestamp': { order: 'desc' } }],
-                from: page * limit,
-                size: limit,
-                track_total_hits: true
-            }
-        });
-
-        const hits = result?.body?.hits?.hits ?? [];
-        const total = result?.body?.hits?.total?.value ?? 0;
-        const alerts = hits.map(mapDetectionHitToAlert);
-
-        return {
-            data: alerts,
-            pagination: {
-                page,
-                limit,
-                total,
-                totalPages: Math.ceil(total / limit),
-                hasSearch: false,
-                searchQuery: '',
-                pageStart: total ? page * limit : 0,
-                pageEnd: page * limit + alerts.length
-            }
-        };
+        return detectionDrilldown(filter, page, limit);
     } catch (error) {
         console.error('Error getting unusual user activities drilldown:', error);
         throw error;
@@ -542,19 +890,11 @@ aisoc3Service.getUnusualUserActivitiesDrilldown = async ({
 
 aisoc3Service.getHighRiskRareEventsCount = async (date_from, date_to, severity) => {
     try {
-        const result = await aiSocOpenSearchClient.count({
-            index: detectionsIndex(),
-            body: {
-                query: {
-                    bool: {
-                        filter: highRiskRareEventsFilter(date_from, date_to, {
-                            severity
-                        })
-                    }
-                }
+        return countQuery(detectionsIndex(), {
+            bool: {
+                filter: highRiskRareEventsFilter(date_from, date_to, { severity })
             }
         });
-        return result?.body?.count ?? 0;
     } catch (error) {
         console.error('Error counting high-risk rare events:', error);
         throw error;
@@ -575,68 +915,57 @@ aisoc3Service.getHighRiskRareEventsDrilldown = async ({
             filter.push({ term: { detector_name: String(detector_name) } });
         }
 
-        const result = await aiSocOpenSearchClient.search({
-            index: detectionsIndex(),
-            body: {
-                query: { bool: { filter } },
-                sort: [{ '@timestamp': { order: 'desc' } }],
-                from: page * limit,
-                size: limit,
-                track_total_hits: true
-            }
-        });
-
-        const hits = result?.body?.hits?.hits ?? [];
-        const total = result?.body?.hits?.total?.value ?? 0;
-        const alerts = hits.map(mapDetectionHitToAlert);
-
-        return {
-            data: alerts,
-            pagination: {
-                page,
-                limit,
-                total,
-                totalPages: Math.ceil(total / limit),
-                hasSearch: false,
-                searchQuery: '',
-                pageStart: total ? page * limit : 0,
-                pageEnd: page * limit + alerts.length
-            }
-        };
+        return detectionDrilldown(filter, page, limit);
     } catch (error) {
         console.error('Error getting high-risk rare events drilldown:', error);
         throw error;
     }
 };
 
+function parseMitreTechniqueIds(raw) {
+    if (!raw) return [];
+    if (Array.isArray(raw)) {
+        return raw.map((x) => String(x || '').trim()).filter(Boolean);
+    }
+    return String(raw)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+}
+
+function mitreDrilldownFilter(date_from, date_to, { mitre, mitre_techniques, severity, detector_name } = {}) {
+    const filter = [detectionTimeFilter(date_from, date_to)];
+    const ids = parseMitreTechniqueIds(mitre_techniques);
+    const mitreClause = buildMitreMustClause(mitre, ids);
+    if (!mitreClause) {
+        const err = new Error('mitre or mitreTechniques is required');
+        err.statusCode = 400;
+        throw err;
+    }
+    filter.push(mitreClause);
+    return appendSeverityAndDetector(filter, { severity, detector_name });
+}
+
 async function detectionDrilldown(filter, page = 0, limit = 50) {
+    const safePage = Math.max(0, Number(page) || 0);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
     const result = await aiSocOpenSearchClient.search({
         index: detectionsIndex(),
-        body: {
+        body: osSearchBody({
             query: { bool: { filter } },
             sort: [{ '@timestamp': { order: 'desc' } }],
-            from: page * limit,
-            size: limit,
-            track_total_hits: true
-        }
+            from: safePage * safeLimit,
+            size: safeLimit
+        })
     });
 
     const hits = result?.body?.hits?.hits ?? [];
-    const total = result?.body?.hits?.total?.value ?? 0;
+    const total = hitsTotal(result?.body);
     const alerts = hits.map(mapDetectionHitToAlert);
 
     return {
         data: alerts,
-        pagination: {
-            page,
-            limit,
-            total,
-            totalPages: Math.ceil(total / limit),
-            hasSearch: false,
-            searchQuery: '',
-            pageStart: total ? page * limit : 0,
-            pageEnd: page * limit + alerts.length
-        }
+        pagination: drilldownPagination(safePage, safeLimit, total, alerts.length)
     };
 }
 
@@ -647,20 +976,14 @@ aisoc3Service.getBruteForceDetectionsCount = async (
     detector_name
 ) => {
     try {
-        const result = await aiSocOpenSearchClient.count({
-            index: detectionsIndex(),
-            body: {
-                query: {
-                    bool: {
-                        filter: bruteForceDetectionsFilter(date_from, date_to, {
-                            severity,
-                            detector_name
-                        })
-                    }
-                }
+        return countQuery(detectionsIndex(), {
+            bool: {
+                filter: bruteForceDetectionsFilter(date_from, date_to, {
+                    severity,
+                    detector_name
+                })
             }
         });
-        return result?.body?.count ?? 0;
     } catch (error) {
         console.error('Error counting brute-force detections:', error);
         throw error;
@@ -694,22 +1017,137 @@ aisoc3Service.getPrivilegeEscalationCount = async (
     detector_name
 ) => {
     try {
-        const result = await aiSocOpenSearchClient.count({
-            index: detectionsIndex(),
-            body: {
-                query: {
-                    bool: {
-                        filter: privilegeEscalationDetectionsFilter(date_from, date_to, {
-                            severity,
-                            detector_name
-                        })
-                    }
-                }
+        return countQuery(detectionsIndex(), {
+            bool: {
+                filter: privilegeEscalationDetectionsFilter(date_from, date_to, {
+                    severity,
+                    detector_name
+                })
             }
         });
-        return result?.body?.count ?? 0;
     } catch (error) {
         console.error('Error counting privilege escalation detections:', error);
+        throw error;
+    }
+};
+
+aisoc3Service.getMitreDrilldown = async ({
+    date_from,
+    date_to,
+    mitre,
+    mitre_techniques,
+    severity,
+    detector_name,
+    page = 0,
+    limit = 50
+}) => {
+    try {
+        const filter = mitreDrilldownFilter(date_from, date_to, {
+            mitre,
+            mitre_techniques,
+            severity,
+            detector_name
+        });
+        return detectionDrilldown(filter, page, limit);
+    } catch (error) {
+        console.error('Error getting MITRE drilldown:', error);
+        throw error;
+    }
+};
+
+/** Security Alert Trend KPI — reviewable detections, window on @timestamp. */
+aisoc3Service.getSecurityAlertTrend = async (date_from, date_to) => {
+    try {
+        const interval = trendHistogramInterval(date_from, date_to);
+        const result = await aiSocOpenSearchClient.search({
+            index: detectionsIndex(),
+            body: osSearchBody({
+                size: 0,
+                query: reviewableDetectionsInWindowQuery(date_from, date_to),
+                aggs: {
+                    timeline: detectionTrendDateHist(date_from, date_to)
+                }
+            })
+        });
+
+        const body = result?.body;
+        const totalEvents = hitsTotal(body);
+        const buckets = body?.aggregations?.timeline?.buckets || [];
+        const events = sparkFromHistogram(body?.aggregations?.timeline);
+        const eventsChart = buckets.map((b) => ({
+            t: b.key,
+            count: bucketCount(b)
+        }));
+
+        return {
+            totalEvents,
+            events,
+            eventsChart,
+            alertsTrendPercent: alertsTrendPercent(events),
+            interval
+        };
+    } catch (error) {
+        console.error('Error getting security alert trend:', error);
+        throw error;
+    }
+};
+
+/** Detection Summary — confidence_score on detections index (dashboard header parity). */
+aisoc3Service.getDetectionConfidenceSummary = async (date_from, date_to) => {
+    try {
+        const result = await aiSocOpenSearchClient.search({
+            index: detectionsIndex(),
+            body: osSearchBody({
+                size: 0,
+                query: reviewableDetectionsInWindowQuery(date_from, date_to),
+                aggs: {
+                    high_conf: {
+                        filter: {
+                            range: {
+                                confidence_score: { gte: HIGH_CONFIDENCE_MIN_SCORE }
+                            }
+                        }
+                    },
+                    severity_breakdown: {
+                        terms: { field: 'severity', size: 10 }
+                    }
+                }
+            })
+        });
+
+        const body = result?.body;
+        const totalAlerts = hitsTotal(body);
+        const highConfidenceAlerts = bucketCount(body?.aggregations?.high_conf);
+        const highConfidenceRate =
+            totalAlerts > 0
+                ? Math.round((highConfidenceAlerts / totalAlerts) * 1000) / 10
+                : 0;
+        const severityBreakdown = severityCountsFromTerms(
+            body?.aggregations?.severity_breakdown
+        );
+        const highSevShare =
+            totalAlerts > 0
+                ? Math.round(
+                      ((Number(severityBreakdown.high) || 0) / totalAlerts) * 1000
+                  ) / 10
+                : 0;
+
+        return {
+            totalAlerts,
+            highConfidenceAlerts,
+            highConfidenceRate,
+            highSevShare,
+            severityBreakdown,
+            confidenceThreshold: HIGH_CONFIDENCE_MIN_SCORE,
+            accuracyLabel:
+                highConfidenceRate >= 60
+                    ? 'High Quality'
+                    : highConfidenceRate >= 25
+                      ? 'Moderate'
+                      : 'Low Signal'
+        };
+    } catch (error) {
+        console.error('Error getting detection confidence summary:', error);
         throw error;
     }
 };

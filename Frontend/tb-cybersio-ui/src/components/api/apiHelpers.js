@@ -1,5 +1,6 @@
 import { getData } from "./fetchApi";
 import { API } from "./main";
+import { RULE_CRITICAL_FILTERS } from "../../pages/aiSoc/ruleBased/constants";
 
 /** Unwrap `{ data, pagination }` envelopes so SIEM widgets see the inner payload. */
 function unwrapSiemDashboardPayload(raw) {
@@ -32,32 +33,35 @@ export const threatHuntingDashboard = async (date_from, date_to) => {
 };
 
 /** Rule-based SIEM alerts count (`totalCount`) for a date window. `limit=1` — count only. */
-export const fetchThreatHuntingAlertCount = async (date_from, date_to) => {
+export const fetchThreatHuntingAlertCount = async (date_from, date_to, { filters } = {}) => {
   const { total } = await fetchThreatHuntingAlerts(date_from, date_to, {
     page: 0,
     limit: 1,
+    filters,
   });
   return total;
 };
 
-/** Rule-based SIEM critical alert count (`backend.critical`) for a date window. */
-export const fetchRuleCriticalCount = async (date_from, date_to) => {
-  const raw = await getData(API.SIEM_SEVERITY_COUNT, { date_from, date_to });
-  return Number(raw?.backend?.critical) || 0;
-};
+/** Rule-based critical alert count — same threat hunting search with rule.level >= 12. */
+export const fetchRuleCriticalCount = async (date_from, date_to) =>
+  fetchThreatHuntingAlertCount(date_from, date_to, { filters: RULE_CRITICAL_FILTERS });
 
 /** Paginated rule-based SIEM alerts (`threatHuntingSearch`). Page is 0-based. */
 export const fetchThreatHuntingAlerts = async (
   date_from,
   date_to,
-  { page = 0, limit = 15 } = {}
+  { page = 0, limit = 15, filters } = {}
 ) => {
-  const raw = await getData(API.THREAT_HUNTING_SEARCH, {
+  const params = {
     page,
     limit,
     date_from,
     date_to,
-  });
+  };
+  if (filters?.length) {
+    params.filters = JSON.stringify(filters);
+  }
+  const raw = await getData(API.THREAT_HUNTING_SEARCH, params);
   if (raw == null) {
     return { items: [], total: 0, pagination: { page, limit, total: 0, totalPages: 0 } };
   }

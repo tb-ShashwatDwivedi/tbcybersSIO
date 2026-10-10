@@ -48,8 +48,8 @@ function mapStatus(s) {
 }
 function sev(s) {
   const x = s.toLowerCase();
-  if (x === "critical" || x === "high" || x === "medium" || x === "low") return x;
-  if (x === "informational" || x === "info") return "low";
+  if (x === "critical" || x === "high" || x === "medium" || x === "low" || x === "informational") return x;
+  if (x === "info") return "informational";
   return "medium";
 }
 function widgetVisual(widget) {
@@ -168,7 +168,26 @@ export function isHiddenAlertModule(module, detector) {
   return isHiddenModule(module, undefined, detector);
 }
 export const recentAlertWindowMinutes = 15;
-export function recentStripFromWindow(alerts, limit = 6) {
+export const recentAlertDisplayLimit = 20;
+
+/** Drop noisy robotic / sequence / DGA detectors from the recent strip. */
+export function filterVisibleRecentAlerts(alerts) {
+  return (alerts || []).filter(
+    (a) => !isHiddenAlertModule(a.module, a.detector || a.detector_name),
+  );
+}
+
+export function filterAlertsByRecentMinutes(alerts, minutes = recentAlertWindowMinutes) {
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m <= 0) return alerts || [];
+  const cutoff = Date.now() - m * 60 * 1000;
+  return (alerts || []).filter((a) => {
+    const t = new Date(a.timestamp).getTime();
+    return Number.isFinite(t) && t >= cutoff;
+  });
+}
+
+export function recentStripFromWindow(alerts, limit = recentAlertDisplayLimit) {
   const byId = new Map();
   for (const a of alerts) byId.set(a.id, a);
   return [...byId.values()]
@@ -296,9 +315,14 @@ export function severityDistribution(alerts) {
     critical: 0,
     high: 0,
     medium: 0,
-    low: 0
+    low: 0,
+    informational: 0,
   };
-  for (const a of alerts) out[sev(a.severity)] += 1;
+  for (const a of alerts) {
+    const raw = String(a.severity || "").toLowerCase();
+    if (raw === "informational" || raw === "info") out.informational += 1;
+    else out[sev(a.severity)] += 1;
+  }
   return out;
 }
 function mapUnusualActivityRow(row) {
@@ -506,7 +530,15 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
     riskyIPs: mapIps(data),
     mitreTechniques: mapMitre(data),
     mitreTactics: mapMitreTactics(data),
-    severityDistribution: sevOs ? { critical: sevOs.critical, high: sevOs.high, medium: sevOs.medium, low: sevOs.low } : severityDistribution(alerts),
+    severityDistribution: sevOs
+      ? {
+          critical: sevOs.critical,
+          high: sevOs.high,
+          medium: sevOs.medium,
+          low: sevOs.low,
+          informational: sevOs.informational ?? 0,
+        }
+      : severityDistribution(alerts),
     alertTrendData,
     alertTrendLabels,
     alertTrendMax,

@@ -19,7 +19,10 @@ async function getDoc(index, id) {
 }
 
 async function searchIndex(index, body) {
-    const r = await client.search({ index, body });
+    const r = await client.search({
+        index,
+        body: { track_total_hits: true, ...body }
+    });
     return r.body;
 }
 

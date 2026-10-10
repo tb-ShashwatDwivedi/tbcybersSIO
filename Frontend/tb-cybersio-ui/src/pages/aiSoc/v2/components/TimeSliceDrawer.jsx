@@ -9,6 +9,7 @@ const severityLabels = {
   high: "High",
   medium: "Medium",
   low: "Low",
+  informational: "Informational",
 };
 
 const severityOptions = [
@@ -17,10 +18,10 @@ const severityOptions = [
   ["high", "High"],
   ["medium", "Medium"],
   ["low", "Low"],
+  ["informational", "Informational"],
 ];
 
-const severityRank = ["critical", "high", "medium", "low"];
-const lowSeverityLevels = ["low", "informational", "info"];
+const severityRank = ["critical", "high", "medium", "low", "informational"];
 const PAGE_SIZE = 100;
 
 function mergeAlerts(prev, rows) {
@@ -33,11 +34,10 @@ function mergeAlerts(prev, rows) {
 function severityQueryFields(severity) {
   const parts = String(severity).split("+");
   if (parts.length > 1) {
-    return {
-      severities: parts.includes("low") ? [...new Set([...parts, ...lowSeverityLevels])] : parts,
-    };
+    return { severities: parts };
   }
-  if (severity === "low") return { severities: lowSeverityLevels };
+  if (severity === "low") return { severity: "low" };
+  if (severity === "informational" || severity === "info") return { severity: "informational" };
   return { severity };
 }
 
@@ -71,10 +71,7 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
     Object.assign(q, severityQueryFields(uiSeverity));
   } else if (!relaxDrillSeverity) {
     if (filter?.severities?.length) {
-      const normalized = filter.severities.map((s) => String(s).toLowerCase());
-      q.severities = normalized.includes("low")
-        ? [...new Set([...normalized, ...lowSeverityLevels])]
-        : normalized;
+      q.severities = filter.severities.map((s) => String(s).toLowerCase());
     } else if (filter?.severity) {
       Object.assign(q, severityQueryFields(String(filter.severity).toLowerCase()));
     }
@@ -278,6 +275,9 @@ export function TimeSliceDrawer({
     setUiDetector(v);
   }, []);
 
+  const severitySelectOptions = useMemo(() => severityOptionsFor(filter), [filter]);
+  const showSeverityFilter = severitySelectOptions.length > 1;
+
   const headlineCount = osTotal != null ? osTotal : fetched.length;
 
   const headerLine = loading
@@ -351,11 +351,13 @@ export function TimeSliceDrawer({
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
           <div className="flex items-center gap-2 flex-wrap">
-            <FilterSelect
-              value={uiSeverity}
-              onChange={onSeverityChange}
-              options={severityOptionsFor(filter)}
-            />
+            {showSeverityFilter && (
+              <FilterSelect
+                value={uiSeverity}
+                onChange={onSeverityChange}
+                options={severitySelectOptions}
+              />
+            )}
             <FilterSelect
               value={uiDetector}
               onChange={onDetectorChange}

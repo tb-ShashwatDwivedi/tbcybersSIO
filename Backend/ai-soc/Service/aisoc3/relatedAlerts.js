@@ -50,6 +50,7 @@ async function fetchRelatedAlerts(
     const result = await aiSocOpenSearchClient.search({
         index: DETECTIONS_INDEX,
         body: {
+            track_total_hits: true,
             query: { bool: { filter, must } },
             sort: [{ '@timestamp': { order: 'desc' } }],
             size: fetchSize

@@ -224,6 +224,12 @@ export function DetailPanels({
                 color: "#3b82f6",
                 severity: "low",
               },
+              {
+                label: "Informational",
+                count: severityDistribution.informational ?? 0,
+                color: "#38bdf8",
+                severity: "informational",
+              },
             ]}
             onBarClick={(severity) => onSeverityClick(severity)}
           />
@@ -231,7 +237,9 @@ export function DetailPanels({
             Total : <span className="theme-text-secondary font-semibold">
               {severityDistribution.critical +
                 severityDistribution.high +
-                severityDistribution.medium + severityDistribution.low}
+                severityDistribution.medium +
+                severityDistribution.low +
+                (severityDistribution.informational ?? 0)}
             </span>{" "}
             alerts
           </div>

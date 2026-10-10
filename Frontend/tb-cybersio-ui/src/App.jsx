@@ -29,7 +29,9 @@ const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
 const DefaultDashboardMain = lazy(() => import('./pages/defaultDashboard/DefaultDashboardMain'));
 const AiSocDashboard = lazy(() => import('./pages/aiSoc/AiSocDashboard'));
 const AiSocV2Dashboard = lazy(() => import('./pages/aiSoc/AiSocV2Dashboard'));
+const AiSocV3Dashboard = lazy(() => import('./pages/aiSoc/AiSocV3Dashboard'));
 const KpiDrillDownPage = lazy(() => import('./pages/aiSoc/KpiDrillDownPage'));
+const RuleBasedAlertsPage = lazy(() => import('./pages/aiSoc/RuleBasedAlertsPage'));
 const GenerateReport = lazy(() => import('./pages/reports/GenerateReport'));
 const ScheduledReports = lazy(() => import('./pages/reports/ScheduledReports'));
 const ReportHistory = lazy(() => import('./pages/reports/ReportHistory'));
@@ -48,6 +50,11 @@ function HomeRoute({ aiSocOnlyMode }) {
     : <DefaultDashboardMain />;
 }
 
+function isAiSocPath(pathname) {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/cybersio/ai-soc' || normalized.startsWith('/cybersio/ai-soc/');
+}
+
 function AiSocAccessGuard({ aiSocOnlyMode, hasAiSoc, loading, children }) {
   const location = useLocation();
 
@@ -59,8 +66,7 @@ function AiSocAccessGuard({ aiSocOnlyMode, hasAiSoc, loading, children }) {
     );
   }
 
-  const isAiSocRoute =
-    location.pathname === '/cybersio/ai-soc' || location.pathname.startsWith('/cybersio/ai-soc/');
+  const isAiSocRoute = isAiSocPath(location.pathname);
 
   if (aiSocOnlyMode && !isAiSocRoute) {
     return <Navigate to="/cybersio/ai-soc" replace />;
@@ -130,10 +136,14 @@ function AppRoutes({ version }) {
         >
           <Routes>
             <Route path="/cybersio" element={<HomeRoute aiSocOnlyMode={aiSocOnlyMode} />} />
-            <Route path="/cybersio/ai-soc/" element={<AiSocV2Dashboard />} />
+            <Route path="/cybersio/ai-soc" element={<AiSocV3Dashboard />} />
             <Route path="/cybersio/ai-soc/v2" element={<AiSocV2Dashboard />} />
+            <Route path="/cybersio/ai-soc/v3" element={<AiSocV3Dashboard />} />
+            <Route path="/cybersio/ai-soc/rule-alerts" element={<RuleBasedAlertsPage />} />
             <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
-            <Route path="/cybersio/notifications" element={<Notification/>} />
+            <Route path="/cybersio/ai-soc" element={<AiSocV3Dashboard />} />
+
+
             {!aiSocOnlyMode && (
               <>
                 <Route path="/cybersio/auditlogs" element={<AuditLogs />} />
@@ -149,7 +159,9 @@ function AppRoutes({ version }) {
                     </ProtectedRoutes>
                   }
                 />
+                <Route path="/cybersio/notifications" element={<Notification />} />
               </>
+
             )}
             <Route path="*" element={<NotFound />} />
           </Routes>

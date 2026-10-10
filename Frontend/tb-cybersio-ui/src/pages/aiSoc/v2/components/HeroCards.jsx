@@ -33,13 +33,17 @@ export function HeroCards({
   onRuleAlerts,
   onHighAlerts,
 }) {
-  const { eps, epsHistory, epsStatus } = useOpenSearchEps();
+  const { eps, epsHistory, epsStatus, peakEps, peakAt } = useOpenSearchEps();
   const epsDisplay =
     epsStatus === "live" && eps != null
       ? eps.toLocaleString("en-IN")
       : epsStatus === "error"
         ? "—"
         : "…";
+  const peakDisplay =
+    peakEps != null && peakEps > 0
+      ? peakEps.toLocaleString("en-IN")
+      : null;
   const ruleValue = ruleBasedLoading
     ? "…"
     : formatCompactCount(ruleBasedCount);
@@ -47,6 +51,8 @@ export function HeroCards({
     <div className="ai-soc-v2-hero-grid">
       <EpsHeroCard
         eps={epsDisplay}
+        peakEps={peakDisplay}
+        peakAt={peakAt}
         history={epsHistory}
         live={epsStatus === "live"}
         error={epsStatus === "error"}
@@ -97,6 +103,8 @@ export function HeroCards({
 
 function useOpenSearchEps() {
   const [eps, setEps] = useState(null);
+  const [peakEps, setPeakEps] = useState(null);
+  const [peakAt, setPeakAt] = useState(null);
   const [epsHistory, setEpsHistory] = useState([]);
   const [epsStatus, setEpsStatus] = useState("connecting");
   useEffect(() => {
@@ -104,9 +112,12 @@ function useOpenSearchEps() {
     let cancelled = false;
     const onEps = (event) => {
       try {
-        const { eps: sample } = JSON.parse(event.data);
+        const payload = JSON.parse(event.data);
+        const { eps: sample, peakEps: peak, peakAt: peakTime } = payload;
         if (sample == null) return;
         setEps(sample);
+        if (peak != null) setPeakEps(peak);
+        if (peakTime) setPeakAt(peakTime);
         setEpsHistory((h) => {
           const next = [...h, sample];
           return next.length > EPS_HISTORY_LEN
@@ -138,12 +149,14 @@ function useOpenSearchEps() {
   }, []);
   return {
     eps,
+    peakEps,
+    peakAt,
     epsHistory,
     epsStatus,
   };
 }
 
-function EpsHeroCard({ eps, history, live, error }) {
+function EpsHeroCard({ eps, peakEps, peakAt, history, live, error }) {
   const spark =
     history.length >= 2
       ? history
@@ -172,6 +185,12 @@ function EpsHeroCard({ eps, history, live, error }) {
           )}
         </div>
         <div className="text-xs theme-text-secondary mt-0.5">alerts / sec</div>
+        {peakEps && (
+          <div className="text-[11px] theme-text-tertiary mt-1 tabular-nums">
+            Peak {peakEps}
+            {peakAt ? ` · ${new Date(peakAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}
+          </div>
+        )}
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
         <div className="min-w-0">

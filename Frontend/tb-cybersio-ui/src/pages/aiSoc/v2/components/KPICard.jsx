@@ -15,7 +15,7 @@ function mainValue(kpi) {
   return val.toLocaleString();
 }
 
-export function KPICard({ kpi, onClick }) {
+export function KPICard({ kpi, onClick, onSeverityBarClick }) {
   const sparkColor =
     kpi.status === 'critical'
       ? '#ef4444'
@@ -25,12 +25,28 @@ export function KPICard({ kpi, onClick }) {
           ? '#38bdf8'
           : '#22c55e';
 
+  const handleSeverityBar = onSeverityBarClick
+    ? (severity) => onSeverityBarClick(kpi, severity)
+    : undefined;
+  const barOnly = kpi.visualType === 'severity-bars' && kpi.kpiKey !== 'all-scanner-vulns';
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <div
+      role={barOnly ? undefined : 'button'}
+      tabIndex={barOnly ? undefined : 0}
+      onClick={barOnly ? undefined : onClick}
+      onKeyDown={barOnly ? undefined : (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
       title={kpi.description || undefined}
-      className="group relative text-left rounded-xl border theme-border-primary theme-bg-primary p-4 hover:border-sky-500/30 hover:theme-bg-tertiary transition-all duration-300 hover:shadow-lg hover:shadow-sky-500/5"
+      className={`group relative text-left rounded-xl border theme-border-primary theme-bg-primary p-4 transition-all duration-300 ${
+        barOnly
+          ? ''
+          : 'hover:border-sky-500/30 hover:theme-bg-tertiary hover:shadow-lg hover:shadow-sky-500/5 cursor-pointer'
+      }`}
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2">
@@ -58,17 +74,19 @@ export function KPICard({ kpi, onClick }) {
         )}
       </h3>
       <div className="mb-3">
-        <KpiVisual kpi={kpi} sparkColor={sparkColor} mainValue={mainValue(kpi)} />
+        <KpiVisual kpi={kpi} sparkColor={sparkColor} mainValue={mainValue(kpi)} onSeverityBarClick={handleSeverityBar} />
       </div>
-      <div className="flex items-center justify-between pt-2 border-t theme-border-primary">
-        <span className="text-[10px] theme-text-secondary group-hover:text-sky-400 transition-colors">{kpi.footer}</span>
-        <ArrowRight className="w-3 h-3 theme-text-tertiary group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all" />
-      </div>
-    </button>
+      {!barOnly && (
+        <div className="flex items-center justify-between pt-2 border-t theme-border-primary">
+          <span className="text-[10px] theme-text-secondary group-hover:text-sky-400 transition-colors">{kpi.footer}</span>
+          <ArrowRight className="w-3 h-3 theme-text-tertiary group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all" />
+        </div>
+      )}
+    </div>
   );
 }
 
-function KpiVisual({ kpi, sparkColor, mainValue }) {
+function KpiVisual({ kpi, sparkColor, mainValue, onSeverityBarClick }) {
   const val = Number(kpi.value) || 0;
   const spark = kpi.sparkline?.length ? kpi.sparkline : [0];
   const visual = kpi.visualType || (kpi.widget === 'percentage' ? 'donut' : kpi.widget === 'gauge' ? 'baseline-indicator' : 'number-trend');
@@ -144,6 +162,7 @@ function KpiVisual({ kpi, sparkColor, mainValue }) {
             { label: 'Crit', count: sev.critical || 0, color: '#ef4444', severity: 'critical' },
             { label: 'High', count: sev.high || 0, color: '#f97316', severity: 'high' },
           ]}
+          onBarClick={onSeverityBarClick}
         />
       </div>
     );
@@ -245,7 +264,7 @@ function KpiSkeleton() {
   );
 }
 
-export function KPIGrid({ kpis, loading, onKpiClick }) {
+export function KPIGrid({ kpis, loading, onKpiClick, onSeverityBarClick }) {
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
@@ -268,6 +287,7 @@ export function KPIGrid({ kpis, loading, onKpiClick }) {
                   key={kpi.kpiKey || `${kpi.number}-${kpi.title}`}
                   kpi={kpi}
                   onClick={() => onKpiClick(kpi)}
+                  onSeverityBarClick={onSeverityBarClick}
                 />
               ))}
         {loading &&

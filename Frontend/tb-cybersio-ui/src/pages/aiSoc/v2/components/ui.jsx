@@ -33,9 +33,23 @@ export const severityConfig = {
     border: "border-blue-500/40",
     dot: "bg-blue-500",
   },
+  informational: {
+    label: "INFO",
+    color: "text-sky-300",
+    bg: "bg-sky-500/15",
+    border: "border-sky-500/40",
+    dot: "bg-sky-500",
+  },
 };
+function normalizeSeverity(severity) {
+  const x = String(severity || "medium").toLowerCase();
+  if (severityConfig[x]) return x;
+  if (x === "info") return "informational";
+  return "medium";
+}
+
 export function SeverityBadge({ severity, size = "sm" }) {
-  const c = severityConfig[severity];
+  const c = severityConfig[normalizeSeverity(severity)];
   const padding =
     size === "xs" ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]";
   return (
