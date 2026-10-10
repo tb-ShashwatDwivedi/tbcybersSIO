@@ -62,11 +62,11 @@ const fetchCaptcha = async () => {
     throw new Error('BACKEND_URL is not configured');
   }
   const res = await axios.get(`${backendUrl}/api/captcha`, {
-    responseType: 'blob',
     withCredentials: true,
   });
   const captchaId = res.headers['x-captcha-id'] || '';
-  return { blob: res.data, captchaId };
+  const question = res.data?.question || '';
+  return { question, captchaId };
 };
 
 const getLdapProviders = async () => {
