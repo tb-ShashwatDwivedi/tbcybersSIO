@@ -182,7 +182,7 @@ const fetchRbacCatalogRoles = async () => {
   const rbacUrl = await getRbacServiceBaseUrl();
   const response = await axiosWithRbacRetry(
     () =>
-      axios.get(`${rbacUrl}/api/v1/rbac/roles`, {
+      axios.get(`${rbacUrl}/api/v1/rbac/internal/roles`, {
         timeout: 15000,
         headers: { Accept: 'application/json' },
         httpsAgent

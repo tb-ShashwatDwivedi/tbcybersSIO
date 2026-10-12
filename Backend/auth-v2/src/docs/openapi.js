@@ -1,0 +1,1155 @@
+const API_PREFIX = '/v2/api';
+
+const bearerSecurity = [{ bearerAuth: [] }];
+
+const paginationQuery = [
+  {
+    name: 'page',
+    in: 'query',
+    schema: { type: 'integer', minimum: 0, default: 0 },
+    description: 'Zero-based page index. Server computes offset as page * limit.',
+  },
+  { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 15 } },
+  { name: 'sortBy', in: 'query', schema: { type: 'string', default: 'created_at' } },
+  {
+    name: 'sortOrder',
+    in: 'query',
+    schema: { type: 'string', enum: ['asc', 'desc'], default: 'desc' },
+  },
+];
+
+const tenantScopeQuery = {
+  name: 'tenantId',
+  in: 'query',
+  schema: { type: 'string', format: 'uuid' },
+  description:
+    'Target tenant. Platform admin (`cybersio.tenant.read`) may set this to list or manage users in a customer tenant.',
+};
+
+const idParam = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+
+function successResponse(schemaRef, description = 'Success') {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          required: ['success', 'data'],
+          properties: {
+            success: { type: 'boolean', example: true },
+            data: { $ref: schemaRef },
+          },
+        },
+      },
+    },
+  };
+}
+
+function createdResponse(schemaRef) {
+  return successResponse(schemaRef, 'Created');
+}
+
+function errorResponse(status, description) {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: { $ref: '#/components/schemas/ErrorResponse' },
+      },
+    },
+  };
+}
+
+function jsonBody(schemaRef, required = true) {
+  return {
+    required,
+    content: {
+      'application/json': {
+        schema: { $ref: schemaRef },
+      },
+    },
+  };
+}
+
+function crudPaths({
+  tag,
+  basePath,
+  resourceSchema,
+  listSchema,
+  createBodySchema,
+  updateBodySchema,
+  tenantScoped = false,
+}) {
+  const scopedQuery = tenantScoped ? [tenantScopeQuery] : [];
+  const itemScopedQuery = tenantScoped ? [tenantScopeQuery, idParam] : [idParam];
+
+  return {
+    [`${basePath}`]: {
+      get: {
+        tags: [tag],
+        summary: `List ${tag}`,
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          ...scopedQuery,
+          {
+            name: 'search',
+            in: 'query',
+            schema: { type: 'string' },
+          },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          },
+        ],
+        responses: {
+          200: successResponse(listSchema),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: [tag],
+        summary: `Create ${tag}`,
+        security: bearerSecurity,
+        requestBody: jsonBody(createBodySchema),
+        responses: {
+          201: createdResponse(resourceSchema),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${basePath}/{id}`]: {
+      get: {
+        tags: [tag],
+        summary: `Get ${tag} by ID`,
+        security: bearerSecurity,
+        parameters: itemScopedQuery,
+        responses: {
+          200: successResponse(resourceSchema),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: [tag],
+        summary: `Update ${tag}`,
+        security: bearerSecurity,
+        parameters: itemScopedQuery,
+        requestBody: jsonBody(updateBodySchema),
+        responses: {
+          200: successResponse(resourceSchema),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: [tag],
+        summary: `Delete ${tag}`,
+        security: bearerSecurity,
+        parameters: itemScopedQuery,
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+  };
+}
+
+export const openApiSpec = {
+  openapi: '3.0.3',
+  info: {
+    title: 'CyberSIO IAM API',
+    version: '1.0.0',
+    description:
+      'Identity and access management API for CyberSIO. All successful responses use `{ success: true, data }`. Errors use `{ success: false, message, code }`.',
+  },
+  servers: [{ url: '/', description: 'Current host' }],
+  tags: [
+    { name: 'Health' },
+    { name: 'Auth' },
+    { name: 'Users' },
+    { name: 'Tenants' },
+    { name: 'Roles' },
+    { name: 'Permissions' },
+    { name: 'Groups' },
+    { name: 'Profiles' },
+    { name: 'Scopes' },
+    { name: 'Policies' },
+    { name: 'Authorization' },
+    { name: 'Audit' },
+  ],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: `Access token from \`${API_PREFIX}/auth/login\` or \`${API_PREFIX}/auth/refresh\``,
+      },
+    },
+    schemas: {
+      ErrorResponse: {
+        type: 'object',
+        required: ['success', 'message', 'code'],
+        properties: {
+          success: { type: 'boolean', example: false },
+          message: { type: 'string', example: 'Validation failed' },
+          code: {
+            type: 'string',
+            enum: [
+              'INTERNAL_ERROR',
+              'NOT_FOUND',
+              'UNAUTHORIZED',
+              'FORBIDDEN',
+              'VALIDATION_ERROR',
+              'CONFLICT',
+            ],
+          },
+        },
+      },
+      DeletedResponse: {
+        type: 'object',
+        properties: {
+          deleted: { type: 'boolean', example: true },
+        },
+      },
+      PaginatedMeta: {
+        type: 'object',
+        required: ['items', 'hasMore'],
+        properties: {
+          items: { type: 'array', items: {} },
+          hasMore: { type: 'boolean' },
+        },
+      },
+      HealthStatus: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', example: 'ok' },
+        },
+      },
+      LoginRequest: {
+        type: 'object',
+        required: ['tenantSlug', 'username', 'password'],
+        properties: {
+          tenantSlug: { type: 'string', example: 'acme' },
+          username: { type: 'string', example: 'admin' },
+          password: { type: 'string', format: 'password', example: 'secret' },
+        },
+      },
+      RefreshRequest: {
+        type: 'object',
+        required: ['refreshToken'],
+        properties: {
+          refreshToken: { type: 'string', example: 'opaque-refresh-token' },
+        },
+      },
+      TokenResponse: {
+        type: 'object',
+        properties: {
+          accessToken: { type: 'string' },
+          refreshToken: { type: 'string' },
+          expiresIn: { type: 'integer', description: 'Access token TTL in seconds' },
+          sessionId: { type: 'string', format: 'uuid' },
+        },
+      },
+      LogoutResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string', example: 'Logged out' },
+        },
+      },
+      RoleRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+        },
+      },
+      GroupRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+        },
+      },
+      ProfileRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+        },
+      },
+      PermissionRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          permission_key: { type: 'string', example: 'iam.user.read' },
+          description: { type: 'string', nullable: true },
+          product_code: { type: 'string' },
+          resource_code: { type: 'string' },
+          action_code: { type: 'string' },
+        },
+      },
+      User: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          username: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          display_name: { type: 'string', nullable: true },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          identity_source: { type: 'string', example: 'local' },
+          last_login_at: { type: 'string', format: 'date-time', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      UserDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/User' },
+          {
+            type: 'object',
+            properties: {
+              roles: { type: 'array', items: { $ref: '#/components/schemas/RoleRef' } },
+              groups: { type: 'array', items: { $ref: '#/components/schemas/GroupRef' } },
+              profiles: { type: 'array', items: { $ref: '#/components/schemas/ProfileRef' } },
+            },
+          },
+        ],
+      },
+      UserList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/User' } },
+            },
+          },
+        ],
+      },
+      CreateUserRequest: {
+        type: 'object',
+        required: ['username', 'email', 'password'],
+        properties: {
+          tenantId: {
+            type: 'string',
+            format: 'uuid',
+            description:
+              'Target tenant when caller is platform admin. Same as `tenantId` query param.',
+          },
+          username: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          password: { type: 'string', format: 'password' },
+          displayName: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          identitySource: { type: 'string', default: 'local' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateUserRequest: {
+        type: 'object',
+        properties: {
+          username: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          displayName: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          password: { type: 'string', format: 'password' },
+        },
+      },
+      Tenant: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string', example: 'Acme Corporation' },
+          slug: { type: 'string', example: 'acme-corp' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          settings: { type: 'object', additionalProperties: true, nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      TenantCreated: {
+        allOf: [
+          { $ref: '#/components/schemas/Tenant' },
+          {
+            type: 'object',
+            properties: {
+              adminUser: {
+                type: 'object',
+                nullable: true,
+                properties: {
+                  id: { type: 'string', format: 'uuid' },
+                  username: { type: 'string' },
+                  email: { type: 'string', format: 'email' },
+                },
+              },
+            },
+          },
+        ],
+      },
+      TenantList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Tenant' } },
+            },
+          },
+        ],
+      },
+      CreateTenantRequest: {
+        type: 'object',
+        required: ['name', 'slug'],
+        properties: {
+          name: { type: 'string', example: 'Acme Corporation' },
+          slug: { type: 'string', example: 'acme-corp', description: 'Lowercase URL-safe identifier' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'], default: 'active' },
+          settings: { type: 'object', additionalProperties: true },
+          adminUsername: { type: 'string', description: 'Optional initial tenant admin username' },
+          adminEmail: { type: 'string', format: 'email' },
+          adminPassword: { type: 'string', format: 'password' },
+          adminDisplayName: { type: 'string' },
+        },
+      },
+      UpdateTenantRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          slug: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          settings: { type: 'object', additionalProperties: true },
+        },
+      },
+      Role: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          is_system: { type: 'boolean' },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      RoleDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/Role' },
+          {
+            type: 'object',
+            properties: {
+              permissions: { type: 'array', items: { $ref: '#/components/schemas/PermissionRef' } },
+            },
+          },
+        ],
+      },
+      RoleList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Role' } },
+            },
+          },
+        ],
+      },
+      CreateRoleRequest: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { type: 'string', example: 'Security Analyst' },
+          description: { type: 'string', example: 'Read-only SOC access' },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateRoleRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', example: 'Security Analyst' },
+          description: { type: 'string', example: 'Read-only SOC access' },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      Permission: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          permission_key: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          is_enabled: { type: 'boolean' },
+          product_code: { type: 'string' },
+          product_name: { type: 'string' },
+          resource_code: { type: 'string' },
+          resource_name: { type: 'string' },
+          action_code: { type: 'string' },
+        },
+      },
+      PermissionList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Permission' } },
+            },
+          },
+        ],
+      },
+      Group: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      GroupDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/Group' },
+          {
+            type: 'object',
+            properties: {
+              members: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string', format: 'uuid' },
+                    username: { type: 'string' },
+                    email: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+      GroupList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Group' } },
+            },
+          },
+        ],
+      },
+      CreateGroupRequest: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          memberIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateGroupRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          memberIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      Profile: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      ProfileList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Profile' } },
+            },
+          },
+        ],
+      },
+      CreateProfileRequest: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          userIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateProfileRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          userIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      Scope: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          name: { type: 'string' },
+          scope_type: { type: 'string', example: 'organization' },
+          external_ref: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      ScopeDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/Scope' },
+          {
+            type: 'object',
+            properties: {
+              assignedRoles: { type: 'array', items: { $ref: '#/components/schemas/RoleRef' } },
+            },
+          },
+        ],
+      },
+      ScopeList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Scope' } },
+            },
+          },
+        ],
+      },
+      CreateScopeRequest: {
+        type: 'object',
+        required: ['name', 'scopeType'],
+        properties: {
+          name: { type: 'string' },
+          scopeType: { type: 'string', example: 'organization' },
+          productId: { type: 'string', format: 'uuid' },
+          externalRef: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateScopeRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          scopeType: { type: 'string' },
+          productId: { type: 'string', format: 'uuid' },
+          externalRef: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      Policy: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          effect: { type: 'string', enum: ['allow', 'deny'] },
+          status: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          priority: { type: 'integer' },
+          conditions: { type: 'object', additionalProperties: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      PolicyList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Policy' } },
+            },
+          },
+        ],
+      },
+      CreatePolicyRequest: {
+        type: 'object',
+        required: ['name', 'effect'],
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          effect: { type: 'string', enum: ['allow', 'deny'] },
+          status: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          priority: { type: 'integer' },
+          conditions: { type: 'object', additionalProperties: true },
+        },
+      },
+      UpdatePolicyRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          effect: { type: 'string', enum: ['allow', 'deny'] },
+          status: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          priority: { type: 'integer' },
+          conditions: { type: 'object', additionalProperties: true },
+        },
+      },
+      AuthorizationEvaluateRequest: {
+        type: 'object',
+        required: ['product', 'resource', 'action'],
+        properties: {
+          product: { type: 'string', example: 'iam' },
+          resource: { type: 'string', example: 'user' },
+          action: { type: 'string', example: 'read' },
+          resourceInstanceId: { type: 'string', format: 'uuid', nullable: true },
+        },
+      },
+      AuthorizationEvaluateResponse: {
+        type: 'object',
+        properties: {
+          decision: { type: 'string', enum: ['ALLOW', 'DENY'] },
+          permissionKey: { type: 'string', example: 'iam.user.read' },
+          allowed: { type: 'boolean' },
+          effectivePermissions: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      MeResponse: {
+        allOf: [
+          { $ref: '#/components/schemas/UserDetail' },
+          {
+            type: 'object',
+            properties: {
+              effectivePermissions: { type: 'array', items: { type: 'string' } },
+            },
+          },
+        ],
+      },
+      AuditLog: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          event_type: { type: 'string', example: 'USER_CREATED' },
+          actor_user_id: { type: 'string', format: 'uuid', nullable: true },
+          actor_ip: { type: 'string', nullable: true },
+          target_user_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
+          resource_code: { type: 'string', nullable: true },
+          action_code: { type: 'string', nullable: true },
+          permission_key: { type: 'string', nullable: true },
+          decision: { type: 'string', nullable: true },
+          reason: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      AuditLogList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/AuditLog' } },
+            },
+          },
+        ],
+      },
+    },
+  },
+  paths: {
+    [`${API_PREFIX}/health`]: {
+      get: {
+        tags: ['Health'],
+        summary: 'Health check',
+        responses: {
+          200: successResponse('#/components/schemas/HealthStatus'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/login`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Login with tenant credentials',
+        requestBody: jsonBody('#/components/schemas/LoginRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid credentials'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/refresh`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Refresh access token',
+        requestBody: jsonBody('#/components/schemas/RefreshRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid refresh token'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/logout`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Logout current session',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/LogoutResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/me`]: {
+      get: {
+        tags: ['Auth'],
+        summary: 'Get current authenticated user',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/MeResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+        },
+      },
+    },
+    ...crudPaths({
+      tag: 'Users',
+      basePath: `${API_PREFIX}/users`,
+      resourceSchema: '#/components/schemas/UserDetail',
+      listSchema: '#/components/schemas/UserList',
+      createBodySchema: '#/components/schemas/CreateUserRequest',
+      updateBodySchema: '#/components/schemas/UpdateUserRequest',
+      tenantScoped: true,
+    }),
+    [`${API_PREFIX}/tenants`]: {
+      get: {
+        tags: ['Tenants'],
+        summary: 'List all tenants (platform admin)',
+        description:
+          'Requires `cybersio.tenant.read`. Lists tenants across the platform — not scoped to the caller tenant only.',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/TenantList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Tenants'],
+        summary: 'Create tenant',
+        description:
+          'Requires `cybersio.tenant.create`. Creates a tenant, seeds a `TENANT_ADMIN` role, and optionally provisions an initial admin user.',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreateTenantRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/TenantCreated'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/tenants/{id}`]: {
+      get: {
+        tags: ['Tenants'],
+        summary: 'Get tenant by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/Tenant'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Tenants'],
+        summary: 'Update tenant',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdateTenantRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Tenant'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+      delete: {
+        tags: ['Tenants'],
+        summary: 'Delete tenant (soft)',
+        description: 'Soft-deletes the tenant. Cannot delete the tenant you are currently logged into.',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    ...crudPaths({
+      tag: 'Roles',
+      basePath: `${API_PREFIX}/roles`,
+      resourceSchema: '#/components/schemas/RoleDetail',
+      listSchema: '#/components/schemas/RoleList',
+      createBodySchema: '#/components/schemas/CreateRoleRequest',
+      updateBodySchema: '#/components/schemas/UpdateRoleRequest',
+      tenantScoped: true,
+    }),
+    [`${API_PREFIX}/permissions`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'List permissions',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          { name: 'product', in: 'query', schema: { type: 'string' } },
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/PermissionList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    ...crudPaths({
+      tag: 'Groups',
+      basePath: `${API_PREFIX}/groups`,
+      resourceSchema: '#/components/schemas/GroupDetail',
+      listSchema: '#/components/schemas/GroupList',
+      createBodySchema: '#/components/schemas/CreateGroupRequest',
+      updateBodySchema: '#/components/schemas/UpdateGroupRequest',
+    }),
+    ...crudPaths({
+      tag: 'Profiles',
+      basePath: `${API_PREFIX}/profiles`,
+      resourceSchema: '#/components/schemas/Profile',
+      listSchema: '#/components/schemas/ProfileList',
+      createBodySchema: '#/components/schemas/CreateProfileRequest',
+      updateBodySchema: '#/components/schemas/UpdateProfileRequest',
+    }),
+    [`${API_PREFIX}/scopes`]: {
+      get: {
+        tags: ['Scopes'],
+        summary: 'List scopes',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'type', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/ScopeList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Scopes'],
+        summary: 'Create scope',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreateScopeRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/Scope'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/scopes/{id}`]: {
+      get: {
+        tags: ['Scopes'],
+        summary: 'Get scope by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/ScopeDetail'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Scopes'],
+        summary: 'Update scope',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdateScopeRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Scope'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['Scopes'],
+        summary: 'Delete scope',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/policies`]: {
+      get: {
+        tags: ['Policies'],
+        summary: 'List policies',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/PolicyList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Policies'],
+        summary: 'Create policy',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreatePolicyRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/Policy'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/policies/{id}`]: {
+      get: {
+        tags: ['Policies'],
+        summary: 'Get policy by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/Policy'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Policies'],
+        summary: 'Update policy',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdatePolicyRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Policy'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['Policies'],
+        summary: 'Delete policy',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/authorization/evaluate`]: {
+      post: {
+        tags: ['Authorization'],
+        summary: 'Evaluate authorization for current user',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/AuthorizationEvaluateRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/AuthorizationEvaluateResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/audit-logs`]: {
+      get: {
+        tags: ['Audit'],
+        summary: 'List audit logs',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          { name: 'eventType', in: 'query', schema: { type: 'string' } },
+          { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/AuditLogList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+  },
+};

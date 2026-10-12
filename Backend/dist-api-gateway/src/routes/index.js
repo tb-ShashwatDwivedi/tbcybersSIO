@@ -19,6 +19,7 @@ const notificationRecipientRoutes = require('./notificationRecipients');
 
 const requestContext = require('../utils/requestContext');
 
+
 const { licenseMiddleware } = require('../middleware/licenseMiddleware');
 const { auditMiddleware } = require('../middleware/auditLogMiddleware');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
@@ -614,7 +615,7 @@ registerProxyRoute({
   envVarName: 'TBNAC_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.61:9005',
   productId: process.env.TBNAC_PRODUCT_ID,
-  
+
   healthPath: '/'
 });
 

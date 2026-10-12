@@ -1,0 +1,83 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { asyncHandler } from '../lib/async-handler.js';
+import { authenticate } from '../middleware/authenticate.js';
+import { requirePermission } from '../middleware/require-permission.js';
+import { attachScopedTenant } from '../middleware/tenant-context.js';
+
+import * as authController from '../controllers/auth.controller.js';
+import * as userController from '../controllers/user.controller.js';
+import * as roleController from '../controllers/role.controller.js';
+import * as permissionController from '../controllers/permission.controller.js';
+import * as groupController from '../controllers/group.controller.js';
+import * as profileController from '../controllers/profile.controller.js';
+import * as scopeController from '../controllers/scope.controller.js';
+import * as policyController from '../controllers/policy.controller.js';
+import * as authorizationController from '../controllers/authorization.controller.js';
+import * as auditController from '../controllers/audit.controller.js';
+import * as tenantController from '../controllers/tenant.controller.js';
+
+const router = Router();
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
+
+router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
+
+router.post('/auth/login', authLimiter, asyncHandler(authController.login));
+router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
+
+router.use(authenticate);
+router.use(attachScopedTenant);
+
+router.post('/auth/logout', asyncHandler(authController.logout));
+router.get('/auth/me', asyncHandler(authController.me));
+
+router.get('/users', requirePermission('user', 'read'), asyncHandler(userController.list));
+router.get('/users/:id', requirePermission('user', 'read'), asyncHandler(userController.get));
+router.post('/users', requirePermission('user', 'create'), asyncHandler(userController.create));
+router.patch('/users/:id', requirePermission('user', 'update'), asyncHandler(userController.update));
+router.delete('/users/:id', requirePermission('user', 'delete'), asyncHandler(userController.remove));
+
+router.get('/roles', requirePermission('role', 'read'), asyncHandler(roleController.list));
+router.get('/roles/:id', requirePermission('role', 'read'), asyncHandler(roleController.get));
+router.post('/roles', requirePermission('role', 'create'), asyncHandler(roleController.create));
+router.patch('/roles/:id', requirePermission('role', 'update'), asyncHandler(roleController.update));
+router.delete('/roles/:id', requirePermission('role', 'delete'), asyncHandler(roleController.remove));
+
+router.get('/permissions', requirePermission('permission', 'read'), asyncHandler(permissionController.list));
+
+router.get('/tenants', requirePermission('tenant', 'read'), asyncHandler(tenantController.list));
+router.get('/tenants/:id', requirePermission('tenant', 'read'), asyncHandler(tenantController.get));
+router.post('/tenants', requirePermission('tenant', 'create'), asyncHandler(tenantController.create));
+router.patch('/tenants/:id', requirePermission('tenant', 'update'), asyncHandler(tenantController.update));
+router.delete('/tenants/:id', requirePermission('tenant', 'delete'), asyncHandler(tenantController.remove));
+
+router.get('/groups', requirePermission('group', 'read'), asyncHandler(groupController.list));
+router.get('/groups/:id', requirePermission('group', 'read'), asyncHandler(groupController.get));
+router.post('/groups', requirePermission('group', 'create'), asyncHandler(groupController.create));
+router.patch('/groups/:id', requirePermission('group', 'update'), asyncHandler(groupController.update));
+router.delete('/groups/:id', requirePermission('group', 'delete'), asyncHandler(groupController.remove));
+
+router.get('/profiles', requirePermission('profile', 'read'), asyncHandler(profileController.list));
+router.get('/profiles/:id', requirePermission('profile', 'read'), asyncHandler(profileController.get));
+router.post('/profiles', requirePermission('profile', 'create'), asyncHandler(profileController.create));
+router.patch('/profiles/:id', requirePermission('profile', 'update'), asyncHandler(profileController.update));
+router.delete('/profiles/:id', requirePermission('profile', 'delete'), asyncHandler(profileController.remove));
+
+router.get('/scopes', requirePermission('scope', 'read'), asyncHandler(scopeController.list));
+router.get('/scopes/:id', requirePermission('scope', 'read'), asyncHandler(scopeController.get));
+router.post('/scopes', requirePermission('scope', 'create'), asyncHandler(scopeController.create));
+router.patch('/scopes/:id', requirePermission('scope', 'update'), asyncHandler(scopeController.update));
+router.delete('/scopes/:id', requirePermission('scope', 'delete'), asyncHandler(scopeController.remove));
+
+router.get('/policies', requirePermission('policy', 'read'), asyncHandler(policyController.list));
+router.get('/policies/:id', requirePermission('policy', 'read'), asyncHandler(policyController.get));
+router.post('/policies', requirePermission('policy', 'create'), asyncHandler(policyController.create));
+router.patch('/policies/:id', requirePermission('policy', 'update'), asyncHandler(policyController.update));
+router.delete('/policies/:id', requirePermission('policy', 'delete'), asyncHandler(policyController.remove));
+
+router.post('/authorization/evaluate', requirePermission('authorization', 'read'), asyncHandler(authorizationController.evaluate));
+
+router.get('/audit-logs', requirePermission('audit_log', 'read'), asyncHandler(auditController.list));
+
+export default router;

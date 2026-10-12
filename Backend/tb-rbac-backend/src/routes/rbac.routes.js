@@ -2,14 +2,18 @@ const express = require('express');
 const { body, param, query } = require('express-validator');
 const rbacController = require('../controllers/rbac.controller');
 const validate = require('../middleware/validate');
-const { optionalAuth } = require('../middleware/auth');
+const { rbacRouterAuth } = require('../middleware/auth');
 
 const router = express.Router();
+
+/** Service-to-service list roles (same handler as GET /roles). No JWT. */
+router.get('/internal/roles', rbacController.getAllRoles);
+
+router.use(rbacRouterAuth);
 
 // Catalog: SQL-backed permission definitions, role↔perm mappings, external user↔role
 router.post(
   '/catalog/permissions',
-  optionalAuth,
   validate([
     body().custom((_, { req }) => {
       if (req.body.permission_name === undefined && req.body.permission_names === undefined) {
@@ -26,7 +30,6 @@ router.post(
 
 router.get(
   '/catalog/permissions',
-  optionalAuth,
   validate([
     query('search').optional().isString(),
     query('limit').optional().isInt({ min: 1, max: 500 }),
@@ -37,14 +40,12 @@ router.get(
 
 router.get(
   '/catalog/permissions/:id',
-  optionalAuth,
   validate([param('id').isInt().withMessage('id must be an integer')]),
   rbacController.getCatalogPermission
 );
 
 router.patch(
   '/catalog/permissions/:id',
-  optionalAuth,
   validate([
     param('id').isInt().withMessage('id must be an integer'),
     body('permission_name').optional().isString().isLength({ min: 1, max: 255 }),
@@ -55,21 +56,18 @@ router.patch(
 
 router.delete(
   '/catalog/permissions/:id',
-  optionalAuth,
   validate([param('id').isInt().withMessage('id must be an integer')]),
   rbacController.deleteCatalogPermission
 );
 
 router.get(
   '/catalog/roles/:roleId/permissions',
-  optionalAuth,
   validate([param('roleId').isInt().withMessage('roleId must be an integer')]),
   rbacController.listRoleCatalogPermissions
 );
 
 router.post(
   '/catalog/roles/:roleId/permissions',
-  optionalAuth,
   validate([
     param('roleId').isInt().withMessage('roleId must be an integer'),
     body().custom((_, { req }) => {
@@ -85,7 +83,6 @@ router.post(
 
 router.put(
   '/catalog/roles/:roleId/permissions',
-  optionalAuth,
   validate([
     param('roleId').isInt().withMessage('roleId must be an integer'),
     body('perm_ids').optional().isArray(),
@@ -96,7 +93,6 @@ router.put(
 
 router.delete(
   '/catalog/roles/:roleId/permissions/:permId',
-  optionalAuth,
   validate([
     param('roleId').isInt().withMessage('roleId must be an integer'),
     param('permId').isInt().withMessage('permId must be an integer')
@@ -107,7 +103,6 @@ router.delete(
 // CRUD: external_user_role_mappings
 router.delete(
   '/catalog/external-user-role-mappings',
-  optionalAuth,
   validate([
     query('role_id').optional().isInt(),
     query('roleId').optional().isInt(),
@@ -128,7 +123,6 @@ router.delete(
 
 router.post(
   '/catalog/external-user-role-mappings',
-  optionalAuth,
   validate([
     body().custom((_, { req }) => {
       const ext =
@@ -161,7 +155,6 @@ router.post(
 
 router.get(
   '/catalog/external-user-role-mappings',
-  optionalAuth,
   validate([
     query('external_user_id').optional().isString(),
     query('user_id').optional().isString(),
@@ -174,34 +167,29 @@ router.get(
 
 router.patch(
   '/catalog/external-user-role-mappings/role/:role_id',
-  optionalAuth,
   rbacController.updateExternalUserRoleMapping
 );
 
 router.get(
   '/catalog/external-user-role-mappings/:id',
-  optionalAuth,
   validate([param('id').isInt().withMessage('id must be an integer')]),
   rbacController.getExternalUserRoleMapping
 );
 
 router.delete(
   '/catalog/external-user-role-mappings/:id',
-  optionalAuth,
   validate([param('id').isInt().withMessage('id must be an integer')]),
   rbacController.deleteExternalUserRoleMappingById
 );
 
 router.get(
   '/catalog/external-users/:externalUserId/profile',
-  optionalAuth,
   validate([param('externalUserId').notEmpty().isLength({ max: 512 })]),
   rbacController.getExternalUserProfile
 );
 
 router.post(
   '/catalog/external-users/:externalUserId/sync-roles',
-  optionalAuth,
   validate([
     param('externalUserId').notEmpty().isLength({ max: 512 }),
     body('role_names').optional().isArray(),
@@ -214,7 +202,6 @@ router.post(
 
 router.get(
   '/catalog/sso-users/:ssoUserId/profile',
-  optionalAuth,
   validate([
     param('ssoUserId').notEmpty().isLength({ max: 512 }),
     query('realm').notEmpty().withMessage('realm query param is required')
@@ -224,7 +211,6 @@ router.get(
 
 router.post(
   '/catalog/sso-user-role-mappings/sync',
-  optionalAuth,
   validate([
     body('sso_user_id').notEmpty().withMessage('sso_user_id is required'),
     body('realm').notEmpty().withMessage('realm is required'),
@@ -237,7 +223,6 @@ router.post(
 
 router.post(
   '/catalog/sso-users/ensure-tbiam-access',
-  optionalAuth,
   validate([
     body('sso_user_id').notEmpty().withMessage('sso_user_id is required'),
     body('realm').notEmpty().withMessage('realm is required')
@@ -247,7 +232,6 @@ router.post(
 
 router.get(
   '/catalog/sso-user-role-mappings',
-  optionalAuth,
   validate([
     query('sso_user_id').optional().isString(),
     query('realm').optional().isString(),
@@ -259,14 +243,12 @@ router.get(
 
 router.get(
   '/catalog/external-users/:externalUserId/roles',
-  optionalAuth,
   validate([param('externalUserId').notEmpty().isLength({ max: 512 })]),
   rbacController.listExternalUserRoles
 );
 
 router.post(
   '/catalog/external-users/:externalUserId/roles',
-  optionalAuth,
   validate([
     param('externalUserId').notEmpty().isLength({ max: 512 }),
     body().custom((_, { req }) => {
@@ -290,7 +272,6 @@ router.post(
 
 router.delete(
   '/catalog/external-users/:externalUserId/roles/:roleId',
-  optionalAuth,
   validate([
     param('externalUserId').notEmpty().isLength({ max: 512 }),
     param('roleId').isInt().withMessage('roleId must be an integer')
@@ -300,7 +281,6 @@ router.delete(
 
 // Role management
 router.post('/roles',
-  optionalAuth,
   validate([
     body('role').notEmpty().withMessage('Role is required'),
     body('inheritedRole').optional().isString().withMessage('Inherited role must be a string'),
@@ -321,7 +301,6 @@ router.post('/roles',
 );
 
 router.delete('/roles/:role',
-  optionalAuth,
   validate([
     param('role').notEmpty().withMessage('Role is required')
   ]),
@@ -329,16 +308,13 @@ router.delete('/roles/:role',
 );
 
 router.get('/roles',
-  optionalAuth,
   rbacController.getAllRoles
 );
 router.get('/dropdown-roles',
-  optionalAuth,
   rbacController.dropdownRoles
 );
 
 router.get('/roles/:role',
-  optionalAuth,
   validate([
     param('role').notEmpty().withMessage('Role is required')
   ]),
@@ -346,7 +322,6 @@ router.get('/roles/:role',
 );
 
 router.put('/roles/:role',
-  optionalAuth,
   validate([
     param('role').notEmpty().withMessage('Role is required'),
     body('product').optional().custom((value) => {
@@ -368,7 +343,6 @@ router.put('/roles/:role',
 
 // Activate role endpoint
 router.patch('/roles/:role/activate',
-  optionalAuth,
   validate([
     param('role').notEmpty().withMessage('Role is required')
   ]),
@@ -377,7 +351,6 @@ router.patch('/roles/:role/activate',
 
 // Deactivate role endpoint
 router.patch('/roles/:role/deactivate',
-  optionalAuth,
   validate([
     param('role').notEmpty().withMessage('Role is required')
   ]),
@@ -386,7 +359,6 @@ router.patch('/roles/:role/deactivate',
 
 // User role assignment
 router.post('/users/:userId/roles',
-  optionalAuth,
   validate([
     param('userId').notEmpty().withMessage('User ID is required'),
     body('role').notEmpty().withMessage('Role is required')
@@ -395,7 +367,6 @@ router.post('/users/:userId/roles',
 );
 
 router.delete('/users/:userId/roles/:role',
-  optionalAuth,
   validate([
     param('userId').notEmpty().withMessage('User ID is required'),
     param('role').notEmpty().withMessage('Role is required')
@@ -404,7 +375,6 @@ router.delete('/users/:userId/roles/:role',
 );
 
 router.get('/users/:userId/roles',
-  optionalAuth,
   validate([
     param('userId').notEmpty().withMessage('User ID is required')
   ]),
@@ -413,7 +383,6 @@ router.get('/users/:userId/roles',
 
 // Permission management
 router.post('/permissions',
-  optionalAuth,
   validate([
     body('subject').notEmpty().withMessage('Subject is required'),
     body('object').notEmpty().withMessage('Object is required'),
@@ -424,7 +393,6 @@ router.post('/permissions',
 );
 
 router.delete('/permissions',
-  optionalAuth,
   validate([
     body('subject').notEmpty().withMessage('Subject is required'),
     body('object').notEmpty().withMessage('Object is required'),
@@ -434,7 +402,6 @@ router.delete('/permissions',
 );
 
 router.get('/roles/:role/permissions',
-  optionalAuth,
   validate([
     param('role').notEmpty().withMessage('Role is required')
   ]),
@@ -443,7 +410,6 @@ router.get('/roles/:role/permissions',
 
 // Get all policies
 router.get('/policies',
-  optionalAuth,
   rbacController.getAllPolicies
 );
 
