@@ -1,5 +1,24 @@
 const { isJunkEntity, incidentScore } = require("./summary");
-const { det: df, term } = require("./fields");
+const { det: df, inc: inf, term, terms } = require("./fields");
+
+/** Matches dashboard `severityBreakdown.low` (low + informational + info). */
+const LOW_SEVERITY_LEVELS = ["low", "informational", "info"];
+
+function severityMustClause(severity, sevList = []) {
+  const normalized = Array.isArray(sevList)
+    ? sevList.map((s) => String(s).toLowerCase()).filter(Boolean)
+    : [];
+  if (normalized.length) {
+    const expanded = normalized.includes("low")
+      ? [...new Set([...normalized, ...LOW_SEVERITY_LEVELS])]
+      : normalized;
+    return terms(df, "severity", expanded);
+  }
+  const sev = String(severity || "").toLowerCase();
+  if (!sev) return null;
+  if (sev === "low") return terms(df, "severity", LOW_SEVERITY_LEVELS);
+  return term(df, "severity", sev);
+}
 
 function isDimensionStub(d) {
   const et = String(d.entity_type || "").toLowerCase();
@@ -24,6 +43,21 @@ function reviewableDetectionMustNot() {
   ];
 }
 
+function incidentFixtureMustNot() {
+  const f = inf("entity_value");
+  return [
+    { terms: { [inf("entity_value")]: ["0.0.0.0", "127.0.0.1", "::1", "255.255.255.255", "unknown", "-"] } },
+    { terms: { [inf("entity_value")]: ["process", "user", "host", "source_ip", "destination_ip"] } },
+    { prefix: { [f]: "smoke." } },
+    { prefix: { [f]: "dummy." } },
+    { prefix: { [f]: "DUMMY-" } },
+    { prefix: { [f]: "dummy-" } },
+    { prefix: { [f]: "raritytest_" } },
+    { prefix: { [f]: "catalogqa_" } },
+    { wildcard: { [f]: "*.corp.local" } },
+  ];
+}
+
 function detectionFixtureMustNot() {
   const f = df("entity_value");
   return [
@@ -37,7 +71,7 @@ function detectionFixtureMustNot() {
   ];
 }
 
-/** Dashboard “incident” board — same index as alerts (`INDICES.detections`). */
+/** Alert board — `tbsiem-detections-v8`. */
 function liveDetectionBoardQuery(...must) {
   return {
     bool: {
@@ -47,11 +81,38 @@ function liveDetectionBoardQuery(...must) {
   };
 }
 
-function unreviewedDetectionFilter() {
-  return { bool: { must_not: [{ exists: { field: df("analyst_verdict") } }] } };
+/** Incident board — `tbsiem-incidents-v8` (§6.8). */
+function liveIncidentBoardQuery(...must) {
+  return {
+    bool: {
+      must: must.filter(Boolean),
+      must_not: incidentFixtureMustNot(),
+    },
+  };
 }
 
-/** KPI card 01 + open-critical drill — same bucket as dashboard `open_critical`. */
+/** Unreviewed = no `analyst_action` on detection (SSOT § detections). */
+function unreviewedDetectionFilter() {
+  return { bool: { must_not: [{ exists: { field: "analyst_action" } }] } };
+}
+
+function openIncidentFilter() {
+  return { bool: { must_not: [{ term: { [inf("status")]: "closed" } }] } };
+}
+
+function closedIncidentFilter() {
+  return { term: { [inf("status")]: "closed" } };
+}
+
+function unreviewedIncidentFilter() {
+  return openIncidentFilter();
+}
+
+function reviewedIncidentFilter() {
+  return closedIncidentFilter();
+}
+
+/** KPI card 01 + open-critical drill — detections (alerts). */
 function openCriticalDetectionFilter() {
   return {
     bool: {
@@ -60,7 +121,15 @@ function openCriticalDetectionFilter() {
   };
 }
 
-/** Hero high card — unreviewed high severity detections. */
+/** Incident board open-critical — `tbsiem-incidents-v8`. */
+function openCriticalIncidentFilter() {
+  return {
+    bool: {
+      must: [term(inf, "severity", "critical"), openIncidentFilter()],
+    },
+  };
+}
+
 function openHighDetectionFilter() {
   return {
     bool: {
@@ -69,11 +138,18 @@ function openHighDetectionFilter() {
   };
 }
 
-function reviewedDetectionFilter() {
-  return { exists: { field: df("analyst_verdict") } };
+function openHighIncidentFilter() {
+  return {
+    bool: {
+      must: [term(inf, "severity", "high"), openIncidentFilter()],
+    },
+  };
 }
 
-/** Maps legacy incident drill `status=open|closed` to detection review state. */
+function reviewedDetectionFilter() {
+  return { exists: { field: "analyst_action" } };
+}
+
 function detectionStatusFilter(status) {
   const s = String(status || "").toLowerCase();
   if (s === "open") return unreviewedDetectionFilter();
@@ -81,21 +157,37 @@ function detectionStatusFilter(status) {
   return null;
 }
 
+function incidentStatusFilter(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "open") return openIncidentFilter();
+  if (s === "closed") return closedIncidentFilter();
+  return null;
+}
+
 function mapSourceToIncidentShape(raw) {
   const i = raw && typeof raw === "object" ? raw : {};
-  const reviewed = Boolean(i.analyst_verdict);
+  const id = i.id || i.incident_id;
+  const statusRaw = String(i.status || "").toLowerCase();
+  const status =
+    statusRaw === "open" || statusRaw === "closed"
+      ? statusRaw
+      : i.closed_at || i.analyst_action
+        ? "closed"
+        : "open";
   const mods = Array.isArray(i.modules) ? i.modules : i.module ? [i.module] : [];
+  const score = i.incident_score ?? i.correlation_score ?? i.score;
   return {
     ...i,
-    id: i.id || i.incident_id,
-    incident_id: i.incident_id || i.id,
-    status: reviewed ? "closed" : "open",
+    id,
+    incident_id: i.incident_id || id,
+    status,
     modules: mods,
-    detectors: i.detectors || (i.detector_name ? [i.detector_name] : []),
-    first_seen: i.first_seen || i.event_time || i["@timestamp"],
-    last_seen: i.last_seen || i["@timestamp"],
-    calculated_score: i.calculated_score ?? i.score,
-    incident_score: i.incident_score ?? i.score,
+    detectors: Array.isArray(i.detectors) ? i.detectors : i.detector_name ? [i.detector_name] : [],
+    first_seen: i.first_seen || i["@timestamp"],
+    last_seen: i.last_seen || i.closed_at || i["@timestamp"],
+    calculated_score: i.calculated_score ?? score,
+    incident_score: score,
+    correlation_score: i.correlation_score ?? null,
   };
 }
 
@@ -107,7 +199,7 @@ function mapSourceToIncidentListItem(raw) {
     entity_type: i.entity_type,
     entity_value: i.entity_value,
     severity: i.severity,
-    score: incidentScore(i.calculated_score ?? i.incident_score ?? i.score ?? i.confidence_score),
+    score: incidentScore(i.calculated_score ?? i.incident_score ?? i.correlation_score),
     title: i.title || `${i.severity || ""} ${i.entity_type || ""}:${i.entity_value || ""}`.trim(),
     status: i.status || "",
     modules: i.modules || [],
@@ -121,11 +213,21 @@ module.exports = {
   isReviewableAlertEntity,
   reviewableDetectionMustNot,
   liveDetectionBoardQuery,
+  liveIncidentBoardQuery,
   unreviewedDetectionFilter,
   reviewedDetectionFilter,
   detectionStatusFilter,
+  openIncidentFilter,
+  closedIncidentFilter,
+  unreviewedIncidentFilter,
+  reviewedIncidentFilter,
+  incidentStatusFilter,
   mapSourceToIncidentShape,
   mapSourceToIncidentListItem,
   openCriticalDetectionFilter,
   openHighDetectionFilter,
+  openCriticalIncidentFilter,
+  openHighIncidentFilter,
+  LOW_SEVERITY_LEVELS,
+  severityMustClause,
 };

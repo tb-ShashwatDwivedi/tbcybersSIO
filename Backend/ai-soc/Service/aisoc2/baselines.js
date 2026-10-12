@@ -1125,4 +1125,4 @@ async function getBaseline(entityType, entityValue) {
   };
 }
 
-module.exports = { listBaselines, getBaseline };
+module.exports = { listBaselines, getBaseline, entityFeatureQuery, featureBoolQuery };

@@ -23,6 +23,9 @@ const CARD_IDS = [
   "15",
 ];
 
+/** Hidden from v2 dashboard grid — must match Frontend adapter HIDDEN_SECURITY_KPI_IDS */
+const HIDDEN_SECURITY_KPI_IDS = new Set(["02", "05", "10"]);
+
 function alertHourlyFromHeatmap(heat) {
   const out = Array(24).fill(0);
   for (const row of heat || []) {
@@ -492,7 +495,7 @@ async function loadSecurityKpiBundle(range) {
 
 async function getSecurityKpiCards(range) {
   const bundle = await loadSecurityKpiBundle(range);
-  const cards = buildSecurityKpiCards(bundle);
+  const cards = buildSecurityKpiCards(bundle).filter((c) => !HIDDEN_SECURITY_KPI_IDS.has(c.id));
   return { range, generatedAt: bundle.generatedAt, cards };
 }
 
@@ -501,6 +504,11 @@ async function getSecurityKpiCard(range, cardId) {
   if (!CARD_IDS.includes(id)) {
     const err = new Error(`Unknown security KPI card: ${cardId}`);
     err.statusCode = 400;
+    throw err;
+  }
+  if (HIDDEN_SECURITY_KPI_IDS.has(id)) {
+    const err = new Error(`Security KPI card not found: ${id}`);
+    err.statusCode = 404;
     throw err;
   }
   const { cards, range: r, generatedAt } = await getSecurityKpiCards(range);
@@ -515,6 +523,7 @@ async function getSecurityKpiCard(range, cardId) {
 
 module.exports = {
   CARD_IDS,
+  HIDDEN_SECURITY_KPI_IDS,
   loadSecurityKpiBundle,
   getSecurityKpiCards,
   getSecurityKpiCard,

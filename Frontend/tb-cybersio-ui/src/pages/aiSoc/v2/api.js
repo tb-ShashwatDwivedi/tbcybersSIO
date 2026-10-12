@@ -43,7 +43,7 @@ async function json(path, params = {}) {
 }
 
 /** EventSource URL for live EPS — uses platform BACKEND_URL + access token. */
-export function openSearchIndexingStreamUrl() {
+export async function openSearchIndexingStreamUrl() {
   return buildBackendSseUrl(`${V2_PREFIX}/api/metrics/opensearch-indexing/stream`);
 }
 

@@ -15,6 +15,7 @@ const auditLogsRoutes = require('./auditlogs');
 const auditLogRoutes = require('./auditLog');
 const assetsRoutes = require('./assets');
 const profileRoutes = require('./profile');
+const notificationRecipientRoutes = require('./notificationRecipients');
 
 const requestContext = require('../utils/requestContext');
 
@@ -415,6 +416,13 @@ router.use(
   profileRoutes
 );
 
+router.use(
+  '/api/notifications/recipients',
+  authMiddleware,
+  auditMiddleware({ serviceName: 'cybersio-notification-recipients' }),
+  notificationRecipientRoutes
+);
+
 router.use('/third-party', thirdPartyRoutes);
 
 /**
@@ -518,6 +526,19 @@ registerProxyRoute({
   targetSuffixToStrip: '/api/v1'
 });
 
+/**
+ * NOTIFICATION
+ */
+registerProxyRoute({
+  route: '/notifications',
+  serviceName: 'NOTIFICATION',
+  envVarName: 'NOTIFICATION_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.20:5001',
+  // verifyAuth: true,
+  // enableAudit: true,
+  auditServiceName: 'notification',
+  healthPath: '/health'
+});
 /**
  * TBSIEM
  */

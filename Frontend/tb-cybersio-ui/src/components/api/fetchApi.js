@@ -6,9 +6,9 @@ export function getAuthToken() {
   return localStorage.getItem('access_token') || localStorage.getItem('userJWT') || '';
 }
 
-/** SSE URL via platform BACKEND_URL from localStorage. */
-export function buildBackendSseUrl(apiPath) {
-  const backend = (localStorage.getItem('BACKEND_URL') || '').replace(/\/$/, '');
+/** SSE URL via platform BACKEND_URL (resolves from cache / microfrontends.json). */
+export async function buildBackendSseUrl(apiPath) {
+  const backend = (await getBackendAPI()).replace(/\/$/, '');
   if (!backend) throw new Error('BACKEND_URL is not configured');
   const base = `${backend}${apiPath}`;
   const token = getAuthToken();

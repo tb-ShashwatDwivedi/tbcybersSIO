@@ -31,8 +31,6 @@ export function HeroCards({
   // onRuleAlerts,
   onHighAlerts,
 }) {
-  const trendUp = Boolean(hero.activeAlertsTrend?.startsWith("+"));
-  const highTrendUp = Boolean(hero.highAlertsTrend?.startsWith("+"));
   const { eps, epsHistory, epsStatus } = useOpenSearchEps();
   const epsDisplay =
     epsStatus === "live" && eps != null
@@ -54,8 +52,8 @@ export function HeroCards({
       <HeroCard
         label="Model-based Active Alert"
         value={formatCompactCount(hero.activeAlerts)}
-        trend={hero.activeAlertsTrend}
-        trendUp={trendUp}
+        // trend={hero.activeAlertsTrend}
+        // trendUp={trendUp}
         subtitle="AI detections · open in window"
         icon={<Brain className="w-5 h-5 text-sky-400" />}
         accent="sky"
@@ -69,15 +67,15 @@ export function HeroCards({
         subtitle="SIEM rules · fired in window"
         icon={<Shield className="w-5 h-5 text-violet-400" />}
         accent="violet"
-        actionText="View rule alerts"
+        actionText="View security events"
         onClick={onRuleAlerts}
       />
       */}
       <HeroCard
         label="High"
         value={formatCompactCount(hero.highAlerts ?? 0)}
-        trend={hero.highAlertsTrend}
-        trendUp={highTrendUp}
+        // trend={hero.highAlertsTrend}
+        // trendUp={highTrendUp}
         subtitle="High Severity Alerts"
         icon={<AlertTriangle className="w-5 h-5 text-orange-400" />}
         accent="orange"
@@ -93,7 +91,8 @@ function useOpenSearchEps() {
   const [epsHistory, setEpsHistory] = useState([]);
   const [epsStatus, setEpsStatus] = useState("connecting");
   useEffect(() => {
-    const es = new EventSource(openSearchIndexingStreamUrl());
+    let es;
+    let cancelled = false;
     const onEps = (event) => {
       try {
         const { eps: sample } = JSON.parse(event.data);
@@ -110,12 +109,22 @@ function useOpenSearchEps() {
         setEpsStatus("error");
       }
     };
-    es.addEventListener("eps", onEps);
-    es.addEventListener("error", () => setEpsStatus("error"));
-    es.onerror = () => setEpsStatus("error");
+    (async () => {
+      try {
+        const url = await openSearchIndexingStreamUrl();
+        if (cancelled) return;
+        es = new EventSource(url);
+        es.addEventListener("eps", onEps);
+        es.addEventListener("error", () => setEpsStatus("error"));
+        es.onerror = () => setEpsStatus("error");
+      } catch {
+        if (!cancelled) setEpsStatus("error");
+      }
+    })();
     return () => {
-      es.removeEventListener("eps", onEps);
-      es.close();
+      cancelled = true;
+      es?.removeEventListener("eps", onEps);
+      es?.close();
     };
   }, []);
   return {
@@ -230,7 +239,7 @@ function HeroCard({
         <div className="text-3xl font-semibold theme-text-primary tracking-tight tabular-nums">
           {value}
         </div>
-        {trend && trend !== "—" && trend !== "0%" ? (
+        {/* {trend && trend !== "—" && trend !== "0%" ? (
           <div
             className={`flex items-center gap-1 mt-1.5 text-xs font-semibold ${trendUp ? "text-red-400" : "text-emerald-400"}`}
           >
@@ -243,7 +252,7 @@ function HeroCard({
           </div>
         ) : (
           <div className="mt-1.5 text-xs theme-text-tertiary tabular-nums">—</div>
-        )}
+        )} */}
       </div>
       <p className="text-[11px] theme-text-secondary mt-2 leading-snug">{subtitle}</p>
       {interactive && actionText ? (

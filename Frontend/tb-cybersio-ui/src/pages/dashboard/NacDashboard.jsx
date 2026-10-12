@@ -61,27 +61,33 @@ const NacDashboard = ({ interval }) => {
     }, [interval])
     useEffect(() => {
         let eventSource
-        try {
-            eventSource = new EventSource(buildBackendSseUrl(API.NAC_CHART_DATA))
-        } catch (error) {
-            console.error('NAC chart SSE URL error:', error)
-            return undefined
-        }
+        let cancelled = false
+        ;(async () => {
+            try {
+                const url = await buildBackendSseUrl(API.NAC_CHART_DATA)
+                if (cancelled) return
+                eventSource = new EventSource(url)
+            } catch (error) {
+                console.error('NAC chart SSE URL error:', error)
+                return
+            }
 
-        eventSource.addEventListener('cpu_usage', (event) => {
-            const data = JSON.parse(event.data)
-            setCpuUsageData(data?.data)
-        })
-        eventSource.addEventListener('system_io_usage', (event) => {
-            const data = JSON.parse(event.data)
-            setSystemIOUsageData(data?.data)
-        })
+            eventSource.addEventListener('cpu_usage', (event) => {
+                const data = JSON.parse(event.data)
+                setCpuUsageData(data?.data)
+            })
+            eventSource.addEventListener('system_io_usage', (event) => {
+                const data = JSON.parse(event.data)
+                setSystemIOUsageData(data?.data)
+            })
 
-        eventSource.onerror = (event) => {
-            console.error('Error:', event)
-        }
+            eventSource.onerror = (event) => {
+                console.error('Error:', event)
+            }
+        })()
         return () => {
-            eventSource.close()
+            cancelled = true
+            eventSource?.close()
             console.log("----------CONNECTION CLOSED FOR DASHBOARD STATUS----------")
         }
     }, [])

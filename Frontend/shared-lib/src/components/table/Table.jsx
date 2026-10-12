@@ -68,6 +68,12 @@ const Table = forwardRef(({
   // When set (e.g. "logs"), use response.data[responseDataKey] as the rows array instead of response.data.data / response.data
   responseDataKey = null,
   setDataLength,
+  /** Ordered visible column keys after user toggles columns (for module view save). */
+  onVisibleColumnsChange = null,
+  /** Restore saved visibility; keys must match column.key */
+  initialVisibleColumnKeys = null,
+  /** When true, do not force every `columns` prop key visible (saved module view). */
+  preserveSavedColumnVisibility = false,
   ...props
 }, ref) => {
     const [apiData, setApiData] = useState([]);
@@ -86,8 +92,21 @@ const Table = forwardRef(({
     const [resizeStartX, setResizeStartX] = useState(0);
     const [resizeColumn, setResizeColumn] = useState(null);
     const [visibleColumns, setVisibleColumns] = useState(() => {
+      if (initialVisibleColumnKeys?.length) {
+        return new Set(initialVisibleColumnKeys);
+      }
     return new Set(columns.map(col => col.key));
     });
+    const appliedInitialVisibleRef = useRef('');
+    const skipColumnNotifyRef = useRef(true);
+
+    useEffect(() => {
+      if (!initialVisibleColumnKeys?.length) return;
+      const sig = initialVisibleColumnKeys.join('\0');
+      if (appliedInitialVisibleRef.current === sig) return;
+      appliedInitialVisibleRef.current = sig;
+      setVisibleColumns(new Set(initialVisibleColumnKeys));
+    }, [initialVisibleColumnKeys]);
 
     useEffect(() => {
     setVisibleColumns(prev => {
@@ -103,6 +122,7 @@ const Table = forwardRef(({
     }, [columns, allColumns]);
 
     useEffect(() => {
+      if (preserveSavedColumnVisibility) return;
       // Preserve user-selected columns while ensuring default columns remain visible
     setVisibleColumns(prev => {
       const available = ((allColumns && allColumns.length ? allColumns : columns) || []).map(col => col.key);
@@ -116,7 +136,7 @@ const Table = forwardRef(({
 
         return next;
       });
-    }, [columns, allColumns]);
+    }, [columns, allColumns, preserveSavedColumnVisibility]);
 
     const tableData = apiEndpoint ? apiData : data;
 
@@ -138,6 +158,17 @@ const Table = forwardRef(({
       return actionsCol ? [...others, actionsCol] : others;
     }, [filteredColumns]);
 
+    useEffect(() => {
+      if (skipColumnNotifyRef.current) {
+        skipColumnNotifyRef.current = false;
+        return;
+      }
+      if (!onVisibleColumnsChange) return;
+      const keys = orderedFilteredColumns.map((col) => col.key);
+      onVisibleColumnsChange(keys);
+      // ponytail: notify only when visibleColumns changes (user toggle), not when column defs reorder
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [visibleColumns]);
 
   const getPaginatedData = () => {
     // If pagination is disabled, handled via apiEndpoint,

@@ -57,7 +57,7 @@ describe("verifyToken middleware", () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(req.user.userId).toBe(decoded.user_id);
     expect(req.user.roles).toEqual(
-      expect.arrayContaining(["admin", "tbiam-admin", "cybersio-admin", "tbsiemadmin"]),
+      expect.arrayContaining(["admin", "cybersio-admin", "tbsiemadmin"]),
     );
     expect(isAccessTokenSessionValid).toHaveBeenCalledWith(
       decoded.user_id,
@@ -72,7 +72,7 @@ describe("verifyToken middleware", () => {
       user_id: "6a1638d9-4152-47b4-97b3-c9ceafa089e5",
       session_id: "6628c25c-7ac2-4d7c-8966-8192ea86e8e4",
       jwt_id: "5fbd8ff1-58bc-41bb-83c8-d6871ab35104",
-      roles: ["tbiam-admin"],
+      roles: ["cybersio-admin"],
       groups: [],
       account_type: "sso",
       auth_provider: "keycloak",
@@ -99,7 +99,7 @@ describe("verifyToken middleware", () => {
     });
     expect(req.user.accountType).toBe("sso");
     expect(req.user.roles).toEqual(
-      expect.arrayContaining(["tbiam-admin", "admin", "cybersio-admin", "tbsiemadmin"]),
+      expect.arrayContaining(["cybersio-admin", "admin", "tbsiemadmin"]),
     );
   });
 

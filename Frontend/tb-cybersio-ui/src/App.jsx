@@ -22,7 +22,7 @@ import { getData } from './components/api/fetchApi';
 import { API } from './components/api/main';
 import ProtectedRoutes from './components/ProtectedRoutes';
 import { useAiSocAccess } from './hooks/useAiSocAccess';
-
+const Notification = lazy(() => import('./pages/notification/Notification'));
 const Administrations = lazy(() => import('./pages/platformAdministration/Administrations'));
 const Assets = lazy(() => import('./pages/assets/Assets'));
 const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
@@ -133,6 +133,7 @@ function AppRoutes({ version }) {
             <Route path="/cybersio/ai-soc/" element={<AiSocV2Dashboard />} />
             <Route path="/cybersio/ai-soc/v2" element={<AiSocV2Dashboard />} />
             <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
+            <Route path="/cybersio/notifications" element={<Notification/>} />
             {!aiSocOnlyMode && (
               <>
                 <Route path="/cybersio/auditlogs" element={<AuditLogs />} />

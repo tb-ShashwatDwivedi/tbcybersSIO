@@ -484,8 +484,8 @@ async function memberRiskMap(members, benchmarks, range = "24h") {
         query: {
           bool: {
             must: [
-              { term: { "entity_type.keyword": "user" } },
-              { terms: { "entity_value.keyword": members } },
+              { term: { entity_type: "user" } },
+              { terms: { entity_value: members } },
             ],
           },
         },

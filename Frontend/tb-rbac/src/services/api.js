@@ -315,6 +315,22 @@ export const rbacAPI = {
 
   },
 
+  /** Sync SSO user catalog roles (accepts catalog role ids in `roles`). */
+  syncSsoUserCatalogRoles: async (payload) => {
+    try {
+      const response = await api.post(
+        `${API_BASE}/api/v1/rbac/catalog/sso-user-role-mappings/sync`,
+        payload
+      );
+      return response.data;
+    } catch (error) {
+      const message =
+        error?.response?.data?.message ||
+        "Failed to sync SSO user catalog roles";
+      throw new Error(message);
+    }
+  },
+
   /** DELETE ?external_user_id=&role_id= */
   deleteExternalRoleMapping: async (externalUserId, roleId) => {
     try {

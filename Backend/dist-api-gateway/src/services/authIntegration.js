@@ -45,6 +45,21 @@ const isBcryptHash = (value) =>
 
 const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 
+const normalizeUsername = (username) => {
+  const value = String(username ?? '').trim();
+  if (!value) {
+    const err = new Error('Username is required');
+    err.status = 400;
+    throw err;
+  }
+  if (/\s/.test(value)) {
+    const err = new Error('Username must not contain spaces');
+    err.status = 400;
+    throw err;
+  }
+  return value;
+};
+
 const verifyStoredPassword = async (plain, stored) => {
   if (plain == null || stored == null) return false;
   const s = String(stored);
@@ -298,19 +313,12 @@ const normalizeTbiamRoleKey = (role) =>
     .toLowerCase()
     .replace(/_/g, '-');
 
-const isTbiamCatalogRoleName = (role) => {
-  const key = normalizeTbiamRoleKey(role);
-  if (!key) return false;
-  if (key === 'tbiam-admin' || key === 'tbiam-read-only-user') return true;
-  if (key === 'tbiam-user' || key === 'tbiam-manager') return true;
-  return /^tbiam-(user|manager)-\d+$/.test(key);
-};
-
-/** TB IAM catalog roles from IdP only (token / Keycloak), never from gateway DB `user.roles`. */
-const collectTbiamRolesFromUser = (user = {}) => {
+/** IdP-assigned roles from token / Keycloak (realm, client, iam_roles). */
+const collectIdpRolesFromUser = (user = {}) => {
   const out = new Set();
   const push = (r) => {
-    if (isTbiamCatalogRoleName(r)) out.add(normalizeTbiamRoleKey(r));
+    const key = normalizeTbiamRoleKey(r);
+    if (key) out.add(key);
   };
   (user.iam_roles || []).forEach(push);
   (user.keycloak_realm_roles || []).forEach(push);
@@ -323,20 +331,16 @@ const collectTbiamRolesFromUser = (user = {}) => {
   return [...out];
 };
 
+const collectTbiamRolesFromUser = collectIdpRolesFromUser;
+
 const normalizeTbiamRoleNameList = (roles) =>
   [...new Set((Array.isArray(roles) ? roles : []).map(normalizeTbiamRoleKey).filter(Boolean))].sort();
 
-const stripTbiamCatalogRoles = (roles) =>
-  (Array.isArray(roles) ? roles : [])
-    .map((role) => String(role || '').trim())
-    .filter((role) => role && !isTbiamCatalogRoleName(role));
-
-/** Legacy admin aliases injected by expandEquivalentRoles — not real IdP IAM assignments. */
+/** Legacy admin aliases injected by expandEquivalentRoles — not real IdP assignments. */
 const SSO_IAM_SYNTHETIC_ROLE_KEYS = new Set([
   'cybersio-admin',
   'admin',
-  'tbsiemadmin',
-  'tbiam-admin'
+  'tbsiemadmin'
 ]);
 
 const stripSsoIamSyntheticRoles = (roles) =>
@@ -344,26 +348,25 @@ const stripSsoIamSyntheticRoles = (roles) =>
     .map((role) => String(role || '').trim())
     .filter((role) => {
       if (!role) return false;
-      if (isTbiamCatalogRoleName(role)) return false;
       return !SSO_IAM_SYNTHETIC_ROLE_KEYS.has(normalizeTbiamRoleKey(role));
     });
 
 /**
- * SSO/IAM role list: non-catalog roles preserved; TB IAM catalog roles come only from IdP (no admin aliases).
+ * SSO role list: preserve non-synthetic legacy roles; IdP roles are source of truth.
  */
-const buildSsoIamRoles = (existingRoles, idpTbiamRoles, syncedTbiamRoles = null) => {
-  const tbiam = normalizeTbiamRoleNameList(
-    syncedTbiamRoles?.length ? syncedTbiamRoles : idpTbiamRoles
+const buildSsoIamRoles = (existingRoles, idpRoles, syncedIdpRoles = null) => {
+  const fromIdp = normalizeTbiamRoleNameList(
+    syncedIdpRoles?.length ? syncedIdpRoles : idpRoles
   );
-  return mergeRoleNames(stripSsoIamSyntheticRoles(existingRoles), tbiam);
+  return mergeRoleNames(stripSsoIamSyntheticRoles(existingRoles), fromIdp);
 };
 
-/** Keep non-catalog roles; replace TB IAM catalog roles with the IdP (or post-sync) set. */
-const buildRolesWithIdpTbiam = (existingRoles, idpTbiamRoles, syncedTbiamRoles = null) => {
-  const tbiam = normalizeTbiamRoleNameList(
-    syncedTbiamRoles?.length ? syncedTbiamRoles : idpTbiamRoles
+/** Merge IdP roles with legacy gateway roles (local login / expanded aliases). */
+const buildRolesWithIdpTbiam = (existingRoles, idpRoles, syncedIdpRoles = null) => {
+  const fromIdp = normalizeTbiamRoleNameList(
+    syncedIdpRoles?.length ? syncedIdpRoles : idpRoles
   );
-  return expandEquivalentRoles(mergeRoleNames(stripTbiamCatalogRoles(existingRoles), tbiam));
+  return expandEquivalentRoles(mergeRoleNames(stripSsoIamSyntheticRoles(existingRoles), fromIdp));
 };
 
 const hasLiveKeycloakRoleMappings = (user = {}, decoded = {}) =>
@@ -432,11 +435,9 @@ const expandEquivalentRoles = (roles = []) => {
   );
   const lower = new Set([...expanded].map((role) => role.toLowerCase()));
 
-  const hasTbiamAdmin = lower.has('tbiam-admin');
   const hasCybersioAdmin = lower.has('cybersio-admin') || lower.has('admin');
 
-  if (hasTbiamAdmin || hasCybersioAdmin) {
-    expanded.add('tbiam-admin');
+  if (hasCybersioAdmin) {
     expanded.add('cybersio-admin');
     expanded.add('admin');
     expanded.add('tbsiemadmin');
@@ -491,9 +492,7 @@ const resolveDisplayRoleNames = ({
 };
 
 const tbiamRoleListsEqual = (storedRoles, tokenRoles) => {
-  const a = normalizeTbiamRoleNameList(
-    (Array.isArray(storedRoles) ? storedRoles : []).filter(isTbiamCatalogRoleName)
-  );
+  const a = normalizeTbiamRoleNameList(storedRoles);
   const b = normalizeTbiamRoleNameList(tokenRoles);
   return a.length === b.length && a.every((r, i) => r === b[i]);
 };
@@ -523,7 +522,7 @@ const getRbacServiceBaseUrl = async () => {
 
 const syncTbiamRolesToRbacCatalog = async (externalUserId, roleNames) => {
   const id = String(externalUserId || '').trim();
-  const names = (Array.isArray(roleNames) ? roleNames : []).filter(isTbiamCatalogRoleName);
+  const names = normalizeTbiamRoleNameList(roleNames);
   if (!id || names.length === 0) return null;
   const rbacUrl = await getRbacServiceBaseUrl();
   const url = `${rbacUrl}/api/v1/rbac/catalog/external-users/${encodeURIComponent(id)}/sync-roles`;
@@ -537,9 +536,7 @@ const syncTbiamRolesToRbacCatalog = async (externalUserId, roleNames) => {
 
 /** Sync SSO user roles into RBAC sso_user_role_mappings (realm-scoped). */
 const syncSsoRolesToRbacCatalog = async ({ ssoUserId, realm, keycloakId, username, roleNames }) => {
-  const names = (Array.isArray(roleNames) ? roleNames : [])
-    .map((r) => normalizeTbiamRoleKey(r))
-    .filter(isTbiamCatalogRoleName);
+  const names = normalizeTbiamRoleNameList(roleNames);
   if (!ssoUserId || !realm) return null;
   const rbacUrl = await getRbacServiceBaseUrl();
   const url = `${rbacUrl}/api/v1/rbac/catalog/sso-user-role-mappings/sync`;
@@ -551,6 +548,28 @@ const syncSsoRolesToRbacCatalog = async ({ ssoUserId, realm, keycloakId, usernam
       keycloak_id: keycloakId ? String(keycloakId) : null,
       username: username ? String(username) : null,
       role_names: names
+    },
+    {
+      timeout: 20000,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      httpsAgent
+    }
+  );
+  return response.data;
+};
+
+/** Ensure every SSO user has a catalog role that grants tbiam product access. */
+const ensureSsoTbiamBaselineInRbac = async ({ ssoUserId, realm, keycloakId, username }) => {
+  if (!ssoUserId || !realm) return null;
+  const rbacUrl = await getRbacServiceBaseUrl();
+  const url = `${rbacUrl}/api/v1/rbac/catalog/sso-users/ensure-tbiam-access`;
+  const response = await axios.post(
+    url,
+    {
+      sso_user_id: String(ssoUserId),
+      realm: String(realm),
+      keycloak_id: keycloakId ? String(keycloakId) : null,
+      username: username ? String(username) : null
     },
     {
       timeout: 20000,
@@ -777,7 +796,7 @@ const fetchKeycloakAllRoleMappingsForUser = async (adminToken, keycloakUserId, r
 };
 
 const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames, username = null) => {
-  const names = normalizeTbiamRoleNameList(roleNames).filter(isTbiamCatalogRoleName);
+  const names = normalizeTbiamRoleNameList(roleNames);
   const safeUsername = username ? String(username).trim() : null;
 
   await query('BEGIN', [], { isWrite: true });
@@ -1301,7 +1320,7 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   const realm = user.realm || kcConfig.realm;
   const existingUserRoles = Array.isArray(user.roles) ? [...user.roles] : [];
   const tbiamRoles = collectTbiamRolesFromUser(user);
-  const storedTbiamRoles = (user.roles || []).filter(isTbiamCatalogRoleName);
+  const storedTbiamRoles = normalizeTbiamRoleNameList(user.roles || []);
   const rolesChanged = !tbiamRoleListsEqual(storedTbiamRoles, tbiamRoles);
   const shouldSyncRoles =
     rolesChanged || tbiamRoles.length > 0 || storedTbiamRoles.length > 0;
@@ -1344,6 +1363,21 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
         realm
       });
     }
+  }
+
+  try {
+    await ensureSsoTbiamBaselineInRbac({
+      ssoUserId: user.sso_user_id,
+      realm,
+      keycloakId: user.keycloak_id,
+      username: user.user_name
+    });
+  } catch (e) {
+    logger.warn('SSO TB IAM baseline access ensure failed', {
+      error: e.message,
+      ssoUserId: user.sso_user_id,
+      realm
+    });
   }
 
   const sessionTimeout = await getRealmSessionLifetimeSeconds({ ...user, realm }, { forceRefresh: true });
@@ -1977,6 +2011,8 @@ const registerUser = async (userData) => {
       roles,
       admin_id
     } = userData;
+
+    username = normalizeUsername(username);
 
     const skipTbpamSync = Boolean(userData?.skipTbpamSync);
 
@@ -3315,65 +3351,171 @@ const enrichUsersWithRbacCatalogRoleIds = async (users) => {
   }
 };
 
+/** Merge RBAC SSO catalog role ids for User Management UI. */
+const enrichSsoUsersWithRbacCatalogRoleIds = async (users) => {
+  if (!Array.isArray(users) || users.length === 0) return users;
+
+  try {
+    const rbacUrl = await getRbacServiceBaseUrl();
+    const response = await axios.get(
+      `${rbacUrl}/api/v1/rbac/catalog/sso-user-role-mappings`,
+      {
+        params: { limit: 500 },
+        timeout: 15000,
+        headers: { Accept: 'application/json' },
+        httpsAgent
+      }
+    );
+
+    const mappings = response.data?.data?.mappings ?? response.data?.mappings ?? [];
+    const rolesBySsoKey = new Map();
+
+    for (const mapping of mappings) {
+      const ssoUserId = String(mapping?.sso_user_id || '').trim();
+      const realm = String(mapping?.realm || '').trim();
+      const roleId = mapping?.role_id;
+      if (!ssoUserId || !realm || roleId == null || Number.isNaN(Number(roleId))) continue;
+      const key = `${ssoUserId}:${realm}`;
+      if (!rolesBySsoKey.has(key)) rolesBySsoKey.set(key, []);
+      rolesBySsoKey.get(key).push(String(roleId));
+    }
+
+    return users.map((user) => {
+      const ssoUserId = String(user.sso_user_id || user.user_id || '').trim();
+      const realm = String(user.realm || '').trim();
+      const catalogRoles = rolesBySsoKey.get(`${ssoUserId}:${realm}`);
+      if (catalogRoles?.length) {
+        return { ...user, roles: catalogRoles };
+      }
+
+      const gatewayRoles = Array.isArray(user.roles) ? user.roles.filter(Boolean) : [];
+      const hasCatalogRoleIds = gatewayRoles.some(
+        (role) => !Number.isNaN(Number(role)) && Number(role) > 0
+      );
+      return hasCatalogRoleIds ? user : user;
+    });
+  } catch (error) {
+    logger.warn('Failed to enrich SSO users with RBAC catalog role ids', {
+      error: error.message
+    });
+    return users;
+  }
+};
+
+const fetchLocalUsersForManagement = async () => {
+  const sql = `
+    SELECT u.user_id,
+           u.user_name,
+           u.user_email,
+           u.admin_id,
+           COALESCE(
+             array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
+             '{}'::text[]
+           ) AS groups,
+           COALESCE(
+             array_agg(DISTINCT r.role_name) FILTER (WHERE r.role_name IS NOT NULL),
+             '{}'::text[]
+           ) AS roles,
+           u.user_contact,
+           u.first_name,
+           u.last_name,
+           u.user_active_status,
+           u.is_deleted,
+           u.created_at,
+           u.updated_at,
+           u.totp_enabled,
+           u.totp_verified_at
+    FROM users u
+    LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
+    LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
+    LEFT JOIN user_roles ur ON u.user_id = ur.user_id
+    LEFT JOIN roles r ON ur.role_id = r.role_id
+    WHERE u.is_deleted = false
+      AND NOT EXISTS (
+        SELECT 1
+        FROM user_roles ur2
+        INNER JOIN roles r2 ON ur2.role_id = r2.role_id
+        WHERE ur2.user_id = u.user_id
+          AND LOWER(r2.role_name) = 'super_admin'
+      )
+    GROUP BY u.user_id, u.user_name, u.user_email,
+             u.user_contact, u.first_name, u.last_name,
+             u.user_active_status, u.is_deleted,
+             u.created_at, u.updated_at, u.admin_id,
+             u.totp_enabled, u.totp_verified_at
+    ORDER BY u.created_at DESC;
+  `;
+  const result = await query(sql);
+  const userIds = (result.rows || []).map((row) => row.user_id);
+  const profilesByUserId = await profileService.getProfilesSummaryByUserIds(userIds);
+  let users = (result.rows || []).map((row) => ({
+    ...mfaService.mapUserMfaStatusField(row),
+    account_type: 'local',
+    user_profiles: profilesByUserId.get(row.user_id) || [],
+  }));
+  return enrichUsersWithRbacCatalogRoleIds(users);
+};
+
+const fetchSsoUsersForManagement = async () => {
+  const sql = `
+    SELECT su.sso_user_id AS user_id,
+           su.sso_user_id,
+           su.keycloak_id,
+           su.realm,
+           su.user_name,
+           su.user_email,
+           NULL::uuid AS admin_id,
+           '{}'::text[] AS groups,
+           COALESCE(
+             array_agg(DISTINCT r.role_name) FILTER (WHERE r.role_name IS NOT NULL),
+             '{}'::text[]
+           ) AS roles,
+           su.user_contact,
+           su.first_name,
+           su.last_name,
+           su.user_active_status,
+           su.is_deleted,
+           su.created_at,
+           su.updated_at,
+           false AS totp_enabled,
+           NULL::timestamp AS totp_verified_at
+    FROM sso_users su
+    LEFT JOIN sso_user_roles sur ON su.sso_user_id = sur.sso_user_id
+    LEFT JOIN roles r ON sur.role_id = r.role_id
+    WHERE su.is_deleted = false
+    GROUP BY su.sso_user_id, su.keycloak_id, su.realm, su.user_name, su.user_email,
+             su.user_contact, su.first_name, su.last_name, su.user_active_status,
+             su.is_deleted, su.created_at, su.updated_at
+    ORDER BY su.created_at DESC;
+  `;
+  const result = await query(sql);
+  let users = (result.rows || []).map((row) => ({
+    ...row,
+    account_type: 'sso',
+    mfa_status: 'off',
+    user_profiles: [],
+  }));
+  return enrichSsoUsersWithRbacCatalogRoleIds(users);
+};
+
 /**
  * Get all users
  */
 const getAllUsers = async () => {
   try {
-    const sql = `
-      SELECT u.user_id,
-             u.user_name,
-             u.user_email,
-             u.admin_id,
-             COALESCE(
-               array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
-               '{}'::text[]
-             ) AS groups,
-             COALESCE(
-               array_agg(DISTINCT r.role_name) FILTER (WHERE r.role_name IS NOT NULL),
-               '{}'::text[]
-             ) AS roles,
-             u.user_contact,
-             u.first_name,
-             u.last_name,
-             u.user_active_status,
-             u.is_deleted,
-             u.created_at,
-             u.updated_at,
-             u.totp_enabled,
-             u.totp_verified_at
-      FROM users u
-      LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
-      LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
-      LEFT JOIN user_roles ur ON u.user_id = ur.user_id
-      LEFT JOIN roles r ON ur.role_id = r.role_id
-      WHERE u.is_deleted = false
-        AND NOT EXISTS (
-          SELECT 1
-          FROM user_roles ur2
-          INNER JOIN roles r2 ON ur2.role_id = r2.role_id
-          WHERE ur2.user_id = u.user_id
-            AND LOWER(r2.role_name) = 'super_admin'
-        )
-      GROUP BY u.user_id, u.user_name, u.user_email,
-               u.user_contact, u.first_name, u.last_name,
-               u.user_active_status, u.is_deleted,
-               u.created_at, u.updated_at, u.admin_id,
-               u.totp_enabled, u.totp_verified_at
-      ORDER BY u.created_at DESC;
-    `;
-    const result = await query(sql);
-    const userIds = (result.rows || []).map((row) => row.user_id);
-    const profilesByUserId = await profileService.getProfilesSummaryByUserIds(userIds);
-    let users = (result.rows || []).map((row) => ({
-      ...mfaService.mapUserMfaStatusField(row),
-      user_profiles: profilesByUserId.get(row.user_id) || [],
-    }));
+    const [localUsers, ssoUsers] = await Promise.all([
+      fetchLocalUsersForManagement(),
+      fetchSsoUsersForManagement()
+    ]);
 
-    users = await enrichUsersWithRbacCatalogRoleIds(users);
+    const users = [...localUsers, ...ssoUsers].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
 
     logger.info('All users retrieved successfully', {
-      userCount: users.length
+      userCount: users.length,
+      localCount: localUsers.length,
+      ssoCount: ssoUsers.length
     });
     return { users };
   } catch (error) {
@@ -3721,7 +3863,7 @@ const getTbpamToken = async (username, password, options = {}) => {
  */
 const updateUserStatus = async (userId, status, token) => {
   try {
-    const result = await query(
+    const localResult = await query(
       `UPDATE users
        SET user_active_status = $1, updated_at = CURRENT_TIMESTAMP
        WHERE user_id = $2
@@ -3730,7 +3872,29 @@ const updateUserStatus = async (userId, status, token) => {
       { isWrite: true }
     );
 
-    if (result.rowCount === 0) {
+    if (localResult.rowCount > 0) {
+      logger.info('User status updated successfully', {
+        userId,
+        status,
+        accountType: 'local',
+        updatedBy: 'system'
+      });
+      return {
+        message: 'User status updated successfully',
+        user: { ...localResult.rows[0], account_type: 'local' }
+      };
+    }
+
+    const ssoResult = await query(
+      `UPDATE sso_users
+       SET user_active_status = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE sso_user_id = $2
+       RETURNING sso_user_id AS user_id, user_name, user_email, user_active_status, realm`,
+      [status, userId],
+      { isWrite: true }
+    );
+
+    if (ssoResult.rowCount === 0) {
       const err = new Error('User not found');
       err.status = 404;
       throw err;
@@ -3739,12 +3903,13 @@ const updateUserStatus = async (userId, status, token) => {
     logger.info('User status updated successfully', {
       userId,
       status,
+      accountType: 'sso',
       updatedBy: 'system'
     });
 
     return {
       message: 'User status updated successfully',
-      user: result.rows[0]
+      user: { ...ssoResult.rows[0], account_type: 'sso' }
     };
   } catch (error) {
     logger.error('Failed to update user status', {
@@ -3763,9 +3928,13 @@ const updateUser = async (userId, userData, token, options = {}) => {
   const { username, email, password, user_active_status } = userData || {};
 
   if (username !== undefined) {
+    userData.username = normalizeUsername(username);
+  }
+
+  if (userData.username !== undefined) {
     const dupUser = await query(
       `SELECT 1 FROM users WHERE user_name = $1 AND user_id != $2 AND is_deleted = false LIMIT 1`,
-      [username, userId]
+      [userData.username, userId]
     );
     if (dupUser.rowCount > 0) {
       const err = new Error('Username already exists');
@@ -4095,7 +4264,7 @@ const getCurrentUser = async (authHeader) => {
           keycloak_realm_roles: roleMappings.realmRoles,
           keycloak_client_roles: roleMappings.clientRoles
         });
-        const storedTbiamRoles = (user.roles || []).filter(isTbiamCatalogRoleName);
+        const storedTbiamRoles = normalizeTbiamRoleNameList(user.roles || []);
         const realm = user.realm || decoded.realm || decoded.keycloak_realm;
 
         if (!tbiamRoleListsEqual(storedTbiamRoles, liveTbiamRoles)) {

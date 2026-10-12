@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
-import { SeverityBadge, formatIST, DrawerTitleBar, DrawerPagination } from "./ui";
+import { SeverityBadge, formatIST, DrawerTitleBar } from "./ui";
 import { api } from "../api";
 import { mapAlert } from "../adapter";
 
@@ -10,6 +10,49 @@ const severityLabels = {
   medium: "Medium",
   low: "Low",
 };
+
+const severityOptions = [
+  ["all", "All Severities"],
+  ["critical", "Critical"],
+  ["high", "High"],
+  ["medium", "Medium"],
+  ["low", "Low"],
+];
+
+const severityRank = ["critical", "high", "medium", "low"];
+const lowSeverityLevels = ["low", "informational", "info"];
+const PAGE_SIZE = 100;
+
+function mergeAlerts(prev, rows) {
+  const byId = new Map(prev.map((a) => [a.id, a]));
+  for (const row of rows) byId.set(row.id, row);
+  return [...byId.values()];
+}
+
+function severityQueryFields(severity) {
+  if (severity === "low") return { severities: lowSeverityLevels };
+  return { severity };
+}
+
+function severitiesKey(sevs) {
+  return sevs.map((s) => String(s).toLowerCase()).sort().join("+");
+}
+
+function labelForSeverityValue(value) {
+  if (value === "all") return "All Severities";
+  return severityLabels[value] || value;
+}
+
+function defaultSeverityFromList(sevs, counts) {
+  const normalized = sevs.map((s) => String(s).toLowerCase());
+  if (counts) {
+    const withData = severityRank.find(
+      (s) => normalized.includes(s) && (Number(counts[s]) || 0) > 0,
+    );
+    if (withData) return withData;
+  }
+  return severityRank.find((s) => normalized.includes(s)) || normalized[0] || "all";
+}
 
 /**
  * Server query: drill chips apply when UI severity is "all" (unless user relaxed drill).
@@ -25,12 +68,15 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
   };
 
   if (uiSeverity && uiSeverity !== "all") {
-    q.severity = uiSeverity;
+    Object.assign(q, severityQueryFields(uiSeverity));
   } else if (!relaxDrillSeverity) {
     if (filter?.severities?.length) {
-      q.severities = filter.severities;
+      const normalized = filter.severities.map((s) => String(s).toLowerCase());
+      q.severities = normalized.includes("low")
+        ? [...new Set([...normalized, ...lowSeverityLevels])]
+        : normalized;
     } else if (filter?.severity) {
-      q.severity = String(filter.severity).toLowerCase();
+      Object.assign(q, severityQueryFields(String(filter.severity).toLowerCase()));
     }
   }
 
@@ -48,6 +94,18 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
   return q;
 }
 
+function initialUiSeverity(filter) {
+  if (filter?.severity) return String(filter.severity).toLowerCase();
+  if (filter?.severities?.length) {
+    return defaultSeverityFromList(filter.severities, filter.severityCounts);
+  }
+  return "all";
+}
+
+function initialUiDetector(filter) {
+  return filter?.detector || "all";
+}
+
 export function TimeSliceDrawer({
   open,
   onClose,
@@ -63,29 +121,31 @@ export function TimeSliceDrawer({
   const [uiDetector, setUiDetector] = useState("all");
   const [fetched, setFetched] = useState([]);
   const [osTotal, setOsTotal] = useState(null);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [pageSize, setPageSize] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [serverReady, setServerReady] = useState(false);
   const panelRef = useRef(null);
   const fetchGenRef = useRef(0);
+  const pageRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const loadingRef = useRef(false);
+  const severityAutoAdjustedRef = useRef(false);
 
   const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
 
   useEffect(() => {
     if (!open) return;
-    setUiSeverity("all");
+    severityAutoAdjustedRef.current = false;
+    setUiSeverity(initialUiSeverity(filter));
     setRelaxDrillSeverity(false);
-    setUiDetector("all");
-    setPage(1);
+    setUiDetector(initialUiDetector(filter));
     setFetched([]);
     setOsTotal(null);
     setError(null);
     setServerReady(false);
-    setTotalPages(1);
-    setPageSize(0);
+    pageRef.current = 0;
+    hasMoreRef.current = true;
   }, [open, scopeKey]);
 
   const alertQuery = useMemo(
@@ -93,53 +153,90 @@ export function TimeSliceDrawer({
     [filter, uiSeverity, relaxDrillSeverity, uiDetector],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
-  }, [page, open]);
+  const loadAlertsPage = useCallback(
+    async (pageNum) => {
+      if (!open) return;
+      if (loadingRef.current) return;
+      if (pageNum > 1 && !hasMoreRef.current) return;
 
-  useEffect(() => {
-    if (!open) return;
-    const gen = ++fetchGenRef.current;
-    setLoading(true);
-    setError(null);
-    api
-      .alertsPage(range, {
-        page,
-        limit: 100,
-        ...alertQuery,
-      })
-      .then(({ items, pagination }) => {
+      const gen = ++fetchGenRef.current;
+      loadingRef.current = true;
+      setError(null);
+      if (pageNum === 1) {
+        setLoading(true);
+        panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
+      } else {
+        setLoadingMore(true);
+      }
+
+      try {
+        const { items, pagination } = await api.alertsPage(range, {
+          page: pageNum,
+          limit: PAGE_SIZE,
+          ...alertQuery,
+        });
         if (gen !== fetchGenRef.current) return;
         const rows = (items || []).map(mapAlert);
-        setPageSize(rows.length);
-        setFetched(rows);
+        setFetched((prev) => (pageNum === 1 ? rows : mergeAlerts(prev, rows)));
+        pageRef.current = pageNum;
+        const fullPage = rows.length >= PAGE_SIZE;
+        hasMoreRef.current = fullPage;
         const total = pagination?.total;
-        setOsTotal(total != null ? total : rows.length);
-        setTotalPages(Math.max(1, pagination?.totalPages || 1));
+        if (total != null) setOsTotal(total);
+        else if (pageNum === 1) setOsTotal(rows.length);
         setServerReady(true);
-      })
-      .catch((e) => {
+      } catch (e) {
         if (gen !== fetchGenRef.current) return;
         setError(e instanceof Error ? e.message : "Failed to load alerts");
-        setFetched([]);
-        setOsTotal(null);
+        if (pageNum === 1) {
+          setFetched([]);
+          setOsTotal(null);
+        }
         setServerReady(true);
-      })
-      .finally(() => {
-        if (gen === fetchGenRef.current) setLoading(false);
-      });
-  }, [open, range, page, alertQuery, scopeKey]);
+      } finally {
+        if (gen === fetchGenRef.current) {
+          loadingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [open, range, alertQuery],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    pageRef.current = 0;
+    hasMoreRef.current = true;
+    loadAlertsPage(1);
+  }, [open, range, alertQuery, scopeKey, loadAlertsPage]);
+
+  const onPanelScroll = useCallback(() => {
+    const el = panelRef.current;
+    if (!el || loadingRef.current || !hasMoreRef.current) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
+      loadAlertsPage(pageRef.current + 1);
+    }
+  }, [loadAlertsPage]);
+
+  useEffect(() => {
+    if (!open || loading || !serverReady || severityAutoAdjustedRef.current) return;
+    if (uiSeverity !== "critical") return;
+    const normalized = (filter?.severities || []).map((s) => String(s).toLowerCase());
+    if (!normalized.includes("high")) return;
+    if (osTotal !== 0) return;
+    severityAutoAdjustedRef.current = true;
+    setUiSeverity("high");
+  }, [open, loading, serverReady, uiSeverity, osTotal, filter]);
 
   const onSeverityChange = useCallback((v) => {
+    severityAutoAdjustedRef.current = true;
     setUiSeverity(v);
     setRelaxDrillSeverity(v === "all");
-    setPage(1);
   }, []);
 
   const onDetectorChange = useCallback((v) => {
     setUiDetector(v);
-    setPage(1);
   }, []);
 
   const detectors = useMemo(
@@ -166,6 +263,7 @@ export function TimeSliceDrawer({
       />
       <div
         ref={panelRef}
+        onScroll={onPanelScroll}
         className="fixed right-0 top-0 bottom-0 w-full max-w-lg theme-bg-secondary border-l theme-border-primary z-50 overflow-y-auto shadow-2xl"
       >
         <div className="sticky top-0 theme-bg-secondary backdrop-blur-md border-b theme-border-primary px-5 py-3 z-10">
@@ -182,21 +280,16 @@ export function TimeSliceDrawer({
               )}
               {filter.kpiKey && <FilterChip label={filter.kpiKey} />}
               {uiSeverity !== "all" && (
-                <FilterChip label={severityLabels[uiSeverity] || uiSeverity} />
+                <FilterChip label={labelForSeverityValue(uiSeverity)} />
               )}
               {uiSeverity === "all" && !relaxDrillSeverity && filter.severity && (
-                <FilterChip label={severityLabels[filter.severity] || filter.severity} />
+                <FilterChip label={labelForSeverityValue(filter.severity)} />
               )}
               {uiSeverity === "all" &&
                 !relaxDrillSeverity &&
-                filter.severities?.length > 0 && (
-                <FilterChip
-                  label={
-                    filter.severities.length > 1
-                      ? `sev: ${filter.severities.join("+")}`
-                      : severityLabels[filter.severities[0]] || filter.severities[0]
-                  }
-                />
+                filter.severities?.length > 0 &&
+                !filter.severity && (
+                <FilterChip label={labelForSeverityValue(severitiesKey(filter.severities))} />
               )}
               {filter.mitre && <FilterChip label={filter.mitre} />}
               {filter.entity && <FilterChip label={filter.entity} />}
@@ -228,13 +321,7 @@ export function TimeSliceDrawer({
             <FilterSelect
               value={uiSeverity}
               onChange={onSeverityChange}
-              options={[
-                ["all", "All Severities"],
-                ["critical", "Critical"],
-                ["high", "High"],
-                ["medium", "Medium"],
-                ["low", "Low"],
-              ]}
+              options={severityOptions}
             />
             <FilterSelect
               value={uiDetector}
@@ -261,7 +348,7 @@ export function TimeSliceDrawer({
                 <button
                   key={alert.id}
                   type="button"
-                  onClick={() => onAlertClick(alert)}
+                  onClick={() => onAlertClick({ id: alert.id })}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group text-left"
                 >
                   <SeverityBadge severity={alert.severity} size="xs" />
@@ -277,17 +364,16 @@ export function TimeSliceDrawer({
                 </button>
               ))
             )}
+            {loadingMore && (
+              <div className="flex items-center justify-center gap-2 py-4 text-xs theme-text-secondary">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Loading more…
+              </div>
+            )}
           </div>
-          <DrawerPagination
-            page={page}
-            totalPages={totalPages}
-            loading={loading}
-            scrollRef={panelRef}
-            onChange={setPage}
-          />
           <div className="text-center text-[10px] theme-text-tertiary pt-2 border-t theme-border-primary">
             {serverReady
-              ? `Showing ${fetched.length}${pageSize ? ` on page ${page}` : ""}${osTotal != null ? ` · ${osTotal.toLocaleString("en-IN")} total` : ""}`
+              ? `Showing ${fetched.length.toLocaleString("en-IN")} loaded${osTotal != null ? ` · ${osTotal.toLocaleString("en-IN")} total` : ""}`
               : "Fetching live detections…"}
           </div>
         </div>

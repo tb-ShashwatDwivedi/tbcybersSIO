@@ -126,6 +126,7 @@ const LOCAL_BODY_PARSER_PREFIXES = [
   '/api/assets',
   '/api/v1/license',
   '/api/profile',
+  '/api/notifications',
   '/third-party',
   '/cache'
 ];
@@ -182,13 +183,11 @@ app.use('/api/docs', swaggerRoutes);
 app.use('/api/internal/tbpam', internalTbpamRoutes);
  
 const cookie = require('cookie');
-const svgCaptcha = require('svg-captcha');
+const { createSimpleMathCaptcha } = require('./utils/simpleMathCaptcha');
 
 app.get('/api/captcha', (req, res) => {
-  const captcha = svgCaptcha.create({
-    background: '#ffffff',
-    color: true,
-  });
+  const captcha = createSimpleMathCaptcha({ mathMin: 1, mathMax: 20 });
+  
   const id = captchaStore.issueCaptcha(captcha.text);
   res.setHeader(captchaStore.ID_HEADER, id);
   res.setHeader(
@@ -200,8 +199,7 @@ app.get('/api/captcha', (req, res) => {
       path: '/'
     })
   );
-  res.type('svg');
-  res.status(200).send(captcha.data);
+  res.status(200).json({ question: captcha.question });
 });
 // Gateway routes
 app.use('', routes);

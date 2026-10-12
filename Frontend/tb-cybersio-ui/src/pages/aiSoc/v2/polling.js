@@ -1,7 +1,16 @@
 import { useEffect, useRef } from 'react';
 
-/** AI SOC v2 — poll interval for dashboard GET refreshes. */
+/** AI SOC v2 — default poll interval when config.json omits AISOC_NGSIEM_Refresh_Time. */
 export const AI_SOC_V2_POLL_MS = 45_000;
+
+export const AISOC_REFRESH_CONFIG_KEY = 'AISOC_NGSIEM_Refresh_Time';
+
+/** Milliseconds between silent dashboard refreshes (from root-config `config.json`). */
+export function resolveAiSocRefreshMs(config, fallback = AI_SOC_V2_POLL_MS) {
+  const raw = config?.[AISOC_REFRESH_CONFIG_KEY];
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
 
 /**
  * Invoke `fn` every `intervalMs` while mounted.

@@ -49,31 +49,41 @@ function TbNacDashboard() {
 
   useEffect(() => {
     let source;
-    try {
-      source = new EventSource(buildBackendSseUrl(API.NAC_DASHBOARD_STATUS));
-    } catch (err) {
-      setStatusMetrics(null);
-      setSseError(err?.message || String(err));
-      return undefined;
-    }
-
-    source.onmessage = (event) => {
+    let cancelled = false;
+    (async () => {
       try {
-        const parsed = JSON.parse(event.data);
-        setStatusMetrics(parseNacDashboardStatusPayload(parsed));
-        setSseError(null);
+        const url = await buildBackendSseUrl(API.NAC_DASHBOARD_STATUS);
+        if (cancelled) return;
+        source = new EventSource(url);
       } catch (err) {
-        console.error('NAC dashboard_status SSE parse error', err);
-        setSseError('Invalid dashboard status payload');
+        if (!cancelled) {
+          setStatusMetrics(null);
+          setSseError(err?.message || String(err));
+        }
+        return;
       }
-    };
 
-    source.onerror = () => {
-      setSseError('Dashboard status stream disconnected');
-      source.close();
-    };
+      source.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data);
+          setStatusMetrics(parseNacDashboardStatusPayload(parsed));
+          setSseError(null);
+        } catch (err) {
+          console.error('NAC dashboard_status SSE parse error', err);
+          setSseError('Invalid dashboard status payload');
+        }
+      };
 
-    return () => source.close();
+      source.onerror = () => {
+        setSseError('Dashboard status stream disconnected');
+        source.close();
+      };
+    })();
+
+    return () => {
+      cancelled = true;
+      source?.close();
+    };
   }, []);
 
   const metricsLoading = dashboardLoading || (statusMetrics == null && !sseError);

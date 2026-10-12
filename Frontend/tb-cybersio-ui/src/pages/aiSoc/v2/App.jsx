@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+// import { useNavigate } from 'react-router-dom';
 import { Header } from './components/Header';
 import { HeroCards } from './components/HeroCards';
 import { RecentAlertsSection } from './components/RecentAlerts';
@@ -13,11 +14,16 @@ import {
   RiskyEntitiesDrawer,
   IncidentsDrawer,
   MitrePickDrawer,
+  VulnSummaryDrawer,
 } from './components/SpecialDrawers';
-import { mapDrillUsers, mapDrillHosts, mapDrillIps } from './kpiDrill';
-import { api, rangeToIsoFrom } from './api';
-import { usePolling } from './polling';
-import { fetchIncidentStatusMixByPeriod, fetchThreatHuntingAlertCount } from '../../../components/api/apiHelpers';
+import { fetchConfig } from '@tb/cybersio-platform-shared';
+import { api } from './api';
+import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling';
+import {
+  fetchIncidentStatusMixByPeriod,
+  // fetchThreatHuntingAlertCount,
+  fetchAllScannersVulnerabilitySummary,
+} from '../../../components/api/apiHelpers';
 import {
   mapAlert,
   recentStripFromWindow,
@@ -27,6 +33,7 @@ import {
   filterSecurityKpis,
   heroStats,
   isHiddenAlertModule,
+  mapVulnSummaryToKpi,
 } from './adapter';
 
 function formatTime(date) {
@@ -47,10 +54,12 @@ export default function App() {
   const [drawerStack, setDrawerStack] = useState([]);
   const [securityKpis, setSecurityKpis] = useState([]);
   const [highHero, setHighHero] = useState(null);
+  const [refreshMs, setRefreshMs] = useState(AI_SOC_V2_POLL_MS);
   const [kpisLoading, setKpisLoading] = useState(true);
   const [incidentStatusMix, setIncidentStatusMix] = useState(null);
   const [ruleBasedCount, setRuleBasedCount] = useState(null);
   const [ruleBasedLoading, setRuleBasedLoading] = useState(true);
+  const [vulnKpi, setVulnKpi] = useState(null);
   const rangeRef = useRef(timeRange);
   rangeRef.current = timeRange;
   const load = useCallback(async (opts) => {
@@ -118,6 +127,17 @@ export default function App() {
     }
   }, []);
 
+  const loadVulnKpi = useCallback(async () => {
+    const range = rangeRef.current;
+    try {
+      const data = await fetchAllScannersVulnerabilitySummary({ interval: range });
+      if (range !== rangeRef.current) return;
+      setVulnKpi(mapVulnSummaryToKpi(data));
+    } catch {
+      if (range === rangeRef.current) setVulnKpi(null);
+    }
+  }, []);
+
   const loadRuleBasedCount = useCallback(async (opts) => {
     const range = rangeRef.current;
     const silent = Boolean(opts?.silent);
@@ -149,22 +169,35 @@ export default function App() {
     loadIncidentStatusMix();
   }, [timeRange, loadIncidentStatusMix]);
 
+  useEffect(() => {
+    setVulnKpi(null);
+    loadVulnKpi();
+  }, [timeRange, loadVulnKpi]);
+
   // Rule-based count — paused while hero card is commented out
   // useEffect(() => {
   //   loadRuleBasedCount();
   // }, [timeRange, loadRuleBasedCount]);
 
-  /** Silent refresh of every dashboard GET every 45s (see polling.js). */
+  useEffect(() => {
+    fetchConfig()
+      .then((cfg) => setRefreshMs(resolveAiSocRefreshMs(cfg)))
+      .catch(() => setRefreshMs(AI_SOC_V2_POLL_MS));
+  }, []);
+
+  /** Silent refresh — interval from config.json `AISOC_NGSIEM_Refresh_Time` (ms). */
   usePolling(
     async () => {
       await Promise.all([
         load({ fresh: true, silent: true }),
         loadSecurityKpis({ fresh: true, silent: true }),
         loadIncidentStatusMix({ silent: true }),
+        loadVulnKpi(),
         // loadRuleBasedCount({ silent: true }),
       ]);
     },
-    [timeRange, load, loadSecurityKpis, loadIncidentStatusMix]
+    [timeRange, load, loadSecurityKpis, loadIncidentStatusMix, loadVulnKpi],
+    refreshMs,
   );
 
   const alertItems = alerts.map(a => ({
@@ -215,8 +248,14 @@ export default function App() {
         }
       : hero;
   const aiSummary = dashboard ? buildAiSummary(dashboard, alertItems) : null;
-  // KPIs from /api/dashboard/security-kpis only — no frontend card catalog / MITRE hardcodes.
-  const kpisForGrid = filterSecurityKpis(securityKpis);
+  const kpisForGrid = useMemo(() => {
+    const base = filterSecurityKpis(securityKpis);
+    if (!vulnKpi) return base;
+    return [
+      ...base,
+      { ...vulnKpi, number: String(base.length + 1).padStart(2, '0') },
+    ];
+  }, [securityKpis, vulnKpi]);
   const pushDrawer = useCallback((entry) => {
     setDrawerStack((stack) => [...stack, entry]);
   }, []);
@@ -231,27 +270,44 @@ export default function App() {
   const drawerBack = canGoBack ? goBack : undefined;
 
   const openReviewForAlert = useCallback((alert) => {
+    if (!alert?.id) return;
     pushDrawer({
       type: 'review',
-      reviewAlert: alert,
+      reviewAlert: { id: alert.id },
       reviewKpiTitle: undefined,
       reviewMitre: undefined,
       reviewEntity: undefined,
       reviewEntityType: undefined,
-      reviewEntityDetail: undefined,
     });
   }, [pushDrawer]);
-  const openTimeSlice = useCallback((title, subtitle, filter) => {
-    pushDrawer({
-      type: 'time-slice',
-      timeSliceTitle: title,
-      timeSliceSubtitle: subtitle,
-      timeSliceFilter: filter,
-    });
-  }, [pushDrawer]);
-  const openRuleBased = useCallback(() => {
-    pushDrawer({ type: 'rule-based' });
-  }, [pushDrawer]);
+  const enrichTimeSliceFilter = useCallback(
+    (filter, severityCounts) => {
+      if (!filter?.severities?.length) return filter;
+      const counts =
+        severityCounts ??
+        (panelData?.severityDistribution
+          ? {
+              critical: panelData.severityDistribution.critical,
+              high: panelData.severityDistribution.high,
+              medium: panelData.severityDistribution.medium,
+              low: panelData.severityDistribution.low,
+            }
+          : null);
+      return counts ? { ...filter, severityCounts: counts } : filter;
+    },
+    [panelData],
+  );
+  const openTimeSlice = useCallback(
+    (title, subtitle, filter, severityCounts) => {
+      pushDrawer({
+        type: 'time-slice',
+        timeSliceTitle: title,
+        timeSliceSubtitle: subtitle,
+        timeSliceFilter: enrichTimeSliceFilter(filter, severityCounts),
+      });
+    },
+    [pushDrawer, enrichTimeSliceFilter],
+  );
   const openReviewForKpi = useCallback(
     (kpi) => {
       const drill = kpi.drillDown;
@@ -260,10 +316,9 @@ export default function App() {
           type: 'entities',
           entityDrawer: {
             kind: 'user',
+            cardId: kpi.id,
             title: drill.title || kpi.title,
             subtitle: drill.subtitle,
-            users: mapDrillUsers(drill.users),
-            total: drill.total ?? drill.users?.length ?? kpi.value,
             entityNoun: 'users',
           },
         });
@@ -274,10 +329,9 @@ export default function App() {
           type: 'entities',
           entityDrawer: {
             kind: 'host',
+            cardId: kpi.id,
             title: drill.title || kpi.title,
             subtitle: drill.subtitle,
-            users: mapDrillHosts(drill.hosts),
-            total: drill.total ?? drill.hosts?.length ?? kpi.value,
             entityNoun: 'hosts',
           },
         });
@@ -288,10 +342,9 @@ export default function App() {
           type: 'entities',
           entityDrawer: {
             kind: 'ip',
+            cardId: kpi.id,
             title: drill.title || kpi.title,
             subtitle: drill.subtitle,
-            users: mapDrillIps(drill.ips),
-            total: drill.total ?? drill.ips?.length ?? kpi.value,
             entityNoun: 'IPs',
           },
         });
@@ -312,9 +365,9 @@ export default function App() {
         pushDrawer({
           type: 'mitre-pick',
           mitrePickDrawer: {
+            cardId: kpi.id || '06',
             title: drill.title,
             subtitle: drill.subtitle,
-            techniques: drill.techniques,
           },
         });
         return;
@@ -323,15 +376,29 @@ export default function App() {
         pushDrawer({
           type: 'mitre-pick',
           mitrePickDrawer: {
+            cardId: kpi.id || '07',
             title: drill.title,
             subtitle: drill.subtitle,
-            tactics: drill.tactics,
+          },
+        });
+        return;
+      }
+      if (drill?.type === 'vuln-scanners') {
+        pushDrawer({
+          type: 'vuln-summary',
+          vulnDrawer: {
+            title: drill.title,
+            subtitle: drill.subtitle,
           },
         });
         return;
       }
       if (drill?.type === 'alerts') {
-        openTimeSlice(drill.title || kpi.title, drill.subtitle, drill.filter || {});
+        const counts =
+          kpi.meta?.critical != null
+            ? kpi.meta
+            : panelData?.severityDistribution;
+        openTimeSlice(drill.title || kpi.title, drill.subtitle, drill.filter || {}, counts);
         return;
       }
       if (kpi.module) {
@@ -344,9 +411,10 @@ export default function App() {
       }
       openTimeSlice(kpi.title, kpi.timeSliceSubtitle, kpi.timeSliceFilter);
     },
-    [openTimeSlice, pushDrawer]
+    [openTimeSlice, pushDrawer, panelData],
   );
   const openReviewForUser = useCallback((user) => {
+    if (!user?.name) return;
     pushDrawer({
       type: 'review',
       reviewAlert: undefined,
@@ -354,10 +422,10 @@ export default function App() {
       reviewMitre: undefined,
       reviewEntity: user.name,
       reviewEntityType: 'user',
-      reviewEntityDetail: user,
     });
   }, [pushDrawer]);
   const openReviewForHost = useCallback((host) => {
+    if (!host?.hostname) return;
     pushDrawer({
       type: 'review',
       reviewAlert: undefined,
@@ -365,10 +433,10 @@ export default function App() {
       reviewMitre: undefined,
       reviewEntity: host.hostname,
       reviewEntityType: 'host',
-      reviewEntityDetail: host,
     });
   }, [pushDrawer]);
   const openReviewForIP = useCallback((ip) => {
+    if (!ip?.ip) return;
     pushDrawer({
       type: 'review',
       reviewAlert: undefined,
@@ -376,7 +444,6 @@ export default function App() {
       reviewMitre: undefined,
       reviewEntity: ip.ip,
       reviewEntityType: 'ip',
-      reviewEntityDetail: ip,
     });
   }, [pushDrawer]);
   const openBaseline = useCallback((entity) => {
@@ -460,7 +527,7 @@ export default function App() {
                   {},
                 )
               }
-              // onRuleAlerts={openRuleBased}
+              // onRuleAlerts={() => navigate('/siem/securityEvents')}
               onHighAlerts={() => {
                 const drill = heroForCards?.highHeroDrill;
                 if (drill?.type === 'alerts') {
@@ -488,10 +555,7 @@ export default function App() {
 
             <DetailPanels
               data={panelData}
-              onAlertClick={(a) => {
-                const full = alerts.find((x) => x.id === a.id);
-                if (full) openReviewForAlert(full);
-              }}
+              onAlertClick={(a) => openReviewForAlert(a)}
               onUserClick={openReviewForUser}
               onHostClick={openReviewForHost}
               onIPClick={openReviewForIP}
@@ -518,8 +582,6 @@ export default function App() {
         mitreFilter={top?.reviewMitre}
         entity={top?.reviewEntity}
         entityType={top?.reviewEntityType}
-        entityDetail={top?.reviewEntityDetail}
-        alerts={alerts}
         onVerdictSaved={handleVerdictSaved}
         onRelatedAlertClick={openReviewForAlert}
       />
@@ -579,8 +641,8 @@ export default function App() {
         onBack={drawerBack}
         title={top?.entityDrawer?.title}
         subtitle={top?.entityDrawer?.subtitle}
-        users={top?.entityDrawer?.users}
-        totalCount={top?.entityDrawer?.total}
+        cardId={top?.entityDrawer?.cardId}
+        range={timeRange}
         entityNoun={top?.entityDrawer?.entityNoun}
         onUserClick={(row) => {
           const kind = top?.entityDrawer?.kind;
@@ -599,8 +661,17 @@ export default function App() {
         range={timeRange}
         filter={top?.incidentsDrawer?.filter}
         onIncidentClick={(inc) => {
-          openReviewForUser({ name: inc.entity_value, score: inc.score, reason: inc.title });
+          openReviewForUser({ name: inc.entity_value });
         }}
+      />
+
+      <VulnSummaryDrawer
+        open={top?.type === 'vuln-summary'}
+        onClose={closeDrawer}
+        onBack={drawerBack}
+        title={top?.vulnDrawer?.title}
+        subtitle={top?.vulnDrawer?.subtitle}
+        range={timeRange}
       />
 
       <MitrePickDrawer
@@ -609,8 +680,8 @@ export default function App() {
         onBack={drawerBack}
         title={top?.mitrePickDrawer?.title}
         subtitle={top?.mitrePickDrawer?.subtitle}
-        techniques={top?.mitrePickDrawer?.techniques}
-        tactics={top?.mitrePickDrawer?.tactics}
+        cardId={top?.mitrePickDrawer?.cardId}
+        range={timeRange}
         onPick={(pick) => {
           handleMitreClick(pick);
         }}

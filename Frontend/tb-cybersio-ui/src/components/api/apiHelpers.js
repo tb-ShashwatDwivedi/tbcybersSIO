@@ -135,6 +135,10 @@ export const fetchVaCybersioScannerSummary = (queryParams = {}) =>
 export const fetchVaTopVulnerableAssets = (queryParams = {}) =>
   getData(API.VA_TOP_VULNERABLE_ASSETS, queryParams);
 
+/** @param {{ interval?: string }} queryParams */
+export const fetchAllScannersVulnerabilitySummary = (queryParams = {}) =>
+  getData(API.ALL_SCANNERS_VULNERABILITY_SUMMARY, queryParams);
+
 
 
 export const fetchPatchDeployChart = async (date_from, date_to, chart = 'failed_deploy') => {

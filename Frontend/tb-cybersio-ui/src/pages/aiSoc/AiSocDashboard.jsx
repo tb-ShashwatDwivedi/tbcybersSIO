@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fetchConfig } from '@tb/cybersio-platform-shared';
 import './ai-soc-layout.css';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './v2/polling';
 import DashboardHeader from './components/DashboardHeader';
 import SummaryCards from './components/SummaryCards';
 import UebaKpiGrid from './components/UebaKpiGrid';
@@ -59,7 +61,6 @@ import {
   buildIncidentKpis,
 } from './data/aiSocKpiData';
 
-const AUTO_REFRESH_MS = 30_000;
 const AI_SOC_SKIPPED = { __aiSocSkipped: true };
 
 function formatTime(date) {
@@ -91,6 +92,7 @@ export default function AiSocDashboard() {
     }
   }, [timeRange, setSearchParams]);
   const [timeframeId, setTimeframeId] = useState(timeRange || "24h");
+  const [refreshMs, setRefreshMs] = useState(AI_SOC_V2_POLL_MS);
   const [lastUpdated, setLastUpdated] = useState(() => formatTime(new Date()));
   const [queryRange, setQueryRange] = useState(() => buildDateRangeParams('24h'));
   const [efficiencyMetrics, setEfficiencyMetrics] = useState(null);
@@ -411,19 +413,26 @@ export default function AiSocDashboard() {
   }, [timeframeId]);
 
   useEffect(() => {
+    fetchConfig()
+      .then((cfg) => setRefreshMs(resolveAiSocRefreshMs(cfg)))
+      .catch(() => setRefreshMs(AI_SOC_V2_POLL_MS));
+  }, []);
+
+  useEffect(() => {
     void loadMetrics({ silent: false }).catch((err) => {
       console.error(`AI SOC metrics load failed: ${err?.message || err}`);
     });
   }, [loadMetrics]);
 
   useEffect(() => {
+    if (!refreshMs || refreshMs < 0) return undefined;
     const timerId = setInterval(() => {
       void loadMetrics({ silent: true }).catch((err) => {
         console.error(`AI SOC silent refresh failed: ${err?.message || err}`);
       });
-    }, AUTO_REFRESH_MS);
+    }, refreshMs);
     return () => clearInterval(timerId);
-  }, [loadMetrics]);
+  }, [loadMetrics, refreshMs]);
 
   const handleRefresh = useCallback(() => {
     void loadMetrics({ silent: false }).catch((err) => {

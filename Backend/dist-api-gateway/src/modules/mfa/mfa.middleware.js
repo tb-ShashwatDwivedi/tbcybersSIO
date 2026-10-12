@@ -56,7 +56,7 @@ const mfaVerifyRateLimit = rateLimit({
 const requireMfaAdmin = (req, res, next) => {
   const roles = Array.isArray(req.user?.roles) ? req.user.roles : [];
   const normalized = roles.map((r) => String(r).toLowerCase());
-  const allowed = ['super_admin', 'admin', 'cybersio-admin', 'tbiam-admin'];
+  const allowed = ['super_admin', 'admin', 'cybersio-admin'];
   const isAdmin = normalized.some((r) => allowed.includes(r));
   if (!isAdmin) {
     return res.status(403).json({

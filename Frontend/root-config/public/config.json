@@ -22,5 +22,7 @@
   "PATCH_API_TIMEOUT": {
     "SYNC": 1800000,
     "PACKAGE_TRANSFER": 900000
-  }
+  },
+  "X-API-Key": "cybersio-key-01-ChangeMe",
+  "AISOC_NGSIEM_Refresh_Time": "300000"
 }
