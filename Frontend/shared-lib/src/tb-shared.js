@@ -121,6 +121,15 @@ export { validateEmail } from "./errorHandler/validators/emailValidator";
 export { validateMobileNumber } from "./errorHandler/validators/mobileValidator";
 export { validateNumber } from "./errorHandler/validators/numberValidator";
 export { passwordValidator } from "./errorHandler/validators/passwordValidator";
+export {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_PATTERN,
+  PASSWORD_COMPLEXITY_MESSAGE,
+  isPasswordComplexityValid,
+  checkPasswordComplexity,
+  getPasswordValidationError,
+} from "./utils/passwordPolicy";
 export { validateText } from "./errorHandler/validators/textValidator";
 export { default as ErrorDisplay } from "./components/fallbacks/ErrorDisplay";
 

@@ -9,6 +9,7 @@ const http = require('http');
 const https = require('https');
 const aisoc3Router = require('./Routes/aisoc3');
 const { buildHttpsOptions } = require('./Utils/tlsOptions');
+const { securityHeadersMiddleware } = require('../securityHttpHeaders');
 
 const aisocRouter = require('./Routes/aisoc');
 const aisoc2Router = require('./Routes/aisoc2');
@@ -31,12 +32,7 @@ app.use(cors());
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
 
-// Clickjacking protection
-app.use((req, res, next) => {
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
-    next();
-});
+app.use(securityHeadersMiddleware);
 
 app.use((req, res, next) => {
     req.setTimeout(300000);

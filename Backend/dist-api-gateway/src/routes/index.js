@@ -27,6 +27,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 
 const { getActiveLicenseByProduct } = require('../services/licenseService');
 const { getProxyStats } = require('../middleware/proxy');
+const { applySecurityHttpHeadersToProxy } = require('../../../securityHttpHeaders');
 
 require('../config/loadEnv');
 
@@ -252,6 +253,7 @@ const createProxyConfig = ({
     },
 
     onProxyRes: (proxyRes, req, res) => {
+      applySecurityHttpHeadersToProxy(proxyRes);
       if (proxyRes.statusCode) {
         res.statusCode = proxyRes.statusCode;
       }

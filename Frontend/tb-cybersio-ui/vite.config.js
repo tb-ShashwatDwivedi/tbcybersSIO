@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { devServerSecurityHeaders, DEV_CSP_MICROFRONTEND } from '../shared-lib/src/securityHttpHeaders.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -36,8 +37,7 @@ export default defineConfig({
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
       "Access-Control-Allow-Headers": "X-Requested-With, content-type, Authorization",
-      "X-Frame-Options": "DENY",
-      "Content-Security-Policy": "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src *; script-src 'self' 'unsafe-inline' 'unsafe-eval' *; style-src 'self' 'unsafe-inline' *; img-src 'self' data: blob: *; font-src 'self' data: *; frame-ancestors 'none'"
+      ...devServerSecurityHeaders(DEV_CSP_MICROFRONTEND),
     }
   },
   resolve: {

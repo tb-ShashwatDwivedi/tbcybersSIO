@@ -4,6 +4,10 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 const fs = require('fs');
 const path = require('path');
+const {
+  devServerSecurityHeaders,
+  DEV_CSP_ROOT_CONFIG,
+} = require('../shared-lib/securityHttpHeaders.cjs');
 
 // Read config.json to get general config
 const configPath = path.join(__dirname, 'public', 'config.json');
@@ -70,8 +74,7 @@ module.exports = (webpackConfigEnv, argv) => {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
         "Access-Control-Allow-Headers": "X-Requested-With, content-type, Authorization",
-        "X-Frame-Options": "DENY",
-        "Content-Security-Policy": "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; script-src * 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; object-src 'none'; frame-ancestors 'none'"
+        ...devServerSecurityHeaders(DEV_CSP_ROOT_CONFIG),
       },
       allowedHosts: "all",
       hot: true,

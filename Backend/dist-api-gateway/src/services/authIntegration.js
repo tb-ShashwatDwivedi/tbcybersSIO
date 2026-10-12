@@ -33,6 +33,7 @@ const tbiamIntegration = require('./tbiamIntegration');
 const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
 const { isTbpamPeerConfigured, tbpamInternalRequest, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
+const { validatePasswordComplexity } = require('../utils/passwordPolicy');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -834,7 +835,8 @@ const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames, username = null)
 };
 
 const validatePassword = async (password, username, email, lastHashes = []) => {
-  if (!password || password.length < 8) return 'Password must be at least 8 characters';
+  const complexityError = validatePasswordComplexity(password);
+  if (complexityError) return complexityError;
   if (username && password.toLowerCase().includes(String(username).toLowerCase())) return 'Password cannot contain username';
   if (email) {
     const local = String(email).split('@')[0];

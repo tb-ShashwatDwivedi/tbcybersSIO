@@ -1,5 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Modal, StatusBadge, FormMultiSelect, FormInput } from '@tb/cybersio-platform-shared';
+import {
+  checkPasswordComplexity,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+} from '../../../shared-lib/src/utils/passwordPolicy';
 import { Eye, EyeOff } from 'lucide-react';
 import Swal from 'sweetalert2';
 
@@ -7,27 +12,6 @@ import Swal from 'sweetalert2';
 const validateEmail = (email) => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
-};
-
-const validatePassword = (password) => {
-  const minLength = password.length >= 8;
-  const maxLength = password.length <= 64;
-  const hasUppercase = /[A-Z]/.test(password);
-  const hasLowercase = /[a-z]/.test(password);
-  const hasDigits = /[0-9]/.test(password);
-  const hasSpecialChar = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
-
-  return {
-    isValid: minLength && maxLength && hasUppercase && hasLowercase && hasDigits && hasSpecialChar,
-    errors: {
-      minLength: !minLength ? 'Password must be at least 8 characters long' : '',
-      maxLength: !maxLength ? 'Password must not exceed 64 characters' : '',
-      uppercase: !hasUppercase ? 'Password must contain at least one uppercase letter' : '',
-      lowercase: !hasLowercase ? 'Password must contain at least one lowercase letter' : '',
-      digits: !hasDigits ? 'Password must contain at least one digit' : '',
-      specialChar: !hasSpecialChar ? 'Password must contain at least one special character' : ''
-    }
-  };
 };
 
 export default function UserModal({
@@ -49,6 +33,7 @@ export default function UserModal({
   });
   const [showPassword, setShowPassword] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
+  const fieldRefs = useRef({});
 
   // Initialize form when editUser changes
   useEffect(() => {
@@ -74,10 +59,25 @@ export default function UserModal({
 
   function handleChange(e) {
     const { name, value } = e.target;
-    const nextValue = name === 'username' ? value.replace(/\s/g, '') : value;
+    const nextValue =
+      name === 'username' || name === 'password' ? value.replace(/\s/g, '') : value;
     setForm(f => ({ ...f, [name]: nextValue }));
 
-    // Clear validation errors when user starts typing
+    if (name === 'password') {
+      const { isValid, errors: pwErrors } = checkPasswordComplexity(nextValue);
+      setValidationErrors((prev) => ({
+        ...prev,
+        password: !nextValue
+          ? ''
+          : !isValid
+            ? nextValue.length > PASSWORD_MAX_LENGTH
+              ? pwErrors.maxLength
+              : Object.values(pwErrors).filter(Boolean).join('. ')
+            : '',
+      }));
+      return;
+    }
+
     if (validationErrors[name]) {
       setValidationErrors(prev => ({ ...prev, [name]: '' }));
     }
@@ -109,10 +109,14 @@ export default function UserModal({
       if (!editUser && !form.password) {
         errors.password = 'Password is required';
       } else if (form.password) {
-        const passwordValidation = validatePassword(form.password);
-        if (!passwordValidation.isValid) {
-          const passwordErrors = Object.values(passwordValidation.errors).filter(err => err);
-          errors.password = passwordErrors.join('. ');
+        if (form.password.length > PASSWORD_MAX_LENGTH) {
+          errors.password = `Password must not exceed ${PASSWORD_MAX_LENGTH} characters`;
+        } else {
+          const passwordValidation = checkPasswordComplexity(form.password);
+          if (!passwordValidation.isValid) {
+            const passwordErrors = Object.values(passwordValidation.errors).filter(err => err);
+            errors.password = passwordErrors.join('. ');
+          }
         }
       }
     }
@@ -123,17 +127,31 @@ export default function UserModal({
     }
 
     setValidationErrors(errors);
-    return Object.keys(errors).length === 0;
+    return { valid: Object.keys(errors).length === 0, errors };
+  }
+
+  function focusFirstInvalidField(errors) {
+    const order = ['username', 'email', 'password', 'roles', 'status'];
+    const firstKey = order.find((key) => errors[key]);
+    const node = firstKey ? fieldRefs.current[firstKey] : null;
+    if (node?.scrollIntoView) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const focusable = node?.querySelector?.('input, select, textarea, [tabindex]');
+    focusable?.focus?.();
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
 
-    if (!validateForm()) {
+    const { valid, errors } = validateForm();
+    if (!valid) {
+      const messages = Object.values(errors).filter(Boolean);
+      focusFirstInvalidField(errors);
       Swal.fire({
         title: 'Validation Error',
-        text: 'Please fix the form errors before submitting.',
-        icon: 'error'
+        html: messages.map((msg) => `<p style="margin:0.35em 0;text-align:left;">${msg}</p>`).join(''),
+        icon: 'error',
       });
       return;
     }
@@ -177,6 +195,7 @@ export default function UserModal({
             ) : null}
           </div>
         )}
+        <div ref={(el) => { fieldRefs.current.username = el; }}>
         <FormInput
           label="Username"
           name="username"
@@ -188,8 +207,9 @@ export default function UserModal({
           error={validationErrors.username}
           placeholder="Enter username (no spaces)"
         />
+        </div>
 
-        <div>
+        <div ref={(el) => { fieldRefs.current.email = el; }}>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Email <span className="text-red-500">*</span>
           </label>
@@ -214,7 +234,7 @@ export default function UserModal({
         </div>
 
         {!isSsoUser && (
-          <div>
+          <div ref={(el) => { fieldRefs.current.password = el; }}>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
               Password {!editUser && <span className="text-red-500">*</span>}
               {editUser && <span className="text-sm text-gray-500 dark:text-gray-400">(leave blank to keep current)</span>}
@@ -248,16 +268,18 @@ export default function UserModal({
             <div className="mt-3 text-sm text-gray-500 dark:text-gray-400">
               Password must contain:
               <ul className="list-disc list-inside mt-2 space-y-1">
-                <li>At least 8 characters</li>
-                <li>At most 64 characters</li>
-                <li>One uppercase letter</li>
-                <li>One lowercase letter</li>
-                <li>One digit</li>
-                <li>One special character</li>
+                <li>No spaces</li>
+                <li>At least {PASSWORD_MIN_LENGTH} characters</li>
+                <li>At most {PASSWORD_MAX_LENGTH} characters</li>
+                <li>One uppercase letter (A–Z)</li>
+                <li>One lowercase letter (a–z)</li>
+                <li>One number (0–9)</li>
+                <li>One special character (!@#$%^&*)</li>
               </ul>
             </div>
           </div>
         )}
+        <div ref={(el) => { fieldRefs.current.roles = el; }}>
         <FormMultiSelect
           label="Roles"
           required
@@ -277,6 +299,7 @@ export default function UserModal({
           disabled={roles.length === 0}
           loading={roles.length === 0}
         />
+        </div>
         {roles.length === 0 && (
           <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400 flex items-start">
             <span className="mr-1">⚠</span>
@@ -284,7 +307,7 @@ export default function UserModal({
           </p>
         )}
 
-        <div>
+        <div ref={(el) => { fieldRefs.current.status = el; }}>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             Status <span className="text-red-500">*</span>
           </label>

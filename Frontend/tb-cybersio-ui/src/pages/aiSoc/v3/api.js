@@ -295,6 +295,7 @@ function pickDrilldown(range, opts) {
       page: String(page),
       limit: String(limit),
       ...v3SeverityParam(opts),
+      ...(opts.detector ? { detector_name: opts.detector } : {}),
     }).then((body) => {
       const items = Array.isArray(body?.data) ? body.data : [];
       return { items, pagination: v2Pagination(body?.pagination, items, page + 1, limit) };

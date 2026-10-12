@@ -119,6 +119,21 @@ const deleteAdminReset = async (req, res) => {
   res.json({ success: true, ...status });
 };
 
+const getPolicy = async (req, res) => {
+  const policy = await mfaService.getConsoleMfaPolicy();
+  res.json({ success: true, ...policy });
+};
+
+const putPolicy = async (req, res) => {
+  const enforceConsoleMfa = Boolean(req.body?.enforceConsoleMfa);
+  const policy = await mfaService.setConsoleMfaPolicy({
+    enforceConsoleMfa,
+    adminUserId: req.user.userId,
+    auditMeta: auditMetaFromReq(req),
+  });
+  res.json({ success: true, ...policy });
+};
+
 module.exports = {
   bindFinalizeUserLogin,
   postEnrollment,

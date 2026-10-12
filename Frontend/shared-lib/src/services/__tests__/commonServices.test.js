@@ -289,7 +289,7 @@ describe('commonServices - Pure Functions', () => {
   describe('validatePassword', () => {
     it('returns true for valid password', () => {
       expect(validatePassword('StrongPass123!')).toBe(true);
-      expect(validatePassword('MyP@ssw0rd')).toBe(true);
+      expect(validatePassword('MySecureP@ss1')).toBe(true);
     });
 
     it('returns error message for weak passwords', () => {
@@ -306,6 +306,12 @@ describe('commonServices - Pure Functions', () => {
     it('returns error message for passwords that do not meet pattern requirements', () => {
       expect(validatePassword('weak')).toBe('Password must meet requirements');
       expect(validatePassword('onlylowercase')).toBe('Password must meet requirements');
+    });
+
+    it('returns error when password exceeds 64 characters', () => {
+      const longPass = `Aa1!${'x'.repeat(61)}`;
+      expect(longPass.length).toBeGreaterThan(64);
+      expect(validatePassword(longPass)).toBe('Password must not exceed 64 characters');
     });
   });
 

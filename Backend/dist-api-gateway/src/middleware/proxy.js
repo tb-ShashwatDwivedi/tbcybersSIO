@@ -1,4 +1,5 @@
 const { createProxyMiddleware } = require('http-proxy-middleware');
+const { applySecurityHttpHeadersToProxy } = require('../../../securityHttpHeaders');
 const axios = require('axios');
 const config = require('../config/config');
 const logger = require('../utils/logger');
@@ -60,7 +61,7 @@ const createProxy = (routeConfig) => {
         },
         
         onProxyRes: (proxyRes, req, res) => {
-          // Add response headers
+          applySecurityHttpHeadersToProxy(proxyRes);
           proxyRes.headers['X-Gateway-Name'] = config.gateway.name;
           proxyRes.headers['X-Gateway-Version'] = config.gateway.version;
           
