@@ -9,7 +9,9 @@
     "dev:clean": "fuser -k 9010/tcp 2>/dev/null || true; nodemon --config nodemon.json index.js",
     "build": "webpack --config webpack.config.js",
     "start:dist": "node dist/bundle.js",
-    "verify:v2-indices": "node scripts/verify_v2_index_env.js"
+    "verify:v2-indices": "node scripts/verify_v2_index_env.js",
+    "test:reconcile-unit": "node scripts/reconcile_aisoc3_unit.js && node scripts/reconcile_aisoc3_fixtures.js",
+    "reconcile:aisoc3": "node scripts/reconcile_aisoc3_dashboard.js"
   },
   "author": "",
   "license": "ISC",

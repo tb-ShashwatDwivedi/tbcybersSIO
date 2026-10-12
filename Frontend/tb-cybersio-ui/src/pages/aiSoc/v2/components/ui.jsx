@@ -148,7 +148,7 @@ export function DrawerTitleBar({ title, onClose, onBack }) {
         </button>
       </div>
       {info ? (
-        <p className="text-[11px] theme-text-tertiary leading-snug mt-1" title={info}>
+        <p className="text-[11px] theme-text-tertiary leading-relaxed mt-1.5 max-w-prose">
           {info}
         </p>
       ) : null}

@@ -468,6 +468,7 @@ registerProxyRoute({
   serviceName: 'AISOC',
   envVarName: 'AISOC_SERVICE_URL',
   enableAudit: true,
+  verifyAuth: true,
   auditServiceName: 'aisoc',
   fallbackTarget: 'https://192.168.0.20:3001',
   healthPath: '/ai-soc/health',

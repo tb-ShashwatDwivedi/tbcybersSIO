@@ -75,26 +75,22 @@ export async function openSearchIndexingStreamUrl() {
   return buildBackendSseUrl(`${V2_PREFIX}/api/metrics/opensearch-indexing/stream`);
 }
 
-/** Query params for v2: `timeRange`, `date_from`, `date_to`. */
+/** Query params for v2 aisoc APIs: `date_from` and `date_to` only. */
 export function exactWindow(range) {
   if (range && typeof range === 'object') {
     const date_from = range.date_from || range.from;
     const date_to = range.date_to || range.to;
     if (date_from && date_to) {
-      const params = { date_from, date_to };
-      if (range.timeRange) params.timeRange = range.timeRange;
-      return params;
+      return { date_from, date_to };
     }
   }
   const hours = range === '30d' ? 30 * 24 : range === '7d' ? 7 * 24 : 24;
   const date_to = new Date();
   const date_from = new Date(date_to.getTime() - hours * 3600000);
-  const params = {
+  return {
     date_from: date_from.toISOString(),
     date_to: date_to.toISOString(),
   };
-  if (range === '24h' || range === '7d' || range === '30d') params.timeRange = range;
-  return params;
 }
 
 /** Preset id from a frozen window or a raw `24h` | `7d` | `30d` token. */
@@ -284,7 +280,6 @@ export const api = {
     const params = {
       date_from: opts.date_from || opts.from || win.date_from,
       date_to: opts.date_to || opts.to || win.date_to,
-      ...(win.timeRange ? { timeRange: win.timeRange } : {}),
       page: String(page),
       limit: String(limit),
       fresh: '1',
@@ -334,9 +329,6 @@ export const api = {
   },
   alertsFilteredPage: (range, opts = {}) => alertsPage(range, opts),
   alert: (id, range) => json(`/api/alerts/${encodeURIComponent(id)}`, exactWindow(range)),
-  /** CyberSIO gateway → ai-soc v2 → analytics (or local OS). Body: ng-siem review shape. */
-  submitReview: (id, body) =>
-    callAisoc(() => postData(v2Url(`/api/alerts/${encodeURIComponent(id)}/review`), body || {})),
   userContext: (username, range) =>
     json(`/api/users/${encodeURIComponent(username)}`, exactWindow(range)),
   hostContext: (hostname, range) =>

@@ -13,6 +13,11 @@ import {
   mapVulnSummaryToKpi,
   mergeUnusualRows,
 } from '../v2/adapter';
+import {
+  riskyEntityDrillSubtitle,
+  securityKpiDescription,
+  securityKpiDescriptionAisoc3,
+} from '../data/kpiDescriptions';
 
 export {
   mapAlert,
@@ -169,28 +174,38 @@ export function buildSecurityKpisFromV3(bundle) {
 
   const cards = [
     card(1, 'High Severity Alerts', {
-      description: 'Detections in the selected window with stored severity high.',
+      description: securityKpiDescription(1),
       value: high,
       unit: 'alerts',
       status: high > 0 ? 'warning' : 'normal',
       drillDown: alertDrill({ severity: 'high' }, 'High Alerts', 'High severity only'),
     }),
     card(3, 'Risky Users', {
-      description: 'User accounts with entity-risk score ≥ 30 and last_seen in the selected window.',
+      description: securityKpiDescriptionAisoc3(3),
       value: n(bundle.riskyUsers),
       unit: 'users',
       visualType: 'score-rank',
-      drillDown: { type: 'users', title: 'Risky users', subtitle: 'Entity-risk score ≥ 30', total: n(bundle.riskyUsers) },
+      drillDown: {
+        type: 'users',
+        title: 'Risky users',
+        subtitle: riskyEntityDrillSubtitle('Entity-risk'),
+        total: n(bundle.riskyUsers),
+      },
     }),
     card(4, 'Risky Assets (Hosts)', {
-      description: 'Hosts with entity-risk score ≥ 30 and last_seen in the selected window.',
+      description: securityKpiDescriptionAisoc3(4),
       value: n(bundle.riskyHosts),
       unit: 'hosts',
       visualType: 'score-rank',
-      drillDown: { type: 'hosts', title: 'Risky hosts', subtitle: 'Entity-risk score ≥ 30', total: n(bundle.riskyHosts) },
+      drillDown: {
+        type: 'hosts',
+        title: 'Risky hosts',
+        subtitle: riskyEntityDrillSubtitle('Entity-risk'),
+        total: n(bundle.riskyHosts),
+      },
     }),
     card(6, 'MITRE ATT&CK Techniques', {
-      description: 'Detections tagged with a MITRE ATT&CK technique in the selected window.',
+      description: securityKpiDescription(6),
       value: n(bundle.mitreTechniques?.taggedAlerts),
       displayValue: String(n(bundle.mitreTechniques?.taggedAlerts)),
       unit: 'tagged alerts',
@@ -204,7 +219,7 @@ export function buildSecurityKpisFromV3(bundle) {
       },
     }),
     card(7, 'Top MITRE Tactics', {
-      description: 'Detections tagged with MITRE ATT&CK, grouped by tactic.',
+      description: securityKpiDescription(7),
       value: n(bundle.mitreTactics?.taggedAlerts),
       displayValue: String(n(bundle.mitreTactics?.taggedAlerts)),
       unit: 'tagged alerts',
@@ -218,7 +233,7 @@ export function buildSecurityKpisFromV3(bundle) {
       },
     }),
     card(8, 'Alert Severity Distribution', {
-      description: 'Critical and high severity detections in the selected window.',
+      description: securityKpiDescription(8),
       value: critHigh,
       displayValue: String(critHigh),
       unit: 'alerts',
@@ -234,7 +249,7 @@ export function buildSecurityKpisFromV3(bundle) {
       drillDown: alertDrill({ severities: ['critical', 'high'] }, 'Critical and high alerts', `${critHigh} detections`),
     }),
     card(9, 'Security Alert Trend', {
-      description: 'All detections in the selected window.',
+      description: securityKpiDescription(9),
       value: n(bundle.securityAlertTrend?.totalEvents) || n(bundle.totalAlerts),
       unit: 'alerts',
       visualType: 'line-chart',
@@ -246,7 +261,7 @@ export function buildSecurityKpisFromV3(bundle) {
       ),
     }),
     card(11, 'Unusual User Activities', {
-      description: 'Behavior-analysis detections on user accounts in the selected window.',
+      description: securityKpiDescription(11),
       value: n(bundle.unusualUsers),
       unit: 'high-risk',
       visualType: 'timeline',
@@ -259,14 +274,19 @@ export function buildSecurityKpisFromV3(bundle) {
       },
     }),
     card(12, 'Top Risky IPs', {
-      description: 'IPs with entity-risk score ≥ 30 and activity in the selected window.',
+      description: securityKpiDescriptionAisoc3(12),
       value: n(bundle.riskyIps),
       unit: 'IPs',
       visualType: 'score-rank',
-      drillDown: { type: 'ips', title: 'Risky IPs', subtitle: 'Entity-risk score ≥ 30', total: n(bundle.riskyIps) },
+      drillDown: {
+        type: 'ips',
+        title: 'Risky IPs',
+        subtitle: riskyEntityDrillSubtitle('Entity-risk'),
+        total: n(bundle.riskyIps),
+      },
     }),
     card(13, 'High-Risk Rare Events', {
-      description: 'Critical or high severity event-rarity detections in the selected window.',
+      description: securityKpiDescription(13),
       value: n(bundle.rareEvents),
       unit: 'rare events',
       status: n(bundle.rareEvents) > 0 ? 'critical' : 'normal',
@@ -274,14 +294,14 @@ export function buildSecurityKpisFromV3(bundle) {
       drillDown: alertDrill({ module: 'event_rarity', severity: 'high' }, 'High-risk rare events', 'event_rarity · high'),
     }),
     card(14, 'Brute-Force Attacks', {
-      description: 'Detections from brute-force and credential-stuffing detectors.',
+      description: securityKpiDescription(14),
       value: n(bundle.bruteForce),
       unit: 'T1110',
       status: n(bundle.bruteForce) > 0 ? 'critical' : 'normal',
       drillDown: alertDrill({ detector: 'bruteforce' }, 'Brute-force detections', 'Auth-failure detectors'),
     }),
     card(15, 'Privilege Escalation', {
-      description: 'Detections tagged with MITRE tactic privilege-escalation.',
+      description: securityKpiDescription(15),
       value: n(bundle.privilegeEscalation),
       unit: 'T1548',
       drillDown: alertDrill({ mitre: 'privilege-escalation' }, 'Privilege escalation', 'MITRE privilege-escalation'),

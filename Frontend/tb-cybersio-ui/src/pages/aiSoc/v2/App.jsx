@@ -18,7 +18,7 @@ import {
 } from './components/SpecialDrawers';
 import { fetchConfig } from '@tb/cybersio-platform-shared';
 import { api, exactWindow } from './api';
-import { buildRuleAlertsPath } from '../ruleBased/navigate';
+import RuleBasedAlertsPage from '../RuleBasedAlertsPage';
 import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling';
 import {
   fetchIncidentStatusMixByPeriod,
@@ -57,17 +57,16 @@ export default function App() {
   const [peerGroups, setPeerGroups] = useState(null);
   const [alerts, setAlerts] = useState([]);
   const [recentAlerts, setRecentAlerts] = useState([]);
-  const [verdictFlash, setVerdictFlash] = useState(false);
   /** Nested drill-down stack — Back pops; X / backdrop clears. */
   const [drawerStack, setDrawerStack] = useState([]);
   const [securityKpis, setSecurityKpis] = useState([]);
-  const [highHero, setHighHero] = useState(null);
   const [refreshMs, setRefreshMs] = useState(AI_SOC_V2_POLL_MS);
   const [kpisLoading, setKpisLoading] = useState(true);
   const [incidentStatusMix, setIncidentStatusMix] = useState(null);
   const [ruleBasedCount, setRuleBasedCount] = useState(null);
   const [ruleBasedLoading, setRuleBasedLoading] = useState(true);
   const [ruleCriticalCount, setRuleCriticalCount] = useState(null);
+  const [ruleAlertsView, setRuleAlertsView] = useState(null);
   const [vulnKpi, setVulnKpi] = useState(null);
   const rangeRef = useRef(timeRange);
   const windowRef = useRef(queryWindow);
@@ -95,16 +94,14 @@ export default function App() {
     const epoch = loadEpochRef.current;
     const silent = Boolean(opts?.silent);
     try {
-      const [dash, alertRes, liveFeed, peers, highHeroData] = await Promise.all([
+      const [dash, alertRes, liveFeed, peers] = await Promise.all([
         api.dashboard(range, { fresh: opts?.fresh }),
         api.alertsPage(range, { page: 1, limit: 25 }).then(({ items }) => items),
         api.alerts(range, 80, { recentMinutes: recentAlertWindowMinutes }),
         api.peerGroups(range, { fresh: opts?.fresh }).catch(() => null),
-        api.heroHighAlerts(range, { fresh: opts?.fresh }).catch(() => null),
       ]);
       if (epoch !== loadEpochRef.current || preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
       setDashboard(dash);
-      setHighHero(highHeroData);
       setPeerGroups(peers);
       const mapped = filterVisibleRecentAlerts(alertRes.map(mapAlert));
       setAlerts(mapped);
@@ -195,7 +192,6 @@ export default function App() {
   useEffect(() => {
     setLoading(true);
     setDashboard(null);
-    setHighHero(null);
     load({ fresh: true });
   }, [timeRange, load]);
 
@@ -283,21 +279,13 @@ export default function App() {
     hero
       ? {
           ...hero,
-          highAlerts: highHero?.highAlerts ?? dashboard?.panels?.severityBreakdown?.high ?? 0,
-          highAlertsTrend: (() => {
-            const n = highHero?.highAlerts ?? dashboard?.panels?.severityBreakdown?.high ?? 0;
-            if (!n) return null;
-            const pct = highHero.highAlertsTrendPercent;
-            if (pct == null || !Number.isFinite(Number(pct)) || !Number(pct)) return null;
-            return `${Number(pct) > 0 ? '+' : ''}${pct}%`;
-          })(),
-          highHeroDrill:
-            highHero?.drillDown || {
-              type: 'alerts',
-              title: 'High Alerts',
-              subtitle: 'High severity only',
-              filter: { severity: 'high' },
-            },
+          criticalAlerts: dashboard?.panels?.severityBreakdown?.critical ?? 0,
+          criticalHeroDrill: {
+            type: 'alerts',
+            title: 'Critical Alerts',
+            subtitle: 'Critical severity only',
+            filter: { severity: 'critical' },
+          },
         }
       : null;
   const aiSummary = dashboard ? buildAiSummary(dashboard, alertItems) : null;
@@ -535,11 +523,18 @@ export default function App() {
     const id = String(target || '');
     openTimeSlice(`MITRE ${id}`, `Alerts for ${id}`, { mitreTechniques: [id] });
   }, [openTimeSlice]);
-  const handleVerdictSaved = useCallback(() => {
-    setVerdictFlash(true);
-    setTimeout(() => setVerdictFlash(false), 2000);
-  }, []);
-  const mainClass = `ai-soc-v2-main space-y-3 transition-opacity ${loading ? 'opacity-40' : 'opacity-100'} ${verdictFlash ? 'ring-2 ring-emerald-500/20' : ''}`;
+  const mainClass = `ai-soc-v2-main space-y-3 transition-opacity ${loading ? 'opacity-40' : 'opacity-100'}`;
+
+  if (ruleAlertsView) {
+    return (
+      <div className="ai-soc-v2-page theme-text-primary">
+        <RuleBasedAlertsPage
+          handoff={ruleAlertsView}
+          onBack={() => setRuleAlertsView(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="ai-soc-v2-page theme-text-primary">
@@ -560,13 +555,6 @@ export default function App() {
             {error}
           </div>
         )}
-        {verdictFlash && (
-          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-2 text-sm text-emerald-400 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            Verdict saved locally (read-only mode — not written to OpenSearch).
-          </div>
-        )}
-
         {loading && !dashboard ? (
           <div className="flex items-center justify-center py-32">
             <div className="flex flex-col items-center gap-3">
@@ -582,11 +570,11 @@ export default function App() {
               ruleBasedLoading={ruleBasedLoading}
               ruleCriticalCount={ruleCriticalCount}
               onRuleCritical={() =>
-                navigate(buildRuleAlertsPath({
+                setRuleAlertsView({
                   ...windowRef.current,
                   range: timeRange,
                   critical: true,
-                }))
+                })
               }
               onModelAlerts={() =>
                 openTimeSlice(
@@ -596,19 +584,19 @@ export default function App() {
                 )
               }
               onRuleAlerts={() =>
-                navigate(buildRuleAlertsPath({
+                setRuleAlertsView({
                   ...windowRef.current,
                   range: timeRange,
-                }))
+                })
               }
-              onHighAlerts={() => {
-                const drill = heroForCards?.highHeroDrill;
+              onCriticalAlerts={() => {
+                const drill = heroForCards?.criticalHeroDrill;
                 if (drill?.type === 'alerts') {
-                  openTimeSlice(drill.title || 'High Alerts', drill.subtitle, drill.filter || {});
+                  openTimeSlice(drill.title || 'Critical Alerts', drill.subtitle, drill.filter || {});
                   return;
                 }
-                openTimeSlice('High Alerts', 'High severity only', {
-                  severity: 'high',
+                openTimeSlice('Critical Alerts', 'Critical severity only', {
+                  severity: 'critical',
                 });
               }}
             />
@@ -663,7 +651,6 @@ export default function App() {
         mitreFilter={top?.reviewMitre}
         entity={top?.reviewEntity}
         entityType={top?.reviewEntityType}
-        onVerdictSaved={handleVerdictSaved}
         onRelatedAlertClick={openReviewForAlert}
       />
 

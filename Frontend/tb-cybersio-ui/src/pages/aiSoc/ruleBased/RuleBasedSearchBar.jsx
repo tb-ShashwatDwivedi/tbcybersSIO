@@ -5,6 +5,12 @@ import FilterContent from '../../reports/components/FilterContent';
 import { useModulePreferences, useModulePreferencesContext } from './ModulePreferencesContext';
 import { RULE_ALERTS_MODULE_KEY } from './constants';
 
+const PRESET_TO_TIME_RANGE_TYPE = {
+  '24h': 'last_24_hours',
+  '7d': 'last_7_days',
+  '30d': 'last_30_days',
+};
+
 function FilterModal({ open, onClose, title, children }) {
   if (!open) return null;
   return (
@@ -56,7 +62,9 @@ export default function RuleBasedSearchBar({
   lockedFilterCount = 0,
   defaultStartDate,
   defaultEndDate,
+  defaultRelativeTime,
   lockTimeRange = false,
+  skipSavedTimeRange = false,
   refresh,
   searchHistory = 'aisocRuleAlertsRecentSearches',
   moduleKey = RULE_ALERTS_MODULE_KEY,
@@ -66,7 +74,7 @@ export default function RuleBasedSearchBar({
   const [isTqlOpen, setIsTqlOpen] = useState(false);
   const [startDate, setStartDate] = useState(defaultStartDate || null);
   const [endDate, setEndDate] = useState(defaultEndDate || null);
-  const [relativeTime, setRelativeTime] = useState('24h');
+  const [relativeTime, setRelativeTime] = useState(defaultRelativeTime || '24h');
   const [isSearchBtn, setIsSearchBtn] = useState(false);
   const [isSearchButtonClicked, setIsSearchButtonClicked] = useState(false);
   const [editingFilterIndex, setEditingFilterIndex] = useState(null);
@@ -82,6 +90,11 @@ export default function RuleBasedSearchBar({
   }, [committedSearch]);
 
   useEffect(() => {
+    if (defaultRelativeTime) {
+      setRelativeTime(defaultRelativeTime);
+      onRelativeTimeChange?.(defaultRelativeTime);
+      return;
+    }
     if (!defaultStartDate && !defaultEndDate) return;
     setStartDate(defaultStartDate || null);
     setEndDate(defaultEndDate || null);
@@ -89,7 +102,15 @@ export default function RuleBasedSearchBar({
       onStartDateChange?.(defaultStartDate);
       onEndDateChange?.(defaultEndDate);
     }
-  }, [defaultStartDate, defaultEndDate, lockTimeRange, onStartDateChange, onEndDateChange]);
+  }, [
+    defaultRelativeTime,
+    defaultStartDate,
+    defaultEndDate,
+    lockTimeRange,
+    onStartDateChange,
+    onEndDateChange,
+    onRelativeTimeChange,
+  ]);
 
   useEffect(() => {
     hydratedRef.current = false;
@@ -119,7 +140,7 @@ export default function RuleBasedSearchBar({
       }
     }
     const tr = settings.timeRange;
-    if (!lockTimeRange && tr) {
+    if (!lockTimeRange && !skipSavedTimeRange && tr) {
       if (tr.startDate) {
         setStartDate(tr.startDate);
         onStartDateChange?.(tr.startDate);
@@ -220,9 +241,10 @@ export default function RuleBasedSearchBar({
         </div>
         <div className="flex-1 min-w-0">
           <SearchByTime
-            key={lockTimeRange ? `${startDate}|${endDate}` : 'time-range'}
-            startDate={startDate}
-            endDate={endDate}
+            key={defaultRelativeTime || (lockTimeRange ? `${startDate}|${endDate}` : 'time-range')}
+            startDate={defaultRelativeTime ? undefined : startDate}
+            endDate={defaultRelativeTime ? undefined : endDate}
+            timeRangeType={defaultRelativeTime ? PRESET_TO_TIME_RANGE_TYPE[defaultRelativeTime] : undefined}
             onStartDateChange={(date) => {
               setStartDate(date);
               onStartDateChange?.(date);

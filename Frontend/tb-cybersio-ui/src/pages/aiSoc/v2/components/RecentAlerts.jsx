@@ -1,5 +1,6 @@
-import { ArrowRight, Cpu, Clock, Lightbulb } from "lucide-react";
+import { ArrowRight, Cpu } from "lucide-react";
 import { SeverityBadge, StatusBadge, timeAgo } from "./ui";
+import { SUMMARY_KPI_DESCRIPTIONS } from "../../data/kpiDescriptions";
 export function RecentAlertsSection({
   alerts,
   liveOnly,
@@ -13,7 +14,10 @@ export function RecentAlertsSection({
       <div className="ai-soc-v2-alerts-main">
         <div className="rounded-xl border theme-border-primary theme-bg-primary overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3 border-b theme-border-primary">
-            <h2 className="text-sm font-semibold theme-text-primary flex items-center gap-2">
+            <h2
+              className="text-sm font-semibold theme-text-primary flex items-center gap-2"
+              title={SUMMARY_KPI_DESCRIPTIONS.recentAlerts}
+            >
               <span className="w-1 h-4 rounded-full bg-sky-500" />
               Recent Security Alerts
               <span className="text-[10px] font-normal theme-text-secondary normal-case tracking-normal">
@@ -87,7 +91,10 @@ function AIDetectionSummary({ summary }) {
   return (
     <div className="rounded-xl border theme-border-primary theme-bg-primary overflow-hidden">
       <div className="px-5 py-3 border-b theme-border-primary">
-        <h2 className="text-sm font-semibold theme-text-primary flex items-center gap-2">
+        <h2
+          className="text-sm font-semibold theme-text-primary flex items-center gap-2"
+          title={SUMMARY_KPI_DESCRIPTIONS.detectionSummary}
+        >
           <span className="w-1 h-4 rounded-full bg-violet-500" />
           Detection Summary
         </h2>
@@ -96,6 +103,7 @@ function AIDetectionSummary({ summary }) {
         <SummaryRow
           icon={<Cpu className="w-4 h-4 text-emerald-400" />}
           label="High-Confidence Rate"
+          description={SUMMARY_KPI_DESCRIPTIONS.highConfidenceRate}
         >
           <div className="text-2xl font-bold theme-text-primary tabular-nums">
             {summary.accuracy}%
@@ -135,12 +143,15 @@ function AIDetectionSummary({ summary }) {
     </div>
   );
 }
-function SummaryRow({ icon, label, children }) {
+function SummaryRow({ icon, label, description, children }) {
   return (
     <div className="flex items-start gap-3">
       <div className="mt-1">{icon}</div>
       <div className="flex-1">
-        <div className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-1">
+        <div
+          className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-1"
+          title={description || undefined}
+        >
           {label}
         </div>
         {children}

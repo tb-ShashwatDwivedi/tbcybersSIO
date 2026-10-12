@@ -153,6 +153,8 @@ export function TimeSliceDrawer({
   const pageRef = useRef(0);
   const hasMoreRef = useRef(true);
   const loadingRef = useRef(false);
+  const listTotalRef = useRef(null);
+  const cursorRef = useRef(null);
 
   const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
 
@@ -168,6 +170,7 @@ export function TimeSliceDrawer({
     setServerReady(false);
     pageRef.current = 0;
     hasMoreRef.current = true;
+    listTotalRef.current = null;
   }, [open, scopeKey]);
 
   useEffect(() => {
@@ -201,13 +204,15 @@ export function TimeSliceDrawer({
   const loadAlertsPage = useCallback(
     async (pageNum) => {
       if (!open) return;
-      if (loadingRef.current) return;
-      if (pageNum > 1 && !hasMoreRef.current) return;
+      // Page 1 (new filter / range) must supersede an in-flight request, not be dropped.
+      if (pageNum > 1 && (loadingRef.current || !hasMoreRef.current)) return;
 
       const gen = ++fetchGenRef.current;
       loadingRef.current = true;
+      let reloadSnapshot = false;
       setError(null);
       if (pageNum === 1) {
+        cursorRef.current = null;
         setLoading(true);
         panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
       } else {
@@ -219,8 +224,13 @@ export function TimeSliceDrawer({
           page: pageNum,
           limit: PAGE_SIZE,
           ...alertQuery,
+          ...(pageNum > 1 && cursorRef.current ? cursorRef.current : {}),
         });
         if (gen !== fetchGenRef.current) return;
+        cursorRef.current =
+          pagination?.pit_id && pagination?.search_after
+            ? { pit_id: pagination.pit_id, search_after: pagination.search_after }
+            : null;
         const rows = (items || []).map(mapAlert);
         setDetectors((prev) => {
           const next = new Set(prev);
@@ -233,14 +243,27 @@ export function TimeSliceDrawer({
         const total = pagination?.total;
         setFetched((prev) => {
           const merged = pageNum === 1 ? rows : mergeAlerts(prev, rows);
-          if (total != null) setOsTotal(total);
-          else if (pageNum === 1) setOsTotal(merged.length);
+          if (pageNum === 1) {
+            if (total != null) {
+              listTotalRef.current = total;
+              setOsTotal(total);
+            } else {
+              listTotalRef.current = merged.length;
+              setOsTotal(merged.length);
+            }
+          }
           return merged;
         });
         setServerReady(true);
       } catch (e) {
         if (gen !== fetchGenRef.current) return;
-        setError(e instanceof Error ? e.message : "Failed to load alerts");
+        if (e?.code === "PIT_EXPIRED") {
+          reloadSnapshot = true;
+          setError("Snapshot expired — list reloaded from the top");
+        } else {
+          setError(e instanceof Error ? e.message : "Failed to load alerts");
+          hasMoreRef.current = false;
+        }
         if (pageNum === 1) {
           setFetched([]);
           setOsTotal(null);
@@ -251,6 +274,7 @@ export function TimeSliceDrawer({
           loadingRef.current = false;
           setLoading(false);
           setLoadingMore(false);
+          if (reloadSnapshot) loadAlertsPage(1);
         }
       }
     },

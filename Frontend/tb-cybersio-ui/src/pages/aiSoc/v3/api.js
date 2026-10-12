@@ -1,4 +1,5 @@
 import { getData, postData, buildBackendSseUrl } from '../../../components/api/fetchApi';
+import { recentAlertWindowMinutes, recentAlertDisplayLimit } from '../v2/adapter';
 
 const V3_PREFIX = '/ai-soc/v3';
 const V2_PREFIX = '/ai-soc/v2';
@@ -70,25 +71,22 @@ export async function openSearchIndexingStreamUrl() {
   return buildBackendSseUrl(`${V2_PREFIX}/api/metrics/opensearch-indexing/stream`);
 }
 
+/** aisoc3 APIs accept `date_from` and `date_to` only. */
 export function exactWindow(range) {
   if (range && typeof range === 'object') {
     const date_from = range.date_from || range.from;
     const date_to = range.date_to || range.to;
     if (date_from && date_to) {
-      const params = { date_from, date_to };
-      if (range.timeRange) params.timeRange = range.timeRange;
-      return params;
+      return { date_from, date_to };
     }
   }
   const hours = range === '30d' ? 30 * 24 : range === '7d' ? 7 * 24 : 24;
   const date_to = new Date();
   const date_from = new Date(date_to.getTime() - hours * 3600000);
-  const params = {
+  return {
     date_from: date_from.toISOString(),
     date_to: date_to.toISOString(),
   };
-  if (range === '24h' || range === '7d' || range === '30d') params.timeRange = range;
-  return params;
 }
 
 export function windowPreset(range) {
@@ -107,24 +105,44 @@ function v3SeverityParam(opts = {}) {
   const sevs = Array.isArray(opts.severities)
     ? opts.severities.map((s) => String(s).toLowerCase()).filter(Boolean)
     : [];
-  if (sevs.length === 1) return { severity: sevs[0] };
+  if (sevs.length) return { severity: sevs.join(',') };
   return {};
 }
 
 function v2Pagination(pagination, items, page1Based, limit) {
-  const total = Number(pagination?.total) ?? items.length;
-  const totalPages = Math.max(1, Number(pagination?.totalPages) || Math.ceil(total / limit) || 1);
-  return { page: page1Based, limit, total, totalPages };
+  const rawTotal = pagination?.total;
+  const total =
+    rawTotal != null && Number.isFinite(Number(rawTotal))
+      ? Number(rawTotal)
+      : items.length;
+  const totalPages = Math.max(
+    1,
+    Number(pagination?.totalPages) || Math.ceil(total / limit) || 1,
+  );
+  return {
+    page: page1Based,
+    limit,
+    total,
+    totalPages,
+    pit_id: pagination?.pit_id ?? null,
+    search_after: pagination?.search_after ?? null,
+  };
 }
 
 async function modelDrilldown(range, opts = {}) {
   const page = toV3Page(opts.page);
   const limit = opts.limit ?? 50;
   const entityValue = opts.entity || opts.entity_value;
+  const recentM = Number(opts.recentMinutes);
   const body = await getV3('/model-based-active-alert/drilldown', {
-    ...exactWindow(range),
+    ...(Number.isFinite(recentM) && recentM > 0
+      ? { recentMinutes: String(recentM) }
+      : exactWindow(range)),
     page: String(page),
     limit: String(limit),
+    ...(opts.pit_id && opts.search_after
+      ? { pit_id: opts.pit_id, search_after: opts.search_after }
+      : {}),
     ...v3SeverityParam(opts),
     ...(opts.detector ? { detector_name: opts.detector } : {}),
     ...(opts.searchQuery ? { searchQuery: opts.searchQuery } : {}),
@@ -290,80 +308,6 @@ function settled(result) {
   return result.status === 'fulfilled' ? result.value : null;
 }
 
-function panelUserFromEntity(row) {
-  const mods = row.modules || [];
-  const detectors = row.detectors_triggered || [];
-  const why = mods.length ? mods.join(', ') : detectors.join(', ');
-  return {
-    name: row.entity_value || row.name,
-    score: Number(row.score ?? row.risk_score) || 0,
-    level: String(row.level || row.risk_level || '').toLowerCase(),
-    anomalies: Number(row.detections ?? row.detection_count) || 0,
-    why,
-    modules: mods,
-    detectors_triggered: detectors,
-  };
-}
-
-function panelHostFromEntity(row) {
-  const mods = row.modules || [];
-  const detectors = row.detectors_triggered || [];
-  const signals = detectors.length ? detectors : mods;
-  const score = Number(row.score ?? row.risk_score) || 0;
-  const level = String(row.level || row.risk_level || '').toLowerCase();
-  return {
-    hostname: row.entity_value || row.name,
-    ip: '',
-    score,
-    level,
-    signals,
-    why: signals.length ? signals.join(', ') : 'Elevated host risk',
-    threats: Number(row.detections ?? row.detection_count) || 0,
-    modules: mods,
-    detectors_triggered: detectors,
-  };
-}
-
-function panelIpFromEntity(row) {
-  const mods = row.modules || [];
-  const detectors = row.detectors_triggered || [];
-  const why = mods.length ? mods.join(', ') : detectors.join(', ') || 'Elevated IP risk';
-  return {
-    ip: row.entity_value || row.name,
-    score: Number(row.score ?? row.risk_score) || 0,
-    level: String(row.level || row.risk_level || '').toLowerCase(),
-    why,
-    modules: mods,
-    detectors_triggered: detectors,
-  };
-}
-
-function panelRowFromAlert(a) {
-  return {
-    id: a.id,
-    time: a.time,
-    event: a.title || a.detector_name || a.summary,
-    title: a.title,
-    detector_name: a.detector_name,
-    entity_value: a.entity_value,
-    severity: a.severity,
-  };
-}
-
-async function sampleDrilldown(path, range, extra = {}, limit = 8) {
-  try {
-    const body = await getV3(path, {
-      ...exactWindow(range),
-      page: '0',
-      limit: String(limit),
-      ...extra,
-    });
-    return Array.isArray(body?.data) ? body.data : [];
-  } catch {
-    return [];
-  }
-}
-
 function buildTrendChartFromAlerts(alerts, range) {
   const win = exactWindow(range);
   const from = Date.parse(win.date_from);
@@ -405,14 +349,7 @@ export async function fetchV3DashboardBundle(range) {
     rareEvents,
     bruteForce,
     privilegeEscalation,
-    recentPage,
-    riskyUsersTop,
-    riskyHostsTop,
-    riskyIpsTop,
-    unusualSamples,
-    rareSamples,
-    bruteForceSamples,
-    privilegeSamples,
+    recentStripPage,
     securityAlertTrend,
     detectionSummary,
   ] = await Promise.allSettled([
@@ -431,14 +368,11 @@ export async function fetchV3DashboardBundle(range) {
     jsonV3('/high-risk-rare-events/count', { ...win, severity: 'high' }),
     jsonV3('/brute-force-detections/count', win),
     jsonV3('/privilege-escalation/count', win),
-    modelDrilldown(range, { page: 1, limit: 50 }),
-    riskyDrilldown(range, 'user', { page: 1, limit: 10 }),
-    riskyDrilldown(range, 'host', { page: 1, limit: 10 }),
-    riskyDrilldown(range, 'ip', { page: 1, limit: 10 }),
-    sampleDrilldown('/unusual-user-activities/drilldown', range),
-    sampleDrilldown('/high-risk-rare-events/drilldown', range, { severity: 'high' }),
-    sampleDrilldown('/brute-force-detections/drilldown', range),
-    sampleDrilldown('/privilege-escalation/drilldown', range),
+    modelDrilldown(range, {
+      page: 1,
+      limit: recentAlertDisplayLimit,
+      recentMinutes: recentAlertWindowMinutes,
+    }),
     jsonV3('/security-alert-trend', win),
     jsonV3('/detection-summary', win),
   ]);
@@ -459,14 +393,7 @@ export async function fetchV3DashboardBundle(range) {
     rareEvents: settled(rareEvents),
     bruteForce: settled(bruteForce),
     privilegeEscalation: settled(privilegeEscalation),
-    recentAlerts: settled(recentPage)?.items || [],
-    riskyUsersTop: settled(riskyUsersTop)?.items || [],
-    riskyHostsTop: settled(riskyHostsTop)?.items || [],
-    riskyIpsTop: settled(riskyIpsTop)?.items || [],
-    unusualSamples: settled(unusualSamples) || [],
-    rareSamples: settled(rareSamples) || [],
-    bruteForceSamples: settled(bruteForceSamples) || [],
-    privilegeSamples: settled(privilegeSamples) || [],
+    recentStripAlerts: settled(recentStripPage)?.items || [],
     securityAlertTrend: settled(securityAlertTrend) || null,
     detectionSummary: settled(detectionSummary) || null,
   };
@@ -508,9 +435,6 @@ export const api = {
   },
 
   alert: (id, range) => jsonV3(`/alerts/${encodeURIComponent(id)}`, exactWindow(range)),
-
-  submitReview: (id, body) =>
-    callAisoc(() => postData(v3Url(`/alerts/${encodeURIComponent(id)}/review`), body || {})),
 
   riskyUsersPage: (range, opts = {}) => riskyDrilldown(range, 'user', opts),
 
@@ -557,7 +481,7 @@ function threatTrendFromBundle(bundle, range) {
   const eventsChart =
     Array.isArray(trend?.eventsChart) && trend.eventsChart.length >= 2
       ? trend.eventsChart
-      : buildTrendChartFromAlerts(bundle.recentAlerts, range);
+      : buildTrendChartFromAlerts(bundle.recentStripAlerts, range);
   const events =
     Array.isArray(trend?.events) && trend.events.length >= 2
       ? trend.events
@@ -623,13 +547,9 @@ export function buildSyntheticDashboard(range, bundle) {
       highRiskRareEventTotal: Number(bundle.rareEvents) || 0,
       bruteForceCount: Number(bundle.bruteForce) || 0,
       privilegeEscalationCount: Number(bundle.privilegeEscalation) || 0,
-      topRiskyUsers: (bundle.riskyUsersTop || []).map(panelUserFromEntity),
-      topHosts: (bundle.riskyHostsTop || []).map(panelHostFromEntity),
-      topRiskyIps: (bundle.riskyIpsTop || []).map(panelIpFromEntity),
-      unusualUserActivities: (bundle.unusualSamples || []).map(panelRowFromAlert),
-      highRiskRareEvents: (bundle.rareSamples || []).map(panelRowFromAlert),
-      bruteForceDetections: (bundle.bruteForceSamples || []).map(panelRowFromAlert),
-      privilegeEscalationDetections: (bundle.privilegeSamples || []).map(panelRowFromAlert),
+      topRiskyUsers: [],
+      topHosts: [],
+      topRiskyIps: [],
     },
     kpis: [],
   };

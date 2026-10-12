@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { fetchV3DashboardBundle, windowPreset } from '../api';
 import { fetchAllScannersVulnerabilitySummary } from '../../../../components/api/apiHelpers';
 import { buildSecurityKpisFromV3, mapVulnSummaryToKpi } from '../adapter';
 
-/** Security KPI grid — aisoc3 only + VA scanner summary (external). */
+/** Security KPI grid — bundle comes from App.load(); this hook only applies it + loads VA summary. */
 export default function useAiSocKpis({ queryWindow, timeRange, loadEpochRef, windowRef: parentWindowRef }) {
   const [securityKpis, setSecurityKpis] = useState([]);
   const [vulnKpi, setVulnKpi] = useState(null);
@@ -24,7 +24,7 @@ export default function useAiSocKpis({ queryWindow, timeRange, loadEpochRef, win
       preset !== rangeRef.current ||
       stamp !== `${current.date_from}|${current.date_to}`
     );
-  }, [loadEpochRef]);
+  }, [loadEpochRef, windowRef]);
 
   const refresh = useCallback(async (opts = {}) => {
     const preset = rangeRef.current;
@@ -38,26 +38,25 @@ export default function useAiSocKpis({ queryWindow, timeRange, loadEpochRef, win
     }
 
     try {
-      const [bundleResult, vulnResult] = await Promise.allSettled([
-        fetchV3DashboardBundle(range),
-        fetchAllScannersVulnerabilitySummary({ interval: windowPreset(range) }),
-      ]);
+      const bundle =
+        opts.bundle != null
+          ? opts.bundle
+          : await fetchV3DashboardBundle(range);
 
       if (isStaleRequest(preset, range, epoch)) return;
 
-      if (bundleResult.status === 'fulfilled') {
-        setSecurityKpis(buildSecurityKpisFromV3(bundleResult.value));
-        setError(null);
-      } else if (!silent) {
-        setSecurityKpis([]);
-        const reason = bundleResult.reason;
-        setError(reason instanceof Error ? reason.message : 'Failed to load security KPIs');
-      }
+      setSecurityKpis(buildSecurityKpisFromV3(bundle));
+      setError(null);
 
-      if (vulnResult.status === 'fulfilled') {
-        setVulnKpi(mapVulnSummaryToKpi(vulnResult.value));
-      } else if (!silent) {
-        setVulnKpi(null);
+      try {
+        const vuln = await fetchAllScannersVulnerabilitySummary({ interval: windowPreset(range) });
+        if (!isStaleRequest(preset, range, epoch)) {
+          setVulnKpi(mapVulnSummaryToKpi(vuln));
+        }
+      } catch {
+        if (!isStaleRequest(preset, range, epoch) && !silent) {
+          setVulnKpi(null);
+        }
       }
     } catch (e) {
       if (!isStaleRequest(preset, range, epoch) && !silent) {
@@ -71,12 +70,6 @@ export default function useAiSocKpis({ queryWindow, timeRange, loadEpochRef, win
       }
     }
   }, [isStaleRequest]);
-
-  useEffect(() => {
-    setSecurityKpis([]);
-    setVulnKpi(null);
-    void refresh({ fresh: true });
-  }, [timeRange, refresh]);
 
   const kpis = useMemo(() => {
     if (!vulnKpi) return securityKpis;

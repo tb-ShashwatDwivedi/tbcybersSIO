@@ -1,4 +1,4 @@
-import { TrendingUp, TrendingDown, ArrowRight, Info } from 'lucide-react';
+import { TrendingUp, TrendingDown, ArrowRight } from 'lucide-react';
 import { Sparkline, Donut, Gauge, SeverityBars, ProgressBar } from './Charts';
 
 const statusDot = {
@@ -67,11 +67,8 @@ export function KPICard({ kpi, onClick, onSeverityBarClick }) {
           <span className="text-[10px] theme-text-tertiary tabular-nums">—</span>
         )} */}
       </div>
-      <h3 className="text-xs font-medium theme-text-secondary leading-tight min-h-[2rem] mb-2 flex items-start gap-1">
-        <span>{kpi.title}</span>
-        {kpi.description && (
-          <Info className="w-3 h-3 mt-px shrink-0 theme-text-tertiary group-hover:text-sky-400 transition-colors" aria-hidden="true" />
-        )}
+      <h3 className="text-xs font-medium theme-text-secondary leading-tight min-h-[2rem] mb-2">
+        {kpi.title}
       </h3>
       <div className="mb-3">
         <KpiVisual kpi={kpi} sparkColor={sparkColor} mainValue={mainValue(kpi)} onSeverityBarClick={handleSeverityBar} />

@@ -34,20 +34,23 @@ export function trendStats(data) {
   };
 }
 
-function TrendTooltip({ active, payload, stats }) {
+function TrendTooltip({ active, payload, stats, data }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
-  const pct = stats.total > 0 ? ((p.value / stats.total) * 100).toFixed(1) : "0";
+  const idx = Number(p.idx ?? payload[0].payload?.idx);
+  // Recharts overwrites `value` with the plotted dataKey (`y`); use `count` for alert totals.
+  const count = Number(p.count) || Number(data?.[idx]) || 0;
+  const pct = stats.total > 0 ? ((count / stats.total) * 100).toFixed(1) : "0";
   return (
     <div className="rounded-lg border theme-border-primary theme-bg-secondary px-3 py-2 text-xs shadow-lg">
       <div className="theme-text-secondary mb-0.5">{p.label}</div>
       <div className="theme-text-primary font-semibold tabular-nums">
-        {p.value === 0 ? "No alerts" : `${p.value.toLocaleString("en-IN")} alerts`}
+        {count === 0 ? "No alerts" : `${count.toLocaleString("en-IN")} alerts`}
       </div>
-      {p.value > 0 && <div className="theme-text-tertiary tabular-nums">{pct}% of window</div>}
+      {count > 0 && <div className="theme-text-tertiary tabular-nums">{pct}% of window</div>}
       {p.spike && (
         <div className="text-red-400 font-medium mt-0.5">
-          Spike · {stats.median > 0 ? `${Math.round(p.value / stats.median)}× typical` : "unusually high"}
+          Spike · {stats.median > 0 ? `${Math.round(count / stats.median)}× typical` : "unusually high"}
         </div>
       )}
     </div>
@@ -60,8 +63,14 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
   const useLog = (scaleChoice ?? (stats.skewed ? "log" : "linear")) === "log";
   const toY = (v) => (useLog ? Math.log10(v + 1) : v);
   const rows = (data || []).map((raw, i) => {
-    const value = Number(raw) || 0;
-    return { label: labels?.[i] ?? String(i), value, y: toY(value), spike: value >= stats.spikeThreshold };
+    const count = Number(raw) || 0;
+    return {
+      idx: String(i),
+      label: labels?.[i] ?? String(i),
+      count,
+      y: toY(count),
+      spike: count >= stats.spikeThreshold,
+    };
   });
   const logTicks = [0];
   for (let t = 10; ; t *= 10) {
@@ -72,7 +81,7 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
 
   const renderDot = ({ cx, cy, payload, index }) => {
     if (cx == null || cy == null) return null;
-    if (payload.value === 0) {
+    if (payload.count === 0) {
       return <circle key={index} cx={cx} cy={cy} r={2.5} fill="none" stroke="#64748b" strokeWidth={1.5} />;
     }
     if (payload.spike) {
@@ -94,7 +103,7 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
           <span>
             Total <strong className="theme-text-primary">{stats.total.toLocaleString("en-IN")}</strong>
           </span>
-          {stats.max > 0 && (
+          {/* {stats.max > 0 && (
             <span>
               Peak <strong className="theme-text-primary">{compactNumber(stats.max)}</strong> on {peakLabel}
             </span>
@@ -107,7 +116,7 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
               {stats.zeroCount} empty {bucketLabel}
               {stats.zeroCount === 1 ? "" : "s"}
             </span>
-          )}
+          )} */}
         </div>
         <div className="inline-flex rounded-md border theme-border-primary overflow-hidden" role="group" aria-label="Y-axis scale">
           {["linear", "log"].map((s) => {
@@ -141,8 +150,10 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
           </defs>
           <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.15)" />
           <XAxis
-            dataKey="label"
+            dataKey="idx"
+            type="category"
             tick={{ fontSize: 10, fill: "#64748b" }}
+            tickFormatter={(idx) => rows[Number(idx)]?.label ?? ""}
             tickLine={false}
             axisLine={false}
             interval="preserveStartEnd"
@@ -159,7 +170,7 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
             allowDecimals={false}
           />
           <Tooltip
-            content={<TrendTooltip stats={stats} />}
+            content={<TrendTooltip stats={stats} data={data} />}
             cursor={{ stroke: "rgba(148,163,184,0.4)", strokeDasharray: "3 3" }}
           />
           {stats.avg > 0 && (

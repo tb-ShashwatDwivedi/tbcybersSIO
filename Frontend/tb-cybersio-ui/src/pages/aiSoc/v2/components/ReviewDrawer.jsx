@@ -4,20 +4,10 @@ import {
   Target,
   Crosshair,
   Link2,
-  Gavel,
-  BellOff,
-  Check,
 } from "lucide-react";
 import { SeverityBadge, StatusBadge, formatIST, DrawerTitleBar } from "./ui";
 import { api } from "../api";
 import { mapAlert } from "../adapter";
-const VERDICTS = [
-  { id: "tp", label: "True Positive" },
-  { id: "fp", label: "False Positive" },
-  { id: "benign", label: "Benign" },
-  { id: "expected", label: "Expected" },
-  { id: "suspicious", label: "Suspicious" },
-];
 function basename(path) {
   const s = path.replace(/\\\\/g, "\\");
   const parts = s.split(/[/\\]/);
@@ -114,14 +104,8 @@ export function ReviewDrawer({
   mitreFilter,
   entity,
   entityType,
-  onVerdictSaved,
   onRelatedAlertClick,
 }) {
-  const [verdict, setVerdict] = useState(null);
-  const [analystNote, setAnalystNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saveOk, setSaveOk] = useState(null);
-  const [saveError, setSaveError] = useState(null);
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -130,11 +114,6 @@ export function ReviewDrawer({
   const [selectedId, setSelectedId] = useState(null);
   const activeId = selectedId || alert?.id;
   useEffect(() => {
-    setVerdict(null);
-    setAnalystNote("");
-    setSaving(false);
-    setSaveOk(null);
-    setSaveError(null);
     setDetail(null);
     setError(null);
     setFilteredAlerts([]);
@@ -295,33 +274,6 @@ export function ReviewDrawer({
     det.confidence_score != null
       ? Math.round(Number(det.confidence_score))
       : null;
-  const handleSave = async () => {
-    const id = activeId || displayAlert?.id;
-    if (!verdict || !id) return;
-    setSaving(true);
-    setSaveError(null);
-    setSaveOk(null);
-    const suppress = ["fp", "benign", "expected"].includes(verdict);
-    try {
-      const res = await api.submitReview(id, {
-        verdict,
-        note: analystNote,
-        suppress,
-        incident_id: detail?.incidentId || undefined,
-      });
-      setSaveOk(
-        res?.dampensRisk
-          ? "Saved. Next risk cycle will dampen this entity+detector."
-          : "Saved. Verdict stored for learning / validated KPIs.",
-      );
-      onVerdictSaved?.();
-      setTimeout(() => onClose(), 1200);
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Save failed");
-    } finally {
-      setSaving(false);
-    }
-  };
   return (
     <>
       <div
@@ -636,64 +588,6 @@ export function ReviewDrawer({
               </Section>
             </>
           )}
-          <div className="rounded-lg border theme-border-primary theme-bg-primary p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Gavel className="w-4 h-4 text-sky-400" />
-              <span className="text-sm font-semibold theme-text-primary">
-                Analyst Verdict
-              </span>
-              {/* <span className="text-[10px] theme-text-secondary ml-auto">
-                read-only — not saved to OpenSearch
-              </span> */}
-            </div>
-            <div className="flex flex-wrap gap-2 mb-3">
-              {VERDICTS.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => {
-                    setVerdict(v.id);
-                    setSaveOk(null);
-                    setSaveError(null);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all ${verdict === v.id ? "bg-sky-500/20 text-sky-300 border-sky-500/40" : "v2-fill-subtle theme-text-secondary theme-border-primary hover:theme-bg-tertiary"}`}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-            <textarea
-              value={analystNote}
-              onChange={(e) => setAnalystNote(e.target.value)}
-              placeholder="Analyst Note..."
-              className="w-full text-xs theme-text-primary v2-fill-subtle border theme-border-primary rounded-lg p-3 resize-none focus:outline-none focus:border-sky-500/40 transition-colors placeholder:theme-text-tertiary"
-              rows={3}
-            />
-            {saveError && (
-              <p className="text-xs text-red-400 mt-2">{saveError}</p>
-            )}
-            {saveOk && (
-              <p className="text-xs text-emerald-400 mt-2 flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" /> {saveOk}
-              </p>
-            )}
-            <div className="flex items-center justify-between mt-4">
-              <span className="flex items-center gap-1.5 text-[10px] theme-text-secondary">
-                <BellOff className="w-3.5 h-3.5" />
-                {verdict && ["fp", "benign", "expected"].includes(verdict)
-                  ? "Will suppress similar (TTL)"
-                  : "No suppress on TP/suspicious"}
-              </span>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={!verdict || saving || Boolean(saveOk)}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 theme-text-primary hover:bg-sky-400 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-              >
-                {saving ? "Saving…" : saveOk ? "Saved" : "Submit review"}
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </>

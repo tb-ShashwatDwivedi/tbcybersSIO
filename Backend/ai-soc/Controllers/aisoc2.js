@@ -1,4 +1,4 @@
-const { healthSnapshot, alertsPerSecond } = require('../Service/aisoc2/os');
+const { healthSnapshot, alertsPerSecond, alertsEpsIndexPattern } = require('../Service/aisoc2/os');
 const { noteEpsSample } = require('../Service/aisoc2/epsPeak');
 const { redisStatus } = require('../Service/aisoc2/redis');
 const { cached, invalidate } = require('../Service/aisoc2/cache');
@@ -22,7 +22,6 @@ const {
   getHostContext,
   getUserContext,
   getIpContext,
-  submitReview,
 } = require('../Service/aisoc2/alerts');
 const { listBaselines, getBaseline } = require('../Service/aisoc2/baselines');
 const { listPeerGroups, getPeerGroup } = require('../Service/aisoc2/peers');
@@ -88,11 +87,11 @@ aisoc2Controller.openSearchIndexing = async (_req, res) => {
   try {
     const eps = await alertsPerSecond();
     const { peakEps, peakAt } = await noteEpsSample(eps);
-    sendOk(res, 'Alerts EPS (detections index, last 1s)', {
+    sendOk(res, 'Alerts EPS (alerts indices, last 1s)', {
       eps,
       peakEps,
       peakAt,
-      index: 'detections',
+      index: alertsEpsIndexPattern(),
       at: new Date().toISOString(),
     });
   } catch (err) {
@@ -106,7 +105,7 @@ aisoc2Controller.openSearchIndexing = async (_req, res) => {
   }
 };
 
-/** SSE: `event: eps` every 1s — `{ eps, at }` from detections index only (last 1s doc count). */
+/** SSE: `event: eps` every 1s — `{ eps, at, peakEps, peakAt }` from alerts index pattern (last 1s doc count). */
 aisoc2Controller.heroCriticalAlerts = async (req, res) => {
   try {
     const range = dashboardRange(req);
@@ -506,26 +505,6 @@ aisoc2Controller.alertById = async (req, res) => {
       getAlert(req.params.id, { range: window })
     );
     res.json({ success: true, message: 'Alert loaded', data, errors: null });
-  } catch (err) {
-    const code = err.statusCode || 500;
-    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
-  }
-};
-
-aisoc2Controller.submitReview = async (req, res) => {
-  try {
-    const id = req.params.id;
-    const body = req.body || {};
-    const payload = {
-      verdict: body.verdict,
-      note: body.note,
-      suppress: body.suppress,
-      incident_id: body.incident_id,
-    };
-    const data = await submitReview(id, payload);
-    invalidate(`alert:${id}`);
-    invalidate('alerts:');
-    sendOk(res, 'Review saved', data);
   } catch (err) {
     const code = err.statusCode || 500;
     res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });

@@ -14,6 +14,8 @@ const aisocRouter = require('./Routes/aisoc');
 const aisoc2Router = require('./Routes/aisoc2');
 const swaggerRouter = require('./Routes/swagger');
 
+const { bootEpsPeak } = require('./Service/aisoc2/epsPeak');
+
 const port = process.env.PORT || 9010;
 const sslKeyPath = process.env.SSL_KEY_PATH;
 const sslCertPath = process.env.SSL_CERT_PATH;
@@ -72,13 +74,22 @@ function listen(server, protocol) {
     });
 }
 
-if (isHttpsEnabled) {
-    listen(https.createServer(buildHttpsOptions(sslKeyPath, sslCertPath), app), 'HTTPS');
-} else {
-    if (sslKeyPath || sslCertPath) {
-        console.warn('SSL certs not found; starting HTTP server');
+async function start() {
+    try {
+        await bootEpsPeak();
+    } catch (err) {
+        console.error('[eps-peak] startup:', err.message);
     }
-    listen(http.createServer(app), 'HTTP');
+    if (isHttpsEnabled) {
+        listen(https.createServer(buildHttpsOptions(sslKeyPath, sslCertPath), app), 'HTTPS');
+    } else {
+        if (sslKeyPath || sslCertPath) {
+            console.warn('SSL certs not found; starting HTTP server');
+        }
+        listen(http.createServer(app), 'HTTP');
+    }
 }
+
+start();
 
 module.exports = app;

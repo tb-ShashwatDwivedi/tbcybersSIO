@@ -33,7 +33,7 @@ function ChipList({ label, items, empty = "—" }) {
             className="text-[11px] px-2 py-0.5 rounded-md theme-bg-tertiary theme-text-secondary tabular-nums"
           >
             {row.name || row.ip}
-            {row.count != null ? ` (${row.count})` : ""}
+            {/* {row.count != null ? ` (${row.count})` : ""} */}
           </span>
         ))}
       </div>
@@ -88,6 +88,7 @@ export function EntityProfileDrawer({
   const score = Math.round((Number(entity?.score ?? entity?.risk_score) || 0) * 10) / 10;
   const related = profile?.related || { hosts: [], ips: [], users: [] };
   const alerts = (profile?.alerts || []).map(mapAlert);
+  console.log("alerts", alerts);
   const modules = entity?.modules?.length
     ? entity.modules
     : entity?.detectors_triggered || [];
@@ -149,10 +150,10 @@ export function EntityProfileDrawer({
               </div>
 
               <div className="border-t theme-border-primary pt-4">
-                <div className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-2">
+                {/* <div className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-2">
                   Detections in window ({profile?.alertTotal ?? alerts.length})
-                </div>
-                {alerts.length === 0 ? (
+                </div> */}
+                {/* {alerts.length === 0 ? (
                   <p className="text-xs theme-text-tertiary">No model detections for this entity in the window.</p>
                 ) : (
                   <div className="space-y-1 max-h-64 overflow-y-auto">
@@ -172,7 +173,7 @@ export function EntityProfileDrawer({
                       </button>
                     ))}
                   </div>
-                )}
+                )} */}
               </div>
             </>
           )}

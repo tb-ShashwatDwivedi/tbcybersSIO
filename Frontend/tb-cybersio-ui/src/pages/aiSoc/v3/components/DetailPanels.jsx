@@ -73,16 +73,19 @@ function PanelAlertScrollList({ range, total, query, mapRow, renderRow, emptyLab
 
   useEffect(() => {
     let cancelled = false;
-    setRows([]);
     setPage(0);
     setDone(false);
     setKnownTotal(total ?? null);
-    if (!range || total === 0) return undefined;
+    if (!range || total === 0) {
+      setRows([]);
+      return undefined;
+    }
+
+    setLoading(true);
 
     const load = async (pageNum, replace) => {
       if (busyRef.current) return;
       busyRef.current = true;
-      setLoading(true);
       try {
         const fetchPage =
           query?.drill === "unusual-users" || query?.kpiKey === "unusualUsers"
@@ -170,7 +173,9 @@ function PanelAlertScrollList({ range, total, query, mapRow, renderRow, emptyLab
         <p className="text-xs theme-text-secondary px-3">{emptyLabel}</p>
       )}
       {rows.map((row, i) => renderRow(row, i))}
-      {loading && <p className="text-[10px] theme-text-tertiary px-3">Loading…</p>}
+      {loading && rows.length === 0 && (
+        <p className="text-[10px] theme-text-tertiary px-3">Loading…</p>
+      )}
     </div>
   );
 }
@@ -197,16 +202,19 @@ function EntityRiskScrollTable({ range, entityType, total, onRowClick, emptyLabe
 
   useEffect(() => {
     let cancelled = false;
-    setRows([]);
     setPage(0);
     setDone(false);
     setKnownTotal(total ?? null);
-    if (!range || total === 0) return undefined;
+    if (!range || total === 0) {
+      setRows([]);
+      return undefined;
+    }
+
+    setLoading(true);
 
     const load = async (pageNum, replace) => {
       if (busyRef.current) return;
       busyRef.current = true;
-      setLoading(true);
       try {
         const { items, pagination } = await fetchPage(range, { page: pageNum, limit: PAGE_SIZE });
         if (cancelled) return;
@@ -308,7 +316,9 @@ function EntityRiskScrollTable({ range, entityType, total, onRowClick, emptyLabe
           ))}
         </tbody>
       </table>
-      {loading && <p className="text-[10px] theme-text-tertiary px-3 py-2">Loading…</p>}
+      {loading && rows.length === 0 && (
+        <p className="text-[10px] theme-text-tertiary px-3 py-2">Loading…</p>
+      )}
       {!loading && !done && knownTotal != null && rows.length < knownTotal && (
         <p className="text-[10px] theme-text-tertiary px-3 pb-2">Scroll for more…</p>
       )}

@@ -24,7 +24,6 @@ aisoc2Router.get('/api/alerts/detectors', aisoc2Controller.alertDetectors);
 aisoc2Router.get('/api/incidents', aisoc2Controller.incidents);
 aisoc2Router.get('/api/incidents/:id', aisoc2Controller.incidentById);
 aisoc2Router.get('/api/alerts/:id', aisoc2Controller.alertById);
-aisoc2Router.post('/api/alerts/:id/review', aisoc2Controller.submitReview);
 aisoc2Router.get('/api/hosts/:hostname', aisoc2Controller.hostContext);
 aisoc2Router.get('/api/users/:username', aisoc2Controller.userContext);
 aisoc2Router.get('/api/ips/:ip', aisoc2Controller.ipContext);

@@ -47,6 +47,14 @@ function hitsTotal(body) {
     return Number(total.value) || 0;
 }
 
+/** `_id` tie-breaker: many detections share one @timestamp; without it pages overlap/skip. */
+function detectionDrilldownSort() {
+    return [
+        { '@timestamp': { order: 'desc' } },
+        { _id: { order: 'desc' } }
+    ];
+}
+
 function drilldownPagination(page, limit, total, rowCount) {
     return {
         page,
@@ -157,10 +165,7 @@ function highRiskRareEventsFilter(date_from, date_to, { severity } = {}) {
         detectionTimeFilter(date_from, date_to),
         { term: { module: 'event_rarity' } }
     ];
-    const sev = String(severity || 'high').trim().toLowerCase();
-    if (sev) {
-        filter.push({ term: { severity: sev } });
-    }
+    filter.push(detectionSeverityClause(severity || 'high'));
     return filter;
 }
 
@@ -176,13 +181,18 @@ const BRUTE_FORCE_DETECTORS = [
 
 const INFORMATIONAL_SEVERITY_LEVELS = ['informational', 'info'];
 
+/** `severity` may be one level or a comma list (e.g. `critical,high` for KPI 08). */
 function detectionSeverityClause(severity) {
-    const sev = String(severity || '').trim().toLowerCase();
-    if (!sev) return null;
-    if (sev === 'informational' || sev === 'info') {
-        return { terms: { severity: INFORMATIONAL_SEVERITY_LEVELS } };
-    }
-    return { term: { severity: sev } };
+    const levels = String(severity || '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+        .flatMap((s) =>
+            s === 'informational' || s === 'info' ? INFORMATIONAL_SEVERITY_LEVELS : [s]
+        );
+    if (!levels.length) return null;
+    if (levels.length === 1) return { term: { severity: levels[0] } };
+    return { terms: { severity: [...new Set(levels)] } };
 }
 
 function appendSeverityAndDetector(filter, { severity, detector_name } = {}) {
@@ -249,9 +259,8 @@ function reviewableDetectionsInWindowQuery(date_from, date_to) {
 
 function entityValueDetectionFilter(entity_type, entity_value) {
     const ev = String(entity_value || '').trim();
-    if (!ev) return null;
     const et = String(entity_type || '').trim().toLowerCase();
-    if (et === 'ip') {
+    if (ev && et === 'ip') {
         return {
             bool: {
                 filter: [
@@ -261,7 +270,7 @@ function entityValueDetectionFilter(entity_type, entity_value) {
             }
         };
     }
-    if (et) {
+    if (ev && et) {
         return {
             bool: {
                 filter: [
@@ -271,7 +280,10 @@ function entityValueDetectionFilter(entity_type, entity_value) {
             }
         };
     }
-    return { term: { entity_value: ev } };
+    if (ev) return { term: { entity_value: ev } };
+    if (et === 'ip') return { terms: { entity_type: RISKY_IP_ENTITY_TYPES } };
+    if (et) return { term: { entity_type: et } };
+    return null;
 }
 
 function modelBasedDetectionsQuery(
@@ -421,7 +433,7 @@ aisoc3Service.getModelBasedActiveAlert = async (date_to, date_from, severity) =>
             modelBasedDetectionsQuery(date_from, date_to, { severity })
         );
 
-        console.log(severity ? `Severity: ${severity}` : 'All severities', 'Detection count:', count);
+        // console.log(severity ? `Severity: ${severity}` : 'All severities', 'Detection count:', count);
 
         return count;
     } catch (error) {
@@ -445,42 +457,18 @@ aisoc3Service.getModelBasedActiveAlertDrilldown = async ({
     limit = 50
 }) => {
     try {
-        const result = await aiSocOpenSearchClient.search({
-            index: detectionsIndex(),
-            body: osSearchBody({
-                query: modelBasedDetectionsQuery(date_from, date_to, {
-                    severity,
-                    detector_name,
-                    entity_type,
-                    entity_value
-                }),
-                sort: [{ '@timestamp': { order: 'desc' } }],
-                from: page * limit,
-                size: limit
-            })
-        });
-
-        const hits = result?.body?.hits?.hits ?? [];
-        const total = result?.body?.hits?.total?.value ?? 0;
-
-        // Keep your existing alerts.map() logic here
-        const alerts = hits.map(mapDetectionHitToAlert);
-
-        return {
-            data: alerts,
-            pagination: {
-                page,
-                limit,
-                total,
-                totalPages: Math.ceil(total / limit),
-                hasSearch: false,
-                searchQuery: '',
-                pageStart: total ? page * limit : 0,
-                pageEnd: page * limit + alerts.length
-            }
-        };
+        return detectionDrilldown(
+            modelBasedDetectionsQuery(date_from, date_to, {
+                severity,
+                detector_name,
+                entity_type,
+                entity_value
+            }),
+            page,
+            limit
+        );
     } catch (error) {
-        console.error('Error getting active detection drilldown:', error);
+        console.error('Error getting active detection drilldown:', error.message);
         throw error;
     }
 };
@@ -639,7 +627,10 @@ aisoc3Service.getRiskyUsersDrilldown = async ({
             index: entityRiskIndex(),
             body: osSearchBody({
                 query: { bool: { filter } },
-                sort: [{ risk_score: { order: 'desc' } }],
+                sort: [
+                    { risk_score: { order: 'desc' } },
+                    { _id: { order: 'desc' } }
+                ],
                 from: safePage * safeLimit,
                 size: safeLimit,
                 _source: [
@@ -877,9 +868,8 @@ aisoc3Service.getUnusualUserActivitiesDrilldown = async ({
         if (detector_name) {
             filter.push({ term: { detector_name: String(detector_name) } });
         }
-        if (severity) {
-            filter.push({ term: { severity: String(severity).toLowerCase() } });
-        }
+        const sevClause = detectionSeverityClause(severity);
+        if (sevClause) filter.push(sevClause);
 
         return detectionDrilldown(filter, page, limit);
     } catch (error) {
@@ -946,14 +936,17 @@ function mitreDrilldownFilter(date_from, date_to, { mitre, mitre_techniques, sev
     return appendSeverityAndDetector(filter, { severity, detector_name });
 }
 
-async function detectionDrilldown(filter, page = 0, limit = 50) {
+async function detectionDrilldown(queryOrFilter, page = 0, limit = 50) {
     const safePage = Math.max(0, Number(page) || 0);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+    const query = Array.isArray(queryOrFilter)
+        ? { bool: { filter: queryOrFilter } }
+        : queryOrFilter;
     const result = await aiSocOpenSearchClient.search({
         index: detectionsIndex(),
         body: osSearchBody({
-            query: { bool: { filter } },
-            sort: [{ '@timestamp': { order: 'desc' } }],
+            query,
+            sort: detectionDrilldownSort(),
             from: safePage * safeLimit,
             size: safeLimit
         })
@@ -1170,6 +1163,24 @@ aisoc3Service.getPrivilegeEscalationDrilldown = async ({
         console.error('Error getting privilege escalation drilldown:', error);
         throw error;
     }
+};
+
+/** Reconciliation / regression — same query objects the dashboard uses. */
+aisoc3Service.reconciliation = {
+    detectionsIndex,
+    entityRiskIndex,
+    hitsTotal,
+    countQuery,
+    detectionSeverityClause,
+    modelBasedDetectionsQuery,
+    reviewableDetectionsInWindowQuery,
+    unusualUserActivitiesFilter,
+    highRiskRareEventsFilter,
+    bruteForceDetectionsFilter,
+    privilegeEscalationDetectionsFilter,
+    mitreTaggedQuery,
+    mitreTacticTaggedQuery,
+    riskyFilter
 };
 
 module.exports = aisoc3Service;

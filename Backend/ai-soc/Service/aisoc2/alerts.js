@@ -42,7 +42,6 @@ async function finishAlertDetail(payload) {
   return attachEvidenceChips(entityRisk ? { ...payload, entityRisk } : payload);
 }
 const { hostDetectionSummary, hostsForIps, riskLevelFromScore } = require("./dashboard");
-const { FP_VERDICTS, ALLOWED_VERDICTS, muteDecision } = require("./mute");
 
 function processBasename(value) {
   const s = String(value || "").trim();
@@ -91,8 +90,7 @@ function usageProcessKeyFromDetection(det) {
     user,
   };
 }
-const { upsertAnalystFeedbackFromReview } = require("./policies");
-const { REVIEWER, SUPPRESS_TTL_SEC, SIEM_DISCOVER_URL } = require("./config");
+const { SIEM_DISCOVER_URL } = require("./config");
 const { det: df, er: ef, inc: inf, cor: cf, term, terms } = require("./fields");
 const { featureBoolQuery } = require("./baselines");
 const {
@@ -278,10 +276,6 @@ async function filterAlertsByFeatureActivity(alerts, rangeOrGte) {
     }
     return hasFeatureActivity(a.entity_value, a.entity_type || "user", active);
   });
-}
-
-function reviewIdFor(detectionId) {
-  return crypto.createHash("sha256").update(`review|${detectionId}`).digest("hex").slice(0, 32);
 }
 
 const RISK_ALERT_SOURCE = [
@@ -1099,28 +1093,6 @@ async function getAlert(id, { range = "24h" } = {}) {
   const det = applyRisk(raw, riskById.get(raw.id));
   const summary = buildSummary(det);
 
-  const similar = await os.search(os.INDICES.reviews, {
-    size: 8,
-    query: {
-      bool: {
-        should: [
-          { term: { detector_name: det.detector_name || "" } },
-          {
-            bool: {
-              must: [
-                { term: { entity_type: det.entity_type || "" } },
-                { term: { entity_value: det.entity_value || "" } },
-              ],
-            },
-          },
-        ],
-        minimum_should_match: 1,
-      },
-    },
-    sort: [{ "@timestamp": "desc" }],
-    _source: ["verdict", "detector_name", "entity_value", "note", "@timestamp", "summary"],
-  });
-
   let incidentId = null;
   try {
     const inc = await os.search(os.INDICES.incidents, {
@@ -1151,7 +1123,7 @@ async function getAlert(id, { range = "24h" } = {}) {
     id: det.id,
     detection: det,
     summary,
-    similarReviews: os.sourceHits(similar),
+    similarReviews: [],
     incidentId,
     category: MODULE_BY_ID[det.module]?.category || det.module,
     origins,
@@ -1160,123 +1132,6 @@ async function getAlert(id, { range = "24h" } = {}) {
     self_baseline_consistent: Boolean(det.self_baseline_consistent),
     risk_applied: Boolean(det.risk_applied),
   });
-}
-
-async function submitReview(id, { verdict, note, suppress, incident_id } = {}, { reviewer } = {}) {
-  const v = String(verdict || "").toLowerCase().trim();
-  if (!ALLOWED_VERDICTS.has(v)) {
-    const err = new Error(`Invalid verdict. Use: ${[...ALLOWED_VERDICTS].join(", ")}`);
-    err.statusCode = 400;
-    throw err;
-  }
-
-  const detail = await getAlert(id);
-  const det = detail.detection;
-  const now = new Date().toISOString();
-  const rid = reviewIdFor(id);
-  const mute = muteDecision(v, suppress);
-  const who = String(reviewer || REVIEWER).slice(0, 120);
-  const incidentId =
-    String(incident_id || detail.incidentId || "").trim() || null;
-  const usage = usageProcessKeyFromDetection(det);
-
-  const reviewDoc = {
-    "@timestamp": now,
-    review_id: rid,
-    detection_id: id,
-    incident_id: incidentId,
-    module: det.module,
-    detector_name: det.detector_name,
-    entity_type: det.entity_type,
-    entity_value: det.entity_value,
-    usage_process_key: usage.usage_process_key || undefined,
-    process_basename: usage.process_basename || undefined,
-    user: usage.user || undefined,
-    severity: det.severity,
-    score: det.score,
-    confidence_score: det.confidence_score,
-    summary: detail.summary,
-    verdict: v,
-    note: note ? String(note).slice(0, 4000) : "",
-    suppress_entity: mute,
-    reviewer: who,
-    source: "ng_exec_dashboard",
-    reviewed_at: now,
-  };
-
-  await os.indexDoc(os.INDICES.reviews, rid, reviewDoc);
-
-  try {
-    await upsertAnalystFeedbackFromReview(reviewDoc);
-  } catch (err) {
-    console.warn("analyst_feedback policy mirror failed", err.message || err);
-  }
-
-  const detAction =
-    `Reviewed (${v}) by ${who}` +
-    (det.detector_name ? ` on ${det.detector_name}` : "") +
-    (reviewDoc.note ? `: ${reviewDoc.note}` : "");
-  try {
-    await os.updateDoc(os.INDICES.detections, id, {
-      analyst_action: detAction.slice(0, 2000),
-    });
-  } catch {
-    // Review doc is source of truth; detection patch is best-effort denormalization.
-  }
-
-  if (FP_VERDICTS.has(v)) {
-    try {
-      await os.removeDocFields(os.INDICES.detections, id, [
-        "score_plane",
-        "risk_score",
-        "risk_level",
-      ]);
-      await os.updateDoc(os.INDICES.detections, id, { analyst_rescore_at: now });
-    } catch (err) {
-      console.warn("detection risk overlay clear failed", id, err.message || err);
-    }
-  }
-
-  let incidentClosed = null;
-  if (incidentId) {
-    incidentClosed = await closeIncidentAfterReview(incidentId, {
-      verdict: v,
-      note: reviewDoc.note,
-      reviewer: who,
-      reviewedAt: now,
-      detectorName: det.detector_name,
-    });
-  }
-
-  if (mute && det.entity_type && det.entity_value) {
-    const fp = crypto
-      .createHash("sha256")
-      .update(`suppress|${det.entity_type}|${det.entity_value}|${det.detector_name || "*"}`)
-      .digest("hex")
-      .slice(0, 32);
-    const ttl = SUPPRESS_TTL_SEC;
-    const expires = new Date(Date.now() + ttl * 1000).toISOString();
-    await os.indexDoc(os.INDICES.suppressions, fp, {
-      "@timestamp": now,
-      fingerprint: fp,
-      entity_type: det.entity_type,
-      entity_value: det.entity_value,
-      detector_name: det.detector_name || "*",
-      suppress_all_detectors: false,
-      reason: `analyst_${v}: ${reviewDoc.note || detail.summary}`.slice(0, 1000),
-      enabled: true,
-      expires_at: expires,
-      ttl_sec: ttl,
-    });
-  }
-
-  return {
-    success: true,
-    review: reviewDoc,
-    dampensRisk: mute,
-    suppressTtlSec: mute ? SUPPRESS_TTL_SEC : 0,
-    incidentClosed,
-  };
 }
 
 async function resolveIncidentDoc(incidentId) {
@@ -1341,45 +1196,6 @@ async function fetchCorrelationForIncident(inc) {
   } catch {
     return null;
   }
-}
-
-async function closeIncidentAfterReview(incidentId, { verdict, note, reviewer, reviewedAt, detectorName }) {
-  const resolved = await resolveIncidentDoc(incidentId);
-  if (!resolved) return null;
-  const { docId, prev } = resolved;
-  const key = String(incidentId || "").trim();
-
-  const title = String(prev.title || "");
-  const closedTitle = /^\[CLOSED/i.test(title)
-    ? title
-    : `[CLOSED] ${title.replace(/^\[(MEDIUM|HIGH|LOW|CRITICAL|INFORMATIONAL)\]\s*/i, "")}`.trim();
-  const action =
-    `Reviewed (${verdict}) by ${reviewer}` +
-    (detectorName ? ` on ${detectorName}` : "") +
-    (note ? `: ${note}` : "");
-
-  const fpClose = FP_VERDICTS.has(String(verdict || "").toLowerCase());
-  const patch = {
-    analyst_action: action.slice(0, 2000),
-    status: "closed",
-    closed_at: reviewedAt,
-    title: closedTitle.slice(0, 500),
-    ...(fpClose
-      ? {
-          close_reason:
-            verdict === "expected" ? "analyst_expected" : "common_productivity_fp",
-        }
-      : {}),
-  };
-
-  await os.updateDoc(os.INDICES.incidents, docId, patch);
-  return {
-    incident_id: prev.incident_id || key,
-    id: docId,
-    status: "closed",
-    analyst_action: patch.analyst_action,
-    title: patch.title,
-  };
 }
 
 const RISK_SOURCE = [
@@ -2441,17 +2257,6 @@ function isIpLike(value) {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(String(value || "").trim());
 }
 
-async function listReviews({ module, limit = 50 } = {}) {
-  const must = [];
-  if (module) must.push({ term: { module } });
-  const resp = await os.search(os.INDICES.reviews, {
-    size: Math.min(Number(limit) || 50, 200),
-    query: must.length ? { bool: { must } } : { match_all: {} },
-    sort: [{ "@timestamp": "desc" }],
-  });
-  return os.sourceHits(resp);
-}
-
 /** Absolute-time alert list for heatmap / trend drill-down. */
 async function listAlertsInWindow({ from, to, limit = 50, page = 1, heatmapDay, heatmapHour, range = "7d" } = {}) {
   const { limit: lim, from: skip } = parsePagination({ page, limit });
@@ -2597,13 +2402,10 @@ module.exports = {
   getUserContext,
   getIpContext,
   buildEntityContext,
-  submitReview,
-  listReviews,
   buildPeerOutlierAlert,
   isReviewableAlertEntity,
   reviewableDetectionMustNot,
   heatmapCellLabel,
   processPairClauses,
   mapOriginsResponse,
-  ALLOWED_VERDICTS,
 };

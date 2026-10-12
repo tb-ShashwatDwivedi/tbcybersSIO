@@ -1,4 +1,5 @@
 const os = require("./os");
+const { securityKpiDescription } = require("./kpiDescriptions");
 const { getDashboard } = require("./dashboard");
 const { listPeerGroups } = require("./peers");
 const { rangeToGte, rangeToLte, rangeFields } = require("./modules");
@@ -259,7 +260,7 @@ function buildSecurityKpiCards(bundle) {
 
   return [
     card(1, "High Severity Alerts", {
-      description: "Detections in the selected window with stored severity high.",
+      description: securityKpiDescription(1),
       value: highOpen,
       unit: "alerts",
       ...t1,
@@ -271,7 +272,7 @@ function buildSecurityKpiCards(bundle) {
         alertFilter({ severity: "high" }, "High Alerts", "High severity only"),
     }),
     card(2, "Open vs Closed Incidents", {
-      description: "Share of incidents in the window that are still open (not yet closed by an analyst).",
+      description: securityKpiDescription(2),
       value: openPct,
       displayValue: `${openPct}%`,
       unit: "open",
@@ -289,7 +290,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(3, "Risky Users", {
-      description: "User accounts with entity-risk score ≥ 30 and last_seen in the selected window.",
+      description: securityKpiDescription(3),
       value: riskyUsers,
       unit: "users",
       ...kpiTrend(riskyUsers, alertSparkUse.slice(-10), header.alertsTrendPercent),
@@ -305,7 +306,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(4, "Risky Assets (Hosts)", {
-      description: "Hosts with entity-risk score ≥ 30 and last_seen in the selected window (top 10).",
+      description: securityKpiDescription(4),
       value: riskyHosts,
       unit: "hosts",
       ...kpiTrend(riskyHosts, alertSparkUse.slice(-10), header.alertsTrendPercent),
@@ -339,7 +340,7 @@ function buildSecurityKpiCards(bundle) {
     }),
     */
     card(6, "MITRE ATT&CK Techniques", {
-      description: "Detections in the selected window tagged with a MITRE ATT&CK technique, grouped by technique. Each detection is counted once.",
+      description: securityKpiDescription(6),
       value: mitreTaggedTotal,
       displayValue: String(mitreTaggedTotal),
       unit: "tagged alerts",
@@ -356,7 +357,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(7, "Top MITRE Tactics", {
-      description: "Detections in the selected window tagged with MITRE ATT&CK, grouped by tactic (the attacker's goal). Each detection is counted once.",
+      description: securityKpiDescription(7),
       value: mitreTacticTotal,
       displayValue: String(mitreTacticTotal),
       unit: "tagged alerts",
@@ -373,7 +374,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(8, "Alert Severity Distribution", {
-      description: "Critical and high severity detections in the selected window.",
+      description: securityKpiDescription(8),
       value: critHigh,
       displayValue: String(critHigh),
       unit: "alerts",
@@ -389,7 +390,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(9, "Security Alert Trend", {
-      description: "All detections in the selected window.",
+      description: securityKpiDescription(9),
       value: totalAlerts,
       unit: "alerts",
       ...tAlerts,
@@ -402,7 +403,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(10, "Alert → Incident Conversion", {
-      description: "Average percentage of alerts that became incidents (or were confirmed true positive) across behavior, peer-group and string-comparator modules.",
+      description: securityKpiDescription(10),
       value: convAvg,
       displayValue: `${convAvg}%`,
       unit: "conversion",
@@ -423,7 +424,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(11, "Unusual User Activities", {
-      description: "High or critical behavior-analysis detections on user accounts in the selected window, such as logins at unusual times or abnormal volumes.",
+      description: securityKpiDescription(11),
       value: unusualN,
       unit: "high-risk",
       ...tUnusual,
@@ -436,7 +437,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(12, "Top Risky IPs", {
-      description: "IPs with entity-risk score ≥ 30 and activity in the selected window (top 10).",
+      description: securityKpiDescription(12),
       value: panels.riskyIpCount ?? ipRoster.length,
       unit: "IPs",
       ...tIps,
@@ -452,7 +453,7 @@ function buildSecurityKpiCards(bundle) {
       },
     }),
     card(13, "High-Risk Rare Events", {
-      description: "Critical or high severity event-rarity detections in the selected window: activity rarely or never seen before for that entity.",
+      description: securityKpiDescription(13),
       value: rareN,
       unit: "rare events",
       ...tRare,
@@ -466,7 +467,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(14, "Brute-Force Attacks", {
-      description: "Detections from brute-force and credential-stuffing detectors in the selected window.",
+      description: securityKpiDescription(14),
       value: bruteN,
       unit: "T1110",
       ...tBrute,
@@ -480,7 +481,7 @@ function buildSecurityKpiCards(bundle) {
       ),
     }),
     card(15, "Privilege Escalation", {
-      description: "Detections in the selected window tagged with MITRE tactic privilege-escalation.",
+      description: securityKpiDescription(15),
       value: privN,
       unit: "T1548",
       ...tPriv,

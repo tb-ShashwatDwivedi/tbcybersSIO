@@ -1,3 +1,5 @@
+import { DRAWER_DESCRIPTIONS, VULN_KPI_DESCRIPTION } from '../data/kpiDescriptions';
+
 const HIDDEN_MODULES = new Set(["robotic_behavior", "sequence_analysis", "algo_generated_domain"]);
 
 /** Security KPI cards hidden from v2 dashboard grid */
@@ -591,7 +593,7 @@ export function mapVulnSummaryToKpi(data) {
   return {
     kpiKey: "all-scanner-vulns",
     title: "All Scanner Vulnerabilities",
-    description: "Vulnerabilities reported by all vulnerability-assessment scanners, split by severity.",
+    description: VULN_KPI_DESCRIPTION,
     value: total,
     unit: "vulnerabilities",
     change: 0,
@@ -612,18 +614,7 @@ export function mapVulnSummaryToKpi(data) {
 }
 const SEVERITY_WORD = { critical: "critical", high: "high", medium: "medium", low: "low" };
 
-const STATIC_DRAWER_INFO = {
-  user: "Risk profile for this user in the selected window: entity-risk score, detectors that fired, related alerts and source activity.",
-  host: "Risk profile for this host in the selected window: entity-risk score, detectors that fired, related alerts and source activity.",
-  ip: "Risk profile for this IP in the selected window: risk score, detectors that fired, related alerts and source activity.",
-  alert: "A single detection: why it fired, the entity involved and supporting evidence. Record your verdict here.",
-  baseline: "Normal behaviour learned for this entity; detections fire when activity deviates from it.",
-  "peer-group": "Entities grouped by similar behaviour. Members far from the group baseline are flagged as outliers.",
-  entities: "Entities with detections in the selected window, ranked by risk score.",
-  incidents: "Incidents in the selected window.",
-  "mitre-pick": "Detections in the selected window tagged with MITRE ATT&CK.",
-  "vuln-summary": "Vulnerabilities reported by all vulnerability-assessment scanners, split by severity.",
-};
+const STATIC_DRAWER_INFO = DRAWER_DESCRIPTIONS;
 
 /** Helper text for drawers not opened from a KPI card (those carry the card's own description). */
 export function drawerDescription(entry) {
@@ -639,14 +630,16 @@ export function drawerDescription(entry) {
     .map((s) => SEVERITY_WORD[String(s).toLowerCase()] || String(s).toLowerCase());
   let text = sevs.length
     ? `${sevs.join(" and ").replace(/^./, (c) => c.toUpperCase())} severity detections in the selected window`
-    : "Detections in the selected window";
-  if (f.mitre && f.mitreTechniques?.length) text += ` tagged with techniques in the "${f.mitre}" tactic`;
-  else if (f.mitreTechniques?.length) text += ` tagged with MITRE ATT&CK ${f.mitreTechniques.join(", ")}`;
-  else if (f.mitre) text += ` tagged with MITRE ATT&CK ${f.mitre}`;
-  if (f.module) text += ` from ${String(f.module).replace(/_/g, " ")}`;
-  if (f.entity) text += ` for ${f.entity}`;
-  if (f.detector) text += ` from ${f.detector} detectors`;
-  if (f.unreviewed) text += " that no analyst has reviewed yet";
+    : "All detections in the selected window";
+  if (f.mitre && f.mitreTechniques?.length) text += `, filtered to MITRE techniques in the "${f.mitre}" tactic`;
+  else if (f.mitreTechniques?.length) text += `, filtered to MITRE ATT&CK ${f.mitreTechniques.join(", ")}`;
+  else if (f.mitre) text += `, filtered to MITRE ATT&CK tactic ${f.mitre}`;
+  if (f.module) text += `, from the ${String(f.module).replace(/_/g, " ")} module`;
+  if (f.entity) text += `, involving ${f.entity}`;
+  if (f.detector) text += `, raised by ${f.detector} detectors`;
+  if (f.unreviewed) text += ", not yet reviewed by an analyst";
   const scoped = sevs.length || f.mitre || f.mitreTechniques?.length || f.module || f.entity || f.detector || f.unreviewed;
-  return scoped ? `${text}.` : "All detections in the selected window, newest first.";
+  return scoped
+    ? `${text}. Review each alert for entity context, severity, and evidence before escalating or closing.`
+    : "Complete list of detections in the selected window, newest first. Use filters and severity to prioritize triage, then open any row for full alert detail and entity risk context.";
 }

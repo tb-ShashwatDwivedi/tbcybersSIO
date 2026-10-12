@@ -134,11 +134,18 @@ async function clusterHealth() {
   return osRequest("GET", "/_cluster/health");
 }
 
-/** Doc count in the last 1s on v2 alerts index(es) only (`NG_SIEM_DETECTIONS_INDEX`). */
+/** OpenSearch index pattern for live EPS (`FEATURE_ALERTS_INDEX_PREFIX`, default `*alerts*`). */
+function alertsEpsIndexPattern() {
+  const v = process.env.FEATURE_ALERTS_INDEX_PREFIX;
+  if (v != null && String(v).trim()) return String(v).trim();
+  return '*alerts*';
+}
+
+/** Doc count in the last 1s on alerts index pattern, rounded to nearest integer. */
 async function alertsPerSecond() {
   const query = { range: { "@timestamp": { gte: "now-1s", lte: "now" } } };
-  const resp = await count(INDICES.detections, { query });
-  return Number(resp.count) || 0;
+  const resp = await count(alertsEpsIndexPattern(), { query });
+  return Math.round(Number(resp.count) || 0);
 }
 
 async function indexExists(name) {
@@ -298,6 +305,7 @@ module.exports = {
   ensureAdProvidersIndex,
   healthSnapshot,
   alertsPerSecond,
+  alertsEpsIndexPattern,
   hitsTotal,
   sourceHits,
 };

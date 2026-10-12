@@ -141,8 +141,6 @@ function AppRoutes({ version }) {
             <Route path="/cybersio/ai-soc/v3" element={<AiSocV3Dashboard />} />
             <Route path="/cybersio/ai-soc/rule-alerts" element={<RuleBasedAlertsPage />} />
             <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
-            <Route path="/cybersio/ai-soc" element={<AiSocV3Dashboard />} />
-
 
             {!aiSocOnlyMode && (
               <>

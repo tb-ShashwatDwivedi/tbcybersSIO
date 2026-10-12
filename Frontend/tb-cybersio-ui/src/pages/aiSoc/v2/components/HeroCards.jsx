@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { openSearchIndexingStreamUrl } from "../api";
 import { Sparkline } from "./Charts";
+import { HERO_KPI_DESCRIPTIONS } from "../../data/kpiDescriptions";
 
 const EPS_HISTORY_LEN = 60;
 
@@ -31,7 +32,7 @@ export function HeroCards({
   onRuleCritical,
   onModelAlerts,
   onRuleAlerts,
-  onHighAlerts,
+  onCriticalAlerts,
 }) {
   const { eps, epsHistory, epsStatus, peakEps, peakAt } = useOpenSearchEps();
   const epsDisplay =
@@ -56,6 +57,7 @@ export function HeroCards({
         history={epsHistory}
         live={epsStatus === "live"}
         error={epsStatus === "error"}
+        description={HERO_KPI_DESCRIPTIONS.eps}
       />
       <HeroCard
         label="Model-based Active Alert"
@@ -63,6 +65,7 @@ export function HeroCards({
         // trend={hero.activeAlertsTrend}
         // trendUp={trendUp}
         subtitle="AI detections in window"
+        description={HERO_KPI_DESCRIPTIONS.modelActiveAlerts}
         icon={<Brain className="w-5 h-5 text-sky-400" />}
         accent="sky"
         actionText="View model alerts"
@@ -72,6 +75,7 @@ export function HeroCards({
         label="Rule-based Active Alert"
         value={ruleValue}
         subtitle="SIEM rules · fired in window"
+        description={HERO_KPI_DESCRIPTIONS.ruleBasedAlerts}
         icon={<Shield className="w-5 h-5 text-violet-400" />}
         accent="violet"
         actionText="View security events"
@@ -81,21 +85,21 @@ export function HeroCards({
         label="Rule-based Critical Alert"
         value={ruleBasedLoading ? "…" : formatCompactCount(ruleCriticalCount)}
         subtitle="SIEM rules · level ≥ 12"
+        description={HERO_KPI_DESCRIPTIONS.ruleCriticalAlerts}
         icon={<AlertTriangle className="w-5 h-5 text-red-400" />}
         accent="red"
         actionText="View critical events"
         onClick={onRuleCritical}
       />
       <HeroCard
-        label="Model-based High Alerts"
-        value={formatCompactCount(hero.highAlerts ?? 0)}
-        // trend={hero.highAlertsTrend}
-        // trendUp={highTrendUp}
-        subtitle="High Severity Alerts"
+        label="Model-based Critical Alerts"
+        value={formatCompactCount(hero.criticalAlerts ?? 0)}
+        subtitle="Critical severity · AI detections"
+        description={HERO_KPI_DESCRIPTIONS.modelCriticalAlerts}
         icon={<AlertTriangle className="w-5 h-5 text-orange-400" />}
         accent="orange"
-        actionText="View high alerts"
-        onClick={onHighAlerts}
+        actionText="View critical alerts"
+        onClick={onCriticalAlerts}
       />
     </div>
   );
@@ -156,7 +160,7 @@ function useOpenSearchEps() {
   };
 }
 
-function EpsHeroCard({ eps, peakEps, peakAt, history, live, error }) {
+function EpsHeroCard({ eps, peakEps, peakAt, history, live, error, description }) {
   const spark =
     history.length >= 2
       ? history
@@ -164,7 +168,10 @@ function EpsHeroCard({ eps, peakEps, peakAt, history, live, error }) {
         ? [history[0], history[0]]
         : [0, 0];
   return (
-    <div className="relative text-left rounded-xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.08] to-transparent theme-bg-primary p-4 overflow-hidden">
+    <div
+      className="relative text-left rounded-xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.08] to-transparent theme-bg-primary p-4 overflow-hidden"
+      title={description || undefined}
+    >
       <div className="flex items-start justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.14em] theme-text-secondary uppercase">
           EPS
@@ -242,6 +249,7 @@ function HeroCard({
   label,
   value,
   subtitle,
+  description,
   trend,
   trendUp,
   icon,
@@ -256,6 +264,7 @@ function HeroCard({
     <Comp
       type={interactive ? "button" : undefined}
       onClick={interactive ? onClick : undefined}
+      title={description || undefined}
       className={`group relative text-left rounded-xl border ${a.border} bg-gradient-to-br ${a.wash} to-transparent theme-bg-primary p-4 overflow-hidden ${
         interactive
           ? "hover:theme-bg-tertiary transition-all duration-200 hover:scale-[1.01] cursor-pointer"

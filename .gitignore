@@ -32,6 +32,7 @@ Backend/tb-rbac-backend/logs/error.log
 # ai-soc local verification / seed scripts (parity / KPI checks — not for commit)
 /Backend/ai-soc/scripts/verify-dashboard-parity.js
 /Backend/ai-soc/scripts/seed-dashboard-test-data.js
+/Backend/ai-soc/scripts/seed-dashboard-kpi-data.js
 /Backend/ai-soc/scripts/verify_*.js
 /Backend/ai-soc/scripts/verify_*.sh
 /Backend/ai-soc/scripts/verify_*.mjs

@@ -1,6 +1,5 @@
 const aisoc3Service = require('../Service/aisoc3');
 const { getAlertInvestigation } = require('../Service/aisoc3/alertInvestigation');
-const { submitAlertReview } = require('../Service/aisoc3/submitAlertReview');
 const { windowFromQuery, datesFromQuery } = require('../Service/aisoc3/window');
 
 const aisoc3Controller = {}
@@ -46,17 +45,17 @@ aisoc3Controller.getModelBasedActiveAlert = async (req, res) => {
         const {
             detector_name,
             severity,
-            entity_type,
-            entity_value,
             page = '0',
             limit = '50',
             searchQuery = ''
         } = req.query;
-    
+        const entity_type = req.query.entity_type || req.query.entityType || '';
+        const entity_value = req.query.entity_value || req.query.entity || '';
+
         try {
             const currentPage = Math.max(0, parseInt(page, 10) || 0);
             const pageLimit = Math.max(1, parseInt(limit, 10) || 50);
-    
+
             const result =
                 await aisoc3Service.getModelBasedActiveAlertDrilldown({
                     date_from,
@@ -69,7 +68,7 @@ aisoc3Controller.getModelBasedActiveAlert = async (req, res) => {
                     limit: pageLimit,
                     searchQuery
                 });
-    
+
             return res.status(200).json({
                 success: true,
                 message: 'Model based active alert drilldown fetched successfully',
@@ -77,10 +76,11 @@ aisoc3Controller.getModelBasedActiveAlert = async (req, res) => {
                 pagination: result.pagination
             });
         } catch (error) {
-            console.error('Model based active alert drilldown error:', error);
-    
-            return res.status(500).json({
+            console.error('Model based active alert drilldown error:', error.message);
+
+            return res.status(error.statusCode || 500).json({
                 success: false,
+                message: error.message,
                 error: error.message
             });
         }
@@ -93,27 +93,6 @@ aisoc3Controller.getAlertInvestigation = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: 'Alert loaded',
-            data,
-            errors: null
-        });
-    } catch (error) {
-        const code = error.statusCode || 500;
-        return res.status(code).json({
-            success: false,
-            message: error.message,
-            data: null,
-            errors: [error.message]
-        });
-    }
-};
-
-aisoc3Controller.submitAlertReview = async (req, res) => {
-    try {
-        const body = req.body || {};
-        const data = await submitAlertReview(req.params.id, body);
-        return res.status(200).json({
-            success: true,
-            message: 'Review saved',
             data,
             errors: null
         });
