@@ -74,8 +74,8 @@ function techniqueOnlyShould(m) {
 }
 
 /**
- * Tactic bar drill: tactic slug + technique IDs from dashboard rollup → AND (same doc must match both).
- * Technique drill: exact technique id(s) only (parity with KPI row counts).
+ * Tactic bar drill: match doc `evidence.mitre_tactic` (same as dashboard by_tactic agg).
+ * Technique drill: exact technique id(s) when no tactic slug.
  */
 function buildMitreMustClause(mitre, techniqueIds = []) {
   const m = String(mitre || "").trim();
@@ -84,23 +84,12 @@ function buildMitreMustClause(mitre, techniqueIds = []) {
     .filter(Boolean);
   if (!m && !ids.length) return null;
 
-  if (ids.length && m && isTacticSlug(m)) {
-    return {
-      bool: {
-        must: [
-          { bool: { should: tacticShouldClauses(m), minimum_should_match: 1 } },
-          { bool: { should: techniqueShouldClauses(ids), minimum_should_match: 1 } },
-        ],
-      },
-    };
+  if (m && isTacticSlug(m)) {
+    return { bool: { should: tacticShouldClauses(m), minimum_should_match: 1 } };
   }
 
   if (ids.length && !m) {
     return { bool: { should: techniqueShouldClauses(ids), minimum_should_match: 1 } };
-  }
-
-  if (m && isTacticSlug(m) && !ids.length) {
-    return { bool: { should: tacticShouldClauses(m), minimum_should_match: 1 } };
   }
 
   if (m) {

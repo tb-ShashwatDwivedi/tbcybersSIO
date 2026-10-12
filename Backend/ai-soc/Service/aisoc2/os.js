@@ -134,14 +134,18 @@ async function clusterHealth() {
   return osRequest("GET", "/_cluster/health");
 }
 
-/** Sum `indices.indexing.index_total` across all nodes (cluster-wide docs indexed counter). */
-async function nodesIndexingIndexTotal() {
-  const stats = await osRequest("GET", "/_nodes/stats/indices");
-  let sum = 0;
-  for (const node of Object.values(stats.nodes || {})) {
-    sum += Number(node.indices?.indexing?.index_total) || 0;
-  }
-  return sum;
+/** OpenSearch index pattern for live EPS (`FEATURE_ALERTS_INDEX_PREFIX`, default `*alerts*`). */
+function alertsEpsIndexPattern() {
+  const v = process.env.FEATURE_ALERTS_INDEX_PREFIX;
+  if (v != null && String(v).trim()) return String(v).trim();
+  return '*alerts*';
+}
+
+/** Doc count in the last 1s on alerts index pattern, rounded to nearest integer. */
+async function alertsPerSecond() {
+  const query = { range: { "@timestamp": { gte: "now-1s", lte: "now" } } };
+  const resp = await count(alertsEpsIndexPattern(), { query });
+  return Math.round(Number(resp.count) || 0);
 }
 
 async function indexExists(name) {
@@ -281,8 +285,8 @@ function hitsTotal(resp) {
 
 function sourceHits(resp) {
   return (resp?.hits?.hits || []).map((h) => ({
-    id: h._id,
     ...(h._source || {}),
+    id: h._id,
   }));
 }
 
@@ -300,7 +304,8 @@ module.exports = {
   ensureTiFeedsIndex,
   ensureAdProvidersIndex,
   healthSnapshot,
-  nodesIndexingIndexTotal,
+  alertsPerSecond,
+  alertsEpsIndexPattern,
   hitsTotal,
   sourceHits,
 };

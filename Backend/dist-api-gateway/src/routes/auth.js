@@ -16,6 +16,7 @@ const {
 } = require('../ldap/config');
 const mfaRoutes = require('../modules/mfa/mfa.routes');
 const mfaController = require('../modules/mfa/mfa.controller');
+const { expressPasswordComplexity } = require('../utils/passwordPolicy');
 
 mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 
@@ -141,7 +142,7 @@ router.get('/users/by-username/:username',
 router.put('/users/by-username/:username',
   [
     param('username').notEmpty().withMessage('Username is required'),
-    body('password').notEmpty().isLength({ min: 8 }).withMessage('Password must be at least 8 characters')
+    expressPasswordComplexity('password'),
   ],
   validateRequest,
   asyncHandler(async (req, res) => {
@@ -453,7 +454,7 @@ router.post('/register',
       .matches(/^\S+$/)
       .withMessage('Username must not contain spaces'),
     body('email').isEmail().withMessage('Valid email is required'),
-    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+    expressPasswordComplexity('password'),
     body('user_contact').optional().isString().withMessage('User contact must be a string'),
     body('first_name').notEmpty().withMessage('First name is required'),
     body('last_name').notEmpty().withMessage('Last name is required'),
@@ -720,7 +721,7 @@ router.post('/refresh-token',
 router.post('/change-password',
   [
     body('oldPassword').notEmpty().withMessage('Old password is required'),
-    body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters')
+    expressPasswordComplexity('newPassword'),
   ],
   asyncHandler(async (req, res) => {
     const { oldPassword, newPassword } = req.body;
@@ -783,7 +784,7 @@ router.put('/:userId',
       .matches(/^\S+$/)
       .withMessage('Username must not contain spaces'),
     body('email').optional().isEmail().withMessage('Valid email is required'),
-    body('password').optional().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+    expressPasswordComplexity('password', { optional: true }),
     body('roles').optional().isArray().withMessage('Roles must be an array'),
     body('user_active_status').optional().isBoolean().withMessage('User active status must be a boolean'),
     body('user_contact').optional().isString().withMessage('User contact must be a string'),

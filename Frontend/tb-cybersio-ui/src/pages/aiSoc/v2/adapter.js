@@ -1,3 +1,5 @@
+import { DRAWER_DESCRIPTIONS, VULN_KPI_DESCRIPTION } from '../data/kpiDescriptions';
+
 const HIDDEN_MODULES = new Set(["robotic_behavior", "sequence_analysis", "algo_generated_domain"]);
 
 /** Security KPI cards hidden from v2 dashboard grid */
@@ -48,8 +50,8 @@ function mapStatus(s) {
 }
 function sev(s) {
   const x = s.toLowerCase();
-  if (x === "critical" || x === "high" || x === "medium" || x === "low") return x;
-  if (x === "informational" || x === "info") return "low";
+  if (x === "critical" || x === "high" || x === "medium" || x === "low" || x === "informational") return x;
+  if (x === "info") return "informational";
   return "medium";
 }
 function widgetVisual(widget) {
@@ -81,9 +83,23 @@ function alertDailyFromHeatmap(heat) {
   return (heat || []).map((row) => (row || []).reduce((s, n) => s + (n || 0), 0));
 }
 
-function formatTrendLabel(range, ms) {
+function windowSpanMs(data) {
+  const from = Date.parse(data?.date_from || data?.from);
+  const to = Date.parse(data?.date_to || data?.to);
+  if (Number.isFinite(from) && Number.isFinite(to) && to >= from) return to - from;
+  return null;
+}
+
+function isMultiDayWindow(data) {
+  const span = windowSpanMs(data);
+  if (span != null) return span > 36 * 3600000;
+  const range = data?.range || "24h";
+  return range === "7d" || range === "30d";
+}
+
+function formatTrendLabel(range, ms, multiDay) {
   const d = new Date(ms);
-  if (range === "7d" || range === "30d") {
+  if (multiDay || range === "7d" || range === "30d") {
     return d.toLocaleDateString("en-IN", {
       day: "2-digit",
       month: "short",
@@ -98,17 +114,14 @@ function formatTrendLabel(range, ms) {
   });
 }
 
-function stepMsForRange(range) {
-  return range === "7d" || range === "30d" ? 86400000 : 3600000;
-}
-
 /** Prefer dated timeline buckets; fall back to heatmap (hourly 24h / daily rows). */
 function buildAlertTrend(data) {
   const range = data.range || "24h";
+  const multiDay = isMultiDayWindow(data);
   const chart = data.panels?.threatTrend?.eventsChart;
   if (Array.isArray(chart) && chart.length >= 2) {
     const alertTrendData = chart.map((p) => Number(p.count) || 0);
-    const alertTrendLabels = chart.map((p) => formatTrendLabel(range, p.t));
+    const alertTrendLabels = chart.map((p) => formatTrendLabel(range, p.t, multiDay));
     return {
       alertTrendData,
       alertTrendLabels,
@@ -119,15 +132,16 @@ function buildAlertTrend(data) {
   let alertTrendData;
   if (Array.isArray(events) && events.length >= 2) {
     alertTrendData = events.map((n) => Number(n) || 0);
-  } else if (range === "7d" || range === "30d") {
+  } else if (multiDay) {
     alertTrendData = alertDailyFromHeatmap(data.panels?.alertHeatmap);
   } else {
     alertTrendData = alertHourlyFromHeatmap(data.panels?.alertHeatmap);
   }
-  const step = stepMsForRange(range);
-  const end = Date.now();
+  const step = multiDay ? 86400000 : 3600000;
+  const parsedEnd = Date.parse(data.date_to || data.to);
+  const end = Number.isFinite(parsedEnd) ? parsedEnd : Date.now();
   const alertTrendLabels = alertTrendData.map((_, i) =>
-    formatTrendLabel(range, end - (alertTrendData.length - 1 - i) * step)
+    formatTrendLabel(range, end - (alertTrendData.length - 1 - i) * step, multiDay)
   );
   return {
     alertTrendData,
@@ -156,7 +170,26 @@ export function isHiddenAlertModule(module, detector) {
   return isHiddenModule(module, undefined, detector);
 }
 export const recentAlertWindowMinutes = 15;
-export function recentStripFromWindow(alerts, limit = 6) {
+export const recentAlertDisplayLimit = 20;
+
+/** Drop noisy robotic / sequence / DGA detectors from the recent strip. */
+export function filterVisibleRecentAlerts(alerts) {
+  return (alerts || []).filter(
+    (a) => !isHiddenAlertModule(a.module, a.detector || a.detector_name),
+  );
+}
+
+export function filterAlertsByRecentMinutes(alerts, minutes = recentAlertWindowMinutes) {
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m <= 0) return alerts || [];
+  const cutoff = Date.now() - m * 60 * 1000;
+  return (alerts || []).filter((a) => {
+    const t = new Date(a.timestamp).getTime();
+    return Number.isFinite(t) && t >= cutoff;
+  });
+}
+
+export function recentStripFromWindow(alerts, limit = recentAlertDisplayLimit) {
   const byId = new Map();
   for (const a of alerts) byId.set(a.id, a);
   return [...byId.values()]
@@ -182,7 +215,12 @@ export function mapAlert(a) {
     mitreTactic: mitre[1],
     howItFired: a.howFired?.lines?.join(" ") || a.summary || "",
     evidence: a.howFired?.lines?.slice(0, 4) || [a.summary?.slice(0, 60) || "Detection"],
-    confidence: a.confidence_score >= 0.75 ? "High" : a.confidence_score >= 0.5 ? "Medium" : "Low",
+    confidence:
+      Number(a.confidence_score) >= 75
+        ? "High"
+        : Number(a.confidence_score) >= 50
+          ? "Medium"
+          : "Low",
     eventCount: 1,
     module: a.module
   };
@@ -233,7 +271,7 @@ export function mapIps(data) {
   return (data.panels.topRiskyIps || []).map((ip, i) => ({
     id: `ip${i}`,
     ip: ip.ip,
-    score: Math.round(ip.score),
+    score: Math.round((Number(ip.score) || 0) * 100) / 100,
     country: "—",
     attackType: ip.why || (ip.modules || []).join(", ") || "—"
   }));
@@ -279,35 +317,63 @@ export function severityDistribution(alerts) {
     critical: 0,
     high: 0,
     medium: 0,
-    low: 0
+    low: 0,
+    informational: 0,
   };
-  for (const a of alerts) out[sev(a.severity)] += 1;
+  for (const a of alerts) {
+    const raw = String(a.severity || "").toLowerCase();
+    if (raw === "informational" || raw === "info") out.informational += 1;
+    else out[sev(a.severity)] += 1;
+  }
   return out;
 }
+function mapUnusualActivityRow(row) {
+  return {
+    time: fmtTime(row.time),
+    type: "behavior",
+    description: row.event || row.title || row.detector_name,
+    severity: sev(row.severity),
+    alertId: row.id,
+  };
+}
+
+/** Append alert-API rows onto the panel list, skipping ids already shown. */
+export function mergeUnusualRows(existing, items) {
+  const ids = new Set((existing || []).map((r) => r.alertId).filter(Boolean));
+  const add = [];
+  for (const raw of items || []) {
+    const row = mapUnusualActivityRow({
+      id: raw.id,
+      time: raw.time,
+      event: raw.title || raw.detector_name || raw.summary,
+      severity: raw.severity || "medium",
+    });
+    if (!row.alertId || ids.has(row.alertId)) continue;
+    ids.add(row.alertId);
+    add.push(row);
+  }
+  return (existing || []).concat(add);
+}
+
+/** Same scope as KPI card 11: behavior_analysis · user · high/critical (not incident timeline). */
 export function unusualTimeline(data, alerts) {
-  const fromAlerts = alerts
+  const panelRows = (data.panels?.unusualUserActivities || []).map(mapUnusualActivityRow);
+  if (panelRows.length) return panelRows;
+  return alerts
     .filter(
       (a) =>
-        /behavior/i.test(a.module || "") &&
+        a.module === "behavior_analysis" &&
         String(a.entity_type || "").toLowerCase() === "user" &&
-        /high|critical/i.test(String(a.severity || ""))
+        (a.severity === "high" || a.severity === "critical")
     )
     .slice(0, 8)
     .map((a) => ({
-    time: fmtTime(a.time),
-    type: /peer/i.test(a.module) ? "peer" : "behavior",
-    description: a.title || a.summary?.slice(0, 80) || a.detector_name,
-    severity: sev(a.severity),
-    alertId: a.id
-  }));
-  if (fromAlerts.length) return fromAlerts;
-  return data.panels.timeline.slice(0, 8).map(ev => ({
-    time: fmtTime(ev.time),
-    type: ev.module?.includes("peer") ? "peer" : ev.module?.includes("rarity") ? "rarity" : "behavior",
-    description: ev.event,
-    severity: sev(ev.severity),
-    alertId: ev.id
-  }));
+      time: fmtTime(a.time),
+      type: "behavior",
+      description: a.title || a.summary?.slice(0, 80) || a.detector_name,
+      severity: sev(a.severity),
+      alertId: a.id,
+    }));
 }
 function detectorSamples(alerts, match, limit = 5) {
   return alerts.filter(a => match.test(a.detector_name || "") || match.test(a.module || "")).slice(0, limit).map(a => ({
@@ -319,19 +385,28 @@ function detectorSamples(alerts, match, limit = 5) {
     time: fmtTime(a.time)
   }));
 }
-export function buildAiSummary(data, alerts) {
-  const highConf = alerts.filter(a => a.confidence_score >= 0.75).length;
-  const accuracy = alerts.length ? Math.round(highConf / alerts.length * 1000) / 10 : 0;
+export function buildAiSummary(data, _alerts) {
+  const total =
+    data.header?.totalAlerts ?? data.panels?.threatTrend?.totalEvents ?? data.header?.openAlerts ?? 0;
+  const highConf = data.header?.highConfidenceAlerts ?? 0;
+  const accuracy =
+    data.header?.highConfidenceRate ??
+    (total ? Math.round((highConf / total) * 1000) / 10 : 0);
+  const sev = data.panels?.severityBreakdown || {};
+  const highSevShare =
+    total > 0 ? Math.round(((Number(sev.high) || 0) / total) * 1000) / 10 : 0;
   const topMitre = data.panels?.mitre?.[0];
   const topModule = [...(data.kpis || [])].sort((a, b) => b.value - a.value).find(k => k.widget === "percentage" || k.widget === "counter");
   const parts = [];
-  if (data.header.openAlerts) parts.push(`${data.header.openAlerts} open alerts in window`);
+  if (total) parts.push(`${total} detections in window`);
   if (topMitre) parts.push(`top MITRE ${topMitre.id} (${topMitre.count} hits)`);
   if (topModule) parts.push(`elevated ${topModule.name.toLowerCase()} (${topModule.value}${topModule.unit})`);
   const takeaway = parts.length ? `${parts.join(". ")}. Review highest-severity detections first.` : "No significant detections in the selected window.";
   return {
     accuracy,
-    accuracyLabel: accuracy >= 80 ? "High Quality" : accuracy >= 50 ? "Moderate" : "Low Signal",
+    highSevShare,
+    accuracyLabel:
+      accuracy >= 60 ? "High Quality" : accuracy >= 25 ? "Moderate" : "Low Signal",
     triageSec: data.header.ingestLagSec ?? null,
     takeaway
   };
@@ -350,14 +425,14 @@ export function heroStats(data, _alerts) {
     h.criticalAlerts ??
     data.panels?.threatTrend?.criticalAlerts ??
     0;
-  const openAlerts = h.openAlerts ?? 0;
+  const totalAlerts = h.totalAlerts ?? h.openAlerts ?? 0;
   return {
     threatLevel: labels[levelIdx]?.toUpperCase() || "LOW",
     threatScore: `${h.threatLevel} / ${labels.length - 1}`,
     threatSubtitle: labels[levelIdx] || "Live NG SIEM posture",
-    activeAlerts: openAlerts,
+    activeAlerts: totalAlerts,
     // Zero count ⇒ no trend badge (same rule as KPI cards)
-    activeAlertsTrend: openAlerts === 0 ? null : formatTrendPct(h.alertsTrendPercent),
+    activeAlertsTrend: totalAlerts === 0 ? null : formatTrendPct(h.alertsTrendPercent),
     criticalAlerts: crit,
     criticalAlertsTrend: crit === 0 ? null : formatTrendPct(h.criticalAlertsTrendPercent),
   };
@@ -457,7 +532,15 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
     riskyIPs: mapIps(data),
     mitreTechniques: mapMitre(data),
     mitreTactics: mapMitreTactics(data),
-    severityDistribution: sevOs ? { critical: sevOs.critical, high: sevOs.high, medium: sevOs.medium, low: sevOs.low } : severityDistribution(alerts),
+    severityDistribution: sevOs
+      ? {
+          critical: sevOs.critical,
+          high: sevOs.high,
+          medium: sevOs.medium,
+          low: sevOs.low,
+          informational: sevOs.informational ?? 0,
+        }
+      : severityDistribution(alerts),
     alertTrendData,
     alertTrendLabels,
     alertTrendMax,
@@ -465,9 +548,11 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
     openIncidents: data.header.activeIncidents || 0,
     closedIncidents: data.header.closedIncidents ?? 0,
     unusualActivityTimeline: unusualTimeline(data, liveList),
+    unusualUserActivityTotal: data.panels?.unusualUserActivityTotal ?? null,
     rareEventTimeline,
     peerGroups: mapPeerGroups(peerGroups),
-    totalAlerts: data.header.openAlerts,
+    totalAlerts:
+      data.panels?.threatTrend?.totalEvents ?? data.header?.totalAlerts ?? data.header?.openAlerts ?? 0,
     outlierRate: pgMembers > 0 ? Math.round(pgOutliers / pgMembers * 1000) / 10 : 0,
     highRiskOutliers: pgOutliers,
     bruteForceSamples: (data.panels.bruteForceDetections || []).map((d) => ({
@@ -478,7 +563,16 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
       meta: d.detector_name || "behavior_login_failure_ratio",
       time: fmtTime(d.time),
     })),
-    privilegeSamples: detectorSamples(liveList, /privilege/i),
+    privilegeSamples: (data.panels.privilegeEscalationDetections || []).length
+      ? (data.panels.privilegeEscalationDetections || []).map((d) => ({
+          id: d.id,
+          entity: d.entity_value,
+          severity: sev(d.severity),
+          detail: d.event || d.detector_name,
+          meta: d.detector_name || "privilege-escalation",
+          time: fmtTime(d.time),
+        }))
+      : detectorSamples(liveList, /privilege/i),
     rangeLabel: data.range
   };
 }
@@ -499,6 +593,7 @@ export function mapVulnSummaryToKpi(data) {
   return {
     kpiKey: "all-scanner-vulns",
     title: "All Scanner Vulnerabilities",
+    description: VULN_KPI_DESCRIPTION,
     value: total,
     unit: "vulnerabilities",
     change: 0,
@@ -516,4 +611,35 @@ export function mapVulnSummaryToKpi(data) {
       scanners,
     },
   };
+}
+const SEVERITY_WORD = { critical: "critical", high: "high", medium: "medium", low: "low" };
+
+const STATIC_DRAWER_INFO = DRAWER_DESCRIPTIONS;
+
+/** Helper text for drawers not opened from a KPI card (those carry the card's own description). */
+export function drawerDescription(entry) {
+  if (!entry) return "";
+  if (entry.type === "review") {
+    if (entry.reviewAlert?.id) return STATIC_DRAWER_INFO.alert;
+    return STATIC_DRAWER_INFO[entry.reviewEntityType] || "";
+  }
+  if (entry.type !== "time-slice") return STATIC_DRAWER_INFO[entry.type] || "";
+
+  const f = entry.timeSliceFilter || {};
+  const sevs = (f.severities?.length ? f.severities : f.severity ? [f.severity] : [])
+    .map((s) => SEVERITY_WORD[String(s).toLowerCase()] || String(s).toLowerCase());
+  let text = sevs.length
+    ? `${sevs.join(" and ").replace(/^./, (c) => c.toUpperCase())} severity detections in the selected window`
+    : "All detections in the selected window";
+  if (f.mitre && f.mitreTechniques?.length) text += `, filtered to MITRE techniques in the "${f.mitre}" tactic`;
+  else if (f.mitreTechniques?.length) text += `, filtered to MITRE ATT&CK ${f.mitreTechniques.join(", ")}`;
+  else if (f.mitre) text += `, filtered to MITRE ATT&CK tactic ${f.mitre}`;
+  if (f.module) text += `, from the ${String(f.module).replace(/_/g, " ")} module`;
+  if (f.entity) text += `, involving ${f.entity}`;
+  if (f.detector) text += `, raised by ${f.detector} detectors`;
+  if (f.unreviewed) text += ", not yet reviewed by an analyst";
+  const scoped = sevs.length || f.mitre || f.mitreTechniques?.length || f.module || f.entity || f.detector || f.unreviewed;
+  return scoped
+    ? `${text}. Review each alert for entity context, severity, and evidence before escalating or closing.`
+    : "Complete list of detections in the selected window, newest first. Use filters and severity to prioritize triage, then open any row for full alert detail and entity risk context.";
 }

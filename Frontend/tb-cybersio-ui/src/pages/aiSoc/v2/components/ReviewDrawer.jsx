@@ -4,20 +4,10 @@ import {
   Target,
   Crosshair,
   Link2,
-  Gavel,
-  BellOff,
-  Check,
 } from "lucide-react";
 import { SeverityBadge, StatusBadge, formatIST, DrawerTitleBar } from "./ui";
 import { api } from "../api";
 import { mapAlert } from "../adapter";
-const VERDICTS = [
-  { id: "tp", label: "True Positive" },
-  { id: "fp", label: "False Positive" },
-  { id: "benign", label: "Benign" },
-  { id: "expected", label: "Expected" },
-  { id: "suspicious", label: "Suspicious" },
-];
 function basename(path) {
   const s = path.replace(/\\\\/g, "\\");
   const parts = s.split(/[/\\]/);
@@ -56,6 +46,13 @@ function formatRiskLevelLabel(level) {
   if (!s) return null;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+function alertTitleFromDetail(detail, det) {
+  const raw = detail.summary || det.reason || det.detector_name || "Security alert";
+  const s = String(raw).trim();
+  const end = s.search(/\.\s+/);
+  return end >= 0 ? s.slice(0, end).trim() : s;
+}
+
 function alertFromDetail(detail) {
   if (!detail) return null;
   const det = detail.detection || {};
@@ -65,9 +62,7 @@ function alertFromDetail(detail) {
   return {
     id,
     severity: ["critical", "high", "medium", "low"].includes(sev) ? sev : "medium",
-    title: (detail.summary || det.reason || det.detector_name || "Security alert")
-      .split(".")[0]
-      .trim(),
+    title: alertTitleFromDetail(detail, det),
     status: detail.analyst_verdict || det.reviewed ? "closed" : "active",
     entity: det.entity_value,
     entityType: det.entity_type,
@@ -85,6 +80,11 @@ function entityLabel(type) {
   if (type === "source_ip" || type === "ip") return "Source IP";
   return "Entity";
 }
+function showDetailValue(value) {
+  const n = Number(value);
+  return !(Number.isFinite(n) && n === 0);
+}
+
 function uniqueEvidence(items) {
   const seen = new Set();
   return items.filter((item) => {
@@ -104,14 +104,8 @@ export function ReviewDrawer({
   mitreFilter,
   entity,
   entityType,
-  onVerdictSaved,
   onRelatedAlertClick,
 }) {
-  const [verdict, setVerdict] = useState(null);
-  const [analystNote, setAnalystNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saveOk, setSaveOk] = useState(null);
-  const [saveError, setSaveError] = useState(null);
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -120,11 +114,6 @@ export function ReviewDrawer({
   const [selectedId, setSelectedId] = useState(null);
   const activeId = selectedId || alert?.id;
   useEffect(() => {
-    setVerdict(null);
-    setAnalystNote("");
-    setSaving(false);
-    setSaveOk(null);
-    setSaveError(null);
     setDetail(null);
     setError(null);
     setFilteredAlerts([]);
@@ -134,10 +123,12 @@ export function ReviewDrawer({
     if (mitreFilter) {
       setLoading(true);
       api
-        .alertsFiltered(range, {
-        mitre: mitreFilter,
-          limit: 80,
+        .alertsPage(range, {
+          mitre: mitreFilter,
+          page: 1,
+          limit: 100,
         })
+        .then(({ items }) => items)
         .then((rows) => {
         const mapped = rows.map(mapAlert);
         setFilteredAlerts(mapped);
@@ -154,10 +145,12 @@ export function ReviewDrawer({
     if (!alert?.id && entity && !isMitreId(entity)) {
       setLoading(true);
       api
-        .alertsFiltered(range, {
-        entity,
-          limit: 80,
+        .alertsPage(range, {
+          entity,
+          page: 1,
+          limit: 100,
         })
+        .then(({ items }) => items)
         .then((rows) => {
         const mapped = rows.map(mapAlert);
         setFilteredAlerts(mapped);
@@ -191,34 +184,45 @@ export function ReviewDrawer({
       .finally(() => setLoading(false));
   }, [open, range, activeId]);
 
+  const detailId = detail?.id || detail?.detection?.id;
+  const relatedMitreParent = detail?.howFired?.mitre?.split("·")[0]?.trim()?.split(".")[0];
+  const relatedEntity = detail?.detection?.entity_value;
+
   useEffect(() => {
-    if (!open || !detail) {
+    if (!open || !detailId) {
       setRelatedAlerts([]);
       return;
     }
-    const det = detail.detection || {};
-    const currentId = detail.id || det.id;
-    const technique = detail.howFired?.mitre?.split("·")[0]?.trim();
     const query = mitreFilter
-      ? { mitre: mitreFilter, limit: 20 }
-      : technique
-        ? { mitreTechniques: [technique.split(".")[0]], limit: 20 }
-        : det.entity_value
-          ? { entity: det.entity_value, limit: 20 }
+      ? { mitre: mitreFilter, page: 1, limit: 8 }
+      : relatedMitreParent
+        ? { mitreTechniques: [relatedMitreParent], page: 1, limit: 8 }
+        : relatedEntity
+          ? { entity: relatedEntity, page: 1, limit: 8 }
           : null;
     if (!query) {
       setRelatedAlerts([]);
       return;
     }
+    let cancelled = false;
     api
-      .alertsFiltered(range, query)
-      .then((rows) => {
+      .alertsPage(range, query)
+      .then(({ items }) => {
+        if (cancelled) return;
         setRelatedAlerts(
-          rows.map(mapAlert).filter((a) => a.id !== currentId).slice(0, 4),
+          (items || [])
+            .map(mapAlert)
+            .filter((a) => a.id !== detailId)
+            .slice(0, 4),
         );
       })
-      .catch(() => setRelatedAlerts([]));
-  }, [open, detail, mitreFilter, range]);
+      .catch(() => {
+        if (!cancelled) setRelatedAlerts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, range, mitreFilter, detailId, relatedMitreParent, relatedEntity]);
 
   const displayAlert = useMemo(() => alertFromDetail(detail), [detail]);
   if (!open) return null;
@@ -270,33 +274,6 @@ export function ReviewDrawer({
     det.confidence_score != null
       ? Math.round(Number(det.confidence_score))
       : null;
-  const handleSave = async () => {
-    const id = activeId || displayAlert?.id;
-    if (!verdict || !id) return;
-    setSaving(true);
-    setSaveError(null);
-    setSaveOk(null);
-    const suppress = ["fp", "benign", "expected"].includes(verdict);
-    try {
-      const res = await api.submitReview(id, {
-        verdict,
-        note: analystNote,
-        suppress,
-        incident_id: detail?.incidentId || undefined,
-      });
-      setSaveOk(
-        res?.dampensRisk
-          ? "Saved. Next risk cycle will dampen this entity+detector."
-          : "Saved. Verdict stored for learning / validated KPIs.",
-      );
-      onVerdictSaved?.();
-      setTimeout(() => onClose(), 1200);
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Save failed");
-    } finally {
-      setSaving(false);
-    }
-  };
   return (
     <>
       <div
@@ -340,7 +317,7 @@ export function ReviewDrawer({
                       onClick={() => setSelectedId(a.id)}
                       className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors ${selectedId === a.id ? "bg-sky-500/15 border border-sky-500/30 text-sky-200" : "v2-fill-subtle hover:theme-bg-tertiary theme-text-secondary"}`}
                     >
-                      <span className="font-medium truncate block">
+                      <span className="font-medium truncate block" title={a.title || undefined}>
                         {a.title}
                       </span>
                       <span className="text-[10px] theme-text-secondary">
@@ -388,21 +365,23 @@ export function ReviewDrawer({
                     </span>
                   </div>
                 )}
-                <div>
-                  <span className="theme-text-secondary">Risk Score: </span>
-                  <span
-                    className={`font-bold ${score != null && score > 80 ? "text-red-400" : score != null && score > 60 ? "text-orange-400" : "theme-text-secondary"}`}
-                  >
-                    {score ?? "—"}
-                  </span>
-                </div>
+                {showDetailValue(score) && (
+                  <div>
+                    <span className="theme-text-secondary">Risk Score: </span>
+                    <span
+                      className={`font-bold ${score != null && score > 80 ? "text-red-400" : score != null && score > 60 ? "text-orange-400" : "theme-text-secondary"}`}
+                    >
+                      {score ?? "—"}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <span className="theme-text-secondary">Risk Level: </span>
                   <span className="theme-text-primary">
                     {riskLevelLabel || "—"}
                   </span>
                 </div>
-                {detectionScore != null &&
+                {/* {detectionScore != null &&
                   score != null &&
                   Math.abs(detectionScore - score) >= 1 && (
                     <div className="col-span-2">
@@ -413,7 +392,7 @@ export function ReviewDrawer({
                         {detectionScore}
                       </span>
                     </div>
-                  )}
+                  )} */}
                 {entityTypeRaw !== "user" && user !== "—" && (
                   <div>
                     <span className="theme-text-secondary">User: </span>
@@ -538,7 +517,7 @@ export function ReviewDrawer({
                           <span className="text-[10px] theme-text-secondary tabular-nums shrink-0">
                             {formatIST(a.timestamp)}
                           </span>
-                          <span className="text-xs theme-text-primary truncate">
+                          <span className="text-xs theme-text-primary truncate" title={a.title || undefined}>
                             {a.title}
                           </span>
                         </div>
@@ -559,102 +538,56 @@ export function ReviewDrawer({
                       {String(det.severity || displayAlert.severity)}
                     </span>
                   </div>
-                  <div>
-                    <span className="theme-text-secondary">Risk Score: </span>
-                    <span className="theme-text-primary">{score ?? "—"}</span>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="theme-text-secondary">Entity: </span>
-                    <span className="theme-text-primary break-all">
-                      {snapshotEntity}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">Event Count: </span>
-                    <span className="theme-text-primary tabular-nums">
-                      {eventCount}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">Confidence: </span>
-                    <span className="theme-text-primary">
-                      {confidencePct != null ? `${confidencePct}%` : "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">MITRE Tactic: </span>
-                    <span className="theme-text-primary capitalize">
-                      {mitre.tactic}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="theme-text-secondary">MITRE Technique:</span>
-                    <span className="text-sky-400 font-mono">
-                      {mitre.technique}
-                    </span>
-                  </div>
+                  {showDetailValue(score) && (
+                    <div>
+                      <span className="theme-text-secondary">Risk Score: </span>
+                      <span className="theme-text-primary">{score ?? "—"}</span>
+                    </div>
+                  )}
+                  {snapshotEntity !== "—" && (
+                    <div className="col-span-2">
+                      <span className="theme-text-secondary">Entity: </span>
+                      <span className="theme-text-primary break-all">
+                        {snapshotEntity}
+                      </span>
+                    </div>
+                  )}
+                  {showDetailValue(eventCount) && (
+                    <div>
+                      <span className="theme-text-secondary">Event Count: </span>
+                      <span className="theme-text-primary tabular-nums">
+                        {eventCount}
+                      </span>
+                    </div>
+                  )}
+                  {confidencePct != null && showDetailValue(confidencePct) && (
+                    <div>
+                      <span className="theme-text-secondary">Confidence: </span>
+                      <span className="theme-text-primary">
+                        {confidencePct}%
+                      </span>
+                    </div>
+                  )}
+                  {mitre.tactic !== "—" && (
+                    <div>
+                      <span className="theme-text-secondary">MITRE Tactic: </span>
+                      <span className="theme-text-primary capitalize">
+                        {mitre.tactic}
+                      </span>
+                    </div>
+                  )}
+                  {mitre.technique !== "—" && (
+                    <div>
+                      <span className="theme-text-secondary">MITRE Technique:</span>
+                      <span className="text-sky-400 font-mono">
+                        {mitre.technique}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </Section>
             </>
           )}
-          <div className="rounded-lg border theme-border-primary theme-bg-primary p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Gavel className="w-4 h-4 text-sky-400" />
-              <span className="text-sm font-semibold theme-text-primary">
-                Analyst Verdict
-              </span>
-              {/* <span className="text-[10px] theme-text-secondary ml-auto">
-                read-only — not saved to OpenSearch
-              </span> */}
-            </div>
-            <div className="flex flex-wrap gap-2 mb-3">
-              {VERDICTS.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => {
-                    setVerdict(v.id);
-                    setSaveOk(null);
-                    setSaveError(null);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all ${verdict === v.id ? "bg-sky-500/20 text-sky-300 border-sky-500/40" : "v2-fill-subtle theme-text-secondary theme-border-primary hover:theme-bg-tertiary"}`}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-            <textarea
-              value={analystNote}
-              onChange={(e) => setAnalystNote(e.target.value)}
-              placeholder="Analyst Note..."
-              className="w-full text-xs theme-text-primary v2-fill-subtle border theme-border-primary rounded-lg p-3 resize-none focus:outline-none focus:border-sky-500/40 transition-colors placeholder:theme-text-tertiary"
-              rows={3}
-            />
-            {saveError && (
-              <p className="text-xs text-red-400 mt-2">{saveError}</p>
-            )}
-            {saveOk && (
-              <p className="text-xs text-emerald-400 mt-2 flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" /> {saveOk}
-              </p>
-            )}
-            <div className="flex items-center justify-between mt-4">
-              <span className="flex items-center gap-1.5 text-[10px] theme-text-secondary">
-                <BellOff className="w-3.5 h-3.5" />
-                {verdict && ["fp", "benign", "expected"].includes(verdict)
-                  ? "Will suppress similar (TTL)"
-                  : "No suppress on TP/suspicious"}
-              </span>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={!verdict || saving || Boolean(saveOk)}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 theme-text-primary hover:bg-sky-400 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-              >
-                {saving ? "Saving…" : saveOk ? "Saved" : "Submit review"}
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </>

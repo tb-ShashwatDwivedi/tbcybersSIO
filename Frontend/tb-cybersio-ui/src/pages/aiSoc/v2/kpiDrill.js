@@ -28,7 +28,7 @@ export function mapDrillIps(ips) {
     id: row.name || `ip${i}`,
     name: row.name,
     ip: row.name,
-    score: Math.round((Number(row.score) || 0) * 10) / 10,
+    score: Math.round((Number(row.score) || 0) * 100) / 100,
     reason: row.reason || "Elevated IP risk",
     status: "outlier",
   }));

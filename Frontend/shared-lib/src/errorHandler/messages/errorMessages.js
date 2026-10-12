@@ -57,12 +57,13 @@ export const errorMessages = {
     icon: 'error',
   },
   [ERROR_TYPES.PASSWORD_TOO_SHORT]: {
-    message: 'Password must be at least 8 characters long.',
+    message: 'Password must be at least 12 characters long.',
     title: 'Password Too Short',
     icon: 'error',
   },
   [ERROR_TYPES.PASSWORD_WEAK]: {
-    message: 'Password must be atleast 12 characters long and must include at least one uppercase letter, one number, and one special character.',
+    message:
+      'Password must be 12–64 characters long, must not contain spaces, and include at least one uppercase letter, one lowercase letter, one number, and one special character (!@#$%^&*).',
     title: 'Weak Password',
     icon: 'error',
   },

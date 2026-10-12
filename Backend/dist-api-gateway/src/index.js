@@ -4,6 +4,7 @@ const { envPath: loadedEnvPath } = require('./config/loadEnv');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const { createHelmetMiddleware } = require('../../securityHttpHeaders');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
@@ -44,18 +45,7 @@ const app = express();
 initializeServiceDiscovery();
 // startSiemNotifications()  // start the siem notifications
 
-// Security middleware — frameguard + CSP frame-ancestors block clickjacking
-app.use(helmet({
-  contentSecurityPolicy: {
-    useDefaults: false,
-    directives: {
-      defaultSrc: helmet.contentSecurityPolicy.dangerouslyDisableDefaultSrc,
-      frameAncestors: ["'none'"],
-    },
-  },
-  crossOriginEmbedderPolicy: false,
-  frameguard: { action: 'deny' },
-}));
+app.use(createHelmetMiddleware(helmet));
 
 // CORS configuration
 const allowedOrigins = process.env.ALLOWED_ORIGINS ? 
@@ -116,7 +106,7 @@ app.use(limiter);
 // Body parsing: apply ONLY to local gateway routes that read req.body.
 // Global express.json() consumes the request stream and breaks http-proxy-middleware
 // (proxied POST/JSON to /tbsiem, /tbsoar, /syslog, etc. will hang upstream).
-const jsonParser = express.json({ limit: '10mb' });
+const jsonParser = express.json({ limit: '100mb' });
 const urlencodedParser = express.urlencoded({ extended: true, limit: '100mb' });
 
 const LOCAL_BODY_PARSER_PREFIXES = [

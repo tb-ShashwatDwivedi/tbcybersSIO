@@ -1,7 +1,7 @@
 const os = require("./os");
 const { isFixtureEntity } = require("./dashboard");
 const { loadActiveEntitySets, hasFeatureActivity } = require("./activeEntities");
-const { rangeToGte } = require("./modules");
+const { rangeToGte, rangeToLte, rangeFields } = require("./modules");
 
 const LIST_SOURCE = [
   "peer_group_id",
@@ -428,7 +428,7 @@ async function listPeerGroups({ limit = 50, page = 1, range = "24h" } = {}) {
     scored: groups.filter((g) => g.score > 0).length,
     members: groups.reduce((s, g) => s + g.memberCount, 0),
     outliers: groups.reduce((s, g) => s + g.outlierCount, 0),
-    range,
+    ...rangeFields(range),
     groups,
   };
 }
@@ -437,13 +437,14 @@ async function listPeerGroups({ limit = 50, page = 1, range = "24h" } = {}) {
 async function peerDetectionScores(members, range = "24h") {
   if (!members.length) return new Map();
   const gte = rangeToGte(range);
+  const lte = rangeToLte(range);
   try {
     const resp = await os.search(os.INDICES.detections, {
       size: Math.min(members.length * 8, 200),
       query: {
         bool: {
           must: [
-            { range: { "@timestamp": { gte, lte: "now" } } },
+            { range: { "@timestamp": { gte, lte } } },
             { term: { module: "peer_group_analysis" } },
             { terms: { entity_value: members } },
           ],
@@ -819,7 +820,7 @@ async function getPeerGroup(groupId, { range = "24h" } = {}) {
     modelName: src.model_name || "",
     trainingWindowDays: num(src.training_window_days),
     index: os.INDICES.peerGroups,
-    range,
+    ...rangeFields(range),
     activityFilter: "feature_logs_in_range",
   };
 }

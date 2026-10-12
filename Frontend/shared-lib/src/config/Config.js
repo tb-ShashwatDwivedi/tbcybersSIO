@@ -21,6 +21,10 @@ import {
   RocketIcon as MilitaryTechIcon,
   BarChartIcon as QueryStatsIcon,
 } from "@radix-ui/react-icons";
+import {
+  PASSWORD_PATTERN,
+  PASSWORD_COMPLEXITY_MESSAGE,
+} from "../utils/passwordPolicy";
 
 let TBXMS_API_TOKEN = localStorage.getItem("access_token");
 export default TBXMS_API_TOKEN;
@@ -217,10 +221,8 @@ export const HTTP_HEADER_CONFIG = {
 export const ROWS_LIMIT_PER_PAGE = 20; // default results per page
 export const PAGINATION_OPTIONS = [10, 20, 100]; // list of result per page
 export const PASSWORD_VALIDATION = {
-  pattern:
-    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*])[A-Za-z\d!@#$%^&*]{8,}$/,
-  message:
-    "Password must be at least 8 characters long and include at least one uppercase letter, one lowercase letter, one digit, and one special character (!@#$%^&*)",
+  pattern: PASSWORD_PATTERN,
+  message: PASSWORD_COMPLEXITY_MESSAGE,
 };
 export const PERFORMANCE_DATA_INTERVAL = 10000; // 10seconds
 export const AUTO_REFRESH_DATA_INTERVAL = 60000; // 60seconds

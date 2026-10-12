@@ -1,15 +1,20 @@
-const { healthSnapshot, nodesIndexingIndexTotal } = require('../Service/aisoc2/os');
+const { healthSnapshot, alertsPerSecond, alertsEpsIndexPattern } = require('../Service/aisoc2/os');
+const { noteEpsSample } = require('../Service/aisoc2/epsPeak');
 const { redisStatus } = require('../Service/aisoc2/redis');
 const { cached, invalidate } = require('../Service/aisoc2/cache');
 const {
   getDashboard,
   getDashboardKpisList,
+  getRiskyUsersRoster,
+  getRiskyHostsRoster,
+  getRiskyIpsRoster,
   loadKpiContext,
   buildDashboardKpis,
 } = require('../Service/aisoc2/dashboard');
-const { MODULES } = require('../Service/aisoc2/modules');
+const { MODULES, resolveTimeWindow, rangeFields } = require('../Service/aisoc2/modules');
 const {
   listAlerts,
+  listAlertDetectors,
   listAlertsInWindow,
   listIncidentsInWindow,
   getAlert,
@@ -17,7 +22,6 @@ const {
   getHostContext,
   getUserContext,
   getIpContext,
-  submitReview,
 } = require('../Service/aisoc2/alerts');
 const { listBaselines, getBaseline } = require('../Service/aisoc2/baselines');
 const { listPeerGroups, getPeerGroup } = require('../Service/aisoc2/peers');
@@ -81,9 +85,13 @@ aisoc2Controller.health = (_req, res) => {
 
 aisoc2Controller.openSearchIndexing = async (_req, res) => {
   try {
-    const indexTotal = await nodesIndexingIndexTotal();
-    sendOk(res, 'OpenSearch indexing counter', {
-      indexTotal,
+    const eps = await alertsPerSecond();
+    const { peakEps, peakAt } = await noteEpsSample(eps);
+    sendOk(res, 'Alerts EPS (alerts indices, last 1s)', {
+      eps,
+      peakEps,
+      peakAt,
+      index: alertsEpsIndexPattern(),
       at: new Date().toISOString(),
     });
   } catch (err) {
@@ -97,7 +105,7 @@ aisoc2Controller.openSearchIndexing = async (_req, res) => {
   }
 };
 
-/** SSE: `event: eps` every 1s — `{ indexTotal, eps, at }` (eps null on first tick). */
+/** SSE: `event: eps` every 1s — `{ eps, at, peakEps, peakAt }` from alerts index pattern (last 1s doc count). */
 aisoc2Controller.heroCriticalAlerts = async (req, res) => {
   try {
     const range = dashboardRange(req);
@@ -119,7 +127,6 @@ aisoc2Controller.openSearchIndexingStream = (req, res) => {
   res.setHeader('X-Accel-Buffering', 'no');
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
-  let prev = null;
   let timer = null;
   let closed = false;
 
@@ -139,17 +146,13 @@ aisoc2Controller.openSearchIndexingStream = (req, res) => {
   const tick = async () => {
     if (closed) return;
     try {
-      const indexTotal = await nodesIndexingIndexTotal();
-      let eps = null;
-      if (prev != null) {
-        const delta = indexTotal - prev;
-        eps = delta >= 0 ? delta : 0;
-      }
-      prev = indexTotal;
+      const eps = await alertsPerSecond();
+      const { peakEps, peakAt } = await noteEpsSample(eps);
       res.write(
         `event: eps\ndata: ${JSON.stringify({
-          indexTotal,
           eps,
+          peakEps,
+          peakAt,
           at: new Date().toISOString(),
         })}\n\n`
       );
@@ -189,17 +192,18 @@ aisoc2Controller.ingestLogs = async (req, res) => {
 };
 
 function dashboardRange(req) {
-  return ['24h', '7d', '30d'].includes(req.query.range) ? req.query.range : '24h';
-}
-
-function parseRangeHours(range) {
-  if (range === '30d') return 30 * 24;
-  if (range === '7d') return 7 * 24;
-  return 24;
+  return resolveTimeWindow({
+    timeRange: req.query.timeRange || req.query.range,
+    date_from: req.query.date_from || req.query.from,
+    date_to: req.query.date_to || req.query.to,
+  });
 }
 
 function dashboardTtl(range) {
-  return range === '30d' ? 120000 : range === '7d' ? 60000 : 5000;
+  const span = Number(range?.spanMs) || 0;
+  if (span > 20 * 24 * 3600000 || range === '30d') return 120000;
+  if (span > 36 * 3600000 || range === '7d') return 60000;
+  return 5000;
 }
 
 function invalidateDashboardCache(range) {
@@ -213,6 +217,10 @@ function invalidateDashboardCache(range) {
     invalidate(`dashboard:kpi:${m.id}:${range}`);
   }
   invalidate(`security-kpis:${range}`);
+  invalidate(`hero:high-alerts:${range}`);
+  invalidate(`risky-users:${range}`);
+  invalidate(`risky-hosts:${range}`);
+  invalidate(`risky-ips:${range}`);
   for (const id of CARD_IDS) {
     invalidate(`security-kpi:${id}:${range}`);
   }
@@ -276,7 +284,7 @@ aisoc2Controller.dashboardKpiModule = async (req, res) => {
           staleMs: 0,
         });
         const { kpis } = buildDashboardKpis(ctx, moduleId);
-        return { range, generatedAt: ctx.generatedAt, module: moduleId, kpis };
+        return { ...rangeFields(range), generatedAt: ctx.generatedAt, module: moduleId, kpis };
       },
       { staleMs: 0 }
     );
@@ -335,23 +343,70 @@ aisoc2Controller.securityKpiCard = async (req, res) => {
   }
 };
 
+aisoc2Controller.riskyUsers = async (req, res) => {
+  try {
+    const range = dashboardRange(req);
+    const { page, limit } = parsePagination(req.query);
+    if (String(req.query.fresh || '') === '1') invalidate(`risky-users:${range}`);
+    const ttl = dashboardTtl(range);
+    const key = `risky-users:${range}:${page}:${limit}`;
+    const data = await cached(key, ttl, () => getRiskyUsersRoster(range, { page, limit }), { staleMs: 0 });
+    sendPagedList(res, 'Risky users loaded', data.users, data.total, data.page, data.limit);
+  } catch (err) {
+    const code = err.statusCode || 500;
+    if (code >= 500) console.error('dashboard/risky-users', err);
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
+aisoc2Controller.riskyHosts = async (req, res) => {
+  try {
+    const range = dashboardRange(req);
+    const { page, limit } = parsePagination(req.query);
+    if (String(req.query.fresh || '') === '1') invalidate(`risky-hosts:${range}`);
+    const ttl = dashboardTtl(range);
+    const key = `risky-hosts:${range}:${page}:${limit}`;
+    const data = await cached(key, ttl, () => getRiskyHostsRoster(range, { page, limit }), { staleMs: 0 });
+    sendPagedList(res, 'Risky hosts loaded', data.hosts, data.total, data.page, data.limit);
+  } catch (err) {
+    const code = err.statusCode || 500;
+    if (code >= 500) console.error('dashboard/risky-hosts', err);
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
+aisoc2Controller.riskyIps = async (req, res) => {
+  try {
+    const range = dashboardRange(req);
+    const { page, limit } = parsePagination(req.query);
+    if (String(req.query.fresh || '') === '1') invalidate(`risky-ips:${range}`);
+    const ttl = dashboardTtl(range);
+    const key = `risky-ips:${range}:${page}:${limit}`;
+    const data = await cached(key, ttl, () => getRiskyIpsRoster(range, { page, limit }), { staleMs: 0 });
+    sendPagedList(res, 'Risky IPs loaded', data.ips, data.total, data.page, data.limit);
+  } catch (err) {
+    const code = err.statusCode || 500;
+    if (code >= 500) console.error('dashboard/risky-ips', err);
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
 aisoc2Controller.alerts = async (req, res) => {
   try {
     const { page, limit } = parsePagination(req.query);
-    if (req.query.from || req.query.heatmapDay != null) {
+    const window = dashboardRange(req);
+    if (req.query.heatmapDay != null) {
       const { items, total } = await listAlertsInWindow({
-        from: req.query.from ? String(req.query.from) : undefined,
-        to: req.query.to ? String(req.query.to) : undefined,
         heatmapDay: req.query.heatmapDay,
         heatmapHour: req.query.heatmapHour,
-        range: req.query.range ? String(req.query.range) : '7d',
+        range: window,
         page,
         limit,
       });
       return sendPagedList(res, 'Alerts loaded', items, total, page, limit);
     }
     const q = {
-      range: req.query.range,
+      range: window,
       module: req.query.module,
       unreviewed: req.query.unreviewed,
       entity: req.query.entity,
@@ -387,26 +442,37 @@ aisoc2Controller.alerts = async (req, res) => {
   }
 };
 
+aisoc2Controller.alertDetectors = async (req, res) => {
+  try {
+    const window = dashboardRange(req);
+    const q = {
+      range: window,
+      module: req.query.module,
+      unreviewed: req.query.unreviewed,
+      entity: req.query.entity,
+      mitre: req.query.mitre,
+      mitreTechniques: req.query.mitreTechniques
+        ? String(req.query.mitreTechniques).split(',').map((s) => s.trim()).filter(Boolean)
+        : undefined,
+      kpiKey: req.query.kpiKey,
+      detector: req.query.detector,
+    };
+    const key = `alertDetectors:${window.key}:${q.module || ''}:${q.unreviewed || ''}:${q.entity || ''}:${q.mitre || ''}:${(q.mitreTechniques || []).join(',')}:${q.kpiKey || ''}:${q.detector || ''}`;
+    const data = await cached(key, TTL.alerts, () => listAlertDetectors(q), { staleMs: 0 });
+    sendOk(res, 'Alert detectors loaded', data);
+  } catch (err) {
+    const code = err.statusCode || 500;
+    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
+  }
+};
+
 aisoc2Controller.incidents = async (req, res) => {
   try {
-    const range = dashboardRange(req);
-    const from =
-      req.query.from ||
-      (req.query.range || range
-        ? new Date(Date.now() - parseRangeHours(req.query.range || range) * 3600000).toISOString()
-        : null);
-    if (!from) {
-      return res.status(400).json({
-        success: false,
-        message: 'from or range is required',
-        data: null,
-        errors: ['from or range is required'],
-      });
-    }
+    const window = dashboardRange(req);
     const { page, limit } = parsePagination(req.query);
     const { items, total } = await listIncidentsInWindow({
-      from: String(from),
-      to: req.query.to ? String(req.query.to) : undefined,
+      from: window.from,
+      to: window.to,
       status: req.query.status ? String(req.query.status) : undefined,
       severity: req.query.severity ? String(req.query.severity) : undefined,
       page,
@@ -421,9 +487,9 @@ aisoc2Controller.incidents = async (req, res) => {
 
 aisoc2Controller.incidentById = async (req, res) => {
   try {
-    const range = req.query.range || '24h';
-    const data = await cached(`incident:${req.params.id}:${range}`, TTL.incident, () =>
-      getIncident(req.params.id, { range })
+    const window = dashboardRange(req);
+    const data = await cached(`incident:${req.params.id}:${window.key}`, TTL.incident, () =>
+      getIncident(req.params.id, { range: window })
     );
     res.json({ success: true, message: 'Incident loaded', data, errors: null });
   } catch (err) {
@@ -434,9 +500,9 @@ aisoc2Controller.incidentById = async (req, res) => {
 
 aisoc2Controller.alertById = async (req, res) => {
   try {
-    const range = ['24h', '7d', '30d'].includes(req.query.range) ? req.query.range : '24h';
-    const data = await cached(`alert:${req.params.id}:${range}`, TTL.alertDetail, () =>
-      getAlert(req.params.id, { range })
+    const window = dashboardRange(req);
+    const data = await cached(`alert:${req.params.id}:${window.key}`, TTL.alertDetail, () =>
+      getAlert(req.params.id, { range: window })
     );
     res.json({ success: true, message: 'Alert loaded', data, errors: null });
   } catch (err) {
@@ -445,31 +511,11 @@ aisoc2Controller.alertById = async (req, res) => {
   }
 };
 
-aisoc2Controller.submitReview = async (req, res) => {
-  try {
-    const id = req.params.id;
-    const body = req.body || {};
-    const payload = {
-      verdict: body.verdict,
-      note: body.note,
-      suppress: body.suppress,
-      incident_id: body.incident_id,
-    };
-    const data = await submitReview(id, payload);
-    invalidate(`alert:${id}`);
-    invalidate('alerts:');
-    sendOk(res, 'Review saved', data);
-  } catch (err) {
-    const code = err.statusCode || 500;
-    res.status(code).json({ success: false, message: err.message, data: null, errors: [err.message] });
-  }
-};
-
 aisoc2Controller.hostContext = async (req, res) => {
   try {
-    const range = ['24h', '7d', '30d'].includes(req.query.range) ? req.query.range : '24h';
-    const data = await cached(`host:${req.params.hostname}:${range}`, TTL.alertDetail, () =>
-      getHostContext(req.params.hostname, { range })
+    const window = dashboardRange(req);
+    const data = await cached(`host:${req.params.hostname}:${window.key}`, TTL.alertDetail, () =>
+      getHostContext(req.params.hostname, { range: window })
     );
     res.json({ success: true, message: 'Host context', data, errors: null });
   } catch (err) {
@@ -480,9 +526,9 @@ aisoc2Controller.hostContext = async (req, res) => {
 
 aisoc2Controller.userContext = async (req, res) => {
   try {
-    const range = ['24h', '7d', '30d'].includes(req.query.range) ? req.query.range : '24h';
-    const data = await cached(`user:${req.params.username}:${range}`, TTL.alertDetail, () =>
-      getUserContext(req.params.username, { range })
+    const window = dashboardRange(req);
+    const data = await cached(`user:${req.params.username}:${window.key}`, TTL.alertDetail, () =>
+      getUserContext(req.params.username, { range: window })
     );
     res.json({ success: true, message: 'User context', data, errors: null });
   } catch (err) {
@@ -493,9 +539,9 @@ aisoc2Controller.userContext = async (req, res) => {
 
 aisoc2Controller.ipContext = async (req, res) => {
   try {
-    const range = ['24h', '7d', '30d'].includes(req.query.range) ? req.query.range : '24h';
-    const data = await cached(`ip:${req.params.ip}:${range}`, TTL.alertDetail, () =>
-      getIpContext(req.params.ip, { range })
+    const window = dashboardRange(req);
+    const data = await cached(`ip:${req.params.ip}:${window.key}`, TTL.alertDetail, () =>
+      getIpContext(req.params.ip, { range: window })
     );
     res.json({ success: true, message: 'IP context', data, errors: null });
   } catch (err) {
@@ -506,11 +552,11 @@ aisoc2Controller.ipContext = async (req, res) => {
 
 aisoc2Controller.baselines = async (req, res) => {
   try {
-    const range = req.query.range || '24h';
+    const window = dashboardRange(req);
     const { page, limit } = parsePagination(req.query);
-    const cacheKey = `baselines:${range}:${page}:${limit}:${req.query.type || ''}:${req.query.q || ''}`;
+    const cacheKey = `baselines:${window.key}:${page}:${limit}:${req.query.type || ''}:${req.query.q || ''}`;
     const data = await cached(cacheKey, TTL.baselines, () =>
-      listBaselines({ range, page, limit, type: req.query.type, q: req.query.q })
+      listBaselines({ range: window, page, limit, type: req.query.type, q: req.query.q })
     );
     sendPagedPayload(res, 'Baselines loaded', data, data.total, page, limit);
   } catch (err) {
@@ -532,11 +578,11 @@ aisoc2Controller.baselineByTypeValue = async (req, res) => {
 
 aisoc2Controller.peerGroups = async (req, res) => {
   try {
-    const range = req.query.range || '24h';
+    const window = dashboardRange(req);
     const { page, limit } = parsePagination(req.query);
-    const cacheKey = `peer-groups:${range}:${page}:${limit}`;
+    const cacheKey = `peer-groups:${window.key}:${page}:${limit}`;
     if (String(req.query.fresh || '') === '1') invalidate(cacheKey);
-    const data = await cached(cacheKey, TTL.peerGroups, () => listPeerGroups({ range, page, limit }), {
+    const data = await cached(cacheKey, TTL.peerGroups, () => listPeerGroups({ range: window, page, limit }), {
       staleMs: 0,
     });
     sendPagedPayload(res, 'Peer groups loaded', data, data.total, page, limit);
@@ -547,9 +593,9 @@ aisoc2Controller.peerGroups = async (req, res) => {
 
 aisoc2Controller.peerGroupById = async (req, res) => {
   try {
-    const range = req.query.range || '24h';
-    const data = await cached(`peer-group:${req.params.id}:${range}`, TTL.peerGroupDetail, () =>
-      getPeerGroup(req.params.id, { range })
+    const window = dashboardRange(req);
+    const data = await cached(`peer-group:${req.params.id}:${window.key}`, TTL.peerGroupDetail, () =>
+      getPeerGroup(req.params.id, { range: window })
     );
     res.json({ success: true, message: 'Peer group loaded', data, errors: null });
   } catch (err) {

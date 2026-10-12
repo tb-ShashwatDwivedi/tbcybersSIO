@@ -9,6 +9,7 @@ const severityLabels = {
   high: "High",
   medium: "Medium",
   low: "Low",
+  informational: "Informational",
 };
 
 const severityOptions = [
@@ -17,10 +18,10 @@ const severityOptions = [
   ["high", "High"],
   ["medium", "Medium"],
   ["low", "Low"],
+  ["informational", "Informational"],
 ];
 
-const severityRank = ["critical", "high", "medium", "low"];
-const lowSeverityLevels = ["low", "informational", "info"];
+const severityRank = ["critical", "high", "medium", "low", "informational"];
 const PAGE_SIZE = 100;
 
 function mergeAlerts(prev, rows) {
@@ -29,29 +30,28 @@ function mergeAlerts(prev, rows) {
   return [...byId.values()];
 }
 
+/** Combined picks are "+"-joined keys, e.g. "critical+high" (from a crit+high KPI drill). */
 function severityQueryFields(severity) {
-  if (severity === "low") return { severities: lowSeverityLevels };
+  const parts = String(severity).split("+");
+  if (parts.length > 1) {
+    return { severities: parts };
+  }
+  if (severity === "low") return { severity: "low" };
+  if (severity === "informational" || severity === "info") return { severity: "informational" };
   return { severity };
 }
 
 function severitiesKey(sevs) {
-  return sevs.map((s) => String(s).toLowerCase()).sort().join("+");
+  const normalized = sevs.map((s) => String(s).toLowerCase());
+  return severityRank.filter((s) => normalized.includes(s)).join("+") || normalized.join("+");
 }
 
 function labelForSeverityValue(value) {
   if (value === "all") return "All Severities";
-  return severityLabels[value] || value;
-}
-
-function defaultSeverityFromList(sevs, counts) {
-  const normalized = sevs.map((s) => String(s).toLowerCase());
-  if (counts) {
-    const withData = severityRank.find(
-      (s) => normalized.includes(s) && (Number(counts[s]) || 0) > 0,
-    );
-    if (withData) return withData;
-  }
-  return severityRank.find((s) => normalized.includes(s)) || normalized[0] || "all";
+  return String(value)
+    .split("+")
+    .map((s) => severityLabels[s] || s)
+    .join(" + ");
 }
 
 /**
@@ -71,10 +71,7 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
     Object.assign(q, severityQueryFields(uiSeverity));
   } else if (!relaxDrillSeverity) {
     if (filter?.severities?.length) {
-      const normalized = filter.severities.map((s) => String(s).toLowerCase());
-      q.severities = normalized.includes("low")
-        ? [...new Set([...normalized, ...lowSeverityLevels])]
-        : normalized;
+      q.severities = filter.severities.map((s) => String(s).toLowerCase());
     } else if (filter?.severity) {
       Object.assign(q, severityQueryFields(String(filter.severity).toLowerCase()));
     }
@@ -96,14 +93,33 @@ function buildAlertsQuery(filter, uiSeverity, relaxDrillSeverity, uiDetector) {
 
 function initialUiSeverity(filter) {
   if (filter?.severity) return String(filter.severity).toLowerCase();
-  if (filter?.severities?.length) {
-    return defaultSeverityFromList(filter.severities, filter.severityCounts);
-  }
+  if (filter?.severities?.length) return severitiesKey(filter.severities);
   return "all";
 }
 
-function initialUiDetector(filter) {
-  return filter?.detector || "all";
+/** null = card has no severity limit, so the drawer lists every level. */
+function scopedSeverityLevels(filter) {
+  const listed = Array.isArray(filter?.severities)
+    ? filter.severities.map((s) => String(s).toLowerCase()).filter(Boolean)
+    : [];
+  if (listed.length) {
+    const known = severityRank.filter((s) => listed.includes(s));
+    return known.length ? known : listed;
+  }
+  if (filter?.severity) {
+    const s = String(filter.severity).toLowerCase();
+    if (s && s !== "all") return [s];
+  }
+  return null;
+}
+
+/** Full list only when the card covers every severity. Otherwise just those levels. */
+export function severityOptionsFor(filter) {
+  const scoped = scopedSeverityLevels(filter);
+  if (!scoped) return severityOptions;
+  if (scoped.length === 1) return [[scoped[0], severityLabels[scoped[0]] || scoped[0]]];
+  const key = severitiesKey(scoped);
+  return [[key, labelForSeverityValue(key)], ...scoped.map((s) => [s, severityLabels[s] || s])];
 }
 
 export function TimeSliceDrawer({
@@ -120,6 +136,7 @@ export function TimeSliceDrawer({
   const [relaxDrillSeverity, setRelaxDrillSeverity] = useState(false);
   const [uiDetector, setUiDetector] = useState("all");
   const [fetched, setFetched] = useState([]);
+  const [detectors, setDetectors] = useState([]);
   const [osTotal, setOsTotal] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -130,22 +147,44 @@ export function TimeSliceDrawer({
   const pageRef = useRef(0);
   const hasMoreRef = useRef(true);
   const loadingRef = useRef(false);
-  const severityAutoAdjustedRef = useRef(false);
 
   const scopeKey = open ? JSON.stringify({ range, title, filter }) : "";
 
   useEffect(() => {
     if (!open) return;
-    severityAutoAdjustedRef.current = false;
     setUiSeverity(initialUiSeverity(filter));
     setRelaxDrillSeverity(false);
-    setUiDetector(initialUiDetector(filter));
+    setUiDetector("all");
+    setDetectors([]);
     setFetched([]);
     setOsTotal(null);
     setError(null);
     setServerReady(false);
     pageRef.current = 0;
     hasMoreRef.current = true;
+  }, [open, scopeKey]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api
+      .alertDetectors(range, {
+        module: filter?.module,
+        mitre: filter?.mitre,
+        mitreTechniques: filter?.mitreTechniques,
+        entity: filter?.entity,
+        kpiKey: filter?.kpiKey,
+        detector: filter?.detector,
+        unreviewed: filter?.unreviewed,
+      })
+      .then((names) => {
+        if (cancelled || !names.length) return;
+        setDetectors((prev) => [...new Set([...prev, ...names])].sort());
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [open, scopeKey]);
 
   const alertQuery = useMemo(
@@ -177,13 +216,21 @@ export function TimeSliceDrawer({
         });
         if (gen !== fetchGenRef.current) return;
         const rows = (items || []).map(mapAlert);
-        setFetched((prev) => (pageNum === 1 ? rows : mergeAlerts(prev, rows)));
+        setDetectors((prev) => {
+          const next = new Set(prev);
+          for (const r of rows) if (r.detector) next.add(r.detector);
+          return next.size === prev.length ? prev : [...next].sort();
+        });
         pageRef.current = pageNum;
-        const fullPage = rows.length >= PAGE_SIZE;
-        hasMoreRef.current = fullPage;
+        const totalPages = Math.max(1, Number(pagination?.totalPages) || 1);
+        hasMoreRef.current = pageNum < totalPages;
         const total = pagination?.total;
-        if (total != null) setOsTotal(total);
-        else if (pageNum === 1) setOsTotal(rows.length);
+        setFetched((prev) => {
+          const merged = pageNum === 1 ? rows : mergeAlerts(prev, rows);
+          if (total != null) setOsTotal(total);
+          else if (pageNum === 1) setOsTotal(merged.length);
+          return merged;
+        });
         setServerReady(true);
       } catch (e) {
         if (gen !== fetchGenRef.current) return;
@@ -219,18 +266,7 @@ export function TimeSliceDrawer({
     }
   }, [loadAlertsPage]);
 
-  useEffect(() => {
-    if (!open || loading || !serverReady || severityAutoAdjustedRef.current) return;
-    if (uiSeverity !== "critical") return;
-    const normalized = (filter?.severities || []).map((s) => String(s).toLowerCase());
-    if (!normalized.includes("high")) return;
-    if (osTotal !== 0) return;
-    severityAutoAdjustedRef.current = true;
-    setUiSeverity("high");
-  }, [open, loading, serverReady, uiSeverity, osTotal, filter]);
-
   const onSeverityChange = useCallback((v) => {
-    severityAutoAdjustedRef.current = true;
     setUiSeverity(v);
     setRelaxDrillSeverity(v === "all");
   }, []);
@@ -239,11 +275,8 @@ export function TimeSliceDrawer({
     setUiDetector(v);
   }, []);
 
-  const detectors = useMemo(
-    () =>
-      Array.from(new Set(fetched.map((a) => a.detector).filter(Boolean))).sort(),
-    [fetched],
-  );
+  const severitySelectOptions = useMemo(() => severityOptionsFor(filter), [filter]);
+  const showSeverityFilter = severitySelectOptions.length > 1;
 
   const headlineCount = osTotal != null ? osTotal : fetched.length;
 
@@ -318,11 +351,13 @@ export function TimeSliceDrawer({
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
           <div className="flex items-center gap-2 flex-wrap">
-            <FilterSelect
-              value={uiSeverity}
-              onChange={onSeverityChange}
-              options={severityOptions}
-            />
+            {showSeverityFilter && (
+              <FilterSelect
+                value={uiSeverity}
+                onChange={onSeverityChange}
+                options={severitySelectOptions}
+              />
+            )}
             <FilterSelect
               value={uiDetector}
               onChange={onDetectorChange}
@@ -355,10 +390,16 @@ export function TimeSliceDrawer({
                   <span className="text-[10px] theme-text-secondary tabular-nums w-12 shrink-0">
                     {formatIST(alert.timestamp).split(" ")[0]}
                   </span>
-                  <span className="text-xs theme-text-primary flex-1 truncate group-hover:text-sky-400 transition-colors">
+                  <span
+                    className="text-xs theme-text-primary flex-1 truncate group-hover:text-sky-400 transition-colors"
+                    title={alert.title || undefined}
+                  >
                     {alert.title}
                   </span>
-                  <span className="text-[10px] theme-text-secondary shrink-0 max-w-[100px] truncate">
+                  <span
+                    className="text-[10px] theme-text-secondary shrink-0 max-w-[100px] truncate"
+                    title={alert.entity || undefined}
+                  >
                     {alert.entity}
                   </span>
                 </button>
@@ -391,12 +432,14 @@ function FilterChip({ label }) {
 }
 
 function FilterSelect({ value, onChange, options, wide }) {
+  const selected = options.find(([v]) => v === value);
   return (
-    <div className={`relative ${wide ? "max-w-[200px]" : ""}`}>
+    <div className={`relative ${wide ? "max-w-[200px]" : "min-w-[140px]"}`}>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="appearance-none theme-bg-tertiary theme-text-primary text-xs font-medium px-3 py-2 pr-8 rounded-md border theme-border-primary cursor-pointer hover:theme-border-secondary transition-colors focus:outline-none w-full"
+        title={selected?.[1] || undefined}
+        className="appearance-none theme-bg-tertiary theme-text-primary text-xs font-medium pl-3 pr-9 py-2 rounded-md border theme-border-primary cursor-pointer hover:theme-border-secondary transition-colors focus:outline-none w-full truncate"
       >
         {options.map(([v, label]) => (
           <option key={v} value={v}>
@@ -404,7 +447,7 @@ function FilterSelect({ value, onChange, options, wide }) {
           </option>
         ))}
       </select>
-      <ChevronDown className="w-3 h-3 theme-text-secondary absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <ChevronDown className="w-3.5 h-3.5 theme-text-secondary absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
     </div>
   );
 }

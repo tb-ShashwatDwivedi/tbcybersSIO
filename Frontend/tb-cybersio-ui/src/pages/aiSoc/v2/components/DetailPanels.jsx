@@ -1,16 +1,109 @@
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { Donut, SeverityBars, LineChart } from "./Charts";
+import { api } from "../api";
+import { mergeUnusualRows } from "../adapter";
+import { Donut, SeverityBars, AlertTrendChart } from "./Charts";
 import { severityConfig, SeverityBadge } from "./ui";
 const cardClass =
-  "rounded-xl border theme-border-primary theme-bg-primary p-5 hover:theme-border-secondary transition-colors";
+  "min-w-0 rounded-xl border theme-border-primary theme-bg-primary p-5 hover:theme-border-secondary transition-colors";
 const cardTitle =
-  "text-sm font-semibold theme-text-primary flex items-center gap-2 mb-4";
+  "text-sm font-semibold theme-text-primary flex flex-wrap items-center gap-2 mb-4 min-w-0";
 const barClass = "w-1 h-4 rounded-full";
 const listScroll = "max-h-80 overflow-y-auto scrollbar-thin";
+const UNUSUAL_PAGE = 50;
+
+function openSoarIncidents(params) {
+  window.location.assign(`/soar/Incidents?${new URLSearchParams(params)}`);
+}
 const tableHead =
   "theme-text-secondary text-[10px] uppercase tracking-wide border-b theme-border-primary sticky top-0 theme-bg-primary z-10";
+function UnusualActivityList({ rows, total, range, onAlertClick }) {
+  const [extra, setExtra] = useState([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pageRef = useRef(1);
+  const busyRef = useRef(false);
+  const doneRef = useRef(false);
+  const seed = `${range?.date_from || ""}|${range?.date_to || ""}|${total ?? ""}|${rows.length}|${rows[0]?.alertId || ""}`;
+
+  useEffect(() => {
+    setExtra([]);
+    pageRef.current = 1;
+    doneRef.current = false;
+  }, [seed]);
+
+  const shown = rows.concat(extra);
+  const hasMore = !doneRef.current && total != null && shown.length < total;
+
+  const loadMore = () => {
+    if (!hasMore || busyRef.current || !range) return;
+    busyRef.current = true;
+    setLoadingMore(true);
+    const next = pageRef.current + 1;
+    api
+      .alertsPage(range, { page: next, limit: UNUSUAL_PAGE, kpiKey: "unusualUsers", fresh: false })
+      .then(({ items, pagination }) => {
+        pageRef.current = next;
+        setExtra((prev) => {
+          const merged = mergeUnusualRows(rows.concat(prev), items);
+          const added = merged.length - rows.length - prev.length;
+          const pages = Number(pagination?.totalPages) || 0;
+          if (added === 0 || (pages && next >= pages)) doneRef.current = true;
+          return merged.slice(rows.length);
+        });
+      })
+      .catch(() => {
+        doneRef.current = true;
+      })
+      .finally(() => {
+        busyRef.current = false;
+        setLoadingMore(false);
+      });
+  };
+
+  const onScroll = (e) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) loadMore();
+  };
+
+  return (
+    <div className={`${listScroll} space-y-3`} onScroll={onScroll}>
+      {shown.length === 0 && (
+        <p className="text-xs theme-text-secondary px-3">No unusual activity in window.</p>
+      )}
+      {shown.map((event, i) => (
+        <button
+          key={event.alertId || i}
+          type="button"
+          onClick={() => event.alertId && onAlertClick({ id: event.alertId })}
+          disabled={!event.alertId}
+          className="w-full flex items-start gap-3 group text-left"
+        >
+          <span className="text-[10px] theme-text-tertiary tabular-nums w-12 shrink-0 mt-0.5 text-right">
+            {event.time}
+          </span>
+          <span className="relative z-[1] flex w-2 shrink-0 justify-center pt-1.5">
+            <span className={`block w-2 h-2 rounded-full ${severityConfig[event.severity]?.dot || "bg-sky-400"}`} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className={`text-[8px] font-bold uppercase ${severityConfig[event.severity]?.color || ""}`}>
+                {event.type}
+              </span>
+            </div>
+            <p className="text-xs theme-text-secondary group-hover:text-sky-400 transition-colors truncate">
+              {event.description}
+            </p>
+          </div>
+        </button>
+      ))}
+      {loadingMore && <p className="text-[10px] theme-text-tertiary px-3">Loading more…</p>}
+    </div>
+  );
+}
+
 export function DetailPanels({
   data,
+  range,
   onAlertClick,
   onUserClick,
   onHostClick,
@@ -29,12 +122,11 @@ export function DetailPanels({
     alertTrendData,
     alertTrendLabels,
     unusualActivityTimeline,
+    unusualUserActivityTotal,
     rareEventTimeline,
     openIncidentPct,
     openIncidents,
     closedIncidents,
-    totalAlerts,
-    alertTrendMax,
     bruteForceSamples,
     privilegeSamples,
     rangeLabel,
@@ -61,28 +153,43 @@ export function DetailPanels({
             Open vs Closed Incidents
           </h3>
           <div className="flex items-center gap-6">
-            <Donut
-              percentage={openIncidentPct}
-              size={120}
-              strokeWidth={10}
-              color="#f59e0b"
-              label={`${openIncidentPct}%`}
-              sublabel="Open"
-            />
+            <button
+              type="button"
+              onClick={() => openSoarIncidents({ status: "open" })}
+              title="Open incidents"
+              className="rounded-full cursor-pointer hover:opacity-80 transition-opacity"
+            >
+              <Donut
+                percentage={openIncidentPct}
+                size={120}
+                strokeWidth={10}
+                color="#f59e0b"
+                label={`${openIncidentPct}%`}
+                sublabel="Open"
+              />
+            </button>
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openSoarIncidents({ status: "open" })}
+                className="flex items-center gap-2 rounded-md px-1 -mx-1 hover:theme-bg-tertiary transition-colors"
+              >
                 <span className="w-3 h-3 rounded-sm bg-amber-500" />
                 <span className="text-sm theme-text-secondary">
                   Open: <strong className="theme-text-primary">{openIncidents}</strong>
                 </span>
-              </div>
-              <div className="flex items-center gap-2">
+              </button>
+              <button
+                type="button"
+                onClick={() => openSoarIncidents({ status: "closed" })}
+                className="flex items-center gap-2 rounded-md px-1 -mx-1 hover:theme-bg-tertiary transition-colors"
+              >
                 <span className="w-3 h-3 rounded-sm theme-bg-tertiary" />
                 <span className="text-sm theme-text-secondary">
                   Closed:
                   <strong className="theme-text-primary">{closedIncidents}</strong>
                 </span>
-              </div>
+              </button>
             </div>
           </div>
         </div>
@@ -117,52 +224,48 @@ export function DetailPanels({
                 color: "#3b82f6",
                 severity: "low",
               },
+              {
+                label: "Informational",
+                count: severityDistribution.informational ?? 0,
+                color: "#38bdf8",
+                severity: "informational",
+              },
             ]}
             onBarClick={(severity) => onSeverityClick(severity)}
           />
-          <div className="mt-4 text-xs theme-text-secondary">
-            Total:
-            <span className="theme-text-secondary font-semibold">
+          <div className="mt-4 text-xs theme-text-secondary flex items-center gap-1">
+            Total : <span className="theme-text-secondary font-semibold">
               {severityDistribution.critical +
                 severityDistribution.high +
                 severityDistribution.medium +
-                severityDistribution.low}
-            </span>
+                severityDistribution.low +
+                (severityDistribution.informational ?? 0)}
+            </span>{" "}
             alerts
           </div>
         </div>
       </div>
       <div className="ai-soc-v2-split-grid">
         <div className={cardClass}>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className={cardTitle}>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 mb-2">
+            <h3 className={cardTitle.replace("mb-4", "mb-0")}>
               <span className={`${barClass} bg-sky-500`} />
               Security Alert Trend
             </h3>
             <span className="text-xs theme-text-secondary">
-              {totalAlerts} alerts · {rangeLabel} window
+              {rangeLabel} window · {isMultiDay ? "daily (IST)" : "hourly (IST)"}
             </span>
           </div>
           <div
             onClick={() => onTimeSliceClick("Alert Trend")}
             className="cursor-pointer"
           >
-            <LineChart
+            <AlertTrendChart
               data={alertTrendData}
-              height={180}
-              color="#38bdf8"
               labels={trendLabels}
-              yLabels={[
-                0,
-                Math.round(alertTrendMax * 0.25),
-                Math.round(alertTrendMax * 0.5),
-                Math.round(alertTrendMax * 0.75),
-                alertTrendMax,
-              ]}
+              height={200}
+              bucketLabel={isMultiDay ? "day" : "hour"}
             />
-          </div>
-          <div className="text-center text-[10px] theme-text-tertiary mt-1">
-            {isMultiDay ? "Day (IST)" : "Time IST"}
           </div>
         </div>
         <div className={cardClass}>
@@ -239,7 +342,7 @@ export function DetailPanels({
                     {/* <td className="py-2 theme-text-secondary font-mono">{h.ip}</td> */}
                     <td className="py-2 text-right">
                       <span
-                        className={`font-bold tabular-nums ${h.score > 80 ? "text-red-400" : h.score > 70 ? "text-orange-400" : "theme-text-secondary"}`}
+                        className={`font-bold tabular-nums ${h.score > 80 ? "text-red-400" : h.score > 60 ? "text-orange-400" : h.score > 40 ? "text-amber-400" : "text-sky-400"}`}
                       >
                         {h.score}
                       </span>
@@ -309,13 +412,13 @@ export function DetailPanels({
                 onClick={() => onMitreClick(t.techniqueId)}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group"
               >
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono text-sky-400 font-bold">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-xs font-mono text-sky-400 font-bold shrink-0">
                     {t.techniqueId}
                   </span>
-                  <span className="text-sm theme-text-primary">{t.name}</span>
+                  <span className="text-sm theme-text-primary truncate" title={t.name}>{t.name}</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="text-sm font-bold theme-text-primary tabular-nums">
                     {t.count}
                   </span>
@@ -350,7 +453,7 @@ export function DetailPanels({
                       {t.name}
                     </span>
                     <span className="text-xs theme-text-secondary tabular-nums">
-                      {t.count} · {t.techniqueCount} tech
+                      {t.count}
                     </span>
                   </div>
                   <div className="h-2 v2-fill-subtle rounded-full overflow-hidden">
@@ -369,64 +472,30 @@ export function DetailPanels({
       </div>
       <div className="ai-soc-v2-split-grid">
         <div className={cardClass}>
-          <h3 className={cardTitle}>
-            <span className={`${barClass} bg-violet-500`} />
-            Unusual User Activities
+          <h3 className={`${cardTitle} flex items-center justify-between gap-2`}>
+            <span className="flex items-center min-w-0">
+              <span className={`${barClass} bg-violet-500`} />
+              Unusual User Activities
+            </span>
+            {unusualUserActivityTotal != null && (
+              <span className="text-xs font-normal theme-text-secondary tabular-nums shrink-0">
+                {unusualUserActivityTotal} in window
+              </span>
+            )}
           </h3>
-          <div className="relative">
-            {/* Center line on dot column: time w-12 + gap-3 + half of w-2 */}
-            <div className="pointer-events-none absolute left-[calc(3rem+0.75rem+0.25rem)] top-1 bottom-1 w-px -translate-x-1/2 v2-fill-muted" />
-            <div className={`${listScroll} space-y-3`}>
-              {unusualActivityTimeline.length === 0 && (
-                <p className="text-xs theme-text-secondary px-3">
-                  No unusual activity in window.
-                </p>
-              )}
-              {unusualActivityTimeline.map((event, i) => (
-                <button
-                  key={event.alertId || i}
-                  type="button"
-                  onClick={() =>
-                    event.alertId &&
-                    onAlertClick({
-                      id: event.alertId,
-                    })
-                  }
-                  disabled={!event.alertId}
-                  className="w-full flex items-start gap-3 group text-left"
-                >
-                  <span className="text-[10px] theme-text-tertiary tabular-nums w-12 shrink-0 mt-0.5 text-right">
-                    {event.time}
-                  </span>
-                  <span className="relative z-[1] flex w-2 shrink-0 justify-center pt-1.5">
-                    <span
-                      className={`block w-2 h-2 rounded-full ${severityConfig[event.severity]?.dot || "bg-sky-400"}`}
-                    />
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`text-[8px] font-bold uppercase ${severityConfig[event.severity]?.color || ""}`}
-                      >
-                        {event.type}
-                      </span>
-                    </div>
-                    <p className="text-xs theme-text-secondary group-hover:text-sky-400 transition-colors truncate">
-                      {event.description}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
+          <UnusualActivityList
+            rows={unusualActivityTimeline}
+            total={unusualUserActivityTotal}
+            range={range}
+            onAlertClick={onAlertClick}
+          />
         </div>
         <div className={cardClass}>
           <h3 className={cardTitle}>
             <span className={`${barClass} bg-rose-500`} />
             High-Risk Rare Events
           </h3>
-          <div className="relative">
-            <div className="pointer-events-none absolute left-[calc(3rem+0.75rem+0.25rem)] top-1 bottom-1 w-px -translate-x-1/2 v2-fill-muted" />
+          <div>
             <div className={`${listScroll} space-y-3`}>
               {rareEventTimeline.length === 0 && (
                 <p className="text-xs theme-text-secondary px-3">
@@ -471,7 +540,7 @@ export function DetailPanels({
           <h3 className={cardTitle}>
             <span className={`${barClass} bg-red-500`} />
             Brute-Force Attacks
-            <span className="text-[10px] font-mono theme-text-secondary ml-2">
+            <span className="text-[10px] font-mono theme-text-secondary truncate max-w-full">
               behavior_login_failure_ratio
             </span>
           </h3>
@@ -509,7 +578,7 @@ export function DetailPanels({
           <h3 className={cardTitle}>
             <span className={`${barClass} bg-orange-500`} />
             Privilege Escalation
-            <span className="text-[10px] font-mono theme-text-secondary ml-2">
+            <span className="text-[10px] font-mono theme-text-secondary truncate max-w-full">
               behavior_privilege_abuse
             </span>
           </h3>

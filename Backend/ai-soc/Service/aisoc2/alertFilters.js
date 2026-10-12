@@ -34,6 +34,52 @@ function isReviewableAlertEntity(d) {
   return !isJunkEntity(d.entity_value) && !isDimensionStub(d);
 }
 
+/** Detection window — event_time = when the alert fired (tbsiem-detections-v8 has no top-level first_seen). */
+function detectionWindowRange(gte, lte = "now") {
+  return {
+    bool: {
+      should: [
+        { range: { event_time: { gte, lte } } },
+        { range: { first_seen: { gte, lte } } },
+      ],
+      minimum_should_match: 1,
+    },
+  };
+}
+
+/** Stored severity field — high + critical (do not derive from score). */
+function highSeverityDetectionFilter() {
+  return terms(df, "severity", ["high", "critical"]);
+}
+
+/** KPI card 01 + hero high card — stored severity high only. */
+function highOnlyDetectionFilter() {
+  return term(df, "severity", "high");
+}
+
+const BRUTE_FORCE_DETECTORS = [
+  "sequence_auth_failure_then_success",
+  "sequence_authentication_flow",
+  "sequence_suspicious_workflow:bruteforce_then_lateral",
+  "behavior_login_failure_ratio",
+  "robotic_credential_stuffing",
+  "robotic_scripted_login",
+  "robotic_account_enumeration",
+];
+
+function bruteForceDetectionMust() {
+  return terms(df, "detector_name", BRUTE_FORCE_DETECTORS);
+}
+
+function privilegeEscalationMust() {
+  return { term: { "evidence.mitre_tactic.keyword": "privilege-escalation" } };
+}
+
+/** Incident board window — activity time on last_seen. */
+function incidentLastSeenWindow(gte, lte = "now") {
+  return { range: { last_seen: { gte, lte } } };
+}
+
 /** ES filter aligned with isReviewableAlertEntity for heatmap / window drill-down parity. */
 function reviewableDetectionMustNot() {
   return [
@@ -211,6 +257,13 @@ function mapSourceToIncidentListItem(raw) {
 module.exports = {
   isDimensionStub,
   isReviewableAlertEntity,
+  detectionWindowRange,
+  highSeverityDetectionFilter,
+  highOnlyDetectionFilter,
+  bruteForceDetectionMust,
+  privilegeEscalationMust,
+  BRUTE_FORCE_DETECTORS,
+  incidentLastSeenWindow,
   reviewableDetectionMustNot,
   liveDetectionBoardQuery,
   liveIncidentBoardQuery,

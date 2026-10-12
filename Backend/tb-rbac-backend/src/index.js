@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const { createHelmetMiddleware } = require('../../securityHttpHeaders');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
@@ -21,12 +22,7 @@ const app = express();
 
 app.disable("x-powered-by");
 
-// Security middleware
-app.use(helmet({
-  contentSecurityPolicy: false, // Disable for development
-  crossOriginEmbedderPolicy: false,
-  xXssProtection: false
-}));
+app.use(createHelmetMiddleware(helmet));
 
 // CORS configuration
 // const allowedOrigins = process.env.ALLOWED_ORIGINS ? 

@@ -21,7 +21,10 @@ const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
 const { getHealthyServiceTarget } = require('../utils/healthyServiceTarget');
 const { query } = require('../database/db');
 const { getPrimaryDatabase } = require('../config/ha_config');
-const { getUserTypeFromRoles } = require('./platformLicenseRoleValidation');
+const {
+  getUserTypeFromRoles,
+  fetchRbacCatalogRolePermissions
+} = require('./platformLicenseRoleValidation');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const ldapAuthService = require('./ldap/ldapAuthService');
@@ -33,6 +36,7 @@ const tbiamIntegration = require('./tbiamIntegration');
 const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
 const { isTbpamPeerConfigured, tbpamInternalRequest, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
+const { validatePasswordComplexity } = require('../utils/passwordPolicy');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -456,11 +460,13 @@ const resolveDisplayRoleNames = ({
   rbacClaims = null,
   rbacProfile = null
 } = {}) => {
-  const rbacNames = rbacClaims?.roleNames?.length
-    ? rbacClaims.roleNames
-    : (rbacProfile?.roles_summary || [])
-      .map((summary) => summary?.role_name)
-      .filter(Boolean);
+  const rbacNames = (
+    rbacClaims?.roleNames?.length
+      ? rbacClaims.roleNames
+      : (rbacProfile?.roles_summary || [])
+        .map((summary) => summary?.role_name)
+        .filter(Boolean)
+  ).filter((name) => String(name || '').trim().toLowerCase() !== 'tbiam-baseline');
 
   if (rbacNames.length) {
     return expandEquivalentRoles(rbacNames);
@@ -834,7 +840,8 @@ const syncKeycloakRolesToSsoUser = async (ssoUserId, roleNames, username = null)
 };
 
 const validatePassword = async (password, username, email, lastHashes = []) => {
-  if (!password || password.length < 8) return 'Password must be at least 8 characters';
+  const complexityError = validatePasswordComplexity(password);
+  if (complexityError) return complexityError;
   if (username && password.toLowerCase().includes(String(username).toLowerCase())) return 'Password cannot contain username';
   if (email) {
     const local = String(email).split('@')[0];
@@ -4028,12 +4035,19 @@ const updateUser = async (userId, userData, token, options = {}) => {
     // Reassign new roles (RBAC catalog role ids as strings, resolved via getUserTypeFromRoles)
     const assignedRoles = [];
     for (const roleName of rolesToAssign) {
+      let gatewayRoleName = String(roleName ?? '').trim();
+      if (isNumericRoleToken(gatewayRoleName)) {
+        const { role } = await fetchRbacCatalogRolePermissions(gatewayRoleName);
+        gatewayRoleName = String(role?.role_name || role?.name || '').trim();
+      }
+      if (!gatewayRoleName) continue;
+
       const roleInsert = await query(
         `INSERT INTO roles (role_name)
          VALUES ($1)
          ON CONFLICT (role_name) DO UPDATE SET role_name = EXCLUDED.role_name
          RETURNING role_id, role_name`,
-        [roleName],
+        [gatewayRoleName],
         { isWrite: true }
       );
 

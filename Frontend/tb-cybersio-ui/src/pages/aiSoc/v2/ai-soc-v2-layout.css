@@ -18,7 +18,7 @@
 /* Security KPIs: 1 → 2 → 4 per row */
 .ai-soc-v2-kpi-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;
@@ -36,10 +36,10 @@
   }
 }
 
-/* Hero: 1 → 3 (EPS · Model · High; rule-based commented out) */
+/* Hero: 1 → 2 → 3 → 5 (EPS · Model · Rule · Rule critical · High) */
 .ai-soc-v2-hero-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;
@@ -47,14 +47,26 @@
 
 @media (min-width: 640px) {
   .ai-soc-v2-hero-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .ai-soc-v2-hero-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .ai-soc-v2-hero-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
 /* Recent alerts + summary: 1 → 3 (alerts span 2) */
 .ai-soc-v2-alerts-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;
@@ -73,7 +85,7 @@
 /* Detail analytics pairs */
 .ai-soc-v2-split-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   width: 100%;
   min-width: 0;

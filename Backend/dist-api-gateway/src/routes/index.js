@@ -28,6 +28,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 
 const { getActiveLicenseByProduct } = require('../services/licenseService');
 const { getProxyStats } = require('../middleware/proxy');
+const { applySecurityHttpHeadersToProxy } = require('../../../securityHttpHeaders');
 
 require('../config/loadEnv');
 
@@ -253,6 +254,7 @@ const createProxyConfig = ({
     },
 
     onProxyRes: (proxyRes, req, res) => {
+      applySecurityHttpHeadersToProxy(proxyRes);
       if (proxyRes.statusCode) {
         res.statusCode = proxyRes.statusCode;
       }
@@ -469,6 +471,7 @@ registerProxyRoute({
   serviceName: 'AISOC',
   envVarName: 'AISOC_SERVICE_URL',
   enableAudit: true,
+  verifyAuth: true,
   auditServiceName: 'aisoc',
   fallbackTarget: 'https://192.168.0.20:3001',
   healthPath: '/ai-soc/health',

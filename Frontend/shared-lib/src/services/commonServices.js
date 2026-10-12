@@ -3,6 +3,10 @@ import { saveAs } from "file-saver";
 import CryptoJS from "crypto-js";
 
 import { PASSWORD_VALIDATION, TBXMS_BACKEND_IP } from "../config/Config";
+import {
+  PASSWORD_MAX_LENGTH,
+  getPasswordValidationError,
+} from "../utils/passwordPolicy";
 import { HTTP_HEADER_CONFIG } from "../config/Config";
 
 export async function fetchRequisitions(requistion_name) {
@@ -250,6 +254,13 @@ export const validatePassword = (password) => {
     if (lowercasePassword === variation1 || lowercasePassword === variation2) {
       return "Weak password detected. Please choose a stronger password.";
     }
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return `Password must not exceed ${PASSWORD_MAX_LENGTH} characters`;
+  }
+  const policyError = getPasswordValidationError(password);
+  if (policyError) {
+    return policyError;
   }
   if (!PASSWORD_VALIDATION.pattern.test(password)) {
     return PASSWORD_VALIDATION.message;
