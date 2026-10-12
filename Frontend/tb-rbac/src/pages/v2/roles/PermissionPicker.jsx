@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
 
 const ACTION_ORDER = ["create", "read", "update", "delete", "execute", "connect", "deploy", "rotate"];
 
@@ -89,6 +90,7 @@ export default function PermissionPicker({
   const [expandedResources, setExpandedResources] = useState(new Set());
 
   const selectedIds = useMemo(() => new Set(value), [value]);
+  const { tenantRevision } = useRbacTenant();
 
   useEffect(() => {
     let cancelled = false;
@@ -114,7 +116,7 @@ export default function PermissionPicker({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tenantRevision]);
 
   const grouped = useMemo(() => groupPermissions(permissions), [permissions]);
 
@@ -332,7 +334,7 @@ export default function PermissionPicker({
         )}
       </div>
 
-      {error ? <p className="text-sm font-medium text-red-500">{error}</p> : null}
+      {error ? <p className="text-sm text-red-500">{error}</p> : null}
     </div>
   );
 }

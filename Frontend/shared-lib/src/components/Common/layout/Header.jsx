@@ -26,12 +26,13 @@ import {
   getEffectivePermissions,
   getProductsFromEffectivePermissions,
   hasUserSettingsAccess,
+  isSuperAdminUser,
   normalizeRoleNames,
 } from "../../../helper/effectivePermissions";
 
 const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
 
-export default function Header({ onLogout, onNavigate, config, productName, onMenuClick, isMobileNavOpen = false }) {
+export default function Header({ onLogout, onNavigate, config, productName, onMenuClick, isMobileNavOpen = false, headerSlot = null }) {
   const { user, user_info, logout, userProfile } = useUser();
   const sessionUser = user || user_info;
   const logoutInProgressRef = useRef(false);
@@ -502,7 +503,9 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
 
   const roleNames = normalizeRoleNames(sessionUser?.roles || []);
   const isSuperAdmin =
-    hasCatalogPermission || roleNames.includes("super_admin");
+    isSuperAdminUser(sessionUser) ||
+    hasCatalogPermission ||
+    roleNames.includes("super_admin");
   const canOpenUserSettings = hasUserSettingsAccess(sessionUser, userProfile);
 
   const hasProducts = categoryOptions.length > 0;
@@ -581,6 +584,7 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
           ) : null}
 
           <div className="flex items-center space-x-2 ml-auto shrink-0">
+            {headerSlot}
             <ThemeToggle />
 
             {/* Full search (desktop) */}

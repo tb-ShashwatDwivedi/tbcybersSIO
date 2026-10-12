@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { clearFieldError, createRoleSchema, validateForm } from "../../../validation";
 import PermissionPicker from "./PermissionPicker";
 
 function getApiErrorMessage(err) {
@@ -30,25 +31,21 @@ const emptyForm = () => ({
 export default function CreateRole({ onClose, onSave }) {
   const [form, setForm] = useState(emptyForm);
   const [selectedPermissionIds, setSelectedPermissionIds] = useState([]);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
   const update = (key) => (event) => {
-    setError("");
+    clearFieldError(setErrors, key);
     setForm((current) => ({ ...current, [key]: event.target.value }));
   };
 
-  const validate = () => {
-    if (!form.name.trim()) return "Role name is required.";
-    if (!selectedPermissionIds.length) return "Select at least one permission.";
-    return "";
-  };
-
   const submit = async () => {
-    const message = validate();
-    if (message) {
-      setError(message);
-      toast.error(message);
+    const validation = validateForm(createRoleSchema, {
+      ...form,
+      permissionIds: selectedPermissionIds,
+    });
+    if (!validation.success) {
+      setErrors(validation.errors);
       return;
     }
 
@@ -66,7 +63,7 @@ export default function CreateRole({ onClose, onSave }) {
       onSave?.(payload);
       setForm(emptyForm());
       setSelectedPermissionIds([]);
-      setError("");
+      setErrors({});
       onClose?.();
     } catch (err) {
       toast.error(getApiErrorMessage(err));
@@ -74,8 +71,6 @@ export default function CreateRole({ onClose, onSave }) {
       setSubmitting(false);
     }
   };
-
-  const inlineErrors = ["Select at least one permission."];
 
   return (
     <div className="flex flex-col">
@@ -88,6 +83,7 @@ export default function CreateRole({ onClose, onSave }) {
             placeholder="SOC_ANALYST"
             value={form.name}
             onChange={update("name")}
+            error={errors.name}
           />
           <FormSelect
             size="sm"
@@ -110,19 +106,13 @@ export default function CreateRole({ onClose, onSave }) {
           required
           value={selectedPermissionIds}
           onChange={(ids) => {
-            setError("");
+            clearFieldError(setErrors, "permissionIds");
             setSelectedPermissionIds(ids);
           }}
           disabled={submitting}
-          error={error === "Select at least one permission." ? error : ""}
+          error={errors.permissionIds}
         />
       </div>
-
-      {error && !inlineErrors.includes(error) ? (
-        <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">
-          {error}
-        </p>
-      ) : null}
 
       <div className="mt-5 flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
         <button

@@ -3,6 +3,7 @@ import { FormSelect, Table, SearchInput } from "@tb/cybersio-platform-shared";
 import { KeyRound } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
 
 const Product = ({ name, code }) => (
   <span className="inline-flex flex-col gap-0.5">
@@ -38,6 +39,7 @@ const EnabledBadge = ({ enabled }) => {
 };
 
 export default function Permissions() {
+  const { tenantRevision } = useRbacTenant();
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [enabledFilter, setEnabledFilter] = useState("all");
@@ -148,6 +150,7 @@ export default function Permissions() {
         showColumnSelector={false}
         searchQuery={searchQuery}
         extraParams={tableFilters}
+        refreshTrigger={tenantRevision}
       />
     </div>
   );

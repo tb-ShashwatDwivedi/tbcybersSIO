@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import {
+  ConfirmDialog,
   DetailsDrawer,
   FormSelect,
   Modal,
@@ -9,8 +11,11 @@ import {
 import { Plus, ShieldCheck } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import CreateRole from "./CreateRole";
+import EditRole from "./EditRole";
 import RoleDetails from "./RoleDetails";
+import { deleteData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
 
 const formatDateTime = (value) => {
   if (!value) return "—";
@@ -53,10 +58,14 @@ const SystemBadge = ({ isSystem }) => (
 );
 
 export default function Roles() {
+  const { tenantRevision } = useRbacTenant();
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selectedRole, setSelectedRole] = useState(null);
+  const [editRole, setEditRole] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
 
@@ -73,6 +82,24 @@ export default function Roles() {
 
   const saveRole = () => {
     setRefreshTable((current) => !current);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget?.id) return;
+    setDeleting(true);
+    try {
+      await deleteData(Endpoints.roleById(deleteTarget.id));
+      toast.success("Role deleted.");
+      setRefreshTable((current) => !current);
+      setDeleteTarget(null);
+      setSelectedRole(null);
+      setEditRole(null);
+    } catch (err) {
+      const data = err?.response?.data;
+      toast.error(data?.message || data?.error || err?.message || "Failed to delete role.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const columns = [
@@ -184,7 +211,7 @@ export default function Roles() {
         showColumnSelector={false}
         searchQuery={searchQuery}
         extraParams={tableFilters}
-        refreshTrigger={refreshTable}
+        refreshTrigger={`${refreshTable}-${tenantRevision}`}
         onRowClick={setSelectedRole}
       />
 
@@ -196,9 +223,50 @@ export default function Roles() {
           width="60vw"
           minWidth="640px"
         >
-          <RoleDetails role={selectedRole} />
+          <RoleDetails
+            role={selectedRole}
+            onEdit={() => {
+              setEditRole(selectedRole);
+              setSelectedRole(null);
+            }}
+            onDelete={() => {
+              setDeleteTarget(selectedRole);
+              setSelectedRole(null);
+            }}
+          />
         </DetailsDrawer>
       )}
+
+      {editRole && (
+        <Modal
+          isOpen
+          onClose={() => setEditRole(null)}
+          title={`Edit ${editRole.name || "role"}`}
+          size="lg"
+        >
+          <EditRole
+            roleId={editRole.id}
+            onClose={() => setEditRole(null)}
+            onSave={() => {
+              setRefreshTable((current) => !current);
+              setEditRole(null);
+            }}
+          />
+        </Modal>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete role"
+        message={`Delete ${deleteTarget?.name || "this role"}? This cannot be undone.`}
+        buttonText="Delete"
+        loading={deleting}
+        loadingText="Deleting..."
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={confirmDelete}
+      />
 
       {isCreateOpen && (
         <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create Role" size="lg">

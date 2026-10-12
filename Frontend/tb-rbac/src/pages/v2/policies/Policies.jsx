@@ -8,6 +8,7 @@ import {
 import { FileText, Plus } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { useRbacMock } from "../../../mock/RbacMockContext";
+import { clearFieldError, createPolicySchema, validateForm } from "../../../validation";
 
 const selectClass =
   "h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80";
@@ -27,6 +28,7 @@ export default function Policies() {
     control: "None",
     decision: "ALLOW",
   });
+  const [errors, setErrors] = useState({});
 
   const filtered = useMemo(
     () =>
@@ -91,9 +93,14 @@ export default function Policies() {
   ];
 
   const save = () => {
-    if (!form.name.trim() || !form.resource.trim()) return;
+    const validation = validateForm(createPolicySchema, form);
+    if (!validation.success) {
+      setErrors(validation.errors);
+      return;
+    }
     addPolicy(form);
     setShowCreate(false);
+    setErrors({});
     setForm({
       name: "",
       description: "",
@@ -170,8 +177,13 @@ export default function Policies() {
           <div className="space-y-3">
             <FormInput
               label="Name"
+              required
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => {
+                clearFieldError(setErrors, "name");
+                setForm((f) => ({ ...f, name: e.target.value }));
+              }}
+              error={errors.name}
             />
             <FormInput
               label="Description"
@@ -186,8 +198,13 @@ export default function Policies() {
             />
             <FormInput
               label="Resource"
+              required
               value={form.resource}
-              onChange={(e) => setForm((f) => ({ ...f, resource: e.target.value }))}
+              onChange={(e) => {
+                clearFieldError(setErrors, "resource");
+                setForm((f) => ({ ...f, resource: e.target.value }));
+              }}
+              error={errors.resource}
             />
             <FormSelect
               label="Action"

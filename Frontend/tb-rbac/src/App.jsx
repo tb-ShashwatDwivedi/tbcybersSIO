@@ -7,8 +7,10 @@ import {
   SharedUserProvider,
   SharedConfigProvider,
   getEffectivePermissions,
-  hasAnyPermission,
+  hasAnyCybersioPermission,
   filterNavigation,
+  isSuperAdminUser,
+  normalizeRoleNames,
 } from "@tb/cybersio-platform-shared";
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import {
@@ -42,6 +44,8 @@ import Evaluation from "./pages/v2/evaluation/Evaluation";
 import Requests from "./pages/v2/requests/Requests";
 import AuthLogs from "./pages/v2/logs/AuthLogs";
 import Audit from "./pages/v2/audit/Audit";
+import { RbacTenantProvider } from "./context/RbacTenantContext";
+import TenantNavbarControl from "./components/TenantNavbarControl";
 
 /** Matches /root/tb-CyberSIO/project Layout.tsx navSections — permission-gated sidebar. */
 const navigation = [
@@ -107,27 +111,26 @@ const ROUTE_PERMISSIONS = {
   "/settings/audit": ["cybersio.audit_log.read"],
 };
 
-const getEffectiveRoles = (userProfile, user_info) => {
+const getEffectiveRoles = (userProfile, user_info, user) => {
   const catalogRoles =
     userProfile?.catalog_permissions
       ?.map((itm) => itm?.permission_name?.replace(/^cyb\./, ""))
       .filter(Boolean) ?? [];
-  const legacyRoles = Array.isArray(user_info?.roles)
-    ? user_info.roles.map((role) => (typeof role === "string" ? role : role?.name)).filter(Boolean)
-    : [];
-  return [...new Set([...catalogRoles, ...legacyRoles])];
+  const sessionRoles = normalizeRoleNames(user?.roles || user_info?.roles || []);
+  return [...new Set([...catalogRoles, ...sessionRoles])];
 };
 
 function LayoutWithContext({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user_info, userProfile, user } = useUser();
-  const roles = getEffectiveRoles(userProfile, user_info);
-  const userPermissions = getEffectivePermissions(user || user_info);
-  const visibleNavigation = useMemo(
-    () => filterNavigation(navigation, roles, userPermissions),
-    [roles, userPermissions]
-  );
+  const sessionUser = user || user_info;
+  const roles = getEffectiveRoles(userProfile, user_info, sessionUser);
+  const userPermissions = getEffectivePermissions(sessionUser);
+  const visibleNavigation = useMemo(() => {
+    if (isSuperAdminUser(sessionUser)) return navigation;
+    return filterNavigation(navigation, roles, userPermissions);
+  }, [roles, userPermissions, sessionUser]);
 
   return (
     <CommonLayout
@@ -136,34 +139,35 @@ function LayoutWithContext({ children }) {
       onNavigate={(path) => navigate(path)}
       currentPath={location.pathname}
       userRole={roles}
+      headerSlot={<TenantNavbarControl />}
     >
       {children}
     </CommonLayout>
   );
 }
 
-function getFirstAllowedSettingsPath(userPermissions) {
+function getFirstAllowedSettingsPath(sessionUser) {
   return (
     Object.keys(ROUTE_PERMISSIONS).find((path) =>
-      hasAnyPermission(userPermissions, ROUTE_PERMISSIONS[path])
+      hasAnyCybersioPermission(sessionUser, ROUTE_PERMISSIONS[path])
     ) || "/settings/profile"
   );
 }
 
 function SettingsRedirect() {
   const { user_info, user } = useUser();
-  const userPermissions = getEffectivePermissions(user || user_info);
-  return <Navigate to={getFirstAllowedSettingsPath(userPermissions)} replace />;
+  const sessionUser = user || user_info;
+  return <Navigate to={getFirstAllowedSettingsPath(sessionUser)} replace />;
 }
 
 function Guard({ children }) {
   const location = useLocation();
   const { user_info, user } = useUser();
-  const userPermissions = getEffectivePermissions(user || user_info);
+  const sessionUser = user || user_info;
   const required = ROUTE_PERMISSIONS[location.pathname];
 
-  if (required && !hasAnyPermission(userPermissions, required)) {
-    return <Navigate to={getFirstAllowedSettingsPath(userPermissions)} replace />;
+  if (required && !hasAnyCybersioPermission(sessionUser, required)) {
+    return <Navigate to={getFirstAllowedSettingsPath(sessionUser)} replace />;
   }
 
   return children;
@@ -216,7 +220,9 @@ function App() {
         <SharedConfigProvider>
           <RbacMockProvider>
             <BrowserRouter>
-              <AppRoutes />
+              <RbacTenantProvider>
+                <AppRoutes />
+              </RbacTenantProvider>
             </BrowserRouter>
             <Toaster
               position="top-right"

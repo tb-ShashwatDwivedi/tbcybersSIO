@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { FormInput, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { clearFieldError, createGroupSchema, validateForm } from "../../../validation";
 
 function getApiErrorMessage(err) {
   const data = err?.response?.data;
@@ -24,26 +25,22 @@ export default function CreateGroup({ onClose, onSave }) {
   const [form, setForm] = useState(emptyForm);
   const [selectedMembers, setSelectedMembers] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
   const update = (key) => (event) => {
-    setError("");
+    clearFieldError(setErrors, key);
     setForm((current) => ({ ...current, [key]: event.target.value }));
   };
 
-  const validate = () => {
-    if (!form.name.trim()) return "Group name is required.";
-    if (!selectedMembers.length) return "Select at least one member.";
-    if (!selectedRoles.length) return "Select at least one role.";
-    return "";
-  };
-
   const submit = async () => {
-    const message = validate();
-    if (message) {
-      setError(message);
-      toast.error(message);
+    const validation = validateForm(createGroupSchema, {
+      ...form,
+      memberIds: selectedMembers.map((member) => member.value),
+      roleIds: selectedRoles.map((role) => role.value),
+    });
+    if (!validation.success) {
+      setErrors(validation.errors);
       return;
     }
 
@@ -62,7 +59,7 @@ export default function CreateGroup({ onClose, onSave }) {
       setForm(emptyForm());
       setSelectedMembers([]);
       setSelectedRoles([]);
-      setError("");
+      setErrors({});
       onClose?.();
     } catch (err) {
       toast.error(getApiErrorMessage(err));
@@ -70,8 +67,6 @@ export default function CreateGroup({ onClose, onSave }) {
       setSubmitting(false);
     }
   };
-
-  const inlineErrors = ["Select at least one member.", "Select at least one role."];
 
   return (
     <div className="flex flex-col">
@@ -84,6 +79,7 @@ export default function CreateGroup({ onClose, onSave }) {
             placeholder="SOC-Analysts"
             value={form.name}
             onChange={update("name")}
+            error={errors.name}
           />
           <FormInput
             size="sm"
@@ -103,12 +99,12 @@ export default function CreateGroup({ onClose, onSave }) {
           optionValue="id"
           value={selectedMembers}
           onChange={(selected) => {
-            setError("");
+            clearFieldError(setErrors, "memberIds");
             setSelectedMembers(selected);
           }}
           placeholder="Search users…"
           disabled={submitting}
-          error={error === "Select at least one member." ? error : ""}
+          error={errors.memberIds}
         />
 
         <MultiSelectWithApiSearch
@@ -120,20 +116,14 @@ export default function CreateGroup({ onClose, onSave }) {
           optionValue="id"
           value={selectedRoles}
           onChange={(selected) => {
-            setError("");
+            clearFieldError(setErrors, "roleIds");
             setSelectedRoles(selected);
           }}
           placeholder="Search roles…"
           disabled={submitting}
-          error={error === "Select at least one role." ? error : ""}
+          error={errors.roleIds}
         />
       </div>
-
-      {error && !inlineErrors.includes(error) ? (
-        <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">
-          {error}
-        </p>
-      ) : null}
 
       <div className="mt-5 flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
         <button

@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { clearFieldError, createUserSchema, validateForm } from "../../../validation";
 
 function getApiErrorMessage(err) {
     const data = err?.response?.data;
@@ -39,36 +40,21 @@ const emptyForm = () => ({
 export default function CreateUser({ onClose, onSave }) {
     const [form, setForm] = useState(emptyForm);
     const [selectedRoles, setSelectedRoles] = useState([]);
-    const [error, setError] = useState("");
+    const [errors, setErrors] = useState({});
     const [submitting, setSubmitting] = useState(false);
 
     const update = (key) => (event) => {
-        setError("");
+        clearFieldError(setErrors, key);
         setForm((current) => ({ ...current, [key]: event.target.value }));
     };
 
-    const validate = () => {
-        if (!form.username.trim()) return "Username is required.";
-        if (!form.email.trim()) return "Email is required.";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-            return "Enter a valid email address.";
-        }
-        if (form.identitySource === "local" && !form.password.trim()) {
-            return "Password is required for Local DB users.";
-        }
-        if (form.password && form.password.length < 8) {
-            return "Password must be at least 8 characters.";
-        }
-        if (!selectedRoles.length) {
-            return "Select at least one role.";
-        }
-        return "";
-    };
-
     const submit = async () => {
-        const message = validate();
-        if (message) {
-            setError(message);
+        const validation = validateForm(createUserSchema, {
+            ...form,
+            roleIds: selectedRoles.map((role) => role.value),
+        });
+        if (!validation.success) {
+            setErrors(validation.errors);
             return;
         }
 
@@ -89,7 +75,7 @@ export default function CreateUser({ onClose, onSave }) {
             onSave?.(payload);
             setForm(emptyForm());
             setSelectedRoles([]);
-            setError("");
+            setErrors({});
             onClose?.();
         } catch (err) {
             toast.error(getApiErrorMessage(err));
@@ -111,6 +97,7 @@ export default function CreateUser({ onClose, onSave }) {
                         required
                         value={form.displayName}
                         onChange={update("displayName")}
+                        error={errors.displayName}
                         autoComplete="off"
                     />
                     <FormInput
@@ -120,6 +107,7 @@ export default function CreateUser({ onClose, onSave }) {
                         placeholder="john.smith"
                         value={form.username}
                         onChange={update("username")}
+                        error={errors.username}
                         autoComplete="off"
                     />
                     <FormInput
@@ -130,6 +118,7 @@ export default function CreateUser({ onClose, onSave }) {
                         placeholder="john@company.com"
                         value={form.email}
                         onChange={update("email")}
+                        error={errors.email}
                     />
                     <FormSelect
                         size="sm"
@@ -149,6 +138,7 @@ export default function CreateUser({ onClose, onSave }) {
                         placeholder={localAccount ? "Minimum 8 characters" : "Not required for federated users"}
                         value={form.password}
                         onChange={update("password")}
+                        error={errors.password}
                         autoComplete="new-password"
                         disabled={!localAccount}
                     />
@@ -170,19 +160,13 @@ export default function CreateUser({ onClose, onSave }) {
                     optionValue="id"
                     value={selectedRoles}
                     onChange={(selected) => {
-                        setError("");
+                        clearFieldError(setErrors, "roleIds");
                         setSelectedRoles(selected);
                     }}
                     placeholder="Search roles…"
-                    error={error === "Select at least one role." ? error : ""}
+                    error={errors.roleIds}
                 />
             </div>
-
-            {error && error !== "Select at least one role." ? (
-                <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">
-                    {error}
-                </p>
-            ) : null}
 
             <div className="mt-5 flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
                 <button

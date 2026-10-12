@@ -1,7 +1,8 @@
 
 import {
+    Pencil,
+    Trash2,
     UserRound,
-    X,
 } from "lucide-react";
 export function StatusBadge({ status }) {
     const normalized = String(status || "").toLowerCase();
@@ -78,7 +79,7 @@ export function Info({ label, children }) {
         </div>
     );
 }
-export default function UserDetails({ user, onClose, onManageAccess }) {
+export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) {
     const displayName = user.display_name || user.username || "—";
     const initials = displayName
         .split(" ")
@@ -144,15 +145,21 @@ export default function UserDetails({ user, onClose, onManageAccess }) {
                 </button>
 
                 <button
-                    className="
-              px-2 py-2
-              text-xs
-              text-slate-600 dark:text-slate-400
-              transition
-              hover:text-slate-900 dark:hover:text-white
-            "
+                    type="button"
+                    onClick={onEdit}
+                    className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                    Disable User
+                    <Pencil size={14} />
+                    Edit User
+                </button>
+
+                <button
+                    type="button"
+                    onClick={onDelete}
+                    className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-red-500/40 px-3 py-2 text-xs text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
+                >
+                    <Trash2 size={14} />
+                    Delete User
                 </button>
 
             </div>
@@ -210,20 +217,6 @@ export default function UserDetails({ user, onClose, onManageAccess }) {
                 </div>
 
             </section>
-
-            {/* Close */}
-            <button
-                onClick={onClose}
-                className="
-            flex items-center gap-2
-            text-sm text-slate-600 dark:text-slate-400
-            transition
-            hover:text-slate-900 dark:hover:text-white
-          "
-            >
-                <X size={16} />
-                Close details
-            </button>
 
         </div>
     );

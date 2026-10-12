@@ -9,6 +9,7 @@ import { Plus, Users as UsersIcon } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import CreateGroup from "./CreateGroup";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
 
 const formatSource = (source) => {
   const labels = {
@@ -45,6 +46,7 @@ const EnabledBadge = ({ enabled }) => {
 };
 
 export default function Groups() {
+  const { tenantRevision } = useRbacTenant();
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState(null);
@@ -152,7 +154,7 @@ export default function Groups() {
         pagination
         externalPagination
         searchQuery={searchQuery}
-        refreshTrigger={refreshTable}
+        refreshTrigger={`${refreshTable}-${tenantRevision}`}
         showColumnSelector={false}
         onRowClick={setSelected}
       />

@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { Check, Loader2, Shield, X } from "lucide-react";
 import { getData, putData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { clearFieldError, manageUserAccessSchema, validateForm } from "../../../validation";
 
 const PAGE_SIZE = 20;
 
@@ -60,7 +61,7 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
     const [hasMore, setHasMore] = useState(true);
     const [loadingRoles, setLoadingRoles] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [error, setError] = useState("");
+    const [errors, setErrors] = useState({});
     const [submitting, setSubmitting] = useState(false);
     const [isClosing, setIsClosing] = useState(false);
     const closeTimer = useRef(null);
@@ -188,7 +189,7 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
     };
 
     const toggleRole = (roleId) => {
-        setError("");
+        clearFieldError(setErrors, "roleIds");
         setSelectedRoleIds((current) => {
             const next = new Set(current);
             if (next.has(roleId)) next.delete(roleId);
@@ -198,8 +199,11 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
     };
 
     const save = async () => {
-        if (!selectedRoleIds.size) {
-            setError("Select at least one role.");
+        const validation = validateForm(manageUserAccessSchema, {
+            roleIds: [...selectedRoleIds],
+        });
+        if (!validation.success) {
+            setErrors(validation.errors);
             return;
         }
 
@@ -208,7 +212,7 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
         };
 
         setSubmitting(true);
-        setError("");
+        setErrors({});
         try {
             await putData(`${Endpoints.CREATE_USER}/${user.id}`, payload);
             toast.success("User access updated.");
@@ -265,7 +269,14 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
                     </button>
                 </header>
 
-                <div ref={scrollRef} className="max-h-[52vh] space-y-2 overflow-y-auto p-4">
+                <div className="px-5 pt-3">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        Roles
+                        <span className="ml-1 text-red-500">*</span>
+                    </p>
+                </div>
+
+                <div ref={scrollRef} className="max-h-[52vh] space-y-2 overflow-y-auto px-4 pb-2">
                     {loadingRoles ? (
                         <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
                             <Loader2 className="h-4 w-4 animate-spin" />
@@ -314,8 +325,8 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
                     ) : null}
                 </div>
 
-                {error ? (
-                    <p className="px-5 pb-2 text-sm font-medium text-red-500">{error}</p>
+                {errors.roleIds ? (
+                    <p className="px-5 text-sm text-red-500">{errors.roleIds}</p>
                 ) : null}
 
                 <footer className="flex items-center justify-between border-t border-slate-200 px-5 py-3 dark:border-slate-800">

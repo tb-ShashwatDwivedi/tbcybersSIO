@@ -9,6 +9,7 @@ import { Plus } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { useRbacMock } from "../../../mock/RbacMockContext";
 import { filterBySearch } from "../../../mock/filters.mjs";
+import { clearFieldError, createProfileSchema, validateForm } from "../../../validation";
 
 const Status = ({ value }) => (
   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
@@ -23,6 +24,7 @@ export default function Profiles() {
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ name: "", description: "" });
+  const [errors, setErrors] = useState({});
 
   const filtered = useMemo(
     () => filterBySearch(profiles, query, ["name", "description"]),
@@ -67,9 +69,14 @@ export default function Profiles() {
   ];
 
   const save = () => {
-    if (!form.name.trim()) return;
+    const validation = validateForm(createProfileSchema, form);
+    if (!validation.success) {
+      setErrors(validation.errors);
+      return;
+    }
     addProfile({ name: form.name.trim(), description: form.description.trim() });
     setForm({ name: "", description: "" });
+    setErrors({});
     setShowCreate(false);
   };
 
@@ -166,13 +173,23 @@ export default function Profiles() {
           <div className="space-y-3">
             <FormInput
               label="Name"
+              required
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => {
+                clearFieldError(setErrors, "name");
+                setForm((f) => ({ ...f, name: e.target.value }));
+              }}
+              error={errors.name}
             />
             <FormInput
               label="Description"
+              required
               value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              onChange={(e) => {
+                clearFieldError(setErrors, "description");
+                setForm((f) => ({ ...f, description: e.target.value }));
+              }}
+              error={errors.description}
             />
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg px-3 py-2 text-sm">

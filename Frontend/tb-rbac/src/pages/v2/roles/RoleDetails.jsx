@@ -1,5 +1,5 @@
 import React from "react";
-import { ShieldCheck } from "lucide-react";
+import { Pencil, ShieldCheck, Trash2 } from "lucide-react";
 
 const formatDateTime = (value) => {
   if (!value) return "—";
@@ -29,7 +29,7 @@ const StatusBadge = ({ status }) => {
   );
 };
 
-export default function RoleDetails({ role }) {
+export default function RoleDetails({ role, onEdit, onDelete }) {
   return (
     <div className="space-y-5 p-5 text-slate-700 dark:text-slate-300">
       <div className="flex items-start gap-3">
@@ -54,6 +54,25 @@ export default function RoleDetails({ role }) {
             {role.description || "—"}
           </p>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <Pencil size={14} />
+          Edit Role
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-red-500/40 px-3 py-2 text-xs text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
+        >
+          <Trash2 size={14} />
+          Delete Role
+        </button>
       </div>
 
       <div className="grid grid-cols-2 gap-4">

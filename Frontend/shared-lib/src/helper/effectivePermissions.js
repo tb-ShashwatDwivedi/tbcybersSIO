@@ -57,6 +57,25 @@ export function normalizeRoleNames(roles) {
   return roles.map(normalizeRoleName).filter(Boolean);
 }
 
+/** v2 /auth/me: roles[].name === "SUPER_ADMIN" */
+export function isSuperAdminUser(user) {
+  return normalizeRoleNames(user?.roles).some(
+    (name) => String(name).toUpperCase() === "SUPER_ADMIN"
+  );
+}
+
+export function hasCybersioPlatformPermission(userPermissions) {
+  return (userPermissions || []).some((perm) =>
+    String(perm).toLowerCase().startsWith("cybersio.")
+  );
+}
+
+export function hasAnyCybersioPermission(user, requiredPermissions) {
+  if (isSuperAdminUser(user)) return true;
+  const userPermissions = getEffectivePermissions(user);
+  return hasAnyPermission(userPermissions, requiredPermissions);
+}
+
 export function canAccessNavItem(item, userRole = [], userPermissions = []) {
   const roleNames = normalizeRoleNames(userRole);
   const hasRoleAccess = item?.roles?.length
@@ -85,10 +104,13 @@ export function hasUserRelatedPermission(userPermissions) {
 }
 
 export function hasUserSettingsAccess(user, userProfile) {
+  if (isSuperAdminUser(user)) return true;
+
   const userPermissions = getEffectivePermissions(user);
+  if (hasCybersioPlatformPermission(userPermissions)) return true;
   if (hasUserRelatedPermission(userPermissions)) return true;
 
-  const roleNames = Array.isArray(user?.roles) ? user.roles.map(normalizeRoleName) : [];
+  const roleNames = normalizeRoleNames(user?.roles);
   if (roleNames.some(isSettingsAdminRole)) return true;
 
   const catalogRoles = ["cyb.admin", "cyb.super_admin", "admin", "super_admin", "superadmin"];
