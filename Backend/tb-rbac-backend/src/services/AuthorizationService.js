@@ -77,21 +77,6 @@ const ensureTbiamProductAccess = (profile) => {
             }
           : assignment
       );
-    } else {
-      role_assignments = [
-        {
-          mapping_id: null,
-          mapping_created_at: null,
-          role: {
-            id: null,
-            role_name: 'tbiam-baseline',
-            product: [TBIAM_PRODUCT],
-            status: 'active',
-            description: 'Baseline TB IAM product access'
-          },
-          catalog_permissions: []
-        }
-      ];
     }
   }
 

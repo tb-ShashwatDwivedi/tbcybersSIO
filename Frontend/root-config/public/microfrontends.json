@@ -81,7 +81,7 @@
   ],
   "TB_IAMUSER_UI_URL": "https://192.168.0.20:8087/tb-iamuser-ui.js",
   "TB_IAMUSER_UI_URLS": [
-    "https://192.168.0.32:8087/tb-iamuser-ui.js",
-    "https://192.168.0.32:8087/tb-iamuser-ui.js"
+    "https://192.168.0.32:8087/tb-iam-ui.js",
+    "https://192.168.0.32:8087/tb-iam-ui.js"
   ]
 }
