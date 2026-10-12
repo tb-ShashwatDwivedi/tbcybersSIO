@@ -235,7 +235,7 @@ const getAllRoles = async () => {
   try {
     const rbacUrl = await getRbacServiceUrl();
     
-    const response = await axios.get(`${rbacUrl}/api/v1/rbac/roles`, {
+    const response = await axios.get(`${rbacUrl}/api/v1/rbac/internal/roles`, {
       timeout: 5000,
       httpsAgent: new (require('https').Agent)({
         rejectUnauthorized: false

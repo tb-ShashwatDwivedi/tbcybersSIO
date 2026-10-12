@@ -2,9 +2,10 @@ const express = require('express');
 const { body, param } = require('express-validator');
 const authController = require('../controllers/auth.controller');
 const validate = require('../middleware/validate');
-const { optionalAuth } = require('../middleware/auth');
+const { authRouterAuth } = require('../middleware/auth');
 
 const router = express.Router();
+router.use(authRouterAuth);
 
 // Authorization check endpoint
 router.post('/check', 
@@ -36,25 +37,21 @@ router.get('/permissions/:userId',
   validate([
     param('userId').notEmpty().withMessage('User ID is required')
   ]),
-  optionalAuth,
   authController.getUserPermissions
 );
 
 // System statistics
 router.get('/stats',
-  optionalAuth,
   authController.getSystemStats
 );
 
 // Clear cache (admin only)
 router.post('/cache/clear',
-  optionalAuth,
   authController.clearCache
 );
 
 // Get audit logs
 router.get('/audit-logs',
-  optionalAuth,
   authController.getAuditLogs
 );
 

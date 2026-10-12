@@ -11,6 +11,9 @@ const {
   Helper
 } = __webpack_require__(166);
 const logger = __webpack_require__(893);
+const DB_WRITE = {
+  isWrite: true
+};
 class PgAdapter {
   constructor(database, tableName = 'casbin_rule') {
     this.database = database;
@@ -42,7 +45,7 @@ class PgAdapter {
   async savePolicy(model) {
     try {
       // Clear existing policies
-      await this.database.query(`DELETE FROM ${this.tableName}`);
+      await this.database.query(`DELETE FROM ${this.tableName}`, [], DB_WRITE);
       const policies = [];
 
       // Process policy rules
@@ -87,7 +90,7 @@ class PgAdapter {
             params.push(policy[i] || null);
           }
         }
-        await this.database.query(insertQuery, params);
+        await this.database.query(insertQuery, params, DB_WRITE);
         logger.debug(`Saved ${policies.length} policy rules to ${this.tableName}`);
       }
 
@@ -120,7 +123,7 @@ class PgAdapter {
       for (let i = 0; i < 6; i++) {
         params.push(rule[i] || null);
       }
-      await this.database.query(query, params);
+      await this.database.query(query, params, DB_WRITE);
 
       // Log the action
       await this.database.logAction('ADD_POLICY', rule[0], rule[1], {
@@ -148,7 +151,7 @@ class PgAdapter {
           query += ` AND v${i} IS NULL`;
         }
       }
-      const result = await this.database.query(query, params);
+      const result = await this.database.query(query, params, DB_WRITE);
       if (result.rowCount > 0) {
         // Log the action
         await this.database.logAction('REMOVE_POLICY', rule[0], rule[1], {
@@ -176,7 +179,7 @@ class PgAdapter {
           params.push(fieldValues[i]);
         }
       }
-      const result = await this.database.query(query, params);
+      const result = await this.database.query(query, params, DB_WRITE);
       if (result.rowCount > 0) {
         // Log the action
         await this.database.logAction('REMOVE_FILTERED_POLICY', fieldValues[0] || 'unknown', null, {
@@ -263,7 +266,7 @@ class PgAdapter {
   }
   async clearPolicy() {
     try {
-      const result = await this.database.query(`DELETE FROM ${this.tableName}`);
+      const result = await this.database.query(`DELETE FROM ${this.tableName}`, [], DB_WRITE);
 
       // Reset filtered state
       this.filtered = false;
@@ -324,7 +327,7 @@ class PgAdapter {
         INSERT INTO ${this.tableName} (ptype, v0, v1, v2, v3, v4, v5) 
         VALUES ('g', $1, $2, NULL, NULL, NULL, NULL)
       `;
-      await this.database.query(query, [role, inheritedRole]);
+      await this.database.query(query, [role, inheritedRole], DB_WRITE);
 
       // Log the action
       await this.database.logAction('ADD_ROLE_INHERITANCE', role, inheritedRole, {
@@ -351,7 +354,13 @@ const logger = __webpack_require__(893);
 const {
   getPrimaryDatabase,
   getSecondaryDatabase,
-  updatePrimaryAndSecondary
+  getReadDatabase,
+  initialize: initializeHaPools,
+  closeAllConnections,
+  shouldRefreshPoolsOnError,
+  refreshPoolsIfAllowed,
+  healthCheck,
+  requiresPrimaryDatabase
 } = __webpack_require__(188);
 
 // Load environment variables directly from .env
@@ -364,16 +373,19 @@ class Database {
   }
   async initialize() {
     try {
-      await updatePrimaryAndSecondary();
+      await initializeHaPools();
       this.primaryPool = await getPrimaryDatabase();
-      this.secondaryPool = await getSecondaryDatabase();
+      this.secondaryPool = await getReadDatabase();
 
       // Test primary connection
       const client = await this.primaryPool.connect();
       await client.query('SELECT NOW()');
       client.release();
       this.isConnected = true;
-      logger.info('HA PostgreSQL pools established successfully');
+      logger.info('HA PostgreSQL pools established successfully', {
+        primary: this.primaryPool?.options?.host,
+        replicas: this.secondaryPool?.options?.host
+      });
 
       // Initialize database schema
       await this.initializeSchema();
@@ -443,65 +455,7 @@ class Database {
       `);
 
       // Migrate legacy `roles` → `rbac_roles` (RBAC service DB only; never drop referenced tables)
-      // await client.query(`
-      //   DO $$
-      //   DECLARE
-      //     roles_exists boolean;
-      //     rbac_roles_exists boolean;
-      //     rbac_roles_has_id boolean;
-      //     rbac_roles_has_fks boolean;
-      //     roles_has_fks boolean;
-      //   BEGIN
-      //     SELECT EXISTS (
-      //       SELECT 1 FROM information_schema.tables
-      //       WHERE table_schema = 'public' AND table_name = 'roles'
-      //     ) INTO roles_exists;
-
-      //     SELECT EXISTS (
-      //       SELECT 1 FROM information_schema.tables
-      //       WHERE table_schema = 'public' AND table_name = 'rbac_roles'
-      //     ) INTO rbac_roles_exists;
-
-      //     IF NOT rbac_roles_exists AND roles_exists THEN
-      //       ALTER TABLE roles RENAME TO rbac_roles;
-      //       RETURN;
-      //     END IF;
-
-      //     IF NOT (roles_exists AND rbac_roles_exists) THEN
-      //       RETURN;
-      //     END IF;
-
-      //     SELECT EXISTS (
-      //       SELECT 1 FROM information_schema.columns
-      //       WHERE table_schema = 'public' AND table_name = 'rbac_roles' AND column_name = 'id'
-      //     ) INTO rbac_roles_has_id;
-
-      //     SELECT EXISTS (
-      //       SELECT 1 FROM pg_constraint
-      //       WHERE confrelid = 'public.rbac_roles'::regclass
-      //     ) INTO rbac_roles_has_fks;
-
-      //     SELECT EXISTS (
-      //       SELECT 1 FROM pg_constraint
-      //       WHERE confrelid = 'public.roles'::regclass
-      //     ) INTO roles_has_fks;
-
-      //     -- RBAC service schema: rbac_roles(id) is canonical — remove duplicate roles if unused
-      //     IF rbac_roles_has_id AND rbac_roles_has_fks THEN
-      //       IF NOT roles_has_fks THEN
-      //         DROP TABLE roles;
-      //       END IF;
-      //       RETURN;
-      //     END IF;
-
-      //     -- Broken partial migration: empty rbac_roles, real data still in roles
-      //     IF rbac_roles_has_id AND NOT rbac_roles_has_fks THEN
-      //       DROP TABLE rbac_roles;
-      //       ALTER TABLE roles RENAME TO rbac_roles;
-      //     END IF;
-      //   END $$;
-      // `);
-
+      await client.query(`DROP TABLE IF EXISTS roles CASCADE`);
       await client.query(`
         CREATE TABLE IF NOT EXISTS rbac_roles (
           id SERIAL PRIMARY KEY,
@@ -838,14 +792,13 @@ class Database {
   }
   async query(text, params = [], options = {}) {
     const start = Date.now();
-    const {
-      isWrite = false,
-      readFromPrimary = false
-    } = options;
+    const usePrimary = requiresPrimaryDatabase(text, options);
+    const isWrite = options.isWrite === true;
+    const readFromPrimary = options.readFromPrimary === true;
     let pool;
     let client;
     try {
-      pool = isWrite || readFromPrimary ? await getPrimaryDatabase() : await getSecondaryDatabase();
+      pool = usePrimary ? await getPrimaryDatabase() : await getSecondaryDatabase();
       if (!pool) {
         throw new Error('Database pool is not available');
       }
@@ -881,11 +834,11 @@ class Database {
         operation: isWrite ? 'write' : readFromPrimary ? 'read-primary' : 'read',
         paramCount: Array.isArray(params) ? params.length : 0
       });
-      if (error.message.includes('too many clients') || error.message.includes('connection') || error.code === 'ECONNRESET') {
+      if (shouldRefreshPoolsOnError(error)) {
         logger.info('Attempting to refresh database connections due to connection error');
-        await updatePrimaryAndSecondary();
+        await refreshPoolsIfAllowed();
         try {
-          pool = isWrite || readFromPrimary ? await getPrimaryDatabase() : await getSecondaryDatabase();
+          pool = requiresPrimaryDatabase(text, options) ? await getPrimaryDatabase() : await getSecondaryDatabase();
           if (!pool) {
             throw new Error('Database pool is still not available after refresh');
           }
@@ -905,7 +858,7 @@ class Database {
     }
   }
   async getClient(readOnly = false) {
-    const pool = readOnly && this.secondaryPool ? this.secondaryPool : this.primaryPool;
+    const pool = readOnly ? await getReadDatabase() : await getPrimaryDatabase();
     return await pool.connect();
   }
   async logAction(action, subject, object, details = {}, performedBy = null, ipAddress = null, userAgent = null) {
@@ -957,14 +910,7 @@ class Database {
   }
   async close() {
     try {
-      const pools = [this.primaryPool, this.secondaryPool].filter(Boolean);
-      for (const pool of pools) {
-        try {
-          await pool.end();
-        } catch (e) {
-          logger.error('Error closing pool:', e);
-        }
-      }
+      await closeAllConnections();
       this.primaryPool = null;
       this.secondaryPool = null;
       this.isConnected = false;
@@ -972,6 +918,9 @@ class Database {
     } catch (error) {
       logger.error('Error closing database connection:', error);
     }
+  }
+  async checkHealth() {
+    return healthCheck();
   }
 
   // Role management methods
@@ -1587,126 +1536,499 @@ function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t =
 function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
 function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == typeof i ? i : i + ""; }
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
-(__webpack_require__(818).config)(); // Load environment variables from .env file
+(__webpack_require__(818).config)();
 const {
   Pool
 } = __webpack_require__(449);
-
-// Postgres DB Configurations
-
-// console.log("process.env.DB_HOST", process.env.DB_HOST);
-
-const pgHosts = process.env.DB_HOST ? process.env.DB_HOST.startsWith('[') ? JSON.parse(process.env.DB_HOST) : [process.env.DB_HOST] : ['localhost']; // Ensure it's always an array with default
-console.log("pgHosts", pgHosts);
-
-// Database connection configuration
+const EventEmitter = __webpack_require__(261);
+const {
+  parsePgHosts
+} = __webpack_require__(329);
+const pgHosts = parsePgHosts();
+console.log('pgHosts', pgHosts);
 const dbConfig = {
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port: process.env.DB_PORT || 5432,
-  // Default to 5432 if not specified
-  max: 1000 // Max number of connections in the pool (strict limit)
-  // idleTimeoutMillis: 1500, // Close idle connections after 1.5 seconds
-  // connectionTimeoutMillis: 5000, // Connection timeout
+  user: process.env.DB_USER || process.env.PGUSER,
+  password: process.env.DB_PASSWORD || process.env.PGPASSWORD,
+  database: process.env.DB_NAME || process.env.PGDATABASE,
+  port: process.env.DB_PORT || process.env.PGPORT || 5432,
+  max: 1000,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000
 };
-
-// Function to create a connection pool for a given host
-const createPool = host => new Pool(_objectSpread(_objectSpread({}, dbConfig), {}, {
-  host
-}));
-
-// Function to check if a database is primary
-const isPrimary = async pool => {
-  let client;
-  try {
-    client = await pool.connect();
-    const res = await client.query("SELECT pg_is_in_recovery() AS is_recovery;");
-    return !res.rows[0].is_recovery;
-  } catch (err) {
-    console.error(`Error checking primary status: ${err.message}`);
-    return false;
-  } finally {
-    if (client) client.release();
-  }
+const dbEventEmitter = new EventEmitter();
+const createPool = host => {
+  const pool = new Pool(_objectSpread(_objectSpread({}, dbConfig), {}, {
+    host
+  }));
+  pool.on('connect', () => {
+    console.log(`Connected to PostgreSQL at ${host}`);
+  });
+  pool.on('error', err => {
+    console.error(`Unexpected DB error on ${host}:`, err);
+    dbEventEmitter.emit('dbError', {
+      host,
+      error: err
+    });
+  });
+  pool.on('remove', () => {
+    console.log(`Client removed from pool at ${host}`);
+  });
+  return pool;
 };
-
-// Function to check if a database pool is healthy (can connect)
 const isHealthy = async pool => {
+  if (!isPoolUsable(pool)) {
+    return false;
+  }
   let client;
   try {
     client = await pool.connect();
-    await client.query("SELECT 1"); // Simple query to check connectivity
+    await client.query('SELECT 1');
     return true;
   } catch (err) {
-    console.error(`Error checking health for host ${pool.options.host}: ${err.message}`);
+    logUnhealthyOnce('Error checking health for host', pool.options.host);
     return false;
   } finally {
     if (client) client.release();
   }
 };
-
-// Initialize primary and secondary DB pools
+const getDatabaseStatus = async pool => {
+  let client;
+  try {
+    client = await pool.connect();
+    const [recovery, version, uptime] = await Promise.all([client.query('SELECT pg_is_in_recovery() AS is_recovery'), client.query('SELECT version()'), client.query('SELECT pg_postmaster_start_time() AS start_time')]);
+    return {
+      host: pool.options.host,
+      isPrimary: !recovery.rows[0].is_recovery,
+      version: version.rows[0].version,
+      startTime: uptime.rows[0].start_time,
+      healthy: true
+    };
+  } catch (err) {
+    console.error(`Error getting status for host ${pool.options.host}: ${err.message}`);
+    return {
+      host: pool.options.host,
+      isPrimary: false,
+      healthy: false,
+      error: err.message
+    };
+  } finally {
+    if (client) client.release();
+  }
+};
 let primaryDBPool = null;
-let secondaryDBPool = null;
-
-// Function to determine and update primary and secondary databases
-const updatePrimaryAndSecondary = async () => {
+let replicaPools = [];
+let allPools = new Map();
+let readRoundRobinIndex = 0;
+let loggedPrimaryReadFallback = false;
+let updateInFlight = null;
+let initPromise = null;
+let initialized = false;
+let healthMonitorStarted = false;
+let lastPoolRefreshAt = 0;
+let lastPrimaryHealthCheckAt = 0;
+let lastUnhealthyLogAt = 0;
+const POOL_REFRESH_COOLDOWN_MS = 30000;
+const PRIMARY_HEALTH_CHECK_COOLDOWN_MS = 10000;
+const UNHEALTHY_LOG_COOLDOWN_MS = 10000;
+const isPoolUsable = pool => Boolean(pool && !pool.ending);
+const logUnhealthyOnce = (message, detail) => {
+  const now = Date.now();
+  if (now - lastUnhealthyLogAt < UNHEALTHY_LOG_COOLDOWN_MS) {
+    return;
+  }
+  lastUnhealthyLogAt = now;
+  console.error(detail ? `${message} ${detail}` : message);
+};
+const detachPoolReferences = pool => {
+  if (!pool) return;
+  if (primaryDBPool === pool) {
+    primaryDBPool = null;
+  }
+  replicaPools = replicaPools.filter(replica => replica !== pool);
+};
+const clearDatabasePools = () => {
+  primaryDBPool = null;
+  replicaPools = [];
+  allPools.clear();
+};
+const endPoolSafely = async pool => {
+  if (!isPoolUsable(pool)) return;
+  detachPoolReferences(pool);
+  try {
+    await pool.end();
+  } catch (err) {
+    console.error(`Error closing pool for ${pool.options?.host}: ${err.message}`);
+  }
+};
+const resolveWriteOption = (options = {}) => {
+  if (options.write !== undefined) {
+    return options.write;
+  }
+  if (options.preferSecondary !== undefined) {
+    return !options.preferSecondary;
+  }
+  if (options.isWrite !== undefined) {
+    return options.isWrite;
+  }
+  if (options.readFromPrimary !== undefined) {
+    return options.readFromPrimary;
+  }
+  return false;
+};
+const requiresPrimaryDatabase = (sql, options = {}) => {
+  if (options.isWrite === true || options.write === true) {
+    return true;
+  }
+  if (options.readFromPrimary === true) {
+    return true;
+  }
+  if (options.isWrite === false || options.write === false || options.preferSecondary === true) {
+    return /\bFOR\s+UPDATE\b/i.test(String(sql));
+  }
+  const normalized = String(sql).trim().replace(/^\s*--[^\n]*\n/gm, '').trim();
+  if (/^(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|LOCK)\b/i.test(normalized)) {
+    return true;
+  }
+  if (/\bFOR\s+UPDATE\b/i.test(normalized)) {
+    return true;
+  }
+  return false;
+};
+const runUpdatePrimaryAndSecondary = async () => {
+  console.log('Updating primary and replica database configuration...');
   let newPrimary = null;
-  let newSecondary = null;
+  const newReplicas = [];
+  const statuses = [];
+  const nextPools = new Map();
   for (const host of pgHosts) {
-    const pool = createPool(host);
+    let pool = allPools.get(host);
+    if (!isPoolUsable(pool)) {
+      pool = createPool(host);
+    }
     const healthy = await isHealthy(pool);
+    const status = healthy ? await getDatabaseStatus(pool) : {
+      host,
+      isPrimary: false,
+      healthy: false,
+      error: 'unhealthy'
+    };
+    statuses.push(status);
     if (healthy) {
-      const isPrimaryDB = await isPrimary(pool);
-      if (!newPrimary && isPrimaryDB) {
+      nextPools.set(host, pool);
+      if (status.isPrimary && !newPrimary) {
         newPrimary = pool;
-      } else if (!newSecondary && !isPrimaryDB) {
-        newSecondary = pool;
+        console.log(`Primary database set to: ${host}`);
+      } else if (!status.isPrimary) {
+        newReplicas.push(pool);
+        console.log(`Read replica available: ${host}`);
       } else {
-        await pool.end(); // Close unused pools
+        console.log(`Additional primary detected (ignored): ${host}`);
       }
     } else {
-      console.error(`Host ${host} is unhealthy and will not be used.`);
-      await pool.end();
+      logUnhealthyOnce('Host is unhealthy and will not be used.', host);
+      await endPoolSafely(pool);
     }
   }
-
-  // Handle single database scenario
-  if (pgHosts.length === 1) {
-    newPrimary = createPool(pgHosts[0]); // Only one DB, make it primary
-    newSecondary = null; // No secondary
+  const singleHostConfig = pgHosts.length === 1;
+  if (singleHostConfig && newPrimary) {
+    console.log('Single-database mode — reads and writes use primary');
+  } else if (!singleHostConfig && newPrimary && newReplicas.length > 0) {
+    console.log(`Multi-database mode — writes on primary, reads on ${newReplicas.length} replica(s)`);
+  } else if (!newPrimary && newReplicas.length > 0) {
+    newPrimary = newReplicas.shift();
+    console.log(`No primary detected, promoting ${newPrimary.options.host} for writes`);
+  } else if (!newPrimary && newReplicas.length === 0) {
+    clearDatabasePools();
+    throw new Error('No healthy databases available');
+  }
+  for (const [host, pool] of allPools) {
+    if (!nextPools.has(host)) {
+      await endPoolSafely(pool);
+    }
+  }
+  if (primaryDBPool && primaryDBPool !== newPrimary && allPools.has(primaryDBPool.options.host)) {
+    const stillUsed = newPrimary === primaryDBPool || newReplicas.some(pool => pool === primaryDBPool);
+    if (!stillUsed) {
+      await endPoolSafely(primaryDBPool);
+    }
+  }
+  for (const oldReplica of replicaPools) {
+    const stillUsed = oldReplica === newPrimary || newReplicas.some(pool => pool === oldReplica);
+    if (!stillUsed && allPools.has(oldReplica.options.host)) {
+      await endPoolSafely(oldReplica);
+    }
   }
   primaryDBPool = newPrimary;
-  secondaryDBPool = newSecondary;
-  console.log(`Database roles updated. Primary: ${primaryDBPool?.options.host}, Secondary: ${secondaryDBPool?.options.host || "None"}`);
+  replicaPools = newReplicas;
+  allPools = nextPools;
+  readRoundRobinIndex = 0;
+  loggedPrimaryReadFallback = false;
+  lastPoolRefreshAt = Date.now();
+  console.log(`Database roles updated. Primary: ${primaryDBPool?.options.host}, Replicas: ${replicaPools.map(pool => pool.options.host).join(', ') || 'None'}`);
+  dbEventEmitter.emit('statusUpdate', {
+    primary: primaryDBPool?.options.host,
+    secondary: replicaPools[0]?.options.host || null,
+    replicas: replicaPools.map(pool => pool.options.host),
+    allStatuses: statuses
+  });
+  return statuses;
 };
-
-// Function to get the current primary database pool
+const updatePrimaryAndSecondary = async () => {
+  if (!updateInFlight) {
+    updateInFlight = runUpdatePrimaryAndSecondary().finally(() => {
+      updateInFlight = null;
+    });
+  }
+  return updateInFlight;
+};
 const getPrimaryDatabase = async () => {
-  if (!primaryDBPool) {
-    console.log("Initializing primary database...");
+  if (updateInFlight) {
+    await updateInFlight;
+  }
+  if (!isPoolUsable(primaryDBPool)) {
+    primaryDBPool = null;
     await updatePrimaryAndSecondary();
+  }
+  const now = Date.now();
+  if (isPoolUsable(primaryDBPool) && now - lastPrimaryHealthCheckAt >= PRIMARY_HEALTH_CHECK_COOLDOWN_MS) {
+    lastPrimaryHealthCheckAt = now;
+    if (!(await isHealthy(primaryDBPool))) {
+      console.warn('Primary database is unhealthy, refreshing pools...');
+      primaryDBPool = null;
+      replicaPools = replicaPools.filter(isPoolUsable);
+      await refreshPoolsIfAllowed({
+        force: true
+      });
+    }
+  }
+  if (!isPoolUsable(primaryDBPool)) {
+    await updatePrimaryAndSecondary();
+  }
+  if (!isPoolUsable(primaryDBPool)) {
+    throw new Error('No healthy databases available');
   }
   return primaryDBPool;
 };
-
-// Function to get the current secondary database pool
-const getSecondaryDatabase = async () => {
-  if (!secondaryDBPool) {
-    console.log("Secondary database not available, using primary database instead");
-    await updatePrimaryAndSecondary();
-    return await getPrimaryDatabase();
+const getReadDatabase = async () => {
+  if (updateInFlight) {
+    await updateInFlight;
   }
-  return secondaryDBPool;
+  if (!isPoolUsable(primaryDBPool)) {
+    await updatePrimaryAndSecondary();
+  }
+  const usableReplicas = replicaPools.filter(isPoolUsable);
+  if (usableReplicas.length === 0) {
+    if (!loggedPrimaryReadFallback) {
+      console.log('No read replicas — routing reads to primary');
+      loggedPrimaryReadFallback = true;
+    }
+    return getPrimaryDatabase();
+  }
+  const index = readRoundRobinIndex % usableReplicas.length;
+  readRoundRobinIndex = (index + 1) % usableReplicas.length;
+  return usableReplicas[index];
 };
-
-// Log every 5 seconds for debugging
-
+const getSecondaryDatabase = async () => getReadDatabase();
+const getDatabase = async (options = {}) => {
+  const write = typeof options === 'boolean' ? !options : resolveWriteOption(options);
+  return write ? getPrimaryDatabase() : getReadDatabase();
+};
+const executeQuery = async (query, params = [], options = {}) => {
+  const write = requiresPrimaryDatabase(query, options);
+  const {
+    retries = 1
+  } = options;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const pool = write ? await getPrimaryDatabase() : await getReadDatabase();
+      const client = await pool.connect();
+      try {
+        return await client.query(query, params);
+      } finally {
+        client.release();
+      }
+    } catch (err) {
+      console.error(`Query attempt ${attempt + 1} failed (${write ? 'write' : 'read'}):`, err.message);
+      if (attempt === retries) {
+        throw err;
+      }
+      console.log('Attempting to update database configuration...');
+      await updatePrimaryAndSecondary();
+    }
+  }
+};
+const getAllDatabaseStatuses = async () => {
+  const statuses = [];
+  for (const [, pool] of allPools) {
+    statuses.push(await getDatabaseStatus(pool));
+  }
+  return statuses;
+};
+const closeAllConnections = async () => {
+  console.log('Closing all database connections...');
+  for (const [host, pool] of allPools) {
+    try {
+      await endPoolSafely(pool);
+      console.log(`Closed connections for ${host}`);
+    } catch (err) {
+      console.error(`Error closing connections for ${host}:`, err.message);
+    }
+  }
+  clearDatabasePools();
+  initialized = false;
+};
+const healthCheck = async () => {
+  const statuses = await getAllDatabaseStatuses();
+  const healthyCount = statuses.filter(s => s.healthy).length;
+  const primaryCount = statuses.filter(s => s.isPrimary && s.healthy).length;
+  const replicaCount = statuses.filter(s => !s.isPrimary && s.healthy).length;
+  return {
+    healthy: healthyCount > 0,
+    deploymentMode: replicaCount > 0 ? 'multi' : 'single',
+    configuredHosts: pgHosts.length,
+    totalDatabases: statuses.length,
+    healthyDatabases: healthyCount,
+    primaryDatabases: primaryCount,
+    replicaDatabases: replicaCount,
+    statuses
+  };
+};
+const shouldRefreshPoolsOnError = error => {
+  const message = String(error?.message || '');
+  const code = error?.code;
+  if (code === '53300') {
+    return false;
+  }
+  if (message.includes('too many clients') || message.includes('remaining connection slots are reserved')) {
+    return false;
+  }
+  return message.includes('connection') || code === 'ECONNRESET' || code === '57P01' || code === '08006';
+};
+const refreshPoolsIfAllowed = async (options = {}) => {
+  const force = options === true || options.force === true;
+  const now = Date.now();
+  if (!force && now - lastPoolRefreshAt < POOL_REFRESH_COOLDOWN_MS) {
+    return;
+  }
+  try {
+    await updatePrimaryAndSecondary();
+  } catch (err) {
+    if (!isPoolUsable(primaryDBPool)) {
+      clearDatabasePools();
+    }
+    throw err;
+  }
+};
+const startHealthMonitoring = () => {
+  if (healthMonitorStarted) return;
+  healthMonitorStarted = true;
+  setInterval(async () => {
+    try {
+      if (!isPoolUsable(primaryDBPool)) {
+        await refreshPoolsIfAllowed({
+          force: true
+        });
+        return;
+      }
+      const now = Date.now();
+      if (now - lastPrimaryHealthCheckAt < PRIMARY_HEALTH_CHECK_COOLDOWN_MS) {
+        return;
+      }
+      lastPrimaryHealthCheckAt = now;
+      if (!(await isHealthy(primaryDBPool))) {
+        console.warn('Periodic health check failed, refreshing pools...');
+        primaryDBPool = null;
+        await refreshPoolsIfAllowed({
+          force: true
+        });
+      }
+    } catch (err) {
+      logUnhealthyOnce('Health monitoring error:', err.message);
+    }
+  }, 30000);
+};
+process.on('SIGINT', async () => {
+  console.log('Received SIGINT, closing database connections...');
+  await closeAllConnections();
+  process.exit(0);
+});
+process.on('SIGTERM', async () => {
+  console.log('Received SIGTERM, closing database connections...');
+  await closeAllConnections();
+  process.exit(0);
+});
+const initialize = async () => {
+  if (initialized) return;
+  if (!initPromise) {
+    initPromise = (async () => {
+      try {
+        await updatePrimaryAndSecondary();
+        startHealthMonitoring();
+        const mode = replicaPools.length > 0 ? `multi-node (${replicaPools.length} replica(s))` : 'single-node';
+        console.log(`Database system initialized (${mode})`);
+        initialized = true;
+      } catch (err) {
+        console.error('Failed to initialize database system:', err.message);
+        throw err;
+      } finally {
+        initPromise = null;
+      }
+    })();
+  }
+  return initPromise;
+};
 module.exports = {
   getPrimaryDatabase,
+  getReadDatabase,
   getSecondaryDatabase,
-  updatePrimaryAndSecondary
+  getDatabase,
+  executeQuery,
+  updatePrimaryAndSecondary,
+  getAllDatabaseStatuses,
+  healthCheck,
+  closeAllConnections,
+  initialize,
+  shouldRefreshPoolsOnError,
+  refreshPoolsIfAllowed,
+  requiresPrimaryDatabase,
+  dbEventEmitter,
+  parsePgHosts,
+  getPgHosts: () => [...pgHosts],
+  isSingleNodeMode: () => pgHosts.length === 1 || replicaPools.length === 0
+};
+
+/***/ },
+
+/***/ 329
+(module) {
+
+
+
+/**
+ * Parse DB_HOST / PGHOST for single or multi-node Postgres.
+ * Supports: "10.0.0.1", ["10.0.0.1"], ["10.0.0.1","10.0.0.2"]
+ */
+function parsePgHosts(raw) {
+  const value = raw ?? process.env.DB_HOST ?? process.env.PGHOST ?? 'localhost';
+  const trimmed = String(value).trim();
+  if (!trimmed) return ['localhost'];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const hosts = parsed.map(h => String(h).trim()).filter(Boolean);
+        if (hosts.length > 0) return hosts;
+      }
+    } catch (_) {
+      const inner = trimmed.slice(1, -1);
+      const hosts = inner.split(',').map(h => h.replace(/['"]/g, '').trim()).filter(Boolean);
+      if (hosts.length > 0) return hosts;
+    }
+  }
+  return [trimmed];
+}
+module.exports = {
+  parsePgHosts
 };
 
 /***/ },
@@ -2566,12 +2888,14 @@ const {
   errorHandler
 } = __webpack_require__(236);
 const app = express();
+app.disable("x-powered-by");
 
 // Security middleware
 app.use(helmet({
   contentSecurityPolicy: false,
   // Disable for development
-  crossOriginEmbedderPolicy: false
+  crossOriginEmbedderPolicy: false,
+  xXssProtection: false
 }));
 
 // CORS configuration
@@ -2824,63 +3148,149 @@ module.exports = app;
 
 
 
+function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
+function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t = null != arguments[r] ? arguments[r] : {}; r % 2 ? ownKeys(Object(t), !0).forEach(function (r) { _defineProperty(e, r, t[r]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) { Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r)); }); } return e; }
+function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == typeof i ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 const jwt = __webpack_require__(829);
 const httpStatus = __webpack_require__(773);
 const ApiError = __webpack_require__(979);
 const logger = __webpack_require__(893);
-
-// Load environment variables directly from .env
 (__webpack_require__(818).config)();
-const verifyToken = (req, res, next) => {
+const getJwtSecret = () => process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'supersecretkey';
+const getJwtAlgorithm = () => process.env.JWT_ALGORITHM || 'HS256';
+
+/**
+ * Resolve bearer / Cybersio access token from common client shapes.
+ */
+const extractAccessToken = req => {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (authHeader && String(authHeader).startsWith('Bearer ')) {
+    const fromBearer = String(authHeader).substring(7).trim();
+    if (fromBearer) return fromBearer;
+  }
+  const headerToken = req.headers.access_token || req.headers['access-token'] || req.headers['x-access-token'];
+  if (headerToken && String(headerToken).trim()) {
+    return String(headerToken).trim();
+  }
+  const queryToken = req.query?.access_token || req.query?.token;
+  if (queryToken && String(queryToken).trim()) {
+    return String(queryToken).trim();
+  }
+  const bodyToken = req.body?.access_token || req.body?.accessToken;
+  if (bodyToken && String(bodyToken).trim()) {
+    return String(bodyToken).trim();
+  }
+  return null;
+};
+const attachUserFromDecoded = (req, decoded) => {
+  const accountType = decoded.account_type === 'sso' || decoded.auth_provider === 'keycloak' ? 'sso' : 'local';
+  const userId = accountType === 'sso' ? decoded.sso_user_id || decoded.user_id : decoded.user_id || decoded.admin_id;
+  req.user = _objectSpread(_objectSpread({}, decoded), {}, {
+    userId,
+    accountType,
+    sessionId: decoded.session_id,
+    jwtId: decoded.jwt_id,
+    roles: Array.isArray(decoded.roles) ? decoded.roles : decoded.roles ? [decoded.roles] : [],
+    groups: Array.isArray(decoded.groups) ? decoded.groups : decoded.groups ? [decoded.groups] : []
+  });
+};
+const verifyAccessTokenString = token => {
+  const jwtSecret = getJwtSecret();
+  const jwtAlgorithm = getJwtAlgorithm();
+  return jwt.verify(token, jwtSecret, {
+    algorithms: [jwtAlgorithm]
+  });
+};
+
+/**
+ * Paths the API gateway (or LDAP sync) calls without a user JWT.
+ * User-facing RBAC UI must send Authorization Bearer or access_token header.
+ */
+const RBAC_AUTH_SKIP_RULES = [{
+  methods: ['POST'],
+  pattern: /^\/catalog\/external-users\/[^/]+\/sync-roles\/?$/
+}, {
+  methods: ['POST'],
+  pattern: /^\/catalog\/sso-user-role-mappings\/sync\/?$/
+}, {
+  methods: ['GET'],
+  pattern: /^\/catalog\/external-users\/[^/]+\/profile\/?$/
+}, {
+  methods: ['GET'],
+  pattern: /^\/catalog\/sso-users\/[^/]+\/profile\/?$/
+}, {
+  methods: ['GET'],
+  pattern: /^\/catalog\/external-user-role-mappings\/?$/
+}, {
+  methods: ['POST'],
+  pattern: /^\/catalog\/external-user-role-mappings\/?$/
+}, {
+  methods: ['PATCH'],
+  pattern: /^\/catalog\/external-user-role-mappings\/role\/[^/]+\/?$/
+}, {
+  methods: ['GET'],
+  pattern: /^\/catalog\/permissions\/?$/
+}, {
+  methods: ['GET'],
+  pattern: /^\/catalog\/roles\/\d+\/permissions\/?$/
+}, {
+  methods: ['GET'],
+  pattern: /^\/roles\/?$/
+}];
+const shouldSkipRbacAuth = req => {
+  const path = req.path || '';
+  const method = String(req.method || 'GET').toUpperCase();
+  return RBAC_AUTH_SKIP_RULES.some(rule => rule.methods.includes(method) && rule.pattern.test(path));
+};
+const verifyToken = (req, res, next) => {
+  const token = extractAccessToken(req);
+  if (!token) {
     return next(new ApiError(httpStatus.UNAUTHORIZED, 'Access token required'));
   }
-  const token = authHeader.substring(7); // Remove 'Bearer ' prefix
-
   try {
-    const jwtSecret = process.env.JWT_SECRET || 'default-secret';
-    const jwtAlgorithm = process.env.JWT_ALGORITHM || 'HS256';
-    const decoded = jwt.verify(token, jwtSecret, {
-      algorithms: [jwtAlgorithm]
-    });
-    req.user = decoded;
+    const decoded = verifyAccessTokenString(token);
+    attachUserFromDecoded(req, decoded);
     next();
   } catch (error) {
     logger.error('Token verification failed:', error);
     if (error.name === 'TokenExpiredError') {
       return next(new ApiError(httpStatus.UNAUTHORIZED, 'Token expired'));
-    } else if (error.name === 'JsonWebTokenError') {
-      return next(new ApiError(httpStatus.UNAUTHORIZED, 'Invalid token'));
-    } else {
-      return next(new ApiError(httpStatus.UNAUTHORIZED, 'Token verification failed'));
     }
+    if (error.name === 'JsonWebTokenError') {
+      return next(new ApiError(httpStatus.UNAUTHORIZED, 'Invalid token'));
+    }
+    return next(new ApiError(httpStatus.UNAUTHORIZED, 'Token verification failed'));
   }
 };
-
-// Optional auth middleware - doesn't fail if no token
+const rbacRouterAuth = (req, res, next) => {
+  if (shouldSkipRbacAuth(req)) {
+    return next();
+  }
+  return verifyToken(req, res, next);
+};
 const optionalAuth = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const token = extractAccessToken(req);
+  if (!token) {
     req.user = null;
     return next();
   }
-  const token = authHeader.substring(7);
   try {
-    const jwtSecret = process.env.JWT_SECRET || 'default-secret';
-    const jwtAlgorithm = process.env.JWT_ALGORITHM || 'HS256';
-    const decoded = jwt.verify(token, jwtSecret, {
-      algorithms: [jwtAlgorithm]
-    });
-    req.user = decoded;
+    const decoded = verifyAccessTokenString(token);
+    attachUserFromDecoded(req, decoded);
   } catch (error) {
     req.user = null;
   }
   next();
 };
 module.exports = {
+  extractAccessToken,
+  getJwtSecret,
   verifyToken,
-  optionalAuth
+  rbacRouterAuth,
+  optionalAuth,
+  shouldSkipRbacAuth
 };
 
 /***/ },
@@ -2989,7 +3399,7 @@ const {
 const authController = __webpack_require__(906);
 const validate = __webpack_require__(544);
 const {
-  optionalAuth
+  verifyToken
 } = __webpack_require__(396);
 const router = express.Router();
 
@@ -3002,16 +3412,16 @@ router.post('/check-bulk', validate([body('requests').isArray({
 }).withMessage('Requests must be a non-empty array'), body('requests.*.subject').notEmpty().withMessage('Subject is required for each request'), body('requests.*.object').notEmpty().withMessage('Object is required for each request'), body('requests.*.action').notEmpty().withMessage('Action is required for each request'), body('requests.*.type').optional().isIn(['rbac', 'abac']).withMessage('Type must be rbac or abac'), body('requests.*.environment').optional().isObject().withMessage('Environment must be an object')]), authController.checkBulkAuthorization);
 
 // Get user permissions
-router.get('/permissions/:userId', validate([param('userId').notEmpty().withMessage('User ID is required')]), optionalAuth, authController.getUserPermissions);
+router.get('/permissions/:userId', validate([param('userId').notEmpty().withMessage('User ID is required')]), verifyToken, authController.getUserPermissions);
 
 // System statistics
-router.get('/stats', optionalAuth, authController.getSystemStats);
+router.get('/stats', verifyToken, authController.getSystemStats);
 
 // Clear cache (admin only)
-router.post('/cache/clear', optionalAuth, authController.clearCache);
+router.post('/cache/clear', verifyToken, authController.clearCache);
 
 // Get audit logs
-router.get('/audit-logs', optionalAuth, authController.getAuditLogs);
+router.get('/audit-logs', verifyToken, authController.getAuditLogs);
 module.exports = router;
 
 /***/ },
@@ -3063,12 +3473,13 @@ const {
 const rbacController = __webpack_require__(107);
 const validate = __webpack_require__(544);
 const {
-  optionalAuth
+  rbacRouterAuth
 } = __webpack_require__(396);
 const router = express.Router();
+router.use(rbacRouterAuth);
 
 // Catalog: SQL-backed permission definitions, role↔perm mappings, external user↔role
-router.post('/catalog/permissions', optionalAuth, validate([body().custom((_, {
+router.post('/catalog/permissions', validate([body().custom((_, {
   req
 }) => {
   if (req.body.permission_name === undefined && req.body.permission_names === undefined) {
@@ -3076,31 +3487,31 @@ router.post('/catalog/permissions', optionalAuth, validate([body().custom((_, {
   }
   return true;
 }), body('permission_name').optional(), body('permission_names').optional().isArray(), body('description').optional().isString()]), rbacController.createCatalogPermissions);
-router.get('/catalog/permissions', optionalAuth, validate([query('search').optional().isString(), query('limit').optional().isInt({
+router.get('/catalog/permissions', validate([query('search').optional().isString(), query('limit').optional().isInt({
   min: 1,
   max: 500
 }), query('offset').optional().isInt({
   min: 0
 })]), rbacController.listCatalogPermissions);
-router.get('/catalog/permissions/:id', optionalAuth, validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.getCatalogPermission);
-router.patch('/catalog/permissions/:id', optionalAuth, validate([param('id').isInt().withMessage('id must be an integer'), body('permission_name').optional().isString().isLength({
+router.get('/catalog/permissions/:id', validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.getCatalogPermission);
+router.patch('/catalog/permissions/:id', validate([param('id').isInt().withMessage('id must be an integer'), body('permission_name').optional().isString().isLength({
   min: 1,
   max: 255
 }), body('description').optional()]), rbacController.updateCatalogPermission);
-router.delete('/catalog/permissions/:id', optionalAuth, validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.deleteCatalogPermission);
-router.get('/catalog/roles/:roleId/permissions', optionalAuth, validate([param('roleId').isInt().withMessage('roleId must be an integer')]), rbacController.listRoleCatalogPermissions);
-router.post('/catalog/roles/:roleId/permissions', optionalAuth, validate([param('roleId').isInt().withMessage('roleId must be an integer'), body().custom((_, {
+router.delete('/catalog/permissions/:id', validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.deleteCatalogPermission);
+router.get('/catalog/roles/:roleId/permissions', validate([param('roleId').isInt().withMessage('roleId must be an integer')]), rbacController.listRoleCatalogPermissions);
+router.post('/catalog/roles/:roleId/permissions', validate([param('roleId').isInt().withMessage('roleId must be an integer'), body().custom((_, {
   req
 }) => {
   const p = req.body.perm_ids ?? req.body.permIds;
   if (!Array.isArray(p)) throw new Error('perm_ids (array) is required');
   return true;
 }), body('perm_ids').optional().isArray(), body('permIds').optional().isArray()]), rbacController.addRoleCatalogPermissions);
-router.put('/catalog/roles/:roleId/permissions', optionalAuth, validate([param('roleId').isInt().withMessage('roleId must be an integer'), body('perm_ids').optional().isArray(), body('permIds').optional().isArray()]), rbacController.replaceRoleCatalogPermissions);
-router.delete('/catalog/roles/:roleId/permissions/:permId', optionalAuth, validate([param('roleId').isInt().withMessage('roleId must be an integer'), param('permId').isInt().withMessage('permId must be an integer')]), rbacController.removeRoleCatalogPermission);
+router.put('/catalog/roles/:roleId/permissions', validate([param('roleId').isInt().withMessage('roleId must be an integer'), body('perm_ids').optional().isArray(), body('permIds').optional().isArray()]), rbacController.replaceRoleCatalogPermissions);
+router.delete('/catalog/roles/:roleId/permissions/:permId', validate([param('roleId').isInt().withMessage('roleId must be an integer'), param('permId').isInt().withMessage('permId must be an integer')]), rbacController.removeRoleCatalogPermission);
 
 // CRUD: external_user_role_mappings
-router.delete('/catalog/external-user-role-mappings', optionalAuth, validate([query('role_id').optional().isInt(), query('roleId').optional().isInt(), query().custom((_, {
+router.delete('/catalog/external-user-role-mappings', validate([query('role_id').optional().isInt(), query('roleId').optional().isInt(), query().custom((_, {
   req
 }) => {
   const ext = req.query.external_user_id ?? req.query.user_id;
@@ -3113,7 +3524,7 @@ router.delete('/catalog/external-user-role-mappings', optionalAuth, validate([qu
   }
   return true;
 })]), rbacController.deleteExternalUserRoleMappingByPair);
-router.post('/catalog/external-user-role-mappings', optionalAuth, validate([body().custom((_, {
+router.post('/catalog/external-user-role-mappings', validate([body().custom((_, {
   req
 }) => {
   const ext = req.body.external_user_id ?? req.body.user_id ?? req.body.externalUserId ?? req.body.userId;
@@ -3126,35 +3537,35 @@ router.post('/catalog/external-user-role-mappings', optionalAuth, validate([body
   }
   return true;
 }), body('external_user_id').optional(), body('user_id').optional(), body('role_id').optional(), body('roleId').optional(), body('role_name').optional().isString(), body('roleName').optional().isString()]), rbacController.createExternalUserRoleMapping);
-router.get('/catalog/external-user-role-mappings', optionalAuth, validate([query('external_user_id').optional().isString(), query('user_id').optional().isString(), query('role_id').optional().isInt(), query('limit').optional().isInt({
+router.get('/catalog/external-user-role-mappings', validate([query('external_user_id').optional().isString(), query('user_id').optional().isString(), query('role_id').optional().isInt(), query('limit').optional().isInt({
   min: 1,
   max: 500
 }), query('offset').optional().isInt({
   min: 0
 })]), rbacController.listExternalUserRoleMappings);
-router.patch('/catalog/external-user-role-mappings/role/:role_id', optionalAuth, rbacController.updateExternalUserRoleMapping);
-router.get('/catalog/external-user-role-mappings/:id', optionalAuth, validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.getExternalUserRoleMapping);
-router.delete('/catalog/external-user-role-mappings/:id', optionalAuth, validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.deleteExternalUserRoleMappingById);
-router.get('/catalog/external-users/:externalUserId/profile', optionalAuth, validate([param('externalUserId').notEmpty().isLength({
+router.patch('/catalog/external-user-role-mappings/role/:role_id', rbacController.updateExternalUserRoleMapping);
+router.get('/catalog/external-user-role-mappings/:id', validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.getExternalUserRoleMapping);
+router.delete('/catalog/external-user-role-mappings/:id', validate([param('id').isInt().withMessage('id must be an integer')]), rbacController.deleteExternalUserRoleMappingById);
+router.get('/catalog/external-users/:externalUserId/profile', validate([param('externalUserId').notEmpty().isLength({
   max: 512
 })]), rbacController.getExternalUserProfile);
-router.post('/catalog/external-users/:externalUserId/sync-roles', optionalAuth, validate([param('externalUserId').notEmpty().isLength({
+router.post('/catalog/external-users/:externalUserId/sync-roles', validate([param('externalUserId').notEmpty().isLength({
   max: 512
 }), body('role_names').optional().isArray(), body('roleNames').optional().isArray(), body('roles').optional().isArray(), body('iam_roles').optional().isArray()]), rbacController.syncExternalUserCatalogRoles);
-router.get('/catalog/sso-users/:ssoUserId/profile', optionalAuth, validate([param('ssoUserId').notEmpty().isLength({
+router.get('/catalog/sso-users/:ssoUserId/profile', validate([param('ssoUserId').notEmpty().isLength({
   max: 512
 }), query('realm').notEmpty().withMessage('realm query param is required')]), rbacController.getSsoUserProfile);
-router.post('/catalog/sso-user-role-mappings/sync', optionalAuth, validate([body('sso_user_id').notEmpty().withMessage('sso_user_id is required'), body('realm').notEmpty().withMessage('realm is required'), body('role_names').optional().isArray(), body('roleNames').optional().isArray(), body('roles').optional().isArray()]), rbacController.syncSsoUserCatalogRoles);
-router.get('/catalog/sso-user-role-mappings', optionalAuth, validate([query('sso_user_id').optional().isString(), query('realm').optional().isString(), query('limit').optional().isInt({
+router.post('/catalog/sso-user-role-mappings/sync', validate([body('sso_user_id').notEmpty().withMessage('sso_user_id is required'), body('realm').notEmpty().withMessage('realm is required'), body('role_names').optional().isArray(), body('roleNames').optional().isArray(), body('roles').optional().isArray()]), rbacController.syncSsoUserCatalogRoles);
+router.get('/catalog/sso-user-role-mappings', validate([query('sso_user_id').optional().isString(), query('realm').optional().isString(), query('limit').optional().isInt({
   min: 1,
   max: 500
 }), query('offset').optional().isInt({
   min: 0
 })]), rbacController.listSsoUserRoleMappings);
-router.get('/catalog/external-users/:externalUserId/roles', optionalAuth, validate([param('externalUserId').notEmpty().isLength({
+router.get('/catalog/external-users/:externalUserId/roles', validate([param('externalUserId').notEmpty().isLength({
   max: 512
 })]), rbacController.listExternalUserRoles);
-router.post('/catalog/external-users/:externalUserId/roles', optionalAuth, validate([param('externalUserId').notEmpty().isLength({
+router.post('/catalog/external-users/:externalUserId/roles', validate([param('externalUserId').notEmpty().isLength({
   max: 512
 }), body().custom((_, {
   req
@@ -3165,22 +3576,22 @@ router.post('/catalog/external-users/:externalUserId/roles', optionalAuth, valid
   }
   return true;
 }), body('role_id').optional(), body('roleId').optional(), body('role_name').optional().isString(), body('roleName').optional().isString()]), rbacController.assignExternalUserRole);
-router.delete('/catalog/external-users/:externalUserId/roles/:roleId', optionalAuth, validate([param('externalUserId').notEmpty().isLength({
+router.delete('/catalog/external-users/:externalUserId/roles/:roleId', validate([param('externalUserId').notEmpty().isLength({
   max: 512
 }), param('roleId').isInt().withMessage('roleId must be an integer')]), rbacController.removeExternalUserRole);
 
 // Role management
-router.post('/roles', optionalAuth, validate([body('role').notEmpty().withMessage('Role is required'), body('inheritedRole').optional().isString().withMessage('Inherited role must be a string'), body('product').optional().custom(value => {
+router.post('/roles', validate([body('role').notEmpty().withMessage('Role is required'), body('inheritedRole').optional().isString().withMessage('Inherited role must be a string'), body('product').optional().custom(value => {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') return true;
   if (Array.isArray(value)) return true;
   throw new Error('Product must be a string, array, or null');
 }).withMessage('Product must be a string, array, or null'), body('status').optional().isIn(['active', 'inactive']).withMessage('Status must be active or inactive'), body('description').optional().isString().withMessage('Description must be a string'), body('permission_ids').optional().isArray().withMessage('permission_ids must be an array'), body('perm_ids').optional().isArray(), body('permissionIds').optional().isArray(), body('permIds').optional().isArray()]), rbacController.addRole);
-router.delete('/roles/:role', optionalAuth, validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.removeRole);
-router.get('/roles', optionalAuth, rbacController.getAllRoles);
-router.get('/dropdown-roles', optionalAuth, rbacController.dropdownRoles);
-router.get('/roles/:role', optionalAuth, validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.getRole);
-router.put('/roles/:role', optionalAuth, validate([param('role').notEmpty().withMessage('Role is required'), body('product').optional().custom(value => {
+router.delete('/roles/:role', validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.removeRole);
+router.get('/roles', rbacController.getAllRoles);
+router.get('/dropdown-roles', rbacController.dropdownRoles);
+router.get('/roles/:role', validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.getRole);
+router.put('/roles/:role', validate([param('role').notEmpty().withMessage('Role is required'), body('product').optional().custom(value => {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') return true;
   if (Array.isArray(value)) return true;
@@ -3188,23 +3599,23 @@ router.put('/roles/:role', optionalAuth, validate([param('role').notEmpty().with
 }).withMessage('Product must be a string, array, or null'), body('status').optional().isIn(['active', 'inactive']).withMessage('Status must be active or inactive'), body('description').optional().isString().withMessage('Description must be a string'), body('inheritedRole').optional().isString().withMessage('Inherited role must be a string'), body('permission_ids').optional().isArray().withMessage('permission_ids must be an array'), body('perm_ids').optional().isArray(), body('permissionIds').optional().isArray(), body('permIds').optional().isArray()]), rbacController.updateRole);
 
 // Activate role endpoint
-router.patch('/roles/:role/activate', optionalAuth, validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.activateRole);
+router.patch('/roles/:role/activate', validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.activateRole);
 
 // Deactivate role endpoint
-router.patch('/roles/:role/deactivate', optionalAuth, validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.deactivateRole);
+router.patch('/roles/:role/deactivate', validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.deactivateRole);
 
 // User role assignment
-router.post('/users/:userId/roles', optionalAuth, validate([param('userId').notEmpty().withMessage('User ID is required'), body('role').notEmpty().withMessage('Role is required')]), rbacController.assignUserRole);
-router.delete('/users/:userId/roles/:role', optionalAuth, validate([param('userId').notEmpty().withMessage('User ID is required'), param('role').notEmpty().withMessage('Role is required')]), rbacController.removeUserRole);
-router.get('/users/:userId/roles', optionalAuth, validate([param('userId').notEmpty().withMessage('User ID is required')]), rbacController.getUserRoles);
+router.post('/users/:userId/roles', validate([param('userId').notEmpty().withMessage('User ID is required'), body('role').notEmpty().withMessage('Role is required')]), rbacController.assignUserRole);
+router.delete('/users/:userId/roles/:role', validate([param('userId').notEmpty().withMessage('User ID is required'), param('role').notEmpty().withMessage('Role is required')]), rbacController.removeUserRole);
+router.get('/users/:userId/roles', validate([param('userId').notEmpty().withMessage('User ID is required')]), rbacController.getUserRoles);
 
 // Permission management
-router.post('/permissions', optionalAuth, validate([body('subject').notEmpty().withMessage('Subject is required'), body('object').notEmpty().withMessage('Object is required'), body('action').notEmpty().withMessage('Action is required'), body('effect').optional().isIn(['allow', 'deny']).withMessage('Effect must be allow or deny')]), rbacController.addPermission);
-router.delete('/permissions', optionalAuth, validate([body('subject').notEmpty().withMessage('Subject is required'), body('object').notEmpty().withMessage('Object is required'), body('action').notEmpty().withMessage('Action is required')]), rbacController.removePermission);
-router.get('/roles/:role/permissions', optionalAuth, validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.getRolePermissions);
+router.post('/permissions', validate([body('subject').notEmpty().withMessage('Subject is required'), body('object').notEmpty().withMessage('Object is required'), body('action').notEmpty().withMessage('Action is required'), body('effect').optional().isIn(['allow', 'deny']).withMessage('Effect must be allow or deny')]), rbacController.addPermission);
+router.delete('/permissions', validate([body('subject').notEmpty().withMessage('Subject is required'), body('object').notEmpty().withMessage('Object is required'), body('action').notEmpty().withMessage('Action is required')]), rbacController.removePermission);
+router.get('/roles/:role/permissions', validate([param('role').notEmpty().withMessage('Role is required')]), rbacController.getRolePermissions);
 
 // Get all policies
-router.get('/policies', optionalAuth, rbacController.getAllPolicies);
+router.get('/policies', rbacController.getAllPolicies);
 module.exports = router;
 
 /***/ },
@@ -5101,12 +5512,16 @@ class AuthorizationService {
 
       // Insert role hierarchy
       for (const [role, inheritedRole] of roleHierarchy) {
-        await database.query('INSERT INTO casbin_rule (ptype, v0, v1) VALUES ($1, $2, $3)', ['g', role, inheritedRole]);
+        await database.query('INSERT INTO casbin_rule (ptype, v0, v1) VALUES ($1, $2, $3)', ['g', role, inheritedRole], {
+          isWrite: true
+        });
       }
 
       // Insert permissions
       for (const [subject, object, action, effect] of permissions) {
-        await database.query('INSERT INTO casbin_rule (ptype, v0, v1, v2, v3) VALUES ($1, $2, $3, $4, $5)', ['p', subject, object, action, effect]);
+        await database.query('INSERT INTO casbin_rule (ptype, v0, v1, v2, v3) VALUES ($1, $2, $3, $4, $5)', ['p', subject, object, action, effect], {
+          isWrite: true
+        });
       }
       logger.info('Policies inserted directly into database successfully');
     } catch (error) {
@@ -5361,6 +5776,13 @@ module.exports = require("cors");
 (module) {
 
 module.exports = require("dotenv");
+
+/***/ },
+
+/***/ 261
+(module) {
+
+module.exports = require("events");
 
 /***/ },
 
