@@ -223,7 +223,6 @@ router.post(
 
 router.post(
   '/catalog/sso-users/ensure-tbiam-access',
-  optionalAuth,
   validate([
     body('sso_user_id').notEmpty().withMessage('sso_user_id is required'),
     body('realm').notEmpty().withMessage('realm is required')
