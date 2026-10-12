@@ -10,30 +10,55 @@ const getJwtSecret = () =>
 
 const getJwtAlgorithm = () => process.env.JWT_ALGORITHM || 'HS256';
 
+const normalizeTokenString = (value) => {
+  if (value == null) return null;
+  let s = String(value).trim();
+  if (!s) return null;
+  const lower = s.toLowerCase();
+  if (lower.startsWith('bearer ')) {
+    s = s.slice(7).trim();
+  } else if (lower.startsWith('access_token ')) {
+    s = s.slice('access_token '.length).trim();
+  }
+  return s || null;
+};
+
+/**
+ * Token from Authorization Bearer, access_token header, query, or body.
+ */
 const extractAccessToken = (req) => {
   const authHeader = req.headers.authorization;
-  if (authHeader && String(authHeader).startsWith('Bearer ')) {
-    const fromBearer = String(authHeader).substring(7).trim();
-    if (fromBearer) return fromBearer;
+  if (authHeader) {
+    const raw = String(authHeader).trim();
+    const lower = raw.toLowerCase();
+    if (lower.startsWith('bearer ')) {
+      const fromBearer = normalizeTokenString(raw);
+      if (fromBearer) return fromBearer;
+    } else if (lower.startsWith('access_token ')) {
+      const fromScheme = normalizeTokenString(raw);
+      if (fromScheme) return fromScheme;
+    } else if (raw && !raw.includes(' ')) {
+      return raw;
+    }
   }
 
   const headerToken =
+    req.get?.('access_token') ||
+    req.get?.('access-token') ||
+    req.get?.('x-access-token') ||
     req.headers.access_token ||
     req.headers['access-token'] ||
     req.headers['x-access-token'];
-  if (headerToken && String(headerToken).trim()) {
-    return String(headerToken).trim();
-  }
+  const fromAccessHeader = normalizeTokenString(headerToken);
+  if (fromAccessHeader) return fromAccessHeader;
 
   const queryToken = req.query?.access_token || req.query?.token;
-  if (queryToken && String(queryToken).trim()) {
-    return String(queryToken).trim();
-  }
+  const fromQuery = normalizeTokenString(queryToken);
+  if (fromQuery) return fromQuery;
 
   const bodyToken = req.body?.access_token || req.body?.accessToken;
-  if (bodyToken && String(bodyToken).trim()) {
-    return String(bodyToken).trim();
-  }
+  const fromBody = normalizeTokenString(bodyToken);
+  if (fromBody) return fromBody;
 
   return null;
 };
