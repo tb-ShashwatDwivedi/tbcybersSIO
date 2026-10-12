@@ -1,9 +1,14 @@
-import { ForbiddenError } from '../lib/app-error.js';
+import { resolveScopedTenantId } from '../lib/tenant-scope.js';
 
-export function enforceTenantParam(req, _res, next) {
-  const requestedTenant = req.params.tenantId || req.body?.tenantId || req.query?.tenantId;
-  if (requestedTenant && requestedTenant !== req.tenantId) {
-    return next(new ForbiddenError('Cross-tenant access denied'));
+/** Sets `req.scopedTenantId` from session or `tenantId` query/body (platform admin). */
+export async function attachScopedTenant(req, _res, next) {
+  try {
+    req.scopedTenantId = await resolveScopedTenantId(req);
+    next();
+  } catch (err) {
+    next(err);
   }
-  next();
 }
+
+/** @deprecated use attachScopedTenant */
+export const enforceTenantParam = attachScopedTenant;

@@ -23,22 +23,29 @@ export async function getUser(tenantId, userId) {
   return { ...user, roles, groups, profiles };
 }
 
+function omitTenantIdField(data) {
+  if (!data || typeof data !== 'object') return data;
+  const { tenantId: _omit, ...rest } = data;
+  return rest;
+}
+
 export async function createUser(tenantId, data, req) {
-  if (!data.username || !data.email) throw new ValidationError('username and email are required');
-  if (!data.password) throw new ValidationError('password is required for local users');
+  const payload = omitTenantIdField(data);
+  if (!payload.username || !payload.email) throw new ValidationError('username and email are required');
+  if (!payload.password) throw new ValidationError('password is required for local users');
 
   try {
     let created;
     await withTransaction(async (client) => {
-      created = await userRepo.createUser(tenantId, data, client);
-      await credentialRepo.createCredential(created.id, await hashPassword(data.password), client);
+      created = await userRepo.createUser(tenantId, payload, client);
+      await credentialRepo.createCredential(created.id, await hashPassword(payload.password), client);
 
-      if (data.roleIds?.length) {
-        const roles = await roleRepo.findRolesByIds(tenantId, data.roleIds, client);
-        if (roles.length !== data.roleIds.length) {
+      if (payload.roleIds?.length) {
+        const roles = await roleRepo.findRolesByIds(tenantId, payload.roleIds, client);
+        if (roles.length !== payload.roleIds.length) {
           throw new ValidationError('One or more roleIds are invalid');
         }
-        for (const roleId of data.roleIds) {
+        for (const roleId of payload.roleIds) {
           await roleRepo.assignUserRole(created.id, roleId, req.user?.id, client);
         }
       }
@@ -60,16 +67,17 @@ export async function createUser(tenantId, data, req) {
 }
 
 export async function updateUser(tenantId, userId, data, req) {
-  const updated = await userRepo.updateUser(tenantId, userId, data);
+  const payload = omitTenantIdField(data);
+  const updated = await userRepo.updateUser(tenantId, userId, payload);
   if (!updated) throw new NotFoundError('User not found');
 
-  if (data.password) {
-    await credentialRepo.updatePassword(userId, await hashPassword(data.password));
+  if (payload.password) {
+    await credentialRepo.updatePassword(userId, await hashPassword(payload.password));
   }
 
   await recordAudit({
     tenantId,
-    eventType: data.status ? 'USER_STATUS_CHANGED' : 'USER_UPDATED',
+    eventType: payload.status ? 'USER_STATUS_CHANGED' : 'USER_UPDATED',
     targetUserId: userId,
     resourceCode: 'user',
     actionCode: 'update',

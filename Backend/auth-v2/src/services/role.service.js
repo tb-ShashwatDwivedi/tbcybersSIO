@@ -1,5 +1,6 @@
 import * as roleRepo from '../repositories/role.repository.js';
 import { NotFoundError, ValidationError } from '../lib/app-error.js';
+import { assertNotOpenApiPlaceholder } from '../lib/openapi-placeholder.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 
@@ -17,6 +18,8 @@ export async function getRole(tenantId, roleId) {
 
 export async function createRole(tenantId, data, req) {
   if (!data.name) throw new ValidationError('name is required');
+  assertNotOpenApiPlaceholder('name', data.name);
+  if (data.description != null) assertNotOpenApiPlaceholder('description', data.description);
   const role = await roleRepo.createRole(tenantId, data);
 
   if (data.permissionIds?.length) {
@@ -39,6 +42,8 @@ export async function createRole(tenantId, data, req) {
 }
 
 export async function updateRole(tenantId, roleId, data, req) {
+  if (data.name != null) assertNotOpenApiPlaceholder('name', data.name);
+  if (data.description != null) assertNotOpenApiPlaceholder('description', data.description);
   const role = await roleRepo.updateRole(tenantId, roleId, data);
   if (!role) throw new NotFoundError('Role not found or is system role');
 

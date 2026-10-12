@@ -226,3 +226,36 @@ export async function syncPlatformSuperAdminPermissions() {
 
 /** @deprecated Use syncPlatformSuperAdminPermissions */
 export const syncSuperAdminPermissions = syncPlatformSuperAdminPermissions;
+
+/** Renames roles created via Swagger UI defaults (type placeholder "string"). */
+export async function repairOpenApiPlaceholderRoleNames() {
+  await query(
+    `UPDATE ${SCHEMA}.roles
+     SET name = 'Custom Role',
+         description = CASE WHEN description = 'string' THEN NULL ELSE description END,
+         updated_at = now()
+     WHERE deleted_at IS NULL
+       AND is_system = false
+       AND name = 'string'`,
+    [],
+    { isWrite: true }
+  );
+}
+
+/** Ensures every active tenant has a TENANT_ADMIN system role (older tenants may lack it). */
+export async function ensureTenantAdminRoles() {
+  const tenants = await query(
+    `SELECT id FROM ${SCHEMA}.tenants WHERE deleted_at IS NULL`
+  );
+
+  for (const { id: tenantId } of tenants.rows) {
+    const existing = await query(
+      `SELECT id FROM ${SCHEMA}.roles
+       WHERE tenant_id = $1 AND name = 'TENANT_ADMIN' AND deleted_at IS NULL`,
+      [tenantId]
+    );
+    if (existing.rows.length > 0) continue;
+
+    await withTransaction((client) => seedTenantAdminRole(client, tenantId));
+  }
+}

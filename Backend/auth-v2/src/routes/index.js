@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { asyncHandler } from '../lib/async-handler.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requirePermission } from '../middleware/require-permission.js';
+import { attachScopedTenant } from '../middleware/tenant-context.js';
 
 import * as authController from '../controllers/auth.controller.js';
 import * as userController from '../controllers/user.controller.js';
@@ -26,6 +27,7 @@ router.post('/auth/login', authLimiter, asyncHandler(authController.login));
 router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
 
 router.use(authenticate);
+router.use(attachScopedTenant);
 
 router.post('/auth/logout', asyncHandler(authController.logout));
 router.get('/auth/me', asyncHandler(authController.me));

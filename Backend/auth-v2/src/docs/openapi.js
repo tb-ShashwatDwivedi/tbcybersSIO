@@ -18,6 +18,14 @@ const paginationQuery = [
   },
 ];
 
+const tenantScopeQuery = {
+  name: 'tenantId',
+  in: 'query',
+  schema: { type: 'string', format: 'uuid' },
+  description:
+    'Target tenant. Platform admin (`cybersio.tenant.read`) may set this to list or manage users in a customer tenant.',
+};
+
 const idParam = {
   name: 'id',
   in: 'path',
@@ -76,7 +84,11 @@ function crudPaths({
   listSchema,
   createBodySchema,
   updateBodySchema,
+  tenantScoped = false,
 }) {
+  const scopedQuery = tenantScoped ? [tenantScopeQuery] : [];
+  const itemScopedQuery = tenantScoped ? [tenantScopeQuery, idParam] : [idParam];
+
   return {
     [`${basePath}`]: {
       get: {
@@ -85,6 +97,7 @@ function crudPaths({
         security: bearerSecurity,
         parameters: [
           ...paginationQuery,
+          ...scopedQuery,
           {
             name: 'search',
             in: 'query',
@@ -121,7 +134,7 @@ function crudPaths({
         tags: [tag],
         summary: `Get ${tag} by ID`,
         security: bearerSecurity,
-        parameters: [idParam],
+        parameters: itemScopedQuery,
         responses: {
           200: successResponse(resourceSchema),
           401: errorResponse(401, 'Unauthorized'),
@@ -133,7 +146,7 @@ function crudPaths({
         tags: [tag],
         summary: `Update ${tag}`,
         security: bearerSecurity,
-        parameters: [idParam],
+        parameters: itemScopedQuery,
         requestBody: jsonBody(updateBodySchema),
         responses: {
           200: successResponse(resourceSchema),
@@ -147,7 +160,7 @@ function crudPaths({
         tags: [tag],
         summary: `Delete ${tag}`,
         security: bearerSecurity,
-        parameters: [idParam],
+        parameters: itemScopedQuery,
         responses: {
           200: successResponse('#/components/schemas/DeletedResponse'),
           401: errorResponse(401, 'Unauthorized'),
@@ -340,6 +353,12 @@ export const openApiSpec = {
         type: 'object',
         required: ['username', 'email', 'password'],
         properties: {
+          tenantId: {
+            type: 'string',
+            format: 'uuid',
+            description:
+              'Target tenant when caller is platform admin. Same as `tenantId` query param.',
+          },
           username: { type: 'string' },
           email: { type: 'string', format: 'email' },
           password: { type: 'string', format: 'password' },
@@ -463,8 +482,8 @@ export const openApiSpec = {
         type: 'object',
         required: ['name'],
         properties: {
-          name: { type: 'string' },
-          description: { type: 'string' },
+          name: { type: 'string', example: 'Security Analyst' },
+          description: { type: 'string', example: 'Read-only SOC access' },
           status: { type: 'string', enum: ['active', 'inactive'] },
           permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
         },
@@ -472,8 +491,8 @@ export const openApiSpec = {
       UpdateRoleRequest: {
         type: 'object',
         properties: {
-          name: { type: 'string' },
-          description: { type: 'string' },
+          name: { type: 'string', example: 'Security Analyst' },
+          description: { type: 'string', example: 'Read-only SOC access' },
           status: { type: 'string', enum: ['active', 'inactive'] },
           permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
         },
@@ -835,6 +854,7 @@ export const openApiSpec = {
       listSchema: '#/components/schemas/UserList',
       createBodySchema: '#/components/schemas/CreateUserRequest',
       updateBodySchema: '#/components/schemas/UpdateUserRequest',
+      tenantScoped: true,
     }),
     [`${API_PREFIX}/tenants`]: {
       get: {
@@ -924,6 +944,7 @@ export const openApiSpec = {
       listSchema: '#/components/schemas/RoleList',
       createBodySchema: '#/components/schemas/CreateRoleRequest',
       updateBodySchema: '#/components/schemas/UpdateRoleRequest',
+      tenantScoped: true,
     }),
     [`${API_PREFIX}/permissions`]: {
       get: {
