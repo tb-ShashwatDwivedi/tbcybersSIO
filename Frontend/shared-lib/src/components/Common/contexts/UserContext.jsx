@@ -1508,7 +1508,8 @@ export const UserProvider = ({ children }) => {
       setIsLoading(false);
     }
   };
-
+  const isSsoUser = JSON.parse(localStorage.getItem("user_info"))?.account_type !== "local";
+    console.log("isSsoUser", isSsoUser);
   const signUp = async (data, history) => {
     if (data) {
       try {
@@ -1578,10 +1579,12 @@ export const UserProvider = ({ children }) => {
       configuration?.SSO_POST_LOGOUT_REDIRECT_URI ||
       `${window.location.origin}/login`;
 
+    const isSsoUser = userInfo?.account_type !== "local";
+    console.log("isSsoUser", isSsoUser);
     const ssoBase =
       resolveSsoBackendUrl(configuration) || configuration?.BACKEND_URL;
 
-    if (keycloakRefreshToken && ssoBase) {
+    if (isSsoUser && keycloakRefreshToken && ssoBase) {
       try {
         await axios.post(
           `${ssoBase}/api/auth/sso/tbiam/logout`,
@@ -1638,7 +1641,8 @@ export const UserProvider = ({ children }) => {
     }
 
     let oidcLogoutUrl = null;
-    if (ssoBase) {
+
+    if (isSsoUser) {
       try {
         oidcLogoutUrl = await getTbiamLogoutUrl(
           postLogoutRedirect,
