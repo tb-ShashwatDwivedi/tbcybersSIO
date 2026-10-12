@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Modal, StatusBadge, FormMultiSelect, FormInput } from '@tb/cybersio-platform-shared';
 import {
+  Modal,
+  StatusBadge,
+  FormMultiSelect,
+  FormInput,
   checkPasswordComplexity,
   PASSWORD_MIN_LENGTH,
   PASSWORD_MAX_LENGTH,
-} from '../../../shared-lib/src/utils/passwordPolicy';
+} from '@tb/cybersio-platform-shared';
 import { Eye, EyeOff } from 'lucide-react';
 import Swal from 'sweetalert2';
 
