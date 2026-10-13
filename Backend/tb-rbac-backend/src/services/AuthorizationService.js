@@ -1005,10 +1005,7 @@ class AuthorizationService {
       if (!role) {
         const created = await database.createRole(
           normalized,
-          [
-            { label: 'cybersio', value: 'cybersio' },
-            { label: 'tbiam', value: 'tbiam' }
-          ],
+          [{ label: 'cybersio', value: 'cybersio' }],
           'active',
           `CyberSIO platform ${normalized} role`
         );
