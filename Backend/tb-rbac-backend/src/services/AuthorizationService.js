@@ -948,7 +948,7 @@ class AuthorizationService {
 
     const resolvedRoleIds = [];
     for (const roleName of normalizedNames) {
-      const roleId = await this.resolveCatalogRoleId(roleName);
+      const roleId = await this.resolveOrProvisionSsoCatalogRoleId(roleName);
       if (roleId != null) resolvedRoleIds.push(roleId);
     }
     const desiredRoleIds = await this.ensureTbiamBaselineRoleIds(resolvedRoleIds);
@@ -976,6 +976,44 @@ class AuthorizationService {
     });
 
     return { ok: true, sso_user_id: ssoUserId, realm: realmName, role_names: assigned };
+  }
+
+  /**
+   * SSO sync: map IdP role name to catalog id; create catalog role with tbiam product if missing.
+   */
+  async resolveOrProvisionSsoCatalogRoleId(roleIdOrName) {
+    const existingId = await this.resolveCatalogRoleId(roleIdOrName);
+    if (existingId != null) return existingId;
+
+    const raw = String(roleIdOrName || '').trim();
+    if (!raw || /^\d+$/.test(raw)) return null;
+
+    const catalogName = raw.toLowerCase().replace(/_/g, '-');
+    let role = await database.getRole(catalogName);
+    if (!role) {
+      role = await database.getRoleByNameInsensitive(catalogName);
+    }
+    if (role) return role.id;
+
+    try {
+      const created = await database.createRole(
+        catalogName,
+        [{ label: 'tbiam', value: 'tbiam' }],
+        'active',
+        `SSO IdP role (${catalogName})`
+      );
+      logger.info('Provisioned RBAC catalog role from SSO IdP', {
+        role_name: catalogName,
+        role_id: created.id
+      });
+      return created.id;
+    } catch (error) {
+      if (error.code === '23505') {
+        role = await database.getRoleByNameInsensitive(catalogName);
+        return role ? role.id : null;
+      }
+      throw error;
+    }
   }
 
   /**
