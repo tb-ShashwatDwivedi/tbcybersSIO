@@ -9,8 +9,6 @@ const fs = require('fs');
 // Load environment variables directly from .env
 require('dotenv').config();
 
-const TBIAM_PRODUCT = { label: 'tbiam', value: 'tbiam' };
-
 const roleProductsIncludeTbiam = (role) =>
   (Array.isArray(role?.product) ? role.product : []).some((entry) => {
     const value = String(entry?.value ?? entry?.label ?? entry ?? '')
@@ -49,36 +47,16 @@ const collectProductKeysFromProfile = (profile) => {
       keys.add(String(entry.value).trim().toLowerCase());
     });
   });
-  keys.add('tbiam');
   return [...keys].sort();
 };
 
+/** Derive profile.products from assigned roles only (no implicit tbiam grant). */
 const ensureTbiamProductAccess = (profile) => {
   if (!profile || typeof profile !== 'object') return profile;
 
-  const assignments = Array.isArray(profile.role_assignments)
+  const role_assignments = Array.isArray(profile.role_assignments)
     ? profile.role_assignments
     : [];
-  const hasTbiam = assignments.some((assignment) =>
-    roleProductsIncludeTbiam(assignment?.role)
-  );
-
-  let role_assignments = assignments;
-  if (!hasTbiam) {
-    if (assignments.length > 0) {
-      role_assignments = assignments.map((assignment, index) =>
-        index === 0
-          ? {
-              ...assignment,
-              role: {
-                ...assignment.role,
-                product: mergeRoleProducts(assignment.role?.product, [TBIAM_PRODUCT])
-              }
-            }
-          : assignment
-      );
-    }
-  }
 
   return {
     ...profile,
@@ -615,24 +593,13 @@ class AuthorizationService {
   }
 
   async ensureTbiamBaselineRoleIds(roleIds = []) {
-    const merged = [...new Set((Array.isArray(roleIds) ? roleIds : []).map((id) => Number(id)).filter((id) => !Number.isNaN(id) && id > 0))];
-    let hasTbiam = false;
-
-    for (const roleId of merged) {
-      const role = await database.getRoleById(roleId);
-      if (this.roleGrantsTbiamProduct(role)) {
-        hasTbiam = true;
-        break;
-      }
-    }
-
-    if (hasTbiam) return merged;
-
-    const userRoleId = await this.resolveCatalogRoleId('user');
-    if (userRoleId != null && !merged.includes(userRoleId)) {
-      merged.push(userRoleId);
-    }
-    return merged;
+    return [
+      ...new Set(
+        (Array.isArray(roleIds) ? roleIds : [])
+          .map((id) => Number(id))
+          .filter((id) => !Number.isNaN(id) && id > 0)
+      )
+    ];
   }
 
   async ensureTbiamBaselineForSsoUser({ sso_user_id, realm, keycloak_id, username }) {
