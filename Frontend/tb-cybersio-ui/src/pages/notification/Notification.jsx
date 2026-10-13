@@ -187,7 +187,7 @@ export default function Notification() {
       const raw = await getNotificationData(API.NOTIFICATION_EMAIL_SETUP)
       if (raw) setEmailSetup(mapEmailSetup(raw))
     } catch (e) {
-      toast.error(e?.response?.data?.message || e?.message || 'Failed to load email setup')
+      console.error(e?.response?.data?.message || e?.message || 'Failed to load email setup')
     } finally {
       setLoadingSetup((s) => ({ ...s, email: false }))
     }
@@ -199,7 +199,7 @@ export default function Notification() {
       const raw = await getNotificationData(API.NOTIFICATION_SMS_SETUP)
       if (raw) setSmsSetup(mapSmsSetup(raw))
     } catch (e) {
-      toast.error(e?.response?.data?.message || e?.message || 'Failed to load SMS setup')
+      console.error(e?.response?.data?.message || e?.message || 'Failed to load SMS setup')
     } finally {
       setLoadingSetup((s) => ({ ...s, sms: false }))
     }
@@ -296,7 +296,7 @@ export default function Notification() {
       if (emailSetup.password.trim()) {
         email.password = emailSetup.password
       }
-      await postNotificationData(API.NOTIFICATION_EMAIL_SETUP, { email })
+      await postNotificationData(API.NOTIFICATION_EMAIL_SETUP, email)
       toast.success('Email setup saved')
       loadEmailSetup()
     } catch (e) {
