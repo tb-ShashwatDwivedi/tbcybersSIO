@@ -111,9 +111,17 @@ function validateEmailSetup(setup) {
 
 function validateSmsSetup(setup) {
   const errors = []
-  if (!setup.account_sid?.trim()) errors.push('Account SID is required')
-  if (setup.sender_id?.trim() && !E164_RE.test(setup.sender_id.trim())) {
-    errors.push('Sender number must be E.164 format, e.g. +918273273321')
+  const accountSid = setup.account_sid?.trim() ?? ''
+  if (accountSid.length < 8) {
+    errors.push('Account SID must be at least 8 characters long')
+  }
+  const authToken = setup.auth_token?.trim() ?? ''
+  if (authToken && authToken.length < 8) {
+    errors.push('Auth token must be at least 8 characters long')
+  }
+  const senderId = setup.sender_id?.trim() ?? ''
+  if (!senderId || !E164_RE.test(senderId)) {
+    errors.push('Phone number must be in E.164 format (e.g. +919876543210)')
   }
   return errors
 }
