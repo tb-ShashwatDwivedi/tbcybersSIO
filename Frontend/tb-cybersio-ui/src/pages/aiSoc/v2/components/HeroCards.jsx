@@ -11,6 +11,13 @@ import { useOpenSearchEps } from "../../../../hooks/useOpenSearchEps";
 import { Sparkline } from "./Charts";
 import { HERO_KPI_DESCRIPTIONS } from "../../data/kpiDescriptions";
 
+const EPS_HISTORY_LEN = 60;
+
+function formatEps(n) {
+  if (n == null || Number.isNaN(Number(n))) return null;
+  return Math.round(Number(n)).toLocaleString("en-IN");
+}
+
 function formatCompactCount(n) {
   if (n == null || Number.isNaN(n)) return "—";
   const abs = Math.abs(n);
@@ -34,14 +41,12 @@ export function HeroCards({
   const { eps, epsHistory, epsStatus, peakEps, peakAt } = useOpenSearchEps();
   const epsDisplay =
     epsStatus === "live" && eps != null
-      ? eps.toLocaleString("en-IN")
+      ? formatEps(eps)
       : epsStatus === "error"
         ? "—"
         : "…";
   const peakDisplay =
-    peakEps != null && peakEps > 0
-      ? peakEps.toLocaleString("en-IN")
-      : null;
+    peakEps != null && peakEps > 0 ? formatEps(peakEps) : null;
   const ruleValue = ruleBasedLoading
     ? "…"
     : formatCompactCount(ruleBasedCount);
@@ -100,6 +105,62 @@ export function HeroCards({
       />
     </div>
   );
+}
+
+function useOpenSearchEps() {
+  const [eps, setEps] = useState(null);
+  const [peakEps, setPeakEps] = useState(null);
+  const [peakAt, setPeakAt] = useState(null);
+  const [epsHistory, setEpsHistory] = useState([]);
+  const [epsStatus, setEpsStatus] = useState("connecting");
+  useEffect(() => {
+    let es;
+    let cancelled = false;
+    const onEps = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        const { eps: sample, peakEps: peak, peakAt: peakTime } = payload;
+        if (sample == null) return;
+        const rounded = Math.round(Number(sample));
+        setEps(rounded);
+        if (peak != null) setPeakEps(Math.round(Number(peak)));
+        if (peakTime) setPeakAt(peakTime);
+        setEpsHistory((h) => {
+          const next = [...h, rounded];
+          return next.length > EPS_HISTORY_LEN
+            ? next.slice(-EPS_HISTORY_LEN)
+            : next;
+        });
+        setEpsStatus("live");
+      } catch {
+        setEpsStatus("error");
+      }
+    };
+    (async () => {
+      try {
+        const url = await openSearchIndexingStreamUrl();
+        if (cancelled) return;
+        es = new EventSource(url);
+        es.addEventListener("eps", onEps);
+        es.addEventListener("error", () => setEpsStatus("error"));
+        es.onerror = () => setEpsStatus("error");
+      } catch {
+        if (!cancelled) setEpsStatus("error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      es?.removeEventListener("eps", onEps);
+      es?.close();
+    };
+  }, []);
+  return {
+    eps,
+    peakEps,
+    peakAt,
+    epsHistory,
+    epsStatus,
+  };
 }
 
 function EpsHeroCard({ eps, peakEps, peakAt, history, live, error, description }) {
