@@ -1,8 +1,19 @@
 import * as authService from '../services/auth/auth.service.js';
+import * as otpService from '../services/auth/otp.service.js';
 import { sendSuccess } from '../lib/http-response.js';
 
 export async function login(req, res) {
   const data = await authService.login(req.body, req);
+  return sendSuccess(res, data);
+}
+
+export async function requestOtp(req, res) {
+  const data = await otpService.requestEmailOtp(req.body, req);
+  return sendSuccess(res, data);
+}
+
+export async function verifyOtp(req, res) {
+  const data = await otpService.verifyEmailOtp(req.body, req);
   return sendSuccess(res, data);
 }
 

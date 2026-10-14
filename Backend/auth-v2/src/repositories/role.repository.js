@@ -66,6 +66,19 @@ export async function updateRole(tenantId, roleId, data) {
   return result.rows[0] || null;
 }
 
+/** Metadata update allowed for system roles (description only; use service-layer guards). */
+export async function updateRoleDescription(tenantId, roleId, description) {
+  const result = await query(
+    `UPDATE ${SCHEMA}.roles
+     SET description = $3, updated_at = now()
+     WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
+     RETURNING id, tenant_id, name, description, status, is_system, updated_at`,
+    [roleId, tenantId, description],
+    { isWrite: true }
+  );
+  return result.rows[0] || null;
+}
+
 export async function softDeleteRole(tenantId, roleId) {
   const result = await query(
     `UPDATE ${SCHEMA}.roles
@@ -140,4 +153,26 @@ export async function assignUserRole(userId, roleId, assignedBy, client = null) 
     [userId, roleId, assignedBy],
     client ? undefined : { isWrite: true }
   );
+}
+
+/** Replaces direct user role assignments for roles in this tenant. */
+export async function setUserRoles(tenantId, userId, roleIds, assignedBy, client = null) {
+  const q = client ? client.query.bind(client) : query;
+  await q(
+    `DELETE FROM ${SCHEMA}.user_roles ur
+     USING ${SCHEMA}.roles r
+     WHERE ur.user_id = $1 AND ur.role_id = r.id AND r.tenant_id = $2`,
+    [userId, tenantId],
+    client ? undefined : { isWrite: true }
+  );
+
+  for (const roleId of roleIds) {
+    await q(
+      `INSERT INTO ${SCHEMA}.user_roles (user_id, role_id, assigned_by)
+       VALUES ($1, $2, $3)
+       ON CONFLICT DO NOTHING`,
+      [userId, roleId, assignedBy],
+      client ? undefined : { isWrite: true }
+    );
+  }
 }

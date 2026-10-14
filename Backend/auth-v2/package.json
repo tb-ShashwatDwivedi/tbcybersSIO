@@ -6,7 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "dev": "nodemon src/server.js",
     "build": "webpack --config webpack.config.cjs",
     "start:bundle": "node dist/bundle.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
@@ -22,6 +22,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "nodemon": "^3.1.14",
     "pg": "^8.13.3",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^11.1.0"

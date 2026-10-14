@@ -2,6 +2,7 @@ import { query, withTransaction } from '../pool.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../logger/logger.js';
 import { hashPassword } from '../../lib/password.js';
+import { parseEmailForAuth } from '../../lib/email.js';
 import { IAM_PRODUCT_CODE } from '../../config/constants.js';
 
 const SCHEMA = env.pgSchema;
@@ -9,7 +10,10 @@ const SCHEMA = env.pgSchema;
 export async function seedDefaults() {
   const tenantSlug = process.env.PLATFORM_TENANT_SLUG || process.env.DEFAULT_TENANT_SLUG || 'platform';
   const adminUsername = process.env.DEFAULT_ADMIN_USERNAME || 'admin';
-  const adminEmail = process.env.DEFAULT_ADMIN_EMAIL || 'admin@cybersio.local';
+  const adminEmail = parseEmailForAuth(process.env.DEFAULT_ADMIN_EMAIL || 'admin@cybersio.local');
+  if (!adminEmail) {
+    throw new Error('DEFAULT_ADMIN_EMAIL is invalid');
+  }
   const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'ChangeMe123!';
 
   const existingTenant = await query(

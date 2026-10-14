@@ -149,6 +149,7 @@ const CATALOG = [
       { name: 'scope', permissions: ['CRUD'] },
       { name: 'policy', permissions: ['CRUD'] },
       { name: 'tenant', permissions: ['CRUD'] },
+      { name: 'notification', permissions: ['Read', 'Configure', 'Send'] },
       { name: 'authorization', permissions: ['Read'] },
     ],
   },

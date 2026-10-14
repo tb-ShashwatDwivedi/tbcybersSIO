@@ -23,13 +23,14 @@ export async function createCredential(userId, passwordHash, client = null) {
   );
 }
 
-export async function updatePassword(userId, passwordHash) {
-  await query(
+export async function updatePassword(userId, passwordHash, client = null) {
+  const q = client ? client.query.bind(client) : query;
+  await q(
     `UPDATE ${SCHEMA}.user_credentials
      SET password_hash = $2, password_changed_at = now(), updated_at = now()
      WHERE user_id = $1`,
     [userId, passwordHash],
-    { isWrite: true }
+    client ? undefined : { isWrite: true }
   );
 }
 

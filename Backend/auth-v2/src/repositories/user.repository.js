@@ -24,10 +24,22 @@ export async function findByUsername(tenantId, username) {
   return result.rows[0] || null;
 }
 
-export async function listUsers(tenantId, { search, status, limit, offset }) {
+/** Active user by globally unique normalized email (login). */
+export async function findByEmail(email) {
+  const result = await query(
+    `SELECT id, tenant_id, username, email, display_name, status, identity_source
+     FROM ${SCHEMA}.users
+     WHERE lower(email) = $1 AND deleted_at IS NULL`,
+    [email]
+  );
+  return result.rows[0] || null;
+}
+
+export async function listUsers(tenantId, { search, status, source, limit, offset }) {
   const params = [tenantId];
   let where = 'tenant_id = $1 AND deleted_at IS NULL';
 
+  
   if (search) {
     params.push(`%${search}%`);
     where += ` AND (username ILIKE $${params.length} OR email ILIKE $${params.length} OR display_name ILIKE $${params.length})`;
@@ -36,9 +48,14 @@ export async function listUsers(tenantId, { search, status, limit, offset }) {
     params.push(status);
     where += ` AND status = $${params.length}`;
   }
-
+  
+  if (source) {
+    params.push(source);
+    where += ` AND identity_source = $${params.length}`;
+  }
   params.push(limit, offset);
-
+  
+  // console.log("params", params);
   const result = await query(
     `SELECT id, tenant_id, username, email, display_name, status, identity_source,
             last_login_at, created_at, updated_at,
@@ -64,8 +81,9 @@ export async function createUser(tenantId, data, client = null) {
   return result.rows[0];
 }
 
-export async function updateUser(tenantId, userId, data) {
-  const result = await query(
+export async function updateUser(tenantId, userId, data, client = null) {
+  const q = client ? client.query.bind(client) : query;
+  const result = await q(
     `UPDATE ${SCHEMA}.users
      SET username = COALESCE($3, username),
          email = COALESCE($4, email),
@@ -75,7 +93,7 @@ export async function updateUser(tenantId, userId, data) {
      WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
      RETURNING id, tenant_id, username, email, display_name, status, identity_source, updated_at`,
     [userId, tenantId, data.username, data.email, data.displayName, data.status],
-    { isWrite: true }
+    client ? undefined : { isWrite: true }
   );
   return result.rows[0] || null;
 }

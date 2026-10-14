@@ -6,6 +6,7 @@ import {
   syncPlatformSuperAdminPermissions,
   repairOpenApiPlaceholderRoleNames,
   ensureTenantAdminRoles,
+  syncTenantAdminPermissions,
 } from '../services/tenant.service.js';
 
 /** Seeds only — schema DDL runs from pool.js `tables` / `migrations`. */
@@ -17,4 +18,5 @@ export async function runSeeds() {
   await syncPlatformSuperAdminPermissions();
   await repairOpenApiPlaceholderRoleNames();
   await ensureTenantAdminRoles();
+  await syncTenantAdminPermissions();
 }

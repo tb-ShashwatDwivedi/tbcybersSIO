@@ -29,6 +29,13 @@ export const env = {
   serverType: (process.env.SERVER_TYPE || 'http').toLowerCase(),
   keyPath: process.env.KEY_PATH,
   certPath: process.env.CERT_PATH,
+  notificationEngineBaseUrl: process.env.NOTIFICATION_ENGINE_BASE_URL || '',
+  notificationEngineApiKey: process.env.NOTIFICATION_ENGINE_API_KEY || '',
+  // false = allow self-signed / invalid TLS (sets https rejectUnauthorized: false)
+  notificationEngineTlsRejectUnauthorized:
+    process.env.NOTIFICATION_ENGINE_TLS_REJECT_UNAUTHORIZED !== 'false' || true,
+  otpTtlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '600', 10),
+  otpLength: parseInt(process.env.OTP_LENGTH || '6', 10),
 };
 
 if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {

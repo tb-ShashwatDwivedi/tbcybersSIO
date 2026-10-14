@@ -15,7 +15,9 @@ import * as scopeController from '../controllers/scope.controller.js';
 import * as policyController from '../controllers/policy.controller.js';
 import * as authorizationController from '../controllers/authorization.controller.js';
 import * as auditController from '../controllers/audit.controller.js';
+import * as dashboardController from '../controllers/dashboard.controller.js';
 import * as tenantController from '../controllers/tenant.controller.js';
+import * as notificationController from '../controllers/notification.controller.js';
 
 const router = Router();
 
@@ -24,6 +26,8 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
 router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
 
 router.post('/auth/login', authLimiter, asyncHandler(authController.login));
+router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));
+router.post('/auth/otp/verify', authLimiter, asyncHandler(authController.verifyOtp));
 router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
 
 router.use(authenticate);
@@ -78,6 +82,44 @@ router.delete('/policies/:id', requirePermission('policy', 'delete'), asyncHandl
 
 router.post('/authorization/evaluate', requirePermission('authorization', 'read'), asyncHandler(authorizationController.evaluate));
 
+router.get('/dashboard/kpis', requirePermission('dashboard', 'read'), asyncHandler(dashboardController.kpis));
+router.get(
+  '/dashboard/audit-logs',
+  requirePermission('audit_log', 'read'),
+  asyncHandler(dashboardController.auditLogs)
+);
+
 router.get('/audit-logs', requirePermission('audit_log', 'read'), asyncHandler(auditController.list));
+
+router.get(
+  '/notifications/emailSetup',
+  requirePermission('notification', 'read'),
+  asyncHandler(notificationController.getEmailSetup)
+);
+router.post(
+  '/notifications/emailSetup',
+  requirePermission('notification', 'configure'),
+  asyncHandler(notificationController.postEmailSetup)
+);
+router.post(
+  '/notifications/emails',
+  requirePermission('notification', 'send'),
+  asyncHandler(notificationController.postEmail)
+);
+router.get(
+  '/notifications/smsSetup',
+  requirePermission('notification', 'read'),
+  asyncHandler(notificationController.getSmsSetup)
+);
+router.post(
+  '/notifications/smsSetup',
+  requirePermission('notification', 'configure'),
+  asyncHandler(notificationController.postSmsSetup)
+);
+router.post(
+  '/notifications/sms',
+  requirePermission('notification', 'send'),
+  asyncHandler(notificationController.postSms)
+);
 
 export default router;

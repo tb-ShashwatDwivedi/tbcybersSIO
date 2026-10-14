@@ -246,11 +246,36 @@ export const openApiSpec = {
       },
       LoginRequest: {
         type: 'object',
-        required: ['tenantSlug', 'username', 'password'],
+        required: ['email', 'password'],
         properties: {
-          tenantSlug: { type: 'string', example: 'acme' },
-          username: { type: 'string', example: 'admin' },
+          email: { type: 'string', format: 'email', example: 'admin@acme.example' },
           password: { type: 'string', format: 'password', example: 'secret' },
+        },
+        description:
+          'Tenant is resolved from the user email (globally unique per active user). Username and tenantSlug are not accepted on login.',
+      },
+      OtpRequest: {
+        type: 'object',
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email', example: 'admin@acme.example' },
+        },
+      },
+      OtpRequestResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+          challengeId: { type: 'string', format: 'uuid' },
+          expiresIn: { type: 'integer', description: 'OTP TTL in seconds' },
+        },
+      },
+      OtpVerifyRequest: {
+        type: 'object',
+        required: ['email', 'otp', 'challengeId'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          otp: { type: 'string', example: '123456' },
+          challengeId: { type: 'string', format: 'uuid' },
         },
       },
       RefreshRequest: {
@@ -376,6 +401,12 @@ export const openApiSpec = {
           displayName: { type: 'string' },
           status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
           password: { type: 'string', format: 'password' },
+          roleIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description:
+              'Replaces all direct role assignments for this user in the tenant. Send multiple UUIDs to assign more than one role. Send [] to remove all direct roles.',
+          },
         },
       },
       Tenant: {
@@ -496,6 +527,8 @@ export const openApiSpec = {
           status: { type: 'string', enum: ['active', 'inactive'] },
           permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
         },
+        description:
+          'System roles (e.g. TENANT_ADMIN): `permissionIds` and `description` may change; `name` and `status` are fixed.',
       },
       Permission: {
         type: 'object',
@@ -789,6 +822,62 @@ export const openApiSpec = {
           },
         ],
       },
+      DashboardKpis: {
+        type: 'object',
+        properties: {
+          users: {
+            type: 'object',
+            properties: {
+              active: { type: 'integer', example: 5 },
+              total: { type: 'integer', example: 6 },
+            },
+          },
+          roles: { type: 'integer', example: 5 },
+          permissions: { type: 'integer', example: 10 },
+          scopes: { type: 'integer', example: 5 },
+          policies: {
+            type: 'object',
+            properties: {
+              active: { type: 'integer', example: 3 },
+              total: { type: 'integer', example: 4 },
+            },
+          },
+          groups: { type: 'integer', example: 4 },
+        },
+      },
+      DashboardAuditLogEntry: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenantId: { type: 'string', format: 'uuid' },
+          eventType: { type: 'string' },
+          message: { type: 'string', description: 'Human-readable summary for UI' },
+          actorUserId: { type: 'string', format: 'uuid', nullable: true },
+          actorUsername: { type: 'string', nullable: true },
+          actorDisplayName: { type: 'string', nullable: true },
+          targetUserId: { type: 'string', format: 'uuid', nullable: true },
+          targetRoleId: { type: 'string', format: 'uuid', nullable: true },
+          targetPolicyId: { type: 'string', format: 'uuid', nullable: true },
+          productCode: { type: 'string', nullable: true },
+          resourceCode: { type: 'string', nullable: true },
+          actionCode: { type: 'string', nullable: true },
+          permissionKey: { type: 'string', nullable: true },
+          decision: { type: 'string', nullable: true },
+          reason: { type: 'string', nullable: true },
+          occurredAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      DashboardAuditLogList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/DashboardAuditLogEntry' } },
+            },
+          },
+        ],
+      },
     },
   },
   paths: {
@@ -804,12 +893,36 @@ export const openApiSpec = {
     [`${API_PREFIX}/auth/login`]: {
       post: {
         tags: ['Auth'],
-        summary: 'Login with tenant credentials',
+        summary: 'Login with email and password (tenant resolved from user)',
         requestBody: jsonBody('#/components/schemas/LoginRequest'),
         responses: {
           200: successResponse('#/components/schemas/TokenResponse'),
           400: errorResponse(400, 'Validation error'),
           401: errorResponse(401, 'Invalid credentials'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/otp/request`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request email OTP for passwordless login',
+        requestBody: jsonBody('#/components/schemas/OtpRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/OtpRequestResponse'),
+          400: errorResponse(400, 'Validation error'),
+          503: errorResponse(503, 'Notification engine unavailable'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/otp/verify`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Verify email OTP and receive tokens',
+        requestBody: jsonBody('#/components/schemas/OtpVerifyRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid or expired code'),
         },
       },
     },
@@ -1134,18 +1247,128 @@ export const openApiSpec = {
         },
       },
     },
+    [`${API_PREFIX}/dashboard/kpis`]: {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Dashboard KPI counts for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/DashboardKpis'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/dashboard/audit-logs`]: {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Audit logs with human-readable messages (all event types)',
+        security: bearerSecurity,
+        parameters: [
+          tenantScopeQuery,
+          ...paginationQuery,
+          { name: 'eventType', in: 'query', schema: { type: 'string' } },
+          { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'decision', in: 'query', schema: { type: 'string' } },
+          { name: 'occurredFrom', in: 'query', schema: { type: 'string', format: 'date-time' } },
+          { name: 'occurredTo', in: 'query', schema: { type: 'string', format: 'date-time' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/DashboardAuditLogList'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
     [`${API_PREFIX}/audit-logs`]: {
       get: {
         tags: ['Audit'],
-        summary: 'List audit logs',
+        summary: 'List audit logs (raw rows)',
         security: bearerSecurity,
         parameters: [
+          tenantScopeQuery,
           ...paginationQuery,
           { name: 'eventType', in: 'query', schema: { type: 'string' } },
           { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         ],
         responses: {
           200: successResponse('#/components/schemas/AuditLogList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/emailSetup`]: {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get email setup (proxied to notification engine)',
+        security: bearerSecurity,
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Notifications'],
+        summary: 'Save email SMTP setup (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/emails`]: {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Send email (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          202: { description: 'Accepted async send' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/smsSetup`]: {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get SMS setup (proxied)',
+        security: bearerSecurity,
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Notifications'],
+        summary: 'Save SMS setup (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/sms`]: {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Send SMS (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          202: { description: 'SMS queued' },
           401: errorResponse(401, 'Unauthorized'),
           403: errorResponse(403, 'Forbidden'),
         },
