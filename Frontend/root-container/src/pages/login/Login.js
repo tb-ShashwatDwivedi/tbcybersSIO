@@ -25,7 +25,7 @@ function Login(props) {
   const { login, applyCyberSioLoginSession } = useSharedUser();
   const navigate = useNavigate();
   const location = useLocation();
-  const [captchaQuestion, setCaptchaQuestion] = useState("");
+  const [captchaImagePng, setCaptchaImagePng] = useState("");
   const [captchaId, setCaptchaId] = useState("");
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [inputCaptcha, setInputCaptcha] = useState("");
@@ -216,9 +216,9 @@ function Login(props) {
   const loadCaptcha = async () => {
     try {
       setCaptchaLoading(true);
-      const { question, captchaId: id } = await fetchCaptcha();
+      const { imagePng, captchaId: id } = await fetchCaptcha();
       setCaptchaId(id || "");
-      setCaptchaQuestion(question || "");
+      setCaptchaImagePng(imagePng || "");
       setInputCaptcha("");
     } catch (err) {
       console.error("Failed to load captcha:", err);
@@ -688,20 +688,24 @@ function Login(props) {
                   </label>
                   <div className="flex items-center gap-2 mb-2">
                     <div
-                      className={`flex-1 rounded-lg border overflow-hidden min-h-[50px] flex items-center justify-center bg-white ${
+                      className={`flex-1 rounded-md border overflow-hidden h-10 flex items-center justify-center bg-black px-2 ${
                         isFormDisabled
                           ? "border-gray-700 opacity-60"
-                          : "border-gray-300"
+                          : "border-gray-600"
                       }`}
                     >
                       {captchaLoading ? (
-                        <span className="text-sm text-gray-500">Loading…</span>
-                      ) : captchaQuestion ? (
-                        <span className="text-2xl font-semibold text-blue-900 tracking-wide select-none">
-                          {captchaQuestion}
-                        </span>
+                        <span className="text-xs text-gray-400">Loading…</span>
+                      ) : captchaImagePng ? (
+                        <img
+                          key={captchaId || captchaImagePng.slice(0, 32)}
+                          src={`data:image/png;base64,${captchaImagePng}`}
+                          alt="Captcha"
+                          className="h-8 w-full object-contain select-none"
+                          draggable={false}
+                        />
                       ) : (
-                        <span className="text-sm text-gray-500">Captcha unavailable</span>
+                        <span className="text-xs text-gray-400">Captcha unavailable</span>
                       )}
                     </div>
                     <button
@@ -718,7 +722,7 @@ function Login(props) {
                     id="login-captcha"
                     name="captchaInput"
                     type="text"
-                    placeholder="Enter the answer (e.g. 12)"
+                    placeholder="Enter the characters shown"
                     value={inputCaptcha}
                     onChange={handleInputChange}
                     required

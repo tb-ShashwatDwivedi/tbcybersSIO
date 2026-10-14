@@ -1,4 +1,3 @@
-require('../config/loadEnv');
 const crypto = require('crypto');
 const axios = require('axios');
 const config = require('../config/config');
@@ -2870,6 +2869,7 @@ const loginUser = async (credentials) => {
       if (!passwordOk) {
         const err = new Error('Invalid username or password');
         err.status = 400;
+        err.code = 'INVALID_CREDENTIALS';
         throw err;
       }
 
@@ -3431,7 +3431,10 @@ const fetchLocalUsersForManagement = async () => {
            u.created_at,
            u.updated_at,
            u.totp_enabled,
-           u.totp_verified_at
+           u.totp_verified_at,
+           u.failed_login_attempts,
+           u.locked_until,
+           u.account_lock_type
     FROM users u
     LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
     LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
@@ -3449,7 +3452,8 @@ const fetchLocalUsersForManagement = async () => {
              u.user_contact, u.first_name, u.last_name,
              u.user_active_status, u.is_deleted,
              u.created_at, u.updated_at, u.admin_id,
-             u.totp_enabled, u.totp_verified_at
+             u.totp_enabled, u.totp_verified_at,
+             u.failed_login_attempts, u.locked_until, u.account_lock_type
     ORDER BY u.created_at DESC;
   `;
   const result = await query(sql);

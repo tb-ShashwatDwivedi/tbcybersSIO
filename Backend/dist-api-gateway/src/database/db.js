@@ -1,4 +1,3 @@
-require('../config/loadEnv');
 const { Pool } = require('pg');
 // const console = require('./console');
 const {
@@ -46,6 +45,10 @@ const createTableQueries = [
 //         );`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_id UUID;`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS realm VARCHAR(255) DEFAULT 'local';`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INT NOT NULL DEFAULT 0;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS account_lock_type VARCHAR(20);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_window_started_at TIMESTAMPTZ;`,
 
   // Local users: restore unique email (SSO lives in sso_users)
   `DROP INDEX IF EXISTS idx_users_keycloak_id_unique;`,

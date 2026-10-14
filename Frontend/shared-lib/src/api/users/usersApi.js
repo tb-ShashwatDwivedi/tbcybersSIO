@@ -65,8 +65,8 @@ const fetchCaptcha = async () => {
     withCredentials: true,
   });
   const captchaId = res.headers['x-captcha-id'] || '';
-  const question = res.data?.question || '';
-  return { question, captchaId };
+  const imagePng = res.data?.imagePng || '';
+  return { imagePng, captchaId };
 };
 
 const getLdapProviders = async () => {

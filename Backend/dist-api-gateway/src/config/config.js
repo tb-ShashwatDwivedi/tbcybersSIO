@@ -1,4 +1,35 @@
-require('./loadEnv');
+const path = require('path');
+const fs = require('fs');
+const dotenv = require('dotenv');
+
+/** Bundle runs from dist-captcha/ — use cwd/.env, not __dirname/../../.env → /opt/.env */
+function resolveEnvFile() {
+  if (process.env.DOTENV_PATH) {
+    return process.env.DOTENV_PATH;
+  }
+  const candidates = [
+    path.join(process.cwd(), '.env'),
+    path.join(__dirname, '.env'),
+    path.resolve(__dirname, '../../.env')
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return path.join(process.cwd(), '.env');
+}
+
+const envPath = resolveEnvFile();
+if (!process.env.__CYBERSIO_GATEWAY_ENV_LOADED__) {
+  if (fs.existsSync(envPath)) {
+    dotenv.config({ path: envPath, override: false });
+  } else {
+    dotenv.config();
+  }
+  process.env.__CYBERSIO_GATEWAY_ENV_LOADED__ = '1';
+}
+
 const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
 
 const config = {
@@ -198,4 +229,5 @@ const config = {
   },
 };
 
+config.envPath = envPath;
 module.exports = config;
