@@ -22,9 +22,7 @@ function consumeCaptcha(id, answer) {
     return false;
   }
   store.del(id);
-  return (
-    String(answer).trim().toLowerCase() === String(expected).trim().toLowerCase()
-  );
+  return String(answer).trim() === String(expected).trim();
 }
 
 module.exports = {
