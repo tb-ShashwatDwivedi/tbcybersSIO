@@ -51,8 +51,34 @@ const userLogin = async (user_data) => {
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
+  return axios.post(`${backendUrl}/v2/api/auth/login`, user_data, { withCredentials: true });
+  // return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
   // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
+};
+
+const requestEmailLoginOtp = async (payload) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  localStorage.setItem('BACKEND_URL', backendUrl);
+  return axios.post(`${backendUrl}/v2/api/auth/otp/request`, payload, {
+    withCredentials: true,
+  });
+};
+
+const userLoginWithOtp = async (payload) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  localStorage.setItem('BACKEND_URL', backendUrl);
+  localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
+  return axios.post(`${backendUrl}/v2/api/auth/otp/verify`, payload, {
+    withCredentials: true,
+  });
 };
 
 const fetchCaptcha = async () => {
@@ -99,6 +125,42 @@ const getCurrentUser = async (accessToken) => {
       Authorization: `Bearer ${accessToken}`,
     },
   });
+};
+
+const getAuthMe = async (accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  localStorage.setItem('BACKEND_URL', backendUrl);
+  const token = accessToken || localStorage.getItem('access_token');
+  return axios.get(`${backendUrl}/v2/api/auth/me`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    skipSessionHydration: true,
+  });
+};
+
+/** Same contract as POST /v2/api/auth/logout — Bearer access token, empty body. */
+const v2AuthLogout = async (accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  const token = accessToken || localStorage.getItem('access_token');
+  if (!token) {
+    return null;
+  }
+  return axios.post(
+    `${backendUrl}/v2/api/auth/logout`,
+    {},
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      withCredentials: true,
+      skipSessionHydration: true,
+    }
+  );
 };
 
 const mfaAuthHeaders = (mfaToken) => ({
@@ -212,12 +274,16 @@ const ssoLogout = async (refreshToken) => {
 export {
   pamUserLogin,
   userLogin,
+  requestEmailLoginOtp,
+  userLoginWithOtp,
   fetchCaptcha,
   getLdapProviders,
   userSignup,
   userROPC,
   ssoLogout,
   getCurrentUser,
+  getAuthMe,
+  v2AuthLogout,
   mfaFetchEnrollment,
   mfaFetchQr,
   mfaVerifyEnrollment,

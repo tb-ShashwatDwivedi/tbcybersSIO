@@ -3,13 +3,18 @@ import { env } from '../config/env.js';
 
 const SCHEMA = env.pgSchema;
 
-export async function listGroups(tenantId, { search, limit, offset }) {
+export async function listGroups(tenantId, { search, status, limit, offset }) {
   const params = [tenantId];
   let where = 'tenant_id = $1';
 
   if (search) {
     params.push(`%${search}%`);
     where += ` AND name ILIKE $${params.length}`;
+  }
+  if (status === 'active') {
+    where += ' AND is_enabled = TRUE';
+  } else if (status === 'inactive') {
+    where += ' AND is_enabled = FALSE';
   }
 
   params.push(limit, offset);

@@ -2,6 +2,10 @@ import axios from "axios";
 
 const HYDRATION_ALLOWLIST = [
   "/api/auth/current-user",
+  "/v2/api/auth/me",
+  "/v2/api/auth/login",
+  "/v2/api/auth/otp/request",
+  "/v2/api/auth/otp/verify",
   "/config.json",
   "/microfrontends.json",
 ];

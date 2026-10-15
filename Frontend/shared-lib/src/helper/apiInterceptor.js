@@ -66,6 +66,9 @@ const clearAuthStorage = () => {
         'access_token',
         'userJWT',
         'refresh_token',
+        'session_id',
+        'token_expires_in',
+        'auth_scheme',
         'pam_token',
         'BACKEND_URL',
         'PAM_LUNA_URL',
@@ -341,6 +344,11 @@ api.interceptors.response.use(
 
         // 401 handling with single refresh + queued retries
         if (error.response?.status === 401 && !originalRequest._retry) {
+            // v2 IAM tokens use a different refresh flow — don't run legacy refresh/logout
+            if (localStorage.getItem('auth_scheme') === 'v2') {
+                return Promise.reject(error);
+            }
+
             if (getPamTokenLocal()) {
                 processQueue(error, null);
                 isRefreshing = false;

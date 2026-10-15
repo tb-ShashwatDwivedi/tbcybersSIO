@@ -99,17 +99,14 @@ const FormMultiSelect = React.forwardRef(
 
     return (
       <div ref={ref} className="w-full space-y-2">
-        <div className="flex gap-2">
-          {label && (
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              {label}
-              {(required || isRequired) && (
-                <span className="text-red-500 ml-1">*</span>
-              )}
-            </label>
-          )}
-          {error && <p className="text-sm font-medium text-red-500">{error}</p>}
-        </div>
+        {label && (
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            {label}
+            {(required || isRequired) && (
+              <span className="text-red-500 ml-1">*</span>
+            )}
+          </label>
+        )}
 
         <div className="relative">
           <div
@@ -123,7 +120,9 @@ const FormMultiSelect = React.forwardRef(
                 });
               }
             }}
-            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} ${className} dark:bg-gray-900`}
+            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} ${className} dark:bg-gray-900 ${
+              error ? "border-red-500 dark:border-red-400" : ""
+            }`}
           >
             {value.length === 0 ? (
               <span className="text-gray-500">{placeholder}</span>
@@ -211,6 +210,8 @@ const FormMultiSelect = React.forwardRef(
             </div>
           )}
         </div>
+
+        {error ? <p className="text-sm text-red-500">{error}</p> : null}
       </div>
     );
   }
@@ -272,9 +273,15 @@ export const MultiSelectWithApiSearch = React.forwardRef(
           const res = response?.data?.data;
           console.log("res" , res);
           
-          const mappedOptions = res.map(item => ({
-            label: item[optionLabel],
-            value: item[optionValue]
+          const mappedOptions = res.map((item) => ({
+            label:
+              item[optionLabel] ||
+              item.display_name ||
+              item.name ||
+              item.username ||
+              item.email ||
+              String(item[optionValue] ?? ""),
+            value: item[optionValue],
           }));
           setOptions(mappedOptions);
         } catch (error) {
@@ -314,23 +321,20 @@ export const MultiSelectWithApiSearch = React.forwardRef(
 
     return (
       <div ref={ref} className="w-full space-y-2">
-        <div className="flex gap-2">
-          {label && (
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              {label}
-              {required && (
-                <span className="text-red-500 ml-1">*</span>
-              )}
-            </label>
-          )}
-          {error && <p className="text-sm font-medium text-red-500">{error}</p>}
-        </div>
+        {label && (
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            {label}
+            {required && <span className="text-red-500 ml-1">*</span>}
+          </label>
+        )}
 
         <div className="relative">
           <div
             ref={triggerRef}
             onClick={() => !disabled && setOpen((p) => !p)}
-            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} dark:bg-gray-900`}
+            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} dark:bg-gray-900 ${
+              error ? "border-red-500 dark:border-red-400" : ""
+            }`}
           >
             {value.length === 0 ? (
               <span className="text-gray-500">{placeholder}</span>
@@ -410,7 +414,10 @@ export const MultiSelectWithApiSearch = React.forwardRef(
             </div>
           )}
         </div>
-        {helpText && (
+
+        {error ? <p className="text-sm text-red-500">{error}</p> : null}
+
+        {helpText && !error && (
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {helpText}
           </p>

@@ -27,7 +27,7 @@ export const bootstrap = lifecycles.bootstrap;
 export const mount = lifecycles.mount;
 export const unmount = lifecycles.unmount;
 
-export { userLogin, fetchCaptcha, getLdapProviders, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
+export { userLogin, requestEmailLoginOtp, userLoginWithOtp, v2AuthLogout, fetchCaptcha, getLdapProviders, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
 export {
   getTbiamRealms,
   getTbiamAuthUrl,
@@ -155,6 +155,20 @@ export {
 } from "./helper/apiInterceptor";
 export { default as api } from "./helper/apiInterceptor";
 export { handleOfflineCSVDownload } from "./helper/downloadCsv";
+export {
+  getEffectivePermissions,
+  hasAnyPermission,
+  hasProductPermission,
+  getProductsFromEffectivePermissions,
+  canAccessNavItem,
+  filterNavigation,
+  hasUserSettingsAccess,
+  hasUserRelatedPermission,
+  normalizeRoleNames,
+  isSuperAdminUser,
+  hasCybersioPlatformPermission,
+  hasAnyCybersioPermission,
+} from "./helper/effectivePermissions";
 export { default as handleCSVDownload } from "./helper/downloadCsv";
 export { default as fetchSwitchGroups } from "./helper/fetchSwitchGroups";
 export { fetchUserRoles } from "./helper/fetchUserRoles";
@@ -212,6 +226,7 @@ export {
   collectProfileProductKeys,
   collectModuleProductKeys,
   userProfileHasAiSoc,
+  userHasAiSocAccess,
   userProfileHasOnlyAiSoc,
   getCyberSioLandingPath,
   getCyberSioLandingPathFromProfile,

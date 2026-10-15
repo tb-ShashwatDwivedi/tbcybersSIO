@@ -4,7 +4,11 @@ import { getScopedTenantId } from '../lib/tenant-scope.js';
 
 export async function list(req, res) {
   const pagination = parsePagination(req.query);
-  const { items, total } = await groupService.listGroups(getScopedTenantId(req), { ...pagination, search: req.query.search });
+  const { items, total } = await groupService.listGroups(getScopedTenantId(req), {
+    ...pagination,
+    search: req.query.search,
+    status: req.query.status,
+  });
   return sendPaginatedSuccess(res, {
     items,
     total,
