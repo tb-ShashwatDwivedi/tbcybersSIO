@@ -208,12 +208,9 @@ export default function KpiDrillDownPage() {
 
     const isLeaf = isDrillLeafView(view, currentStep);
 
-    const handleBackToDashboard = useCallback(() => {
-        navigate(`/cybersio/ai-soc?timeRange=${timeRange}`, {
-            replace: true,
-            state: { timeframeId: initialTimeframe, fromDrillDown: true },
-        });
-    }, [navigate, initialTimeframe]);
+    const handleBackToDashboard = ()=>{
+        navigate('/cybersio/ai-soc');
+    }
 
     const handleBackOneLevel = useCallback(() => {
         if (stack.length > 1) {

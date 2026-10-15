@@ -18,7 +18,7 @@ import {
 } from './components/SpecialDrawers';
 import { fetchConfig } from '@tb/cybersio-platform-shared';
 import { api, exactWindow } from './api';
-import RuleBasedAlertsPage from '../RuleBasedAlertsPage';
+import { RULE_ALERTS_PATH, saveRuleAlertsHandoff } from '../ruleBased/navigate';
 import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling';
 import {
   fetchIncidentStatusMixByPeriod,
@@ -66,7 +66,6 @@ export default function App() {
   const [ruleBasedCount, setRuleBasedCount] = useState(null);
   const [ruleBasedLoading, setRuleBasedLoading] = useState(true);
   const [ruleCriticalCount, setRuleCriticalCount] = useState(null);
-  const [ruleAlertsView, setRuleAlertsView] = useState(null);
   const [vulnKpi, setVulnKpi] = useState(null);
   const rangeRef = useRef(timeRange);
   const windowRef = useRef(queryWindow);
@@ -119,7 +118,7 @@ export default function App() {
         setError(e instanceof Error ? e.message : 'Load failed');
       }
     } finally {
-      if (preset === rangeRef.current && !silent) setLoading(false);
+      if (!silent && epoch === loadEpochRef.current) setLoading(false);
     }
   }, []);
 
@@ -141,7 +140,7 @@ export default function App() {
     } catch {
       if (preset === rangeRef.current && !silent) setSecurityKpis([]);
     } finally {
-      if (preset === rangeRef.current && !silent) setKpisLoading(false);
+      if (!silent && epoch === loadEpochRef.current) setKpisLoading(false);
     }
   }, []);
 
@@ -172,6 +171,7 @@ export default function App() {
     const preset = rangeRef.current;
     const range = windowRef.current;
     const stamp = `${range.date_from}|${range.date_to}`;
+    const epoch = loadEpochRef.current;
     const silent = Boolean(opts?.silent);
     if (!silent) setRuleBasedLoading(true);
     const [total, critical] = await Promise.allSettled([
@@ -179,21 +179,34 @@ export default function App() {
       fetchRuleCriticalCount(range.date_from, range.date_to),
     ]);
     try {
-      if (preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
+      if (
+        epoch !== loadEpochRef.current ||
+        preset !== rangeRef.current ||
+        stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`
+      ) {
+        return;
+      }
       if (total.status === 'fulfilled') setRuleBasedCount(total.value);
       else if (!silent) setRuleBasedCount(null);
       if (critical.status === 'fulfilled') setRuleCriticalCount(critical.value);
       else if (!silent) setRuleCriticalCount(null);
     } finally {
-      if (preset === rangeRef.current && !silent) setRuleBasedLoading(false);
+      if (!silent && epoch === loadEpochRef.current) setRuleBasedLoading(false);
     }
   }, []);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     setLoading(true);
     setDashboard(null);
-    load({ fresh: true });
-  }, [timeRange, load]);
+    void loadRef.current({ fresh: true });
+    return () => {
+      loadEpochRef.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeRange]);
 
   useEffect(() => {
     loadSecurityKpis({ fresh: true });
@@ -525,17 +538,6 @@ export default function App() {
   }, [openTimeSlice]);
   const mainClass = `ai-soc-v2-main space-y-3 transition-opacity ${loading ? 'opacity-40' : 'opacity-100'}`;
 
-  if (ruleAlertsView) {
-    return (
-      <div className="ai-soc-v2-page theme-text-primary">
-        <RuleBasedAlertsPage
-          handoff={ruleAlertsView}
-          onBack={() => setRuleAlertsView(null)}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="ai-soc-v2-page theme-text-primary">
       <main className={mainClass}>
@@ -569,13 +571,18 @@ export default function App() {
               ruleBasedCount={ruleBasedCount}
               ruleBasedLoading={ruleBasedLoading}
               ruleCriticalCount={ruleCriticalCount}
-              onRuleCritical={() =>
-                setRuleAlertsView({
-                  ...windowRef.current,
-                  range: timeRange,
-                  critical: true,
-                })
-              }
+              onRuleCritical={() => {
+                try {
+                  saveRuleAlertsHandoff({
+                    ...windowRef.current,
+                    range: timeRange,
+                    critical: true,
+                  });
+                } catch (err) {
+                  console.error('rule alerts handoff save failed', err);
+                }
+                navigate(RULE_ALERTS_PATH);
+              }}
               onModelAlerts={() =>
                 openTimeSlice(
                   'Model-based Alerts',
@@ -583,12 +590,17 @@ export default function App() {
                   {},
                 )
               }
-              onRuleAlerts={() =>
-                setRuleAlertsView({
-                  ...windowRef.current,
-                  range: timeRange,
-                })
-              }
+              onRuleAlerts={() => {
+                try {
+                  saveRuleAlertsHandoff({
+                    ...windowRef.current,
+                    range: timeRange,
+                  });
+                } catch (err) {
+                  console.error('rule alerts handoff save failed', err);
+                }
+                navigate(RULE_ALERTS_PATH);
+              }}
               onCriticalAlerts={() => {
                 const drill = heroForCards?.criticalHeroDrill;
                 if (drill?.type === 'alerts') {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 const SearchByTime = ({ 
     startDate: externalStartDate, 
@@ -9,7 +9,8 @@ const SearchByTime = ({
     onRelativeTimeChange,
     onRefreshTimerChange ,
     refresh,
-    onModeChange
+    onModeChange,
+    lockTimeRange = false,
 }) => {
     const relativeOptions = [
         { label: 'Last 15 minutes', value: '15m' },
@@ -51,6 +52,9 @@ const SearchByTime = ({
     const [endDate, setEndDate] = useState(externalEndDate || null);
     const [isInitialized, setIsInitialized] = useState(false);
     const [previousMode, setPreviousMode] = useState(null);
+    const skipInitialRelativePushRef = useRef(
+        lockTimeRange && Boolean(externalStartDate) && Boolean(externalEndDate),
+    );
 
     const handleStartDateAccept = (newValue) => {
         // console.log('SearchByTime - handleStartDateAccept called with:', newValue);
@@ -131,6 +135,10 @@ const SearchByTime = ({
         // console.log('SearchByTime - useEffect triggered with mode:', mode, 'relativeTime:', relativeTime);
         
         if (mode === 'relative' && relativeTime) {
+            if (skipInitialRelativePushRef.current) {
+                skipInitialRelativePushRef.current = false;
+                return;
+            }
             const now = new Date();
             let past = new Date();
             const num = parseInt(relativeTime);
@@ -172,7 +180,7 @@ const SearchByTime = ({
 
     // Initialize from params once, but don't keep forcing absolute mode so user can switch to relative
     useEffect(() => {
-        if (externalStartDate && externalEndDate) {
+        if (externalStartDate && externalEndDate && !timeRangeType) {
             setMode('absolute');
             setStartDate(externalStartDate);
             setEndDate(externalEndDate);
