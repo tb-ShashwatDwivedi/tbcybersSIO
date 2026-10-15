@@ -813,9 +813,12 @@ import axios from "axios";
 import {
   pamUserLogin,
   userLogin,
+  requestEmailLoginOtp,
+  userLoginWithOtp,
   userSignup,
   userROPC,
   getAuthMe,
+  v2AuthLogout,
 } from "../../../api/users/usersApi";
 import { getTbiamLogoutUrl } from "../../../api/users/tbiamSsoApi";
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
@@ -877,6 +880,47 @@ export const UserProvider = ({ children }) => {
     setSiemEps(null);
   };
 
+  const shouldCallV2Logout = (accessToken) => {
+    if (localStorage.getItem("auth_scheme") === "v2") return true;
+    if (!accessToken || typeof accessToken !== "string") return false;
+    try {
+      const base64 = accessToken.split(".")[1];
+      if (!base64) return false;
+      const normalized = base64.replace(/-/g, "+").replace(/_/g, "/");
+      const payload = JSON.parse(atob(normalized));
+      return Boolean(payload?.tenantId && payload?.jti);
+    } catch {
+      return false;
+    }
+  };
+
+  const resolveIsSsoUser = () => {
+    const session = user_info || user;
+    if (session?.identity_source) {
+      return session.identity_source !== "local";
+    }
+    if (session?.account_type) {
+      return session.account_type !== "local";
+    }
+    try {
+      const stored = JSON.parse(localStorage.getItem("user_info") || "null");
+      if (stored?.identity_source) return stored.identity_source !== "local";
+      if (stored?.account_type) return stored.account_type !== "local";
+    } catch {
+      /* ignore */
+    }
+    return Boolean(localStorage.getItem("keycloakRefreshToken"));
+  };
+
+  const redirectToLogin = (history) => {
+    const loginPath = "/login";
+    const loginUrl = `${window.location.origin}${loginPath}`;
+    if (history?.push) {
+      history.push(loginPath);
+    }
+    window.location.replace(loginUrl);
+  };
+
   const clearPersistedAuthState = () => {
     const authKeys = [
       "access_token",
@@ -896,6 +940,9 @@ export const UserProvider = ({ children }) => {
       "keycloakAccessToken",
       "keycloakRefreshToken",
       "keycloak_id_token",
+      "rbac_selected_tenant_id",
+      "selectedCategory",
+      "tbiam_realm",
     ];
     try {
       authKeys.forEach((key) => localStorage.removeItem(key));
@@ -1448,8 +1495,63 @@ export const UserProvider = ({ children }) => {
   //   }
   // };
 
+  const captchaFields = (inputCaptcha, captchaId) => ({
+    captcha: String(inputCaptcha).trim(),
+    ...(captchaId ? { captchaId: String(captchaId).trim() } : {}),
+  });
+
+  const assertCaptchaEntered = (inputCaptcha, setError, setIsLoading) => {
+    if (!String(inputCaptcha || "").trim()) {
+      Swal.fire({
+        ...TOAST_ERROR_CONFIG,
+        icon: "error",
+        title: "Enter captcha value",
+        iconColor: "#ef4444",
+        color: "#1f2937",
+      });
+      setError(true);
+      setIsLoading(false);
+      return false;
+    }
+    return true;
+  };
+
+  const finishV2AuthLogin = async (res, setErrorMessage, setError, setIsLoading) => {
+    setErrorMessage?.(res);
+
+    if (res.status !== 200 && res.status !== 201) {
+      const error = new Error("Login failed");
+      error.response = res;
+      throw error;
+    }
+
+    const body = res.data;
+    if (body?.mfaEnrollmentRequired || body?.mfaRequired) {
+      const mfaErr = new Error("MFA_REQUIRED");
+      mfaErr.mfa = body;
+      setIsLoading(false);
+      throw mfaErr;
+    }
+
+    if (!body?.success || !body?.data?.accessToken) {
+      const error = new Error(body?.message || "Login failed");
+      error.response = res;
+      throw error;
+    }
+
+    storeV2AuthTokens(body.data);
+    beginSessionHydration();
+    try {
+      await hydrateUserFromToken(body.data.accessToken);
+    } finally {
+      endSessionHydration();
+    }
+    setError(null);
+    setIsLoading(false);
+  };
+
   const login = async (
-    loginUsername,
+    loginIdentifier,
     password,
     history,
     setIsLoading,
@@ -1466,20 +1568,12 @@ export const UserProvider = ({ children }) => {
     setError(false);
     setIsLoading(true);
 
-    if (!String(inputCaptcha || "").trim()) {
-      Swal.fire({
-        ...TOAST_ERROR_CONFIG,
-        icon: "error",
-        title: "Enter captcha value",
-        iconColor: "#ef4444",
-        color: "#1f2937",
-      });
-      setError(true);
-      setIsLoading(false);
+    if (!assertCaptchaEntered(inputCaptcha, setError, setIsLoading)) {
       return;
     }
 
-    if (!loginUsername || !password) {
+    const identifier = String(loginIdentifier || "").trim();
+    if (!identifier || !password) {
       setIsAuthenticated(false);
       setError(true);
       setIsLoading(false);
@@ -1488,22 +1582,27 @@ export const UserProvider = ({ children }) => {
 
     try {
       let res;
-      const loginPayload = {
-        username: loginUsername,
-        password,
-        tenantSlug: "default",
-        captcha: String(inputCaptcha).trim(),
-        ...(captchaId ? { captchaId: String(captchaId).trim() } : {}),
-        ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
-      };
+      const loginPayload = useLdap
+        ? {
+            username: identifier,
+            password,
+            useLdap: true,
+            ldapProviderId,
+            ...captchaFields(inputCaptcha, captchaId),
+          }
+        : {
+            email: identifier,
+            password,
+            ...captchaFields(inputCaptcha, captchaId),
+          };
 
       if (enabled) {
         res = totpCode
           ? await pamUserLogin(
-              { username: loginUsername, password, totpCode },
+              { username: identifier, password, totpCode },
               localIP
             )
-          : await pamUserLogin({ username: loginUsername, password }, localIP);
+          : await pamUserLogin({ username: identifier, password }, localIP);
         setErrorMessage?.(res);
         if (!res.data?.authToken) {
           const error = new Error("Login failed");
@@ -1514,13 +1613,13 @@ export const UserProvider = ({ children }) => {
         const pamUser = {
           username: res.data.username,
           roles: [],
-          iam_roles: ["tbpamadmin"],
+          iam_roles: [""], // so this condition becomes true
         };
 
         localStorage.setItem("access_token", res.data.authToken);
         localStorage.setItem("user_info", JSON.stringify(pamUser));
-        localStorage.setItem("isAdmin", "true");
-        localStorage.setItem("user_role", "tbpamadmin");
+        localStorage.setItem("isAdmin", true);
+        // localStorage.setItem("user_role", "tbpamadmin");
         localStorage.setItem("mapped_profile", JSON.stringify(null));
 
         setUser(pamUser);
@@ -1533,37 +1632,7 @@ export const UserProvider = ({ children }) => {
       }
 
       res = await userLogin(loginPayload);
-      setErrorMessage?.(res);
-
-      if (res.status !== 200 && res.status !== 201) {
-        const error = new Error("Login failed");
-        error.response = res;
-        throw error;
-      }
-
-      const body = res.data;
-      if (body?.mfaEnrollmentRequired || body?.mfaRequired) {
-        const mfaErr = new Error("MFA_REQUIRED");
-        mfaErr.mfa = body;
-        setIsLoading(false);
-        throw mfaErr;
-      }
-
-      if (!body?.success || !body?.data?.accessToken) {
-        const error = new Error(body?.message || "Login failed");
-        error.response = res;
-        throw error;
-      }
-
-      storeV2AuthTokens(body.data);
-      beginSessionHydration();
-      try {
-        await hydrateUserFromToken(body.data.accessToken);
-      } finally {
-        endSessionHydration();
-      }
-      setError(null);
-      setIsLoading(false);
+      await finishV2AuthLogin(res, setErrorMessage, setError, setIsLoading);
     } catch (error) {
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoading(false);
@@ -1572,6 +1641,106 @@ export const UserProvider = ({ children }) => {
 
       const errData = error?.response?.data?.data;
       if (errData?.translatableMessage?.key === "TOTP.INFO_ENROLL_REQUIRED") {
+        setIsLoading(false);
+        throw error;
+      }
+
+      Swal.fire({
+        ...TOAST_ERROR_CONFIG,
+        icon: "error",
+        title:
+          error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          error?.response?.data?.data?.message ||
+          error?.message ||
+          "Something went wrong!",
+        iconColor: "#ef4444",
+        color: "#1f2937",
+      });
+
+      setError(true);
+      setIsLoading(false);
+      throw error;
+    }
+  };
+
+  const requestEmailOtp = async (email, setIsLoading, setError) => {
+    setError(false);
+    setIsLoading(true);
+
+    const normalizedEmail = String(email || "").trim();
+    if (!normalizedEmail) {
+      setError(true);
+      setIsLoading(false);
+      return null;
+    }
+
+    try {
+      const res = await requestEmailLoginOtp({ email: normalizedEmail });
+      if (res.status !== 200 && res.status !== 201) {
+        throw new Error(res.data?.message || "Could not send OTP");
+      }
+      if (res.data?.success === false) {
+        throw new Error(res.data?.message || "Could not send OTP");
+      }
+      const challengeId = res.data?.data?.challengeId;
+      if (!challengeId) {
+        throw new Error("OTP challenge was not returned");
+      }
+      setIsLoading(false);
+      return {
+        challengeId,
+        message: res.data?.data?.message,
+        expiresIn: res.data?.data?.expiresIn,
+      };
+    } catch (error) {
+      Swal.fire({
+        ...TOAST_ERROR_CONFIG,
+        icon: "error",
+        title:
+          error?.response?.data?.message ||
+          error?.message ||
+          "Could not send OTP",
+        iconColor: "#ef4444",
+        color: "#1f2937",
+      });
+      setError(true);
+      setIsLoading(false);
+      return null;
+    }
+  };
+
+  const loginWithEmailOtp = async (
+    email,
+    otp,
+    challengeId,
+    history,
+    setIsLoading,
+    setError,
+    setErrorMessage
+  ) => {
+    setError(false);
+    setIsLoading(true);
+
+    const normalizedEmail = String(email || "").trim();
+    const normalizedOtp = String(otp || "").trim();
+    const normalizedChallengeId = String(challengeId || "").trim();
+    if (!normalizedEmail || normalizedOtp.length < 6 || !normalizedChallengeId) {
+      setIsAuthenticated(false);
+      setError(true);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      const res = await userLoginWithOtp({
+        email: normalizedEmail,
+        otp: normalizedOtp,
+        challengeId: normalizedChallengeId,
+      });
+      await finishV2AuthLogin(res, setErrorMessage, setError, setIsLoading);
+    } catch (error) {
+      if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoading(false);
         throw error;
       }
@@ -1698,8 +1867,6 @@ export const UserProvider = ({ children }) => {
       setIsLoading(false);
     }
   };
-  const isSsoUser = JSON.parse(localStorage.getItem("user_info"))?.account_type !== "local";
-    console.log("isSsoUser", isSsoUser);
   const signUp = async (data, history) => {
     if (data) {
       try {
@@ -1756,104 +1923,118 @@ export const UserProvider = ({ children }) => {
       user_info?.user_details?.user_id ??
       user?.id ??
       null;
-    const configuration = await fetchConfiguration();
 
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");
     const idTokenHint =
       localStorage.getItem("keycloak_id_token") ||
       localStorage.getItem("access_token");
     const accessToken = localStorage.getItem("access_token");
+    const isSsoUser = resolveIsSsoUser();
+
+    let configuration = {};
+    try {
+      configuration = await fetchConfiguration();
+    } catch (error) {
+      console.error("Logout: config load failed:", error);
+    }
+
+    const backendUrl = configuration?.BACKEND_URL || localStorage.getItem("BACKEND_URL");
     const postLogoutRedirect =
       configuration?.SSO_POST_LOGOUT_REDIRECT_URI ||
       `${window.location.origin}/login`;
-
-    const isSsoUser = userInfo?.account_type !== "local";
-    console.log("isSsoUser", isSsoUser);
     const ssoBase =
-      resolveSsoBackendUrl(configuration) || configuration?.BACKEND_URL;
-
-    if (isSsoUser && keycloakRefreshToken && ssoBase) {
-      try {
-        await axios.post(
-          `${ssoBase}/api/auth/sso/tbiam/logout`,
-          { refreshToken: keycloakRefreshToken },
-          {
-            headers: accessToken
-              ? { Authorization: `Bearer ${accessToken}` }
-              : {},
-            timeout: 8000,
-          }
-        );
-      } catch (error) {
-        console.error("SSO logout (revoke) failed:", error);
-      }
-    }
-
-    if (userId) {
-      try {
-        await axios.post(
-          `${configuration?.BACKEND_URL}/v1/tbnac/create_user_activity`,
-          {
-            user_id: userId,
-            event_type: "logout",
-          },
-          {
-            timeout: 8000,
-          }
-        );
-      } catch (error) {
-        console.error("Error logging user activity:", error);
-      }
-    }
-
-    try {
-      await axios.post(
-        `${configuration?.BACKEND_URL}/api/auth/logout`,
-        {},
-        {
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-          timeout: 8000,
-        }
-      );
-      const pamToken = localStorage.getItem("pam_token");
-      if (pamToken) {
-        await axios.delete(
-          `${configuration?.BACKEND_URL}/v1/tbpam/logout`,
-          {
-            headers: { access_token: `${pamToken}` },
-          }
-        );
-      }
-    } catch (error) {
-      console.error("api/auth/logout failed:", error);
-    }
+      resolveSsoBackendUrl(configuration) || backendUrl;
 
     let oidcLogoutUrl = null;
 
-    if (isSsoUser) {
-      try {
-        oidcLogoutUrl = await getTbiamLogoutUrl(
-          postLogoutRedirect,
-          idTokenHint || undefined
-        );
-      } catch (error) {
-        console.error("TB IAM logout-url failed:", error);
+    try {
+      if (isSsoUser && keycloakRefreshToken && ssoBase) {
+        try {
+          await axios.post(
+            `${ssoBase}/api/auth/sso/tbiam/logout`,
+            { refreshToken: keycloakRefreshToken },
+            {
+              headers: accessToken
+                ? { Authorization: `Bearer ${accessToken}` }
+                : {},
+              timeout: 8000,
+            }
+          );
+        } catch (error) {
+          console.error("SSO logout (revoke) failed:", error);
+        }
       }
-    }
 
-    clearPersistedAuthState();
-    clearInMemoryAuthState();
+      if (userId && backendUrl) {
+        try {
+          await axios.post(
+            `${backendUrl}/v1/tbnac/create_user_activity`,
+            {
+              user_id: userId,
+              event_type: "logout",
+            },
+            { timeout: 8000 }
+          );
+        } catch (error) {
+          console.error("Error logging user activity:", error);
+        }
+      }
+
+      if (accessToken && backendUrl) {
+        if (shouldCallV2Logout(accessToken)) {
+          try {
+            await v2AuthLogout(accessToken);
+          } catch (error) {
+            console.error("v2/api/auth/logout failed:", error);
+          }
+        }
+
+        try {
+          await axios.post(
+            `${backendUrl}/api/auth/logout`,
+            {},
+            {
+              headers: { Authorization: `Bearer ${accessToken}` },
+              timeout: 8000,
+            }
+          );
+        } catch (error) {
+          console.error("api/auth/logout failed:", error);
+        }
+      }
+
+      const pamToken = localStorage.getItem("pam_token");
+      if (pamToken && backendUrl) {
+        try {
+          await axios.delete(`${backendUrl}/v1/tbpam/logout`, {
+            headers: { access_token: `${pamToken}` },
+          });
+        } catch (error) {
+          console.error("PAM logout failed:", error);
+        }
+      }
+
+      if (isSsoUser) {
+        try {
+          oidcLogoutUrl = await getTbiamLogoutUrl(
+            postLogoutRedirect,
+            idTokenHint || undefined
+          );
+        } catch (error) {
+          console.error("TB IAM logout-url failed:", error);
+        }
+      }
+    } finally {
+      clearPersistedAuthState();
+      clearInMemoryAuthState();
+    }
 
     if (oidcLogoutUrl) {
-      window.location.href = oidcLogoutUrl;
+      window.location.replace(oidcLogoutUrl);
       return;
     }
 
-    if (history?.push) {
-      history.push("/login");
-      return;
-    }
-    window.location.assign("/login");
+    redirectToLogin(history);
   };
 
   const logout = async (history) => {
@@ -1879,6 +2060,8 @@ export const UserProvider = ({ children }) => {
         siemEps,
         setSiemEps,
         login,
+        requestEmailOtp,
+        loginWithEmailOtp,
         loginROPC,
         logout,
         signUp,

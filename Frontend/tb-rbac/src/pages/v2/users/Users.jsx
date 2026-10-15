@@ -18,13 +18,16 @@ import PageHeader from "../common/PageHeader";
 import { deleteData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { sourcesQueryParam, statusQueryParam } from "../../../utils/listQueryParams";
+import ListStatusFilter from "../../../components/ListStatusFilter";
 
-const sources = [
-  { value: "all", label: "All Sources" },
+const sourceOptions = [
+  { value: "all", label: "All sources" },
   { value: "local", label: "Local DB" },
-  { value: "AD/LDAP", label: "AD/LDAP" },
-  { value: "SAML", label: "SAML" },
-  { value: "OIDC", label: "OIDC" },
+  { value: "ldap", label: "LDAP" },
+  { value: "saml", label: "SAML" },
+  { value: "oidc", label: "OIDC" },
+  { value: "jit", label: "JIT" },
 ];
 
 export default function Users() {
@@ -40,12 +43,13 @@ export default function Users() {
   const [deleting, setDeleting] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
 
-  const tableFilters = useMemo(() => {
-    const params = {};
-    if (status !== "all") params.status = status;
-    if (source !== "all") params.identity_source = source;
-    return params;
-  }, [status, source]);
+  const tableFilters = useMemo(
+    () => ({
+      ...statusQueryParam(status),
+      ...sourcesQueryParam(source),
+    }),
+    [status, source]
+  );
 
   const handleSearch = (term) => {
     setSearchQuery(term || "");
@@ -109,21 +113,11 @@ export default function Users() {
         </div>
 
         <div className="users-filter-selects">
-          <FormSelect
-            className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm transition-colors focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-800/80"
-            value={status}
-            options={[
-              { value: "all", label: "All Status" },
-              { value: "active", label: "Active" },
-              { value: "inactive", label: "Inactive" },
-            ]}
-            size="sm"
-            onChange={(event) => setStatus(event.target.value)}
-          />
+          <ListStatusFilter value={status} onChange={setStatus} />
           <FormSelect
             className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm transition-colors focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-800/80"
             value={source}
-            options={sources}
+            options={sourceOptions}
             size="sm"
             onChange={(event) => setSource(event.target.value)}
           />

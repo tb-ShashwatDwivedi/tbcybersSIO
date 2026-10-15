@@ -1,4 +1,6 @@
 export const Endpoints = {
+    DASHBOARD_KPIS: "/v2/api/dashboard/kpis",
+    AUDIT_LOGS: "/v2/api/audit-logs",
     TENANTS: "/v2/api/tenants",
     tenantById: (id) => `/v2/api/tenants/${id}`,
     USERS: "/v2/api/users",

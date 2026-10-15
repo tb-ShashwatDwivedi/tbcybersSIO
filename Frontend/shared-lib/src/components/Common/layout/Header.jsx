@@ -477,19 +477,18 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
         await onLogout();
       } else {
         await logout();
-        await successModal("Success!", "Logged out successfully");
-
-        if (onNavigate) {
-          onNavigate("/login");
-        }
       }
     } catch (error) {
       console.error("Logout error:", error);
-
-      // Still try to navigate to login even if logout fails
-      if (onNavigate) {
-        onNavigate("/login");
+      try {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        localStorage.removeItem("auth_scheme");
+        localStorage.removeItem("user_info");
+      } catch {
+        /* ignore */
       }
+      window.location.replace(`${window.location.origin}/login`);
     } finally {
       logoutInProgressRef.current = false;
       setIsLoggingOut(false);

@@ -1,6 +1,7 @@
 import {
   appendTenantIdToUrl,
   getActiveTenantId,
+  isTenantCatalogUrl,
   shouldAttachTenantToWrites,
 } from "./tenantQuery";
 
@@ -8,7 +9,7 @@ let installed = false;
 
 function shouldAttachTenant(url) {
   if (!url || typeof url !== "string") return false;
-  if (url.includes("/v2/api/tenants")) return false;
+  if (isTenantCatalogUrl(url)) return false;
   return url.includes("/v2/api/");
 }
 

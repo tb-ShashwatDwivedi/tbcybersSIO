@@ -7,8 +7,7 @@ import React, {
   useState,
 } from "react";
 import { api, useSharedUser } from "@tb/cybersio-platform-shared";
-import { getData } from "../utils/api/apiHelper";
-import { Endpoints } from "../utils/api/Endpoints";
+import { getTenantById } from "../utils/api/apiHelper";
 import {
   canSwitchRbacTenant,
   readStoredTenantId,
@@ -20,13 +19,20 @@ import { installRbacTenantInterceptor } from "../utils/rbacApiTenant";
 
 const RbacTenantContext = createContext(null);
 
-function tenantLabelFromApi(tenant) {
+function unwrapTenantPayload(res) {
+  if (!res) return null;
+  if (res.data && (res.data.slug || res.data.id)) return res.data;
+  if (res.slug || res.id) return res;
+  return null;
+}
+
+function tenantSlugFromApi(tenant) {
   if (!tenant) return "";
-  return tenant.slug || tenant.name || tenant.id || "";
+  return tenant.slug || tenant.name || "";
 }
 
 export function RbacTenantProvider({ children }) {
-  const { user, user_info } = useSharedUser();
+  const { user, user_info, loading: userLoading } = useSharedUser();
   const sessionUser = user || user_info;
   const canSwitchTenant = canSwitchRbacTenant(sessionUser);
   const homeTenant = useMemo(
@@ -36,6 +42,7 @@ export function RbacTenantProvider({ children }) {
 
   const [selectedTenantId, setSelectedTenantIdState] = useState("");
   const [selectedTenantLabel, setSelectedTenantLabel] = useState("");
+  const [tenantLabelLoading, setTenantLabelLoading] = useState(false);
   const [tenantRevision, setTenantRevision] = useState(0);
 
   const effectiveTenantId = canSwitchTenant
@@ -44,7 +51,7 @@ export function RbacTenantProvider({ children }) {
 
   const setSelectedTenant = useCallback((tenant) => {
     if (!tenant?.id) return;
-    const label = tenant.slug || tenant.label || tenant.name || tenant.id;
+    const label = tenant.slug || tenant.label || tenant.name || "";
     setSelectedTenantIdState(tenant.id);
     setSelectedTenantLabel(label);
     writeStoredTenantId(tenant.id);
@@ -72,45 +79,72 @@ export function RbacTenantProvider({ children }) {
   }, [canSwitchTenant, homeTenant.id]);
 
   useEffect(() => {
+    if (userLoading) return undefined;
+
     let cancelled = false;
     const tenantId = canSwitchTenant ? selectedTenantId : homeTenant.id;
-    if (!tenantId) return undefined;
+    if (!tenantId) {
+      setSelectedTenantLabel("");
+      return undefined;
+    }
+
+    const cachedSlug = homeTenant.slug && homeTenant.id === tenantId ? homeTenant.slug : "";
+    if (!canSwitchTenant && cachedSlug) {
+      setSelectedTenantLabel(cachedSlug);
+      return undefined;
+    }
 
     (async () => {
+      setTenantLabelLoading(true);
       try {
-        const res = await getData(Endpoints.tenantById(tenantId));
-        const tenant = res?.data ?? res;
-        if (cancelled || !tenant) return;
-        const label = tenantLabelFromApi(tenant);
-        if (canSwitchTenant) setSelectedTenantLabel(label);
-        else setSelectedTenantLabel(label);
+        const res = await getTenantById(tenantId);
+        const tenant = unwrapTenantPayload(res);
+        if (cancelled) return;
+        const slug = tenantSlugFromApi(tenant);
+        setSelectedTenantLabel(slug || cachedSlug || "—");
       } catch {
         if (!cancelled) {
-          const fallback = homeTenant.slug || homeTenant.name || tenantId;
-          setSelectedTenantLabel(fallback);
+          setSelectedTenantLabel(cachedSlug || homeTenant.name || "—");
         }
+      } finally {
+        if (!cancelled) setTenantLabelLoading(false);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [canSwitchTenant, homeTenant.id, homeTenant.name, homeTenant.slug, selectedTenantId]);
+  }, [
+    userLoading,
+    canSwitchTenant,
+    homeTenant.id,
+    homeTenant.name,
+    homeTenant.slug,
+    selectedTenantId,
+  ]);
+
+  const displayTenantName = useMemo(() => {
+    if (tenantLabelLoading && !selectedTenantLabel) return "Loading…";
+    if (selectedTenantLabel) return selectedTenantLabel;
+    if (homeTenant.slug) return homeTenant.slug;
+    if (homeTenant.name) return homeTenant.name;
+    return "—";
+  }, [homeTenant.name, homeTenant.slug, selectedTenantLabel, tenantLabelLoading]);
 
   const value = useMemo(
     () => ({
       canSwitchTenant,
       tenantId: effectiveTenantId,
-      tenantName: selectedTenantLabel || homeTenant.slug || homeTenant.name || effectiveTenantId || "—",
+      tenantName: displayTenantName,
       tenantRevision,
       setSelectedTenant,
       homeTenant,
     }),
     [
       canSwitchTenant,
+      displayTenantName,
       effectiveTenantId,
       homeTenant,
-      selectedTenantLabel,
       tenantRevision,
       setSelectedTenant,
     ]

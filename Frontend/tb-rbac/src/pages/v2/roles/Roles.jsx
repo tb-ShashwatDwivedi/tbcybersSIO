@@ -3,7 +3,6 @@ import toast from "react-hot-toast";
 import {
   ConfirmDialog,
   DetailsDrawer,
-  FormSelect,
   Modal,
   Table,
   SearchInput,
@@ -16,6 +15,8 @@ import RoleDetails from "./RoleDetails";
 import { deleteData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { statusQueryParam } from "../../../utils/listQueryParams";
+import ListStatusFilter from "../../../components/ListStatusFilter";
 
 const formatDateTime = (value) => {
   if (!value) return "—";
@@ -69,11 +70,7 @@ export default function Roles() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
 
-  const tableFilters = useMemo(() => {
-    const params = {};
-    if (status !== "all") params.status = status;
-    return params;
-  }, [status]);
+  const tableFilters = useMemo(() => statusQueryParam(status), [status]);
 
   const handleSearch = (term) => {
     setSearchQuery(term || "");
@@ -188,17 +185,7 @@ export default function Roles() {
           />
         </div>
         <div className="roles-filter-selects ">
-          <FormSelect
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            options={[
-              { value: "all", label: "All Status" },
-              { value: "active", label: "Active" },
-              { value: "inactive", label: "Inactive" },
-            ]}
-            size="sm"
-            className="h-10 border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
-          />
+          <ListStatusFilter value={status} onChange={setStatus} />
         </div>
       </div>
 

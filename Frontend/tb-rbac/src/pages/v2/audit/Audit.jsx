@@ -1,119 +1,161 @@
 import React, { useMemo, useState } from "react";
-import { FormInput, FormSelect, Table } from "@tb/cybersio-platform-shared";
+import { FormSelect, SearchInput, Table } from "@tb/cybersio-platform-shared";
 import PageHeader from "../common/PageHeader";
-import { useRbacMock } from "../../../mock/RbacMockContext";
+import { Endpoints } from "../../../utils/api/Endpoints";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { AUDIT_EVENT_TYPE_FILTER_OPTIONS } from "./auditEventTypes";
 
-function SeverityBadge({ value }) {
-  const map = {
-    critical: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400",
-    warning: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-    info: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  };
+function formatWhen(iso) {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString();
+}
+
+function EventBadge({ value }) {
+  const label = String(value || "EVENT").replace(/_/g, " ");
+  const t = String(value || "").toUpperCase();
+  let tone =
+    "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300";
+  if (t.includes("CREATED") || t.includes("SUCCESS")) {
+    tone = "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+  } else if (t.includes("DELETED") || t.includes("FAIL") || t.includes("DENY")) {
+    tone = "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400";
+  } else if (t.includes("UPDATED") || t.includes("ASSIGNED")) {
+    tone = "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400";
+  }
   return (
-    <span className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-medium capitalize ${map[value] || map.info}`}>
+    <span className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${tone}`}>
+      {label}
+    </span>
+  );
+}
+
+function DecisionBadge({ value }) {
+  if (!value) return <span className="text-xs text-slate-400">—</span>;
+  const d = String(value).toUpperCase();
+  const allow = d === "ALLOW" || d === "SUCCESS";
+  return (
+    <span
+      className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+        allow
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
+      }`}
+    >
       {value}
     </span>
   );
 }
 
+const columns = [
+  {
+    key: "occurred_at",
+    header: "Occurred at",
+    renderCell: ({ value, row }) => (
+      <span className="font-mono text-xs text-slate-500">
+        {formatWhen(value ?? row?.occurredAt ?? row?.created_at)}
+      </span>
+    ),
+  },
+  {
+    key: "event_type",
+    header: "Event",
+    renderCell: ({ value }) => <EventBadge value={value} />,
+  },
+  {
+    key: "actor_user_id",
+    header: "Actor",
+    renderCell: ({ value }) => (
+      <span className="font-mono text-xs text-slate-600 dark:text-slate-300">
+        {value ? String(value).slice(0, 8) + "…" : "—"}
+      </span>
+    ),
+  },
+  { key: "actor_ip", header: "IP" },
+  {
+    key: "action_code",
+    header: "Action",
+    renderCell: ({ value }) => <span className="font-mono text-xs">{value || "—"}</span>,
+  },
+  {
+    key: "resource_code",
+    header: "Resource",
+    renderCell: ({ value }) => <span className="font-mono text-xs">{value || "—"}</span>,
+  },
+  {
+    key: "permission_key",
+    header: "Permission",
+    renderCell: ({ value }) => (
+      <span className="line-clamp-1 max-w-[10rem] text-xs text-slate-500">{value || "—"}</span>
+    ),
+  },
+  {
+    key: "decision",
+    header: "Decision",
+    renderCell: ({ value }) => <DecisionBadge value={value} />,
+  },
+  {
+    key: "reason",
+    header: "Reason",
+    renderCell: ({ value }) => (
+      <span className="line-clamp-2 max-w-xs text-xs text-slate-500">{value || "—"}</span>
+    ),
+  },
+];
+
 export default function Audit() {
-  const { auditEntries } = useRbacMock();
-  const [query, setQuery] = useState("");
-  const [severity, setSeverity] = useState("all");
-  const [actor, setActor] = useState("all");
+  const { tenantRevision } = useRbacTenant();
+  const [inputValue, setInputValue] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [eventType, setEventType] = useState("");
 
-  const actors = useMemo(
-    () => [...new Set(auditEntries.map((a) => a.actor))],
-    [auditEntries]
+  const extraParams = useMemo(
+    () => (eventType ? { eventType } : {}),
+    [eventType]
   );
 
-  const rows = useMemo(
-    () =>
-      auditEntries.filter(
-        (a) =>
-          (!query ||
-            `${a.details} ${a.target} ${a.action}`
-              .toLowerCase()
-              .includes(query.toLowerCase())) &&
-          (severity === "all" || a.severity === severity) &&
-          (actor === "all" || a.actor === actor)
-      ),
-    [auditEntries, query, severity, actor]
-  );
-
-  const columns = [
-    {
-      key: "timestamp",
-      header: "Timestamp",
-      renderCell: ({ value }) => (
-        <span className="font-mono text-xs text-slate-500">{value}</span>
-      ),
-    },
-    {
-      key: "severity",
-      header: "Severity",
-      renderCell: ({ value }) => <SeverityBadge value={value} />,
-    },
-    { key: "actor", header: "Actor" },
-    { key: "action", header: "Action" },
-    {
-      key: "target",
-      header: "Target",
-      renderCell: ({ value }) => (
-        <span className="font-mono text-xs">{value}</span>
-      ),
-    },
-    { key: "tenant", header: "Tenant" },
-    {
-      key: "details",
-      header: "Details",
-      renderCell: ({ value }) => (
-        <span className="line-clamp-1 max-w-xs text-xs text-slate-500">{value}</span>
-      ),
-    },
-  ];
+  const handleSearch = (term) => {
+    setSearchQuery(term || "");
+    setInputValue(term || "");
+  };
 
   return (
     <div>
       <PageHeader
-        title="Authorization Audit"
-        description="Immutable record of administrative actions, policy changes, and access events"
+        title="Audit logs"
+        description="Tenant-scoped record of security and administrative events"
       />
-      <div className="mb-4 flex flex-wrap gap-3">
-        <FormInput
-          placeholder="Search audit entries…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          size="sm"
-        />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="min-w-0 max-w-md flex-1">
+          <SearchInput
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={handleSearch}
+            placeholder="Search audit logs…"
+            dynamicButton={false}
+            searchHistory="rbacAuditRecentSearches"
+          />
+        </div>
         <FormSelect
-          value={severity}
-          onChange={(e) => setSeverity(e.target.value)}
+          value={eventType}
+          onChange={(e) => setEventType(e.target.value)}
           size="sm"
-          options={[
-            { value: "all", label: "All Severities" },
-            { value: "info", label: "Info" },
-            { value: "warning", label: "Warning" },
-            { value: "critical", label: "Critical" },
-          ]}
-        />
-        <FormSelect
-          value={actor}
-          onChange={(e) => setActor(e.target.value)}
-          size="sm"
-          options={[
-            { value: "all", label: "All Actors" },
-            ...actors.map((a) => ({ value: a, label: a })),
-          ]}
+          className="h-10 min-w-[14rem] max-w-full rounded-lg border-slate-300 bg-white text-sm dark:border-slate-700 dark:bg-slate-800/80"
+          options={AUDIT_EVENT_TYPE_FILTER_OPTIONS}
         />
       </div>
       <Table
-        data={rows}
+        apiEndpoint={Endpoints.AUDIT_LOGS}
         columns={columns}
-        total={rows.length}
         max={20}
         pagination
+        externalPagination
         showColumnSelector={false}
+        searchQuery={searchQuery}
+        extraParams={extraParams}
+        refreshTrigger={tenantRevision}
+        emptyMessage="No audit logs for this tenant."
       />
     </div>
   );

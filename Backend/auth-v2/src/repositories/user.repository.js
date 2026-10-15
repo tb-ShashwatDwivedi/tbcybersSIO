@@ -24,7 +24,7 @@ export async function findByUsername(tenantId, username) {
   return result.rows[0] || null;
 }
 
-export async function listUsers(tenantId, { search, status, limit, offset }) {
+export async function listUsers(tenantId, { search, status, sources, limit, offset }) {
   const params = [tenantId];
   let where = 'tenant_id = $1 AND deleted_at IS NULL';
 
@@ -35,6 +35,19 @@ export async function listUsers(tenantId, { search, status, limit, offset }) {
   if (status) {
     params.push(status);
     where += ` AND status = $${params.length}`;
+  }
+  if (sources) {
+    const sourceList = String(sources)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (sourceList.length === 1) {
+      params.push(sourceList[0]);
+      where += ` AND identity_source = $${params.length}`;
+    } else if (sourceList.length > 1) {
+      params.push(sourceList);
+      where += ` AND identity_source = ANY($${params.length})`;
+    }
   }
 
   params.push(limit, offset);

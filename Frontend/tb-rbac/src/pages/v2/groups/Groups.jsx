@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   DetailsDrawer,
   Modal,
@@ -10,6 +10,8 @@ import PageHeader from "../common/PageHeader";
 import CreateGroup from "./CreateGroup";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { statusQueryParam } from "../../../utils/listQueryParams";
+import ListStatusFilter from "../../../components/ListStatusFilter";
 
 const formatSource = (source) => {
   const labels = {
@@ -49,9 +51,12 @@ export default function Groups() {
   const { tenantRevision } = useRbacTenant();
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
+
+  const tableFilters = useMemo(() => statusQueryParam(status), [status]);
 
   const columns = [
     {
@@ -136,15 +141,20 @@ export default function Groups() {
         }
       />
 
-      <div className="mb-6 max-w-md">
-        <SearchInput
-          value={inputValue}
-          onChange={setInputValue}
-          onSearch={handleSearch}
-          placeholder="Search groups..."
-          dynamicButton={false}
-          searchHistory="rbacGroupsRecentSearches"
-        />
+      <div className="users-filter-toolbar mb-6">
+        <div className="min-w-0 max-w-md">
+          <SearchInput
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={handleSearch}
+            placeholder="Search groups..."
+            dynamicButton={false}
+            searchHistory="rbacGroupsRecentSearches"
+          />
+        </div>
+        <div className="users-filter-selects">
+          <ListStatusFilter value={status} onChange={setStatus} />
+        </div>
       </div>
 
       <Table
@@ -154,6 +164,7 @@ export default function Groups() {
         pagination
         externalPagination
         searchQuery={searchQuery}
+        extraParams={tableFilters}
         refreshTrigger={`${refreshTable}-${tenantRevision}`}
         showColumnSelector={false}
         onRowClick={setSelected}

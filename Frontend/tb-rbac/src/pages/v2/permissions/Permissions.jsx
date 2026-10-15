@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { FormSelect, Table, SearchInput } from "@tb/cybersio-platform-shared";
+import { Table, SearchInput } from "@tb/cybersio-platform-shared";
 import { KeyRound } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import ListStatusFilter from "../../../components/ListStatusFilter";
 
 const Product = ({ name, code }) => (
   <span className="inline-flex flex-col gap-0.5">
@@ -42,14 +43,12 @@ export default function Permissions() {
   const { tenantRevision } = useRbacTenant();
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [enabledFilter, setEnabledFilter] = useState("all");
+  const [status, setStatus] = useState("all");
 
   const tableFilters = useMemo(() => {
-    const params = {};
-    if (enabledFilter === "enabled") params.is_enabled = true;
-    if (enabledFilter === "disabled") params.is_enabled = false;
-    return params;
-  }, [enabledFilter]);
+    if (status === "all") return {};
+    return { status };
+  }, [status]);
 
   const handleSearch = (term) => {
     setSearchQuery(term || "");
@@ -127,17 +126,7 @@ export default function Permissions() {
           />
         </div>
         <div className="permissions-filter-selects ">
-          <FormSelect
-            value={enabledFilter}
-            onChange={(event) => setEnabledFilter(event.target.value)}
-            options={[
-              { value: "all", label: "All Status" },
-              { value: "enabled", label: "Enabled" },
-              { value: "disabled", label: "Disabled" },
-            ]}
-            size="sm"
-            className={selectClass}
-          />
+          <ListStatusFilter value={status} onChange={setStatus} className={selectClass} />
         </div>
       </div>
 
@@ -145,7 +134,7 @@ export default function Permissions() {
         apiEndpoint={Endpoints.PERMISSIONS}
         columns={columns}
         max={20}
-        // pagination
+        pagination
         externalPagination
         showColumnSelector={false}
         searchQuery={searchQuery}
