@@ -1,3 +1,4 @@
+require('../config/loadEnv');
 const crypto = require('crypto');
 const axios = require('axios');
 const config = require('../config/config');
@@ -31,6 +32,7 @@ const { isLdapAuthConfigured } = require('../ldap/config');
 const { log } = require('console');
 const { ApiError } = require('../middleware/errorHandler');
 const mfaService = require('../modules/mfa/mfa.service');
+const accountLockout = require('./accountLockout.service');
 const tbiamIntegration = require('./tbiamIntegration');
 const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
@@ -2638,6 +2640,11 @@ const revokeAllUserSessions = async (userId) => {
  * After password validation, gate CyberSIO MFA (local/LDAP only).
  */
 const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
+  await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
+    ipAddress: credentials.ipAddress || null,
+    userAgent: credentials.deviceInfo || null,
+  });
+
   const mfaUser = await mfaService.getUserForMfaGate(user.user_id);
   if (!mfaUser) {
     return null;
@@ -2678,6 +2685,8 @@ const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
  */
 const finalizeUserLogin = async (user, credentials, options = {}) => {
   const { useLdap = false, tbpamToken = null, tbpamresponse = null } = options;
+
+  await accountLockout.resetFailedLogins(user.user_id);
 
   const sessionMeta = {
     deviceInfo: credentials.deviceInfo || null,
@@ -2865,11 +2874,48 @@ const loginUser = async (credentials) => {
         throw err;
       }
 
+      await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
+        ipAddress: credentials.ipAddress || null,
+        userAgent: credentials.deviceInfo || null,
+      });
+
       const passwordOk = await verifyStoredPassword(password, user.password);
       if (!passwordOk) {
+        const attemptResult = await accountLockout.recordFailedPasswordAttempt(
+          user.user_id,
+          user.user_name,
+          {
+            ipAddress: credentials.ipAddress || null,
+            userAgent: credentials.deviceInfo || null,
+          }
+        );
+        if (attemptResult.locked) {
+          const lockErr = new Error(
+            attemptResult.lockType === accountLockout.LOCK_TYPE_PERMANENT
+              ? 'Account is permanently locked due to too many failed sign-in attempts. Contact an administrator.'
+              : 'Account is temporarily locked due to too many failed sign-in attempts. Try again later or contact an administrator.'
+          );
+          lockErr.status = 403;
+          lockErr.code =
+            attemptResult.lockType === accountLockout.LOCK_TYPE_PERMANENT
+              ? 'ACCOUNT_PERMANENTLY_LOCKED'
+              : 'ACCOUNT_LOCKED';
+          lockErr.lockout = {
+            failedAttempts: attemptResult.failedAttempts,
+            maxFailedAttempts: attemptResult.maxFailedAttempts,
+            attemptsRemaining: 0,
+          };
+          throw lockErr;
+        }
         const err = new Error('Invalid username or password');
         err.status = 400;
-        err.code = 'INVALID_CREDENTIALS';
+        if (attemptResult.attemptsRemaining != null) {
+          err.lockout = {
+            failedAttempts: attemptResult.failedAttempts,
+            maxFailedAttempts: attemptResult.maxFailedAttempts,
+            attemptsRemaining: attemptResult.attemptsRemaining,
+          };
+        }
         throw err;
       }
 
@@ -2987,6 +3033,13 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       const err = new Error('User account is inactive');
       err.status = 403;
       throw err;
+    }
+
+    if (accountType === 'local') {
+      await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
+        ipAddress: null,
+        userAgent: null,
+      });
     }
 
     await touchUserSession(userId, sessionId, accountType);
@@ -3415,6 +3468,9 @@ const fetchLocalUsersForManagement = async () => {
            u.user_name,
            u.user_email,
            u.admin_id,
+           u.failed_login_attempts,
+           u.locked_until,
+           u.account_lock_type,
            COALESCE(
              array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
              '{}'::text[]
@@ -3431,10 +3487,7 @@ const fetchLocalUsersForManagement = async () => {
            u.created_at,
            u.updated_at,
            u.totp_enabled,
-           u.totp_verified_at,
-           u.failed_login_attempts,
-           u.locked_until,
-           u.account_lock_type
+           u.totp_verified_at
     FROM users u
     LEFT JOIN user_role_groups urg ON u.user_id = urg.user_id
     LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
@@ -3457,10 +3510,12 @@ const fetchLocalUsersForManagement = async () => {
     ORDER BY u.created_at DESC;
   `;
   const result = await query(sql);
+  const lockoutPolicy = await accountLockout.getAccountLockoutPolicy();
   const userIds = (result.rows || []).map((row) => row.user_id);
   const profilesByUserId = await profileService.getProfilesSummaryByUserIds(userIds);
   let users = (result.rows || []).map((row) => ({
     ...mfaService.mapUserMfaStatusField(row),
+    ...accountLockout.mapUserLockoutFields(row, lockoutPolicy),
     account_type: 'local',
     user_profiles: profilesByUserId.get(row.user_id) || [],
   }));

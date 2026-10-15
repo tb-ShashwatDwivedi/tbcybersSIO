@@ -7,11 +7,10 @@ import "./index.css"
 
 
 const navigation = [
-  { id: 1, name: 'Settings', href: '/settings', icon: ShieldAlert, roles: ["admin", "super_admin"] }
+  { id: 1, name: 'Settings', href: '/settings', icon: ShieldAlert, roles: ["admin", "super_admin"] },
 ];
 
 const SETTINGS_ACCESS_ROLES = ["admin", "super_admin"];
-
 const getEffectiveRoles = (userProfile, user_info) => {
   const catalogRoles =
     userProfile?.catalog_permissions
@@ -65,6 +64,10 @@ function AppRoutes() {
             path="/settings"
             element={isAdminUser ? <Settings /> : <Navigate to="/cybersio" replace />}
             // element={<Settings/>}
+          />
+          <Route
+            path="/policies"
+            element={<Navigate to="/settings?tab=account-lockout" replace />}
           />
         </Routes>
       </Suspense>

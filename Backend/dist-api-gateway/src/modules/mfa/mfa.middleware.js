@@ -53,6 +53,39 @@ const mfaVerifyRateLimit = rateLimit({
   },
 });
 
+const requireMfaAdminStepUp = (req, res, next) => {
+  try {
+    const token = extractMfaToken(req);
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        code: 'MFA_TOKEN_REQUIRED',
+        message: 'Fresh MFA verification is required for this action',
+      });
+    }
+    const decoded = verifyMfaChallenge(token, MFA_PURPOSE.ADMIN_STEP_UP);
+    const actorId = req.user?.userId || req.user?.user_id;
+    const challengeUserId = decoded.user_id || decoded.sub;
+    if (!actorId || String(actorId) !== String(challengeUserId)) {
+      return res.status(403).json({
+        success: false,
+        code: 'MFA_ACTOR_MISMATCH',
+        message: 'MFA challenge does not match the authenticated administrator',
+      });
+    }
+    req.mfaChallenge = decoded;
+    req.mfaToken = token;
+    return next();
+  } catch (error) {
+    const status = error.status || 401;
+    return res.status(status).json({
+      success: false,
+      code: error.code || 'INVALID_MFA_CHALLENGE',
+      message: error.message || 'Invalid or expired MFA challenge token',
+    });
+  }
+};
+
 const requireMfaAdmin = (req, res, next) => {
   const roles = Array.isArray(req.user?.roles) ? req.user.roles : [];
   const normalized = roles.map((r) => String(r).toLowerCase());
@@ -76,4 +109,5 @@ module.exports = {
   requireMfaChallengeAny: requireMfaChallenge(null),
   mfaVerifyRateLimit,
   requireMfaAdmin,
+  requireMfaAdminStepUp,
 };

@@ -17,6 +17,20 @@ const {
 const mfaRoutes = require('../modules/mfa/mfa.routes');
 const mfaController = require('../modules/mfa/mfa.controller');
 const { expressPasswordComplexity } = require('../utils/passwordPolicy');
+const rateLimit = require('express-rate-limit');
+const accountLockout = require('../services/accountLockout.service');
+
+const loginRateLimiter = rateLimit({
+  windowMs: parseInt(process.env.LOGIN_RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
+  max: parseInt(process.env.LOGIN_RATE_LIMIT_MAX, 10) || 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: 'Too many login attempts from this IP',
+    code: 'LOGIN_RATE_LIMIT_EXCEEDED',
+  },
+});
 
 mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 
@@ -24,6 +38,10 @@ const router = express.Router();
 const { enforceLicense, enforceLicenseSIEM, enforcePlatformProductLicense } = require('../middleware/licenseMiddleware');
 const { platformLicenseMiddleware } = require('../middleware/platformLicenseMiddleware');
 const { getUserTypeFromRoles } = require('../services/platformLicenseRoleValidation');
+const {
+  assertSuperAdminForLockoutPolicyConfig,
+  assertAdminForAccountLockManagement,
+} = require('../services/accountLockoutAccess');
 
 const clientIpFromReq = (req) => {
   const forwardedForHeader = req.headers['x-forwarded-for'];
@@ -83,6 +101,181 @@ router.get('/users',
     });
 
     res.json(result);
+  })
+);
+
+router.get('/security/account-lockout',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    try {
+      await assertSuperAdminForLockoutPolicyConfig(req.user.roles || [], {
+        actorUserId: req.user.userId,
+        actorUsername: req.user.username,
+        ipAddress: clientIpFromReq(req),
+        userAgent: req.get('user-agent') || null,
+        metadata: { action: 'read' },
+      });
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        success: false,
+        error: 'Forbidden',
+        code: error.code || 'SUPERADMIN_REQUIRED',
+        message: error.message,
+      });
+    }
+    const policy = await accountLockout.getAccountLockoutPolicy();
+    res.json({ success: true, policy });
+  })
+);
+
+router.put('/security/account-lockout',
+  verifyToken,
+  [
+    body('maxFailedAttempts').optional().isInt({ min: 1, max: 50 }),
+    body('lockDurationMinutes').optional().isInt({ min: 1, max: 1440 }),
+    body('attemptWindowMinutes').optional().isInt({ min: 1, max: 1440 }),
+    body('permanentEscalationAttempts').optional().isInt({ min: 1, max: 50 }),
+    body('permanentEscalationWindowMinutes').optional().isInt({ min: 1, max: 1440 }),
+    body('enabled').optional().isBoolean(),
+    body('temporaryEnabled').optional().isBoolean(),
+    body('permanentEnabled').optional().isBoolean(),
+    body('manualUnlockOnly').optional().isBoolean(),
+    body('lockoutType').optional().isIn(['temporary', 'permanent', 'both']),
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    try {
+      await assertSuperAdminForLockoutPolicyConfig(req.user.roles || [], {
+        actorUserId: req.user.userId,
+        actorUsername: req.user.username,
+        ipAddress: clientIpFromReq(req),
+        userAgent: req.get('user-agent') || null,
+      });
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        success: false,
+        error: 'Forbidden',
+        code: error.code || 'SUPERADMIN_REQUIRED',
+        message: error.message,
+      });
+    }
+    const policy = await accountLockout.updateAccountLockoutPolicy(req.body);
+    await accountLockout.writeLockoutAudit({
+      event: 'LOCKOUT_POLICY_UPDATED',
+      statusCode: 200,
+      actorUserId: req.user.userId,
+      actorUsername: req.user.username,
+      ipAddress: clientIpFromReq(req),
+      userAgent: req.get('user-agent') || null,
+      metadata: { policy },
+    });
+    res.json({ success: true, policy });
+  })
+);
+
+router.post('/users/:userId/unlock',
+  verifyToken,
+  [
+    param('userId').isUUID().withMessage('Valid user ID is required'),
+    body('reason').optional().isString().isLength({ max: 500 }),
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    try {
+      await assertAdminForAccountLockManagement(req.user.roles || [], {
+        targetUserId: userId,
+        actorUserId: req.user.userId,
+        actorUsername: req.user.username,
+        ipAddress: clientIpFromReq(req),
+        userAgent: req.get('user-agent') || null,
+      });
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        success: false,
+        error: 'Forbidden',
+        code: error.code || 'ADMIN_REQUIRED',
+        message: error.message,
+      });
+    }
+
+    try {
+      const result = await accountLockout.adminUnlockUser(userId, {
+        actorUserId: req.user.userId,
+        actorUsername: req.user.username,
+        ipAddress: clientIpFromReq(req),
+        userAgent: req.get('user-agent') || null,
+        reason: req.body?.reason || null,
+      });
+      res.json({ success: true, ...result });
+    } catch (error) {
+      const status = error.status || 500;
+      if (status === 401 || status === 403) {
+        await accountLockout.writeLockoutAudit({
+          event: 'ACCOUNT_UNLOCK_DENIED',
+          targetUserId: userId,
+          statusCode: status,
+          actorUserId: req.user.userId,
+          actorUsername: req.user.username,
+          ipAddress: clientIpFromReq(req),
+          userAgent: req.get('user-agent') || null,
+          metadata: { outcome: 'denied', code: error.code || null },
+        });
+      }
+      return res.status(status).json({
+        success: false,
+        message: error.message,
+        code: error.code || 'UNLOCK_FAILED',
+      });
+    }
+  })
+);
+
+router.post('/users/:userId/lock',
+  verifyToken,
+  [
+    param('userId').isUUID().withMessage('Valid user ID is required'),
+    body('reason').optional().isString().isLength({ max: 500 }),
+    body('lockType').optional().isIn(['temporary', 'permanent']),
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    try {
+      await assertAdminForAccountLockManagement(req.user.roles || [], {
+        targetUserId: userId,
+        actorUserId: req.user.userId,
+        actorUsername: req.user.username,
+        ipAddress: clientIpFromReq(req),
+        userAgent: req.get('user-agent') || null,
+      });
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        success: false,
+        error: 'Forbidden',
+        code: error.code || 'ADMIN_REQUIRED',
+        message: error.message,
+      });
+    }
+
+    try {
+      const result = await accountLockout.adminLockUser(userId, {
+        actorUserId: req.user.userId,
+        actorUsername: req.user.username,
+        ipAddress: clientIpFromReq(req),
+        userAgent: req.get('user-agent') || null,
+        reason: req.body?.reason || null,
+        lockType: req.body?.lockType || null,
+      });
+      res.json({ success: true, ...result });
+    } catch (error) {
+      const status = error.status || 500;
+      return res.status(status).json({
+        success: false,
+        message: error.message,
+        code: error.code || 'LOCK_FAILED',
+      });
+    }
   })
 );
 
@@ -556,6 +749,7 @@ router.get(
 
 // User login — local by default; set useLdap: true for Active Directory / LDAP
 router.post('/login',
+  loginRateLimiter,
   [
     body().custom((_, { req }) => {
       const hasUsername = String(req.body.username || '').trim();

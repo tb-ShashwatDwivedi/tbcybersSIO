@@ -84,6 +84,10 @@ const ENDPOINT_LABELS = {
   'GET /syslog/downloadPdf': 'Download Syslog Report PDF',
   //auth
   'POST /api/auth/login': 'User Login',
+  'GET /api/auth/security/account-lockout': 'Account Lockout Policy',
+  'PUT /api/auth/security/account-lockout': 'Account Lockout Policy',
+  'POST /api/auth/users/:userId/unlock': 'Unlock User Account',
+  'POST /api/auth/users/:userId/lock': 'Lock User Account',
   'POST /api/auth/register': 'User Create',
   'POST /api/auth/sso/tbiam/ropc': 'User Login',
   'POST /api/auth/logout': 'User Logout',
