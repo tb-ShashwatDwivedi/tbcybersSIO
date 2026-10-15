@@ -727,6 +727,9 @@ function Login(props) {
                     onChange={handleInputChange}
                     required
                     size="sm"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
                     disabled={isFormDisabled}
                     className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                   />
