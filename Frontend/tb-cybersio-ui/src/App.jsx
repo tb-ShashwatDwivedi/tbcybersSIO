@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
@@ -7,6 +7,7 @@ import {
   useNavigate,
   useLocation,
 } from 'react-router-dom';
+import { clearRuleAlertsHandoff, RULE_ALERTS_PATH } from './pages/aiSoc/ruleBased/navigate';
 import {
   SharedThemeProvider as CustomThemeProvider,
   SharedUserProvider as UserProvider,
@@ -22,6 +23,7 @@ import { getData } from './components/api/fetchApi';
 import { API } from './components/api/main';
 import ProtectedRoutes from './components/ProtectedRoutes';
 import { useAiSocAccess } from './hooks/useAiSocAccess';
+import RuleBasedAlerts from './pages/aiSoc/v3/RuleBasedAlerts';
 const Notification = lazy(() => import('./pages/notification/Notification'));
 const Administrations = lazy(() => import('./pages/platformAdministration/Administrations'));
 const Assets = lazy(() => import('./pages/assets/Assets'));
@@ -31,7 +33,6 @@ const AiSocDashboard = lazy(() => import('./pages/aiSoc/AiSocDashboard'));
 const AiSocV2Dashboard = lazy(() => import('./pages/aiSoc/AiSocV2Dashboard'));
 const AiSocV3Dashboard = lazy(() => import('./pages/aiSoc/AiSocV3Dashboard'));
 const KpiDrillDownPage = lazy(() => import('./pages/aiSoc/KpiDrillDownPage'));
-const RuleBasedAlertsPage = lazy(() => import('./pages/aiSoc/RuleBasedAlertsPage'));
 const GenerateReport = lazy(() => import('./pages/reports/GenerateReport'));
 const ScheduledReports = lazy(() => import('./pages/reports/ScheduledReports'));
 const ReportHistory = lazy(() => import('./pages/reports/ReportHistory'));
@@ -77,6 +78,21 @@ function AiSocAccessGuard({ aiSocOnlyMode, hasAiSoc, loading, children }) {
   }
 
   return children;
+}
+
+function RuleAlertsHandoffCleanup() {
+  const { pathname } = useLocation();
+  const prevPathRef = useRef(null);
+
+  useEffect(() => {
+    const prev = prevPathRef.current;
+    if (prev === RULE_ALERTS_PATH && pathname !== RULE_ALERTS_PATH) {
+      clearRuleAlertsHandoff();
+    }
+    prevPathRef.current = pathname;
+  }, [pathname]);
+
+  return null;
 }
 
 function LayoutWithContext({ children, version, navigation }) {
@@ -127,6 +143,7 @@ function AppRoutes({ version }) {
         hasAiSoc={hasAiSoc}
         loading={loading}
       >
+        <RuleAlertsHandoffCleanup />
         <Suspense
           fallback={
             <div className="flex items-center justify-center min-h-screen">
@@ -136,10 +153,10 @@ function AppRoutes({ version }) {
         >
           <Routes>
             <Route path="/cybersio" element={<HomeRoute aiSocOnlyMode={aiSocOnlyMode} />} />
-            <Route path="/cybersio/ai-soc" element={<AiSocV3Dashboard />} />
+            <Route path="/cybersio/rule-alerts" element={<RuleBasedAlerts />} />
             <Route path="/cybersio/ai-soc/v2" element={<AiSocV2Dashboard />} />
             <Route path="/cybersio/ai-soc/v3" element={<AiSocV3Dashboard />} />
-            <Route path="/cybersio/ai-soc/rule-alerts" element={<RuleBasedAlertsPage />} />
+            <Route path="/cybersio/ai-soc" element={<AiSocV3Dashboard />} />
             <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
 
             {!aiSocOnlyMode && (

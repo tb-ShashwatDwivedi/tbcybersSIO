@@ -65,7 +65,7 @@ export default function useAiSocKpis({ queryWindow, timeRange, loadEpochRef, win
         setError(e instanceof Error ? e.message : 'Failed to load security KPIs');
       }
     } finally {
-      if (!isStaleRequest(preset, range, epoch) && !silent) {
+      if (!silent && epoch === loadEpochRef.current) {
         setLoading(false);
       }
     }

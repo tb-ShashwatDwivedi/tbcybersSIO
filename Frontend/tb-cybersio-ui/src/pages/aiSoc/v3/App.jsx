@@ -26,7 +26,7 @@ import {
   fetchRuleCriticalCount,
 } from '../../../components/api/apiHelpers';
 import useAiSocKpis from './hooks/useAiSocKpis';
-import RuleBasedAlertsPage from '../RuleBasedAlertsPage';
+import { RULE_ALERTS_PATH, saveRuleAlertsHandoff } from '../ruleBased/navigate';
 import {
   mapAlert,
   recentStripFromWindow,
@@ -60,7 +60,6 @@ export default function App() {
   const [ruleBasedCount, setRuleBasedCount] = useState(null);
   const [ruleBasedLoading, setRuleBasedLoading] = useState(true);
   const [ruleCriticalCount, setRuleCriticalCount] = useState(null);
-  const [ruleAlertsView, setRuleAlertsView] = useState(null);
   const rangeRef = useRef(timeRange);
   const windowRef = useRef(queryWindow);
   const loadEpochRef = useRef(0);
@@ -117,7 +116,8 @@ export default function App() {
         setError(e instanceof Error ? e.message : 'Load failed');
       }
     } finally {
-      if (!isStale() && !silent) setLoading(false);
+      // Clear loading for this generation only — stale requests must not skip the flag forever.
+      if (!silent && epoch === loadEpochRef.current) setLoading(false);
     }
   }, [refreshKpis]);
 
@@ -137,6 +137,7 @@ export default function App() {
     const preset = rangeRef.current;
     const range = windowRef.current;
     const stamp = `${range.date_from}|${range.date_to}`;
+    const epoch = loadEpochRef.current;
     const silent = Boolean(opts?.silent);
     if (!silent) setRuleBasedLoading(true);
     const [total, critical] = await Promise.allSettled([
@@ -144,21 +145,35 @@ export default function App() {
       fetchRuleCriticalCount(range.date_from, range.date_to),
     ]);
     try {
-      if (preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
+      if (
+        epoch !== loadEpochRef.current ||
+        preset !== rangeRef.current ||
+        stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`
+      ) {
+        return;
+      }
       if (total.status === 'fulfilled') setRuleBasedCount(total.value);
       else if (!silent) setRuleBasedCount(null);
       if (critical.status === 'fulfilled') setRuleCriticalCount(critical.value);
       else if (!silent) setRuleCriticalCount(null);
     } finally {
-      if (preset === rangeRef.current && !silent) setRuleBasedLoading(false);
+      if (!silent && epoch === loadEpochRef.current) setRuleBasedLoading(false);
     }
   }, []);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     setLoading(true);
     setDashboard(null);
-    load({ fresh: true });
-  }, [timeRange, load]);
+    void loadRef.current({ fresh: true });
+    return () => {
+      loadEpochRef.current += 1;
+    };
+    // Intentionally timeRange only — loadRef avoids re-fetch loops when callback identity shifts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeRange]);
 
   useEffect(() => {
     loadIncidentStatusMix();
@@ -448,17 +463,6 @@ export default function App() {
   }, [openTimeSlice]);
   const mainClass = `ai-soc-v2-main space-y-3 transition-opacity ${loading ? 'opacity-40' : 'opacity-100'}`;
 
-  if (ruleAlertsView) {
-    return (
-      <div className="ai-soc-v2-page theme-text-primary">
-        <RuleBasedAlertsPage
-          handoff={ruleAlertsView}
-          onBack={() => setRuleAlertsView(null)}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="ai-soc-v2-page theme-text-primary">
       <main className={mainClass}>
@@ -497,12 +501,8 @@ export default function App() {
               ruleBasedCount={ruleBasedCount}
               ruleBasedLoading={ruleBasedLoading}
               ruleCriticalCount={ruleCriticalCount}
-              onRuleCritical={() =>
-                setRuleAlertsView({
-                  ...windowRef.current,
-                  range: timeRange,
-                  critical: true,
-                })
+              onRuleCritical={
+                ()=>navigate(RULE_ALERTS_PATH + `?timeRange=${timeRange}&critical=true`)
               }
               onModelAlerts={() =>
                 openTimeSlice(
@@ -511,12 +511,7 @@ export default function App() {
                   {},
                 )
               }
-              onRuleAlerts={() =>
-                setRuleAlertsView({
-                  ...windowRef.current,
-                  range: timeRange,
-                })
-              }
+              onRuleAlerts={ ()=>navigate(RULE_ALERTS_PATH + `?timeRange=${timeRange}`)}
               onCriticalAlerts={() => {
                 const drill = heroForCards?.criticalHeroDrill;
                 if (drill?.type === 'alerts') {

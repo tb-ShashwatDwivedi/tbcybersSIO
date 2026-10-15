@@ -1,25 +1,28 @@
 export const AI_SOC_DASHBOARD_PATH = '/cybersio/ai-soc';
-export const RULE_ALERTS_PATH = '/cybersio/ai-soc/rule-alerts';
+export const RULE_ALERTS_PATH = '/cybersio/rule-alerts';
 
-export function ruleAlertsNavState({
-  date_from,
-  date_to,
-  range,
-  critical = false,
-} = {}) {
-  const state = {};
-  if (date_from) state.date_from = date_from;
-  if (date_to) state.date_to = date_to;
-  if (range) state.range = range;
-  if (critical) state.critical = true;
-  return state;
+const HANDOFF_KEY = 'cybersio.ruleAlertsHandoff';
+
+export function saveRuleAlertsHandoff({ date_from, date_to, range, critical = false } = {}) {
+  const payload = {};
+  if (date_from) payload.date_from = date_from;
+  if (date_to) payload.date_to = date_to;
+  if (range) payload.range = range;
+  if (critical) payload.critical = true;
+  localStorage.setItem(HANDOFF_KEY, JSON.stringify(payload));
 }
 
-/** Path only — pass window via `state` so back nav stays query-free. */
-export function buildRuleAlertsPath() {
-  return RULE_ALERTS_PATH;
+export function loadRuleAlertsHandoff() {
+  try {
+    const raw = localStorage.getItem(HANDOFF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
-export function navigateToRuleAlerts(navigate, opts = {}) {
-  navigate(RULE_ALERTS_PATH, { state: ruleAlertsNavState(opts) });
+export function clearRuleAlertsHandoff() {
+  localStorage.removeItem(HANDOFF_KEY);
 }
