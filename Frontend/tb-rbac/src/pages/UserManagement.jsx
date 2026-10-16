@@ -892,20 +892,25 @@ export default function UserManagement() {
       label: "Lockout",
       sortable: false,
       render: (value) => {
+        if (value?.ldapManaged) {
+          return (
+            <span className="text-xs text-gray-500 dark:text-gray-400">LDAP (N/A)</span>
+          );
+        }
         if (!value?.locked) {
           return <StatusBadge status="Unlocked" variant="success" />;
         }
         const label =
           value.lockType === "permanent" ? "Permanent lock" : "Temporary lock";
+        const hoverDetail =
+          value.reason ||
+          (value.lockType === "permanent"
+            ? "Account permanently locked due to repeated failed sign-in attempts."
+            : "Account temporarily locked due to too many failed sign-in attempts.");
         return (
-          <div className="space-y-1">
+          <span className="inline-flex" title={hoverDetail}>
             <StatusBadge status={label} variant="error" />
-            {value.reason && (
-              <p className="text-xs text-gray-500 dark:text-gray-400 max-w-xs">
-                {value.reason}
-              </p>
-            )}
-          </div>
+          </span>
         );
       },
     },
@@ -1138,8 +1143,10 @@ export default function UserManagement() {
           }}
           actions={(user) => (
             <div className="inline-flex shrink-0 items-center justify-center gap-2">
-              {isAdmin && user.account_type !== "sso" && (
-                user.account_lockout?.locked ? (
+              {isAdmin &&
+                user.account_type !== "sso" &&
+                !user.account_lockout?.ldapManaged &&
+                (user.account_lockout?.locked ? (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1165,8 +1172,7 @@ export default function UserManagement() {
                   >
                     <Lock className="h-4 w-4 shrink-0" />
                   </button>
-                )
-              )}
+                ))}
               {user.account_type !== "sso" && user.mfa_status === "off" && (
                 <button
                   onClick={(e) => {

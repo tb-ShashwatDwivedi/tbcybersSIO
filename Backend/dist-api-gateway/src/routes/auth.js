@@ -42,6 +42,8 @@ const {
   assertSuperAdminForLockoutPolicyConfig,
   assertAdminForAccountLockManagement,
 } = require('../services/accountLockoutAccess');
+const passwordExpiration = require('../services/passwordExpiration.service');
+const { assertAdminForPasswordPolicyConfig } = require('../services/passwordPolicyAccess');
 
 const clientIpFromReq = (req) => {
   const forwardedForHeader = req.headers['x-forwarded-for'];
@@ -170,6 +172,76 @@ router.put('/security/account-lockout',
       metadata: { policy },
     });
     res.json({ success: true, policy });
+  })
+);
+
+router.get('/security/password-expiration',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    try {
+      await assertAdminForPasswordPolicyConfig(req.user.roles || []);
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        success: false,
+        code: error.code || 'ADMIN_REQUIRED',
+        message: error.message,
+      });
+    }
+    const policy = await passwordExpiration.getPasswordExpirationPolicy();
+    res.json({ success: true, policy });
+  })
+);
+
+router.put('/security/password-expiration',
+  verifyToken,
+  [
+    body('enabled').optional().isBoolean(),
+    body('validityDays').optional().isInt({ min: 1, max: 3650 }),
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    try {
+      await assertAdminForPasswordPolicyConfig(req.user.roles || []);
+    } catch (error) {
+      return res.status(error.status || 403).json({
+        success: false,
+        code: error.code || 'ADMIN_REQUIRED',
+        message: error.message,
+      });
+    }
+    const policy = await passwordExpiration.updatePasswordExpirationPolicy(req.body);
+    res.json({ success: true, policy });
+  })
+);
+
+router.post('/password-reset/request',
+  loginRateLimiter,
+  [body('email').optional().isString(), body('username').optional().isString()],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const identifier = req.body.email || req.body.username;
+    const result = await authIntegration.requestPasswordResetOtp(identifier);
+    res.json(result);
+  })
+);
+
+router.post('/password-reset/confirm',
+  loginRateLimiter,
+  [
+    body('email').optional().isString(),
+    body('username').optional().isString(),
+    body('otp').isString().isLength({ min: 6, max: 6 }),
+    expressPasswordComplexity('newPassword'),
+  ],
+  validateRequest,
+  asyncHandler(async (req, res) => {
+    const identifier = req.body.email || req.body.username;
+    const result = await authIntegration.confirmPasswordResetOtp(
+      identifier,
+      req.body.otp,
+      req.body.newPassword
+    );
+    res.json(result);
   })
 );
 

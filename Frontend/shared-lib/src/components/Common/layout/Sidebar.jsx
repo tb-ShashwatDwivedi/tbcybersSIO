@@ -24,6 +24,15 @@ const SidebarItem = ({
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
+    if (
+      hasChildren &&
+      item.childList?.some((child) => child.href === currentPath)
+    ) {
+      setOpen(true);
+    }
+  }, [currentPath, hasChildren, item.childList]);
+
+  useEffect(() => {
     if (isCollapsed) setOpen(false);
   }, [isCollapsed]);
 
@@ -84,7 +93,11 @@ const SidebarItem = ({
     );
   }
 
-  const isActive = currentPath === item.href;
+  const isActive =
+    currentPath === item.href ||
+    (item.href &&
+      item.href !== '/settings' &&
+      currentPath.startsWith(`${item.href}/`));
   const handleClick = (e) => {
     e.preventDefault();
     if (onNavigate) onNavigate(item.href);

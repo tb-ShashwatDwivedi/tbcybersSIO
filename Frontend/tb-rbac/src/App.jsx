@@ -1,13 +1,21 @@
 import React, { lazy, Suspense } from "react"
 import { CommonLayout, Loader, SharedThemeProvider, useSharedUser as useUser, SharedUserProvider, SharedConfigProvider } from "@tb/cybersio-platform-shared"
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert, ScrollText } from 'lucide-react';
 const Settings = lazy(() => import('./pages/Settings'));
+const Policies = lazy(() => import('./pages/Policies'));
 import "./index.css"
 
 
 const navigation = [
-  { id: 1, name: 'Settings', href: '/settings', icon: ShieldAlert, roles: ["admin", "super_admin"] },
+  { id: 1, name: 'Settings', href: '/settings', icon: ShieldAlert, roles: ['admin', 'super_admin'] },
+  {
+    id: 2,
+    name: 'Policies',
+    href: '/settings/policies',
+    icon: ScrollText,
+    roles: ['admin', 'super_admin'],
+  },
 ];
 
 const SETTINGS_ACCESS_ROLES = ["admin", "super_admin"];
@@ -24,6 +32,16 @@ const hasSettingsAccess = (userProfile, user_info) =>
   getEffectiveRoles(userProfile, user_info).some((role) =>
     SETTINGS_ACCESS_ROLES.includes(role)
   );
+
+const isSuperAdminUser = (userProfile, user_info) => {
+  const roles = getEffectiveRoles(userProfile, user_info);
+  if (roles.includes('super_admin')) return true;
+  return Boolean(
+    userProfile?.catalog_permissions?.some(
+      (p) => p.permission_name === 'super_admin',
+    ),
+  );
+};
 
 function LayoutWithContext({ children }) {
   const navigate = useNavigate();
@@ -50,6 +68,7 @@ function LayoutWithContext({ children }) {
 function AppRoutes() {
   const { user_info, userProfile } = useUser();
   const isAdminUser = hasSettingsAccess(userProfile, user_info);
+  const isSuperAdmin = isSuperAdminUser(userProfile, user_info);
 
   return (
     // wrap the app with theme provider
@@ -63,11 +82,28 @@ function AppRoutes() {
           <Route
             path="/settings"
             element={isAdminUser ? <Settings /> : <Navigate to="/cybersio" replace />}
-            // element={<Settings/>}
+          />
+          <Route
+            path="/settings/account-lockout"
+            element={<Navigate to="/settings/policies?tab=account-lockout" replace />}
+          />
+          <Route
+            path="/settings/policies"
+            element={
+              isAdminUser ? (
+                <Policies isSuperAdmin={isSuperAdmin} isAdmin={isAdminUser} />
+              ) : (
+                <Navigate to="/cybersio" replace />
+              )
+            }
           />
           <Route
             path="/policies"
-            element={<Navigate to="/settings?tab=account-lockout" replace />}
+            element={<Navigate to="/settings/policies" replace />}
+          />
+          <Route
+            path="/policies/*"
+            element={<Navigate to="/settings/policies" replace />}
           />
         </Routes>
       </Suspense>

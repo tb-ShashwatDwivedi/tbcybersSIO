@@ -56,7 +56,119 @@ function Login(props) {
   const [selectedLdapProvider, setSelectedLdapProvider] = useState("");
   const [ldapProvidersLoading, setLdapProvidersLoading] = useState(false);
   const [ldapProvidersError, setLdapProvidersError] = useState(null);
- 
+  const [passwordResetOpen, setPasswordResetOpen] = useState(false);
+  const [resetStep, setResetStep] = useState("request");
+  const [resetIdentifier, setResetIdentifier] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState("");
+  const [resetErrorCode, setResetErrorCode] = useState("");
+  const [showResetNewPassword, setShowResetNewPassword] = useState(false);
+  const [loginSuccessMessage, setLoginSuccessMessage] = useState("");
+
+  const getBackendUrl = () =>
+    (localStorage.getItem("BACKEND_URL") || "").replace(/\/$/, "");
+
+  const messageFromPasswordResetApi = (data, fallback) => {
+    if (!data || typeof data !== "object") return fallback;
+    const details = data.details || data.error?.details;
+    if (Array.isArray(details) && details.length) {
+      const msgs = details.map((d) => d.msg || d.message).filter(Boolean);
+      if (msgs.length) return msgs.join(" ");
+    }
+    if (data.error && typeof data.error === "object") {
+      if (data.error.code === "RESET_LDAP_USER" && data.error.message) {
+        return data.error.message;
+      }
+      if (data.error.message) return data.error.message;
+    }
+    if (typeof data.error === "string" && data.error) return data.error;
+    if (typeof data.message === "string" && data.message) return data.message;
+    return fallback;
+  };
+
+  const requestPasswordReset = async () => {
+    const base = getBackendUrl();
+    if (!base) {
+      setResetError("Backend URL is not configured.");
+      return;
+    }
+    setResetBusy(true);
+    setResetError("");
+    setResetErrorCode("");
+    try {
+      const res = await fetch(`${base}/api/auth/password-reset/request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetIdentifier.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(messageFromPasswordResetApi(data, "Request failed"));
+        err.code = data?.error?.code || "";
+        throw err;
+      }
+      setResetStep("confirm");
+    } catch (e) {
+      setResetError(e.message || "Unable to send reset code");
+      setResetErrorCode(e.code || "");
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const confirmPasswordReset = async () => {
+    const base = getBackendUrl();
+    if (!base) {
+      setResetError("Backend URL is not configured.");
+      return;
+    }
+    setResetBusy(true);
+    setResetError("");
+    setResetErrorCode("");
+    try {
+      const res = await fetch(`${base}/api/auth/password-reset/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: resetIdentifier.trim(),
+          otp: resetOtp.trim(),
+          newPassword: resetNewPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(messageFromPasswordResetApi(data, "Reset failed"));
+        err.code = data?.error?.code || "";
+        throw err;
+      }
+      setPasswordResetOpen(false);
+      setResetStep("request");
+      setResetIdentifier("");
+      setResetOtp("");
+      setResetNewPassword("");
+      setShowResetNewPassword(false);
+      setResetError("");
+      setError(null);
+      setLoginSuccessMessage(
+        "Your password was reset successfully. Sign in with your new password."
+      );
+    } catch (e) {
+      setResetError(e.message || "Unable to reset password");
+      setResetErrorCode(e.code || "");
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const resetErrorClassName =
+    resetErrorCode === "RESET_LDAP_USER" ||
+    resetErrorCode === "RESET_NOT_ALLOWED" ||
+    resetErrorCode === "RESET_ACCOUNT_LOCKED"
+      ? "text-sm mb-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2"
+      : "text-red-600 text-sm mb-2";
+
   const isPrivateIP = (ip) => {
     if (!ip) return false
     if (ip.startsWith('192.168.')) return true
@@ -398,6 +510,7 @@ function Login(props) {
       setError("Select an Active Directory provider to continue.");
       return;
     }
+    setLoginSuccessMessage("");
     try {
       console.log(hideQr)
       await login(
@@ -757,6 +870,15 @@ function Login(props) {
                     </>
                   }
                 </div>
+
+                {loginSuccessMessage && (
+                  <p
+                    className="text-sm text-green-300 bg-green-950/50 border border-green-700/80 rounded-lg px-3 py-2"
+                    role="status"
+                  >
+                    {loginSuccessMessage}
+                  </p>
+                )}
  
                 {/* Submit Button */}
                 <button
@@ -779,6 +901,20 @@ function Login(props) {
                   ) : (
                     "Sign In"
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordResetOpen(true);
+                    setResetError("");
+                    setResetErrorCode("");
+                    setLoginSuccessMessage("");
+                    setShowResetNewPassword(false);
+                  }}
+                  className="w-full text-sm text-blue-400 hover:text-blue-300 mt-2"
+                >
+                  Forgot password?
                 </button>
  
                 {/* {!isPam && */}
@@ -951,6 +1087,116 @@ function Login(props) {
           </div>
         </div>
       )}
+      {passwordResetOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md text-gray-900">
+            <h3 className="text-lg font-semibold mb-2">Reset password</h3>
+            <p className="text-sm text-gray-600 mb-4">
+              You will receive a one-time code to your registered address.
+            </p>
+            {resetStep === "request" ? (
+              <>
+                <label className="block text-sm font-medium mb-1">Email or username</label>
+                <input
+                  className="w-full border rounded px-3 py-2 mb-3"
+                  value={resetIdentifier}
+                  onChange={(e) => setResetIdentifier(e.target.value)}
+                  placeholder="you@company.com"
+                />
+                {resetError && (
+                  <p className={resetErrorClassName} role="alert">{resetError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 bg-gray-200 py-2 rounded"
+                    onClick={() => {
+                      setPasswordResetOpen(false);
+                      setResetError("");
+                      setResetErrorCode("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
+                    disabled={resetBusy || !resetIdentifier.trim()}
+                    onClick={requestPasswordReset}
+                  >
+                    {resetBusy ? "Sending…" : "Send code"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <label className="block text-sm font-medium mb-1">6-digit code</label>
+                <input
+                  className="w-full border rounded px-3 py-2 mb-3"
+                  value={resetOtp}
+                  onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                />
+                <label className="block text-sm font-medium mb-1">New password</label>
+                <div className="relative mb-3">
+                  <input
+                    type={showResetNewPassword ? "text" : "password"}
+                    name="resetNewPassword"
+                    placeholder="Enter new password"
+                    autoComplete="new-password"
+                    className="w-full border border-gray-300 rounded px-3 py-2 pr-10 bg-white text-gray-900 placeholder:text-gray-400"
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700"
+                    onClick={() => setShowResetNewPassword(!showResetNewPassword)}
+                    aria-label={showResetNewPassword ? "Hide password" : "Show password"}
+                  >
+                    {showResetNewPassword ? (
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    ) : (
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                {resetError && (
+                  <p className={resetErrorClassName} role="alert">{resetError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 bg-gray-200 py-2 rounded"
+                    onClick={() => {
+                      setResetStep("request");
+                      setResetError("");
+                      setResetErrorCode("");
+                    }}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
+                    disabled={resetBusy || resetOtp.length !== 6 || !resetNewPassword}
+                    onClick={confirmPasswordReset}
+                  >
+                    {resetBusy ? "Saving…" : "Reset password"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {cybersioMfaMode && (
         <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-[400px] text-center">

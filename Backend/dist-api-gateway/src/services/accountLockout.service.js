@@ -1,6 +1,9 @@
 const { query } = require('../database/db');
 const auditLog = require('./auditLog');
 const logger = require('../utils/logger');
+const { isLdapManagedUser, isLdapManagedUserId } = require('./userAuthSource');
+const { isUserSuperAdmin } = require('./userRolePolicy');
+const { sendAccountLockedEmail } = require('../utils/notification');
 
 const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_LOCK_MINUTES = 15;
@@ -144,6 +147,29 @@ const getIndependentLoginBlockReasons = (user = {}) => {
   return reasons;
 };
 
+const notifyAccountLockedByEmail = async (userId, username, lockType) => {
+  try {
+    if (await isUserSuperAdmin(userId)) return;
+    if (await isLdapManagedUserId(userId)) return;
+    const emailResult = await query(
+      `SELECT user_email FROM users WHERE user_id = $1 LIMIT 1`,
+      [userId]
+    );
+    const to = emailResult.rows[0]?.user_email;
+    if (!to) return;
+    await sendAccountLockedEmail({
+      to,
+      username: username || 'user',
+      lockType: lockType === LOCK_TYPE_PERMANENT ? 'permanent' : 'temporary',
+    });
+  } catch (err) {
+    logger.warn('Account locked notification email failed', {
+      userId,
+      error: err.message,
+    });
+  }
+};
+
 const writeLockoutAudit = async ({
   event,
   targetUserId = null,
@@ -156,6 +182,9 @@ const writeLockoutAudit = async ({
   actorUsername = null,
 }) => {
   try {
+    if (targetUserId && (await isUserSuperAdmin(targetUserId))) {
+      return;
+    }
     await auditLog.insertLog({
       userId: actorUserId,
       username: actorUsername || targetUsername,
@@ -223,7 +252,7 @@ const describeLockState = (row) => {
   return {
     locked: true,
     lockType: LOCK_TYPE_TEMPORARY,
-    // reason: 'Account temporarily locked due to too many failed sign-in attempts.',
+    reason: 'Account temporarily locked due to too many failed sign-in attempts.',
     lockedUntil: row.locked_until,
   };
 };
@@ -255,6 +284,8 @@ const clearExpiredLockIfNeeded = async (userId, row) => {
 const assertUserMayAuthenticate = async (userId, username, auditMeta = {}) => {
   const policy = await getAccountLockoutPolicy();
   if (!policy.enabled) return;
+  if (await isUserSuperAdmin(userId)) return;
+  if (await isLdapManagedUserId(userId)) return;
 
   const result = await query(
     `SELECT user_id, failed_login_attempts, locked_until, account_lock_type,
@@ -300,6 +331,8 @@ const shouldEscalateToPermanent = (policy, attempts, windowStartedAt) => {
 const recordFailedPasswordAttempt = async (userId, username, auditMeta = {}) => {
   const policy = await getAccountLockoutPolicy();
   if (!policy.enabled) return { locked: false };
+  if (await isUserSuperAdmin(userId)) return { locked: false };
+  if (await isLdapManagedUserId(userId)) return { locked: false };
 
   const existing = await query(
     `SELECT failed_login_attempts, failed_login_window_started_at, locked_until, account_lock_type
@@ -367,6 +400,14 @@ const recordFailedPasswordAttempt = async (userId, username, auditMeta = {}) => 
 
   const updated = result.rows[0];
   const locked = updated && isLockedRow(updated);
+  const wasLockedBefore = isLockedRow(prior);
+  if (locked && !wasLockedBefore) {
+    await notifyAccountLockedByEmail(
+      userId,
+      username,
+      updated?.account_lock_type || LOCK_TYPE_TEMPORARY
+    );
+  }
 
   await writeLockoutAudit({
     event: locked ? 'ACCOUNT_LOCKED' : 'LOGIN_FAILED',
@@ -481,6 +522,19 @@ const adminUnlockUser = async (userId, auditMeta = {}) => {
 };
 
 const adminLockUser = async (userId, auditMeta = {}) => {
+  if (await isLdapManagedUserId(userId)) {
+    const err = new Error('Account lockout does not apply to LDAP-managed users');
+    err.status = 400;
+    err.code = 'LOCKOUT_LDAP_USER';
+    throw err;
+  }
+  if (await isUserSuperAdmin(userId)) {
+    const err = new Error('Account lockout does not apply to super administrator accounts');
+    err.status = 400;
+    err.code = 'LOCKOUT_SUPERADMIN';
+    throw err;
+  }
+
   const policy = await getAccountLockoutPolicy();
   const requestedType = auditMeta.lockType;
   const lockType =
@@ -538,6 +592,8 @@ const adminLockUser = async (userId, auditMeta = {}) => {
       { isWrite: true }
     );
   }
+
+  await notifyAccountLockedByEmail(userId, user.user_name, lockType);
 
   await writeLockoutAudit({
     event: 'ACCOUNT_LOCKED_ADMIN',
@@ -674,6 +730,20 @@ const getUserLockoutState = async (userId) => {
 };
 
 const mapUserLockoutFields = (row, policy = null) => {
+  if (isLdapManagedUser(row)) {
+    return {
+      account_lockout: {
+        locked: false,
+        lockType: null,
+        reason: null,
+        lockedUntil: null,
+        failedLoginAttempts: 0,
+        maxFailedAttempts: policy?.maxFailedAttempts ?? null,
+        attemptsRemaining: policy?.maxFailedAttempts ?? null,
+        ldapManaged: true,
+      },
+    };
+  }
   const state = describeLockState(row);
   const attemptStats = policy
     ? buildLockoutAttemptStats(row.failed_login_attempts, policy)

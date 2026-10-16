@@ -342,11 +342,210 @@ const sendLicenseAlertEmail = async ({
   }
 };
 
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const sendAuthEmail = async ({ to, subject, html }) => {
+  if (!notificationEngine.isConfigured()) {
+    const err = new Error('Notification engine is not configured');
+    err.status = 503;
+    throw err;
+  }
+  return dispatchEmail({
+    to,
+    subject,
+    html,
+    source: 'AUTH',
+    priority: 'high',
+  });
+};
+
+const buildPasswordResetOtpHtml = ({ username, otp, expiresMinutes }) => {
+  const safeName = escapeHtml(username);
+  const safeOtp = escapeHtml(otp);
+  // shortcut: table + bgcolor + no gradient — Outlook/Gmail render parity; upgrade if brand needs VML gradient
+  return `
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="color-scheme" content="light"/>
+  <meta name="supported-color-schemes" content="light"/>
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings>
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <![endif]-->
+</head>
+<body style="margin:0;padding:0;background-color:#eef2f7;font-family:Segoe UI,Arial,Helvetica,sans-serif;color:#334155;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#eef2f7" style="background-color:#eef2f7;">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+        <table role="presentation" width="520" cellspacing="0" cellpadding="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:520px;background-color:#ffffff;border:1px solid #e2e8f0;">
+          <tr>
+            <td bgcolor="#1e40af" style="background-color:#1e40af;padding:28px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:22px;font-weight:bold;color:#ffffff;font-family:Segoe UI,Arial,Helvetica,sans-serif;line-height:28px;mso-line-height-rule:exactly;">
+                    CyberSIO
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding-top:6px;font-size:13px;color:#bfdbfe;font-family:Segoe UI,Arial,Helvetica,sans-serif;line-height:18px;mso-line-height-rule:exactly;">
+                    Secure password reset
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#ffffff" style="background-color:#ffffff;padding:32px 32px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:15px;line-height:24px;color:#334155;font-family:Segoe UI,Arial,Helvetica,sans-serif;padding-bottom:12px;mso-line-height-rule:exactly;">
+                    Hello <strong style="color:#0f172a;font-weight:bold;">${safeName}</strong>,
+                  </td>
+                </tr>
+                <tr>
+                  <td style="font-size:14px;line-height:22px;color:#64748b;font-family:Segoe UI,Arial,Helvetica,sans-serif;padding-bottom:28px;mso-line-height-rule:exactly;">
+                    Enter this one-time verification code on the login page to set a new password:
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding-bottom:24px;">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center">
+                      <tr>
+                        <td align="center" bgcolor="#f8fafc" style="background-color:#f8fafc;border:2px dashed #94a3b8;padding:18px 36px;font-size:34px;font-weight:bold;letter-spacing:10px;color:#0f172a;font-family:Consolas,Monaco,Courier New,monospace;line-height:40px;mso-line-height-rule:exactly;">
+                          ${safeOtp}
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="font-size:13px;line-height:20px;color:#64748b;font-family:Segoe UI,Arial,Helvetica,sans-serif;padding-bottom:20px;mso-line-height-rule:exactly;">
+                    Code expires in <strong style="color:#dc2626;font-weight:bold;">${expiresMinutes} minutes</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="4" bgcolor="#f59e0b" style="width:4px;background-color:#f59e0b;font-size:0;line-height:0;">&nbsp;</td>
+                        <td bgcolor="#fff7ed" style="background-color:#fff7ed;padding:12px 16px;font-size:12px;line-height:18px;color:#92400e;font-family:Segoe UI,Arial,Helvetica,sans-serif;mso-line-height-rule:exactly;">
+                          Never share this code. If you did not request a reset, you can safely ignore this email.
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#f8fafc" style="background-color:#f8fafc;padding:20px 32px 28px;border-top:1px solid #e2e8f0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td align="center" style="font-size:12px;line-height:18px;color:#94a3b8;font-family:Segoe UI,Arial,Helvetica,sans-serif;mso-line-height-rule:exactly;">
+                    &copy; CyberSIO &middot; Automated message, please do not reply
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+};
+
+const sendPasswordResetOtpEmail = async ({ to, username, otp, expiresMinutes = 15 }) =>
+  sendAuthEmail({
+    to,
+    subject: 'Your CyberSIO password reset code',
+    html: buildPasswordResetOtpHtml({ username, otp, expiresMinutes }),
+  });
+
+const buildAccountLockedEmailHtml = ({ username, lockType }) => {
+  const safeName = escapeHtml(username);
+  const permanent = lockType === 'permanent';
+  const headline = permanent
+    ? 'Your CyberSIO account has been permanently locked'
+    : 'Your CyberSIO account has been temporarily locked';
+  const detail = permanent
+    ? 'An administrator must unlock your account before you can sign in again. You cannot reset your password using Forgot password while permanently locked.'
+    : 'Too many failed sign-in attempts were detected. You can try again after the lock period ends, or contact your administrator.';
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background-color:#eef2f7;font-family:Segoe UI,Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#eef2f7">
+    <tr><td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="520" cellspacing="0" cellpadding="0" border="0" bgcolor="#ffffff" style="max-width:520px;border:1px solid #e2e8f0;">
+        <tr><td bgcolor="#b91c1c" style="background-color:#b91c1c;padding:24px 28px;color:#ffffff;font-size:20px;font-weight:bold;">CyberSIO account locked</td></tr>
+        <tr><td style="padding:28px;color:#334155;font-size:14px;line-height:22px;">
+          <p style="margin:0 0 12px;">Hello <strong>${safeName}</strong>,</p>
+          <p style="margin:0 0 16px;"><strong>${headline}</strong></p>
+          <p style="margin:0;">${detail}</p>
+        </td></tr>
+        <tr><td bgcolor="#f8fafc" style="padding:16px 28px;font-size:12px;color:#94a3b8;text-align:center;">Automated security notification — do not reply</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+};
+
+const sendAccountLockedEmail = async ({ to, username, lockType }) =>
+  sendAuthEmail({
+    to,
+    subject:
+      lockType === 'permanent'
+        ? 'CyberSIO account permanently locked'
+        : 'CyberSIO account temporarily locked',
+    html: buildAccountLockedEmailHtml({ username, lockType }),
+  });
+
+const sendPasswordExpiryReminderEmail = async ({
+  to,
+  username,
+  daysUntilExpiry,
+  expiresAt,
+}) => {
+  const expiryLabel = expiresAt ? new Date(expiresAt).toLocaleDateString() : '';
+  return sendAuthEmail({
+    to,
+    subject: `CyberSIO password expires in ${daysUntilExpiry} day(s)`,
+    html: `
+      <p>Hello ${username},</p>
+      <p>Your CyberSIO password will expire in <strong>${daysUntilExpiry} day(s)</strong>${
+        expiryLabel ? ` (on ${expiryLabel})` : ''
+      }.</p>
+      <p>Please sign in and change your password, or use <strong>Forgot password</strong> on the login page to reset it with a one-time code sent to this email.</p>
+      <p>Regards,<br/>CyberSIO Team</p>
+    `,
+  });
+};
+
 module.exports = {
   sendEmailNotification,
   sendSmsNotification,
   createITSMTicket,
   verifyEmailConnection,
   sendLicenseAlertEmail,
+  sendPasswordResetOtpEmail,
+  sendAccountLockedEmail,
+  sendPasswordExpiryReminderEmail,
   notificationEngine,
 };

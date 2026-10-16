@@ -1,0 +1,109 @@
+import React, { useEffect, useState } from "react";
+import Swal from "sweetalert2";
+import { Loader } from "@tb/cybersio-platform-shared";
+import { API_BASE } from "../services/api";
+import { getBackendErrorMessage } from "./UserManagement";
+
+const fieldClass =
+  "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
+
+function getAuthHeaders() {
+  const token = localStorage.getItem("access_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export default function PasswordExpirationSettings() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [policy, setPolicy] = useState(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/auth/security/password-expiration`, {
+      headers: { ...getAuthHeaders() },
+    })
+      .then((res) => res.json())
+      .then((data) => setPolicy(data.policy || null))
+      .catch(() => Swal.fire("Error", "Failed to load password expiration policy.", "error"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/security/password-expiration`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify(policy),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw { response: { data, status: res.status } };
+      setPolicy(data.policy);
+      Swal.fire("Saved", "Password expiration policy updated.", "success");
+    } catch (error) {
+      Swal.fire("Error", getBackendErrorMessage(error), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading || !policy) return <Loader />;
+
+  return (
+    <div className="space-y-6 max-w-2xl">
+      <div>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+          Password expiration
+        </h2>
+        <p className="text-gray-600 dark:text-gray-400 mt-1">
+          Local users must change passwords after the validity period. Super Admin accounts are exempt.
+          Reminder emails are sent daily during the final 7 days.
+        </p>
+      </div>
+
+      <div className="space-y-5 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            Password expiration enabled
+          </label>
+          <select
+            className={fieldClass}
+            value={policy.enabled ? "yes" : "no"}
+            onChange={(e) =>
+              setPolicy((p) => ({ ...p, enabled: e.target.value === "yes" }))
+            }
+          >
+            <option value="no">No</option>
+            <option value="yes">Yes</option>
+          </select>
+        </div>
+
+        {policy.enabled && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Password validity (days)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={3650}
+              className={fieldClass}
+              value={policy.validityDays ?? 90}
+              onChange={(e) =>
+                setPolicy((p) => ({ ...p, validityDays: Number(e.target.value) }))
+              }
+            />
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        disabled={saving}
+        onClick={handleSave}
+        className="px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+      >
+        {saving ? "Saving…" : "Save policy"}
+      </button>
+    </div>
+  );
+}

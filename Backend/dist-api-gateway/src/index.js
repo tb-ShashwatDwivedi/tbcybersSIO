@@ -345,6 +345,8 @@ async function startServer() {
       logger.info(`📄 OpenAPI JSON: ${protocol.toLowerCase()}://localhost:${port}/api/docs/json`);
       logger.info(`🏠 Root: ${protocol.toLowerCase()}://localhost:${port}/`);
       startLicenseCron();
+      const { startPasswordExpirationReminderJob } = require('./jobs/passwordExpirationReminder.job');
+      startPasswordExpirationReminderJob();
       const { startLdapSyncJob } = require('./jobs/ldapSyncJob');
       startLdapSyncJob();
       startTbpamSyncJob();

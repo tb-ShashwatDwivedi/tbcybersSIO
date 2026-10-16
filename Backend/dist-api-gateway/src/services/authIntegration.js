@@ -33,6 +33,8 @@ const { log } = require('console');
 const { ApiError } = require('../middleware/errorHandler');
 const mfaService = require('../modules/mfa/mfa.service');
 const accountLockout = require('./accountLockout.service');
+const passwordExpiration = require('./passwordExpiration.service');
+const passwordResetOtp = require('./passwordResetOtp.service');
 const tbiamIntegration = require('./tbiamIntegration');
 const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
@@ -2173,6 +2175,8 @@ const registerUser = async (userData) => {
 
       await client.query('COMMIT');
 
+      await passwordExpiration.markPasswordChanged(userId);
+
       if (!skipTbpamSync) {
         await createTbpamUserSafe({
           username,
@@ -2925,6 +2929,20 @@ const loginUser = async (credentials) => {
         throw err;
       }
 
+      const expiryStatus = await passwordExpiration.evaluatePasswordExpiration(user);
+      if (expiryStatus.applies && expiryStatus.expired) {
+        await passwordExpiration.syncPasswordExpiredFlag(user.user_id, true);
+        const err = new Error(
+          'Your password has expired. Use Forgot password on the login page to reset it with a one-time code sent to your email.'
+        );
+        err.status = 403;
+        err.code = 'PASSWORD_EXPIRED';
+        throw err;
+      }
+      if (expiryStatus.applies) {
+        await passwordExpiration.syncPasswordExpiredFlag(user.user_id, false);
+      }
+
       if (!isBcryptHash(user.password)) {
         try {
           const upgraded = await hashPassword(password);
@@ -3254,6 +3272,8 @@ const changePassword = async (token, oldPassword, newPassword) => {
       { isWrite: true }
     );
 
+    await passwordExpiration.markPasswordChanged(userId);
+
     logger.info('Password changed successfully', { userId });
 
     await updateTbpamUserPasswordSafe({
@@ -3471,6 +3491,8 @@ const fetchLocalUsersForManagement = async () => {
            u.failed_login_attempts,
            u.locked_until,
            u.account_lock_type,
+           u.ldap_provider_id,
+           u.ldap_dn,
            COALESCE(
              array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
              '{}'::text[]
@@ -3506,7 +3528,8 @@ const fetchLocalUsersForManagement = async () => {
              u.user_active_status, u.is_deleted,
              u.created_at, u.updated_at, u.admin_id,
              u.totp_enabled, u.totp_verified_at,
-             u.failed_login_attempts, u.locked_until, u.account_lock_type
+             u.failed_login_attempts, u.locked_until, u.account_lock_type,
+             u.ldap_provider_id, u.ldap_dn
     ORDER BY u.created_at DESC;
   `;
   const result = await query(sql);
@@ -4150,7 +4173,10 @@ const updateUser = async (userId, userData, token, options = {}) => {
 
     await query('COMMIT', [], { isWrite: true });
 
-   
+    if (password) {
+      await passwordExpiration.markPasswordChanged(userId);
+    }
+
     if (!options.skipTbpamSync && (password || email)) {
       await updateTbpamUserPasswordSafe({
         username: userResult.rows[0].user_name,
@@ -4393,10 +4419,24 @@ const getCurrentUser = async (authHeader) => {
   }
 };
 
+const requestPasswordResetOtp = (identifier) =>
+  passwordResetOtp.requestPasswordResetOtp(identifier);
+
+const confirmPasswordResetOtp = (identifier, otp, newPassword) =>
+  passwordResetOtp.confirmPasswordResetOtp({
+    identifier,
+    otp,
+    newPassword,
+    hashPasswordFn: hashPassword,
+    validatePasswordFn: validatePassword,
+  });
+
 module.exports = {
   getAuthServiceUrl,
   getAllRoles,
   registerUser,
+  requestPasswordResetOtp,
+  confirmPasswordResetOtp,
   getUserTypeFromRoles,
   loginUser,
   loginLdapUser,
