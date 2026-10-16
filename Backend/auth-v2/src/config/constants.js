@@ -17,4 +17,5 @@ export const IAM_ADMIN_RESOURCES = [
   'policy',
   'audit_log',
   'authorization',
+  'ldap',
 ];

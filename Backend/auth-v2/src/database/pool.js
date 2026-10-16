@@ -168,6 +168,7 @@ const tables = [
   "username" varchar(255) NOT NULL,
   "email" varchar(255) NOT NULL,
   "display_name" varchar(255),
+  "organization" varchar(255),
   "status" cybersio.user_status NOT NULL DEFAULT 'active',
   "identity_source" cybersio.identity_source NOT NULL DEFAULT 'local',
   "last_login_at" timestamptz,
@@ -758,6 +759,13 @@ const migrations = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "mfa_challenges_user_email_otp_unique"
    ON cybersio."mfa_challenges" ("user_id")
    WHERE "challenge_type" = 'email_otp'`,
+  `ALTER TABLE cybersio."auth_providers" ADD COLUMN IF NOT EXISTS "config_key" varchar(100)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "auth_providers_config_key_unique"
+   ON cybersio."auth_providers" ("config_key") WHERE "config_key" IS NOT NULL AND "deleted_at" IS NULL`,
+  `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "external_dn" text`,
+  `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "external_status" varchar(50) NOT NULL DEFAULT 'active'`,
+  `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "deleted_at" timestamptz`,
+  `ALTER TABLE cybersio."users" ADD COLUMN IF NOT EXISTS "organization" varchar(255)`,
 ];
 
 

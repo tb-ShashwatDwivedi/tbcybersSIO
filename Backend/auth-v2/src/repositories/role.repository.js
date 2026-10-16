@@ -40,6 +40,16 @@ export async function findById(tenantId, roleId) {
   return result.rows[0] || null;
 }
 
+export async function findByName(tenantId, name) {
+  const result = await query(
+    `SELECT id, tenant_id, name, description, status, is_system
+     FROM ${SCHEMA}.roles
+     WHERE tenant_id = $1 AND name = $2 AND deleted_at IS NULL`,
+    [tenantId, name]
+  );
+  return result.rows[0] || null;
+}
+
 export async function createRole(tenantId, data) {
   const result = await query(
     `INSERT INTO ${SCHEMA}.roles (tenant_id, name, description, status, is_system)

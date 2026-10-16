@@ -36,6 +36,9 @@ export const env = {
     process.env.NOTIFICATION_ENGINE_TLS_REJECT_UNAUTHORIZED !== 'false' || true,
   otpTtlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '600', 10),
   otpLength: parseInt(process.env.OTP_LENGTH || '6', 10),
+  ldapDefaultRoleName: process.env.LDAP_DEFAULT_ROLE_NAME || '',
+  ldapSyncIntervalMs: parseInt(process.env.LDAP_SYNC_INTERVAL_MS || '900000', 10),
+  ldapSyncOnBoot: process.env.LDAP_SYNC_ON_BOOT !== 'false',
 };
 
 if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {

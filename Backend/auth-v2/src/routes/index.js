@@ -18,6 +18,7 @@ import * as auditController from '../controllers/audit.controller.js';
 import * as dashboardController from '../controllers/dashboard.controller.js';
 import * as tenantController from '../controllers/tenant.controller.js';
 import * as notificationController from '../controllers/notification.controller.js';
+import * as ldapController from '../controllers/ldap.controller.js';
 
 const router = Router();
 
@@ -26,6 +27,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
 router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
 
 router.post('/auth/login', authLimiter, asyncHandler(authController.login));
+router.post('/auth/ldap/login', authLimiter, asyncHandler(authController.ldapLogin));
 router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));
 router.post('/auth/otp/verify', authLimiter, asyncHandler(authController.verifyOtp));
 router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
@@ -90,6 +92,37 @@ router.get(
 );
 
 router.get('/audit-logs', requirePermission('audit_log', 'read'), asyncHandler(auditController.list));
+
+router.get(
+  '/ldap/providers',
+  requirePermission('ldap', 'read'),
+  asyncHandler(ldapController.listProviders)
+);
+router.get(
+  '/ldap/providers/:id',
+  requirePermission('ldap', 'read'),
+  asyncHandler(ldapController.getProvider)
+);
+router.post(
+  '/ldap/providers',
+  requirePermission('ldap', 'create'),
+  asyncHandler(ldapController.createProvider)
+);
+router.patch(
+  '/ldap/providers/:id',
+  requirePermission('ldap', 'update'),
+  asyncHandler(ldapController.updateProvider)
+);
+router.delete(
+  '/ldap/providers/:id',
+  requirePermission('ldap', 'delete'),
+  asyncHandler(ldapController.deleteProvider)
+);
+router.post(
+  '/ldap/providers/:id/sync',
+  requirePermission('ldap', 'update'),
+  asyncHandler(ldapController.syncProvider)
+);
 
 router.get(
   '/notifications/emailSetup',
