@@ -246,11 +246,250 @@ export const openApiSpec = {
       },
       LoginRequest: {
         type: 'object',
-        required: ['tenantSlug', 'username', 'password'],
+        required: ['email', 'password'],
         properties: {
-          tenantSlug: { type: 'string', example: 'acme' },
-          username: { type: 'string', example: 'admin' },
+          email: { type: 'string', format: 'email', example: 'admin@acme.example' },
           password: { type: 'string', format: 'password', example: 'secret' },
+        },
+        description:
+          'Tenant is resolved from the user email (globally unique per active user). Username and tenantSlug are not accepted on login.',
+      },
+      OtpRequest: {
+        type: 'object',
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email', example: 'admin@acme.example' },
+        },
+      },
+      OtpRequestResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+          challengeId: { type: 'string', format: 'uuid' },
+          expiresIn: { type: 'integer', description: 'OTP TTL in seconds' },
+        },
+      },
+      OtpVerifyRequest: {
+        type: 'object',
+        required: ['email', 'otp', 'challengeId'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          otp: { type: 'string', example: '123456' },
+          challengeId: { type: 'string', format: 'uuid' },
+        },
+      },
+      LdapLoginRequest: {
+        type: 'object',
+        required: ['username', 'password'],
+        properties: {
+          username: {
+            type: 'string',
+            example: 'jdoe',
+            description: 'sAMAccountName, or user@loginDomain',
+          },
+          password: { type: 'string', format: 'password', example: 'UserPassword123!' },
+          loginDomain: {
+            type: 'string',
+            example: 'tech-bridge.biz',
+            description: 'Required unless username includes @domain or providerId is set',
+          },
+          providerId: {
+            type: 'string',
+            example: 'tech-bridge',
+            description: 'Provider configKey or DB uuid; optional if loginDomain uniquely resolves',
+          },
+        },
+        example: {
+          username: 'jdoe',
+          password: 'UserPassword123!',
+          loginDomain: 'tech-bridge.biz',
+        },
+      },
+      LdapProvider: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid', example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' },
+          configKey: { type: 'string', example: 'tech-bridge' },
+          name: { type: 'string', example: 'Tech Bridge AD' },
+          tenantId: { type: 'string', format: 'uuid', example: '11111111-2222-3333-4444-555555555555' },
+          enabled: { type: 'boolean', example: true },
+          url: { type: 'string', example: 'ldap://192.168.0.146:389' },
+          bindDN: {
+            type: 'string',
+            example: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          },
+          hasBindPassword: { type: 'boolean', example: true },
+          searchBase: { type: 'string', example: 'DC=tech-bridge,DC=biz' },
+          userFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(sAMAccountName={{username}}))',
+          },
+          authMode: { type: 'string', enum: ['direct'], example: 'direct' },
+          loginDomains: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['tech-bridge.biz'],
+          },
+          userDomain: { type: 'string', nullable: true, example: null },
+          emailDomain: { type: 'string', nullable: true, example: 'tech-bridge.biz' },
+          tls: { type: 'string', enum: ['none', 'ldaps', 'starttls'], example: 'none' },
+          caFile: { type: 'string', nullable: true, example: null },
+          connectTimeoutMs: { type: 'integer', example: 10000 },
+          defaultRoleName: { type: 'string', nullable: true, example: 'TENANT_ADMIN' },
+          syncFilter: {
+            type: 'string',
+            nullable: true,
+            description: 'Optional LDAP filter for directory sync (defaults to enabled AD users)',
+          },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      LdapProviderList: {
+        type: 'object',
+        properties: {
+          items: { type: 'array', items: { $ref: '#/components/schemas/LdapProvider' } },
+          ldapConfigured: { type: 'boolean', example: true },
+        },
+        example: {
+          items: [
+            {
+              id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+              configKey: 'tech-bridge',
+              name: 'Tech Bridge AD',
+              tenantId: '11111111-2222-3333-4444-555555555555',
+              enabled: true,
+              url: 'ldap://192.168.0.146:389',
+              bindDN: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+              hasBindPassword: true,
+              searchBase: 'DC=tech-bridge,DC=biz',
+              userFilter: '(&(objectClass=user)(sAMAccountName={{username}}))',
+              authMode: 'direct',
+              loginDomains: ['tech-bridge.biz'],
+              emailDomain: 'tech-bridge.biz',
+              tls: 'none',
+              connectTimeoutMs: 10000,
+              defaultRoleName: 'TENANT_ADMIN',
+            },
+          ],
+          ldapConfigured: true,
+        },
+      },
+      CreateLdapProviderRequest: {
+        type: 'object',
+        required: [
+          'configKey',
+          'name',
+          'url',
+          'bindDN',
+          'bindPassword',
+          'searchBase',
+          'userFilter',
+          'authMode',
+          'loginDomains',
+        ],
+        properties: {
+          configKey: {
+            type: 'string',
+            example: 'tech-bridge',
+            description: 'Stable key (1–100 chars: alphanumeric, _, -). Unique globally.',
+          },
+          name: { type: 'string', example: 'Tech Bridge AD' },
+          url: { type: 'string', example: 'ldap://192.168.0.146:389' },
+          bindDN: {
+            type: 'string',
+            example: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          },
+          bindPassword: {
+            type: 'string',
+            format: 'password',
+            example: 'BindAccountSecret!',
+            description: 'Stored encrypted; never returned by GET/list.',
+          },
+          searchBase: { type: 'string', example: 'DC=tech-bridge,DC=biz' },
+          userFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(sAMAccountName={{username}}))',
+            description: 'Must include {{username}} placeholder',
+          },
+          authMode: { type: 'string', enum: ['direct'], example: 'direct' },
+          loginDomains: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['tech-bridge.biz'],
+            description: 'Domains used to resolve provider on login (globally unique)',
+          },
+          emailDomain: { type: 'string', example: 'tech-bridge.biz' },
+          userDomain: { type: 'string', example: 'tech-bridge.biz' },
+          tls: { type: 'string', enum: ['none', 'ldaps', 'starttls'], example: 'none' },
+          caFile: { type: 'string', nullable: true, example: null },
+          connectTimeoutMs: { type: 'integer', example: 10000, minimum: 1000 },
+          defaultRoleName: { type: 'string', example: 'TENANT_ADMIN' },
+          syncFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))',
+            description: 'Optional; directory sync search filter',
+          },
+          isEnabled: { type: 'boolean', example: true },
+        },
+        example: {
+          configKey: 'tech-bridge',
+          name: 'Tech Bridge AD',
+          url: 'ldap://192.168.0.146:389',
+          bindDN: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          bindPassword: 'BindAccountSecret!',
+          searchBase: 'DC=tech-bridge,DC=biz',
+          userFilter: '(&(objectClass=user)(sAMAccountName={{username}}))',
+          authMode: 'direct',
+          loginDomains: ['tech-bridge.biz'],
+          emailDomain: 'tech-bridge.biz',
+          tls: 'none',
+          connectTimeoutMs: 10000,
+          defaultRoleName: 'TENANT_ADMIN',
+          isEnabled: true,
+        },
+      },
+      UpdateLdapProviderRequest: {
+        type: 'object',
+        description: 'Partial update. Omit bindPassword to keep the existing encrypted secret.',
+        properties: {
+          name: { type: 'string', example: 'Tech Bridge AD' },
+          url: { type: 'string', example: 'ldaps://ad.tech-bridge.biz:636' },
+          bindDN: {
+            type: 'string',
+            example: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          },
+          bindPassword: {
+            type: 'string',
+            format: 'password',
+            example: 'NewBindSecret!',
+            description: 'Optional; omit to keep existing password',
+          },
+          searchBase: { type: 'string', example: 'DC=tech-bridge,DC=biz' },
+          userFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(sAMAccountName={{username}}))',
+          },
+          authMode: { type: 'string', enum: ['direct'], example: 'direct' },
+          loginDomains: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['tech-bridge.biz'],
+          },
+          emailDomain: { type: 'string', example: 'tech-bridge.biz' },
+          userDomain: { type: 'string', example: 'tech-bridge.biz' },
+          tls: { type: 'string', enum: ['none', 'ldaps', 'starttls'], example: 'ldaps' },
+          caFile: { type: 'string', nullable: true },
+          connectTimeoutMs: { type: 'integer', example: 15000, minimum: 1000 },
+          defaultRoleName: { type: 'string', example: 'TENANT_ADMIN' },
+          isEnabled: { type: 'boolean', example: true },
+        },
+        example: {
+          name: 'Tech Bridge AD',
+          url: 'ldaps://ad.tech-bridge.biz:636',
+          tls: 'ldaps',
+          connectTimeoutMs: 15000,
+          isEnabled: true,
         },
       },
       RefreshRequest: {
@@ -318,6 +557,12 @@ export const openApiSpec = {
           username: { type: 'string' },
           email: { type: 'string', format: 'email' },
           display_name: { type: 'string', nullable: true },
+          organization: {
+            type: 'string',
+            nullable: true,
+            description: 'From AD company attribute when synced via LDAP',
+            example: 'Tech Bridge',
+          },
           status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
           identity_source: { type: 'string', example: 'local' },
           last_login_at: { type: 'string', format: 'date-time', nullable: true },
@@ -376,6 +621,12 @@ export const openApiSpec = {
           displayName: { type: 'string' },
           status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
           password: { type: 'string', format: 'password' },
+          roleIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description:
+              'Replaces all direct role assignments for this user in the tenant. Send multiple UUIDs to assign more than one role. Send [] to remove all direct roles.',
+          },
         },
       },
       Tenant: {
@@ -496,6 +747,8 @@ export const openApiSpec = {
           status: { type: 'string', enum: ['active', 'inactive'] },
           permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
         },
+        description:
+          'System roles (e.g. TENANT_ADMIN): `permissionIds` and `description` may change; `name` and `status` are fixed.',
       },
       Permission: {
         type: 'object',
@@ -789,6 +1042,62 @@ export const openApiSpec = {
           },
         ],
       },
+      DashboardKpis: {
+        type: 'object',
+        properties: {
+          users: {
+            type: 'object',
+            properties: {
+              active: { type: 'integer', example: 5 },
+              total: { type: 'integer', example: 6 },
+            },
+          },
+          roles: { type: 'integer', example: 5 },
+          permissions: { type: 'integer', example: 10 },
+          scopes: { type: 'integer', example: 5 },
+          policies: {
+            type: 'object',
+            properties: {
+              active: { type: 'integer', example: 3 },
+              total: { type: 'integer', example: 4 },
+            },
+          },
+          groups: { type: 'integer', example: 4 },
+        },
+      },
+      DashboardAuditLogEntry: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenantId: { type: 'string', format: 'uuid' },
+          eventType: { type: 'string' },
+          message: { type: 'string', description: 'Human-readable summary for UI' },
+          actorUserId: { type: 'string', format: 'uuid', nullable: true },
+          actorUsername: { type: 'string', nullable: true },
+          actorDisplayName: { type: 'string', nullable: true },
+          targetUserId: { type: 'string', format: 'uuid', nullable: true },
+          targetRoleId: { type: 'string', format: 'uuid', nullable: true },
+          targetPolicyId: { type: 'string', format: 'uuid', nullable: true },
+          productCode: { type: 'string', nullable: true },
+          resourceCode: { type: 'string', nullable: true },
+          actionCode: { type: 'string', nullable: true },
+          permissionKey: { type: 'string', nullable: true },
+          decision: { type: 'string', nullable: true },
+          reason: { type: 'string', nullable: true },
+          occurredAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      DashboardAuditLogList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/DashboardAuditLogEntry' } },
+            },
+          },
+        ],
+      },
     },
   },
   paths: {
@@ -804,12 +1113,49 @@ export const openApiSpec = {
     [`${API_PREFIX}/auth/login`]: {
       post: {
         tags: ['Auth'],
-        summary: 'Login with tenant credentials',
+        summary: 'Login with email and password (tenant resolved from user)',
         requestBody: jsonBody('#/components/schemas/LoginRequest'),
         responses: {
           200: successResponse('#/components/schemas/TokenResponse'),
           400: errorResponse(400, 'Validation error'),
           401: errorResponse(401, 'Invalid credentials'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/ldap/login`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Login with LDAP/AD (provider resolved by loginDomain or providerId)',
+        requestBody: jsonBody('#/components/schemas/LdapLoginRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid credentials'),
+          503: errorResponse(503, 'LDAP unavailable or not configured'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/otp/request`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request email OTP for passwordless login',
+        requestBody: jsonBody('#/components/schemas/OtpRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/OtpRequestResponse'),
+          400: errorResponse(400, 'Validation error'),
+          503: errorResponse(503, 'Notification engine unavailable'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/otp/verify`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Verify email OTP and receive tokens',
+        requestBody: jsonBody('#/components/schemas/OtpVerifyRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid or expired code'),
         },
       },
     },
@@ -1134,18 +1480,226 @@ export const openApiSpec = {
         },
       },
     },
+    [`${API_PREFIX}/dashboard/kpis`]: {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Dashboard KPI counts for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/DashboardKpis'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/dashboard/audit-logs`]: {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Audit logs with human-readable messages (all event types)',
+        security: bearerSecurity,
+        parameters: [
+          tenantScopeQuery,
+          ...paginationQuery,
+          { name: 'eventType', in: 'query', schema: { type: 'string' } },
+          { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'decision', in: 'query', schema: { type: 'string' } },
+          { name: 'occurredFrom', in: 'query', schema: { type: 'string', format: 'date-time' } },
+          { name: 'occurredTo', in: 'query', schema: { type: 'string', format: 'date-time' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/DashboardAuditLogList'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
     [`${API_PREFIX}/audit-logs`]: {
       get: {
         tags: ['Audit'],
-        summary: 'List audit logs',
+        summary: 'List audit logs (raw rows)',
         security: bearerSecurity,
         parameters: [
+          tenantScopeQuery,
           ...paginationQuery,
           { name: 'eventType', in: 'query', schema: { type: 'string' } },
           { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         ],
         responses: {
           200: successResponse('#/components/schemas/AuditLogList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/ldap/providers`]: {
+      get: {
+        tags: ['LDAP'],
+        summary: 'List LDAP/AD providers for scoped tenant (no secrets)',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/LdapProviderList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['LDAP'],
+        summary: 'Create LDAP/AD provider for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        requestBody: jsonBody('#/components/schemas/CreateLdapProviderRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/LdapProvider'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/ldap/providers/{id}`]: {
+      get: {
+        tags: ['LDAP'],
+        summary: 'Get LDAP provider by id',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/LdapProvider'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['LDAP'],
+        summary: 'Update LDAP provider (omit bindPassword to keep existing)',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        requestBody: jsonBody('#/components/schemas/UpdateLdapProviderRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/LdapProvider'),
+          400: errorResponse(400, 'Validation error'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['LDAP'],
+        summary: 'Soft-delete LDAP provider and soft-delete synced LDAP users',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/ldap/providers/{id}/sync`]: {
+      post: {
+        tags: ['LDAP'],
+        summary: 'Run directory sync for one LDAP provider now',
+        description:
+          'Pulls users from AD (email + company→organization), upserts into the tenant, soft-deletes users missing from AD. Also runs periodically via LDAP_SYNC_INTERVAL_MS.',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: {
+            description: 'Sync stats',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        created: { type: 'integer', example: 12 },
+                        updated: { type: 'integer', example: 40 },
+                        skipped: { type: 'integer', example: 1 },
+                        removed: { type: 'integer', example: 2 },
+                        searched: { type: 'integer', example: 54 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponse(400, 'Validation error'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/emailSetup`]: {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get email setup (proxied to notification engine)',
+        security: bearerSecurity,
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Notifications'],
+        summary: 'Save email SMTP setup (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/emails`]: {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Send email (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          202: { description: 'Accepted async send' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/smsSetup`]: {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get SMS setup (proxied)',
+        security: bearerSecurity,
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Notifications'],
+        summary: 'Save SMS setup (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/sms`]: {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Send SMS (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          202: { description: 'SMS queued' },
           401: errorResponse(401, 'Unauthorized'),
           403: errorResponse(403, 'Forbidden'),
         },

@@ -6,6 +6,7 @@ import { hashPassword } from '../lib/password.js';
 import { NotFoundError, ValidationError, ConflictError } from '../lib/app-error.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
+import { parseEmailForAuth } from '../lib/email.js';
 
 export async function listUsers(tenantId, filters) {
   const rows = await userRepo.listUsers(tenantId, filters);
@@ -30,9 +31,13 @@ function omitTenantIdField(data) {
 }
 
 export async function createUser(tenantId, data, req) {
-  const payload = omitTenantIdField(data);
+  let payload = omitTenantIdField(data);
   if (!payload.username || !payload.email) throw new ValidationError('username and email are required');
   if (!payload.password) throw new ValidationError('password is required for local users');
+
+  const email = parseEmailForAuth(payload.email);
+  if (!email) throw new ValidationError('email is invalid');
+  payload = { ...payload, email };
 
   try {
     let created;
@@ -41,13 +46,7 @@ export async function createUser(tenantId, data, req) {
       await credentialRepo.createCredential(created.id, await hashPassword(payload.password), client);
 
       if (payload.roleIds?.length) {
-        const roles = await roleRepo.findRolesByIds(tenantId, payload.roleIds, client);
-        if (roles.length !== payload.roleIds.length) {
-          throw new ValidationError('One or more roleIds are invalid');
-        }
-        for (const roleId of payload.roleIds) {
-          await roleRepo.assignUserRole(created.id, roleId, req.user?.id, client);
-        }
+        await assignUserRoles(tenantId, created.id, payload.roleIds, req.user?.id, client);
       }
     });
 
@@ -61,29 +60,65 @@ export async function createUser(tenantId, data, req) {
 
     return created;
   } catch (err) {
-    if (err.code === '23505') throw new ConflictError('Username or email already exists');
+    if (err.code === '23505') throw new ConflictError('Username or email already exists in this tenant or platform-wide');
     throw err;
   }
 }
 
+async function assignUserRoles(tenantId, userId, roleIds, assignedBy, client = null) {
+  const uniqueRoleIds = [...new Set(roleIds)];
+  const roles = await roleRepo.findRolesByIds(tenantId, uniqueRoleIds, client);
+  if (roles.length !== uniqueRoleIds.length) {
+    throw new ValidationError('One or more roleIds are invalid');
+  }
+  await roleRepo.setUserRoles(tenantId, userId, uniqueRoleIds, assignedBy, client);
+}
+
 export async function updateUser(tenantId, userId, data, req) {
   const payload = omitTenantIdField(data);
-  const updated = await userRepo.updateUser(tenantId, userId, payload);
-  if (!updated) throw new NotFoundError('User not found');
+  const { roleIds, ...userFields } = payload;
 
-  if (payload.password) {
-    await credentialRepo.updatePassword(userId, await hashPassword(payload.password));
+  if (userFields.email != null) {
+    const email = parseEmailForAuth(userFields.email);
+    if (!email) throw new ValidationError('email is invalid');
+    userFields.email = email;
   }
+
+  if (roleIds !== undefined && !Array.isArray(roleIds)) {
+    throw new ValidationError('roleIds must be an array');
+  }
+
+  let updated;
+  try {
+    await withTransaction(async (client) => {
+      updated = await userRepo.updateUser(tenantId, userId, userFields, client);
+      if (!updated) return;
+
+      if (roleIds !== undefined) {
+        await assignUserRoles(tenantId, userId, roleIds, req.user?.id, client);
+      }
+
+      if (userFields.password) {
+        await credentialRepo.updatePassword(userId, await hashPassword(userFields.password), client);
+      }
+    });
+  } catch (err) {
+    if (err.code === '23505') {
+      throw new ConflictError('Username or email already exists in this tenant or platform-wide');
+    }
+    throw err;
+  }
+  if (!updated) throw new NotFoundError('User not found');
 
   await recordAudit({
     tenantId,
-    eventType: payload.status ? 'USER_STATUS_CHANGED' : 'USER_UPDATED',
+    eventType: userFields.status ? 'USER_STATUS_CHANGED' : 'USER_UPDATED',
     targetUserId: userId,
     resourceCode: 'user',
     actionCode: 'update',
   }, req);
 
-  return updated;
+  return getUser(tenantId, userId);
 }
 
 export async function deleteUser(tenantId, userId, req) {

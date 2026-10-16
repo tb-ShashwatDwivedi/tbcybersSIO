@@ -8,6 +8,7 @@ import { hashPassword } from '../lib/password.js';
 import { NotFoundError, ValidationError, ConflictError } from '../lib/app-error.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
+import { parseEmailForAuth } from '../lib/email.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -70,6 +71,7 @@ export async function createTenant(data, req) {
   if (!data.name) throw new ValidationError('name is required');
   if (!data.slug) throw new ValidationError('slug is required');
 
+
   const slug = normalizeSlug(data.slug);
   validateSlug(slug);
 
@@ -93,12 +95,16 @@ export async function createTenant(data, req) {
         if (!data.adminEmail) {
           throw new ValidationError('adminEmail is required when adminUsername is set');
         }
+        const adminEmail = parseEmailForAuth(data.adminEmail);
+        if (!adminEmail) {
+          throw new ValidationError('adminEmail is invalid');
+        }
 
         adminUser = await userRepo.createUser(
           tenant.id,
           {
             username: data.adminUsername,
-            email: data.adminEmail,
+            email: adminEmail,
             displayName: data.adminDisplayName || data.adminUsername,
             status: 'active',
             identitySource: 'local',
@@ -131,7 +137,9 @@ export async function createTenant(data, req) {
 
     return { ...tenant, adminUser };
   } catch (err) {
-    if (err.code === '23505') throw new ConflictError('Tenant slug already exists');
+    if (err.code === '23505') {
+      throw new ConflictError('Tenant slug or admin email already exists');
+    }
     throw err;
   }
 }
@@ -226,6 +234,35 @@ export async function syncPlatformSuperAdminPermissions() {
 
 /** @deprecated Use syncPlatformSuperAdminPermissions */
 export const syncSuperAdminPermissions = syncPlatformSuperAdminPermissions;
+
+/** Backfill IAM tenant-admin permissions (e.g. cybersio.dashboard.read) on TENANT_ADMIN roles. */
+export async function syncTenantAdminPermissions() {
+  const roles = await query(
+    `SELECT id FROM ${SCHEMA}.roles
+     WHERE name = 'TENANT_ADMIN' AND deleted_at IS NULL`
+  );
+  if (!roles.rows.length) return;
+
+  const perms = await query(
+    `SELECT id FROM ${SCHEMA}.permissions
+     WHERE permission_key LIKE $1
+       AND permission_key NOT LIKE $2
+       AND split_part(permission_key, '.', 2) = ANY($3::text[])`,
+    [`${IAM_PRODUCT_CODE}.%`, `${IAM_PRODUCT_CODE}.tenant.%`, IAM_ADMIN_RESOURCES]
+  );
+
+  for (const { id: roleId } of roles.rows) {
+    for (const perm of perms.rows) {
+      await query(
+        `INSERT INTO ${SCHEMA}.role_permissions (role_id, permission_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [roleId, perm.id],
+        { isWrite: true }
+      );
+    }
+  }
+}
 
 /** Renames roles created via Swagger UI defaults (type placeholder "string"). */
 export async function repairOpenApiPlaceholderRoleNames() {

@@ -9,7 +9,7 @@ export async function list(req, res) {
     ...pagination,
     search: req.query.search,
     status: req.query.status,
-    sources: req.query.sources,
+    source: req.query.source
   });
   return sendPaginatedSuccess(res, {
     items,

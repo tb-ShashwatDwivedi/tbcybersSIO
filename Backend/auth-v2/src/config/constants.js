@@ -7,6 +7,7 @@ export const IAM_PRODUCT_CODE = 'cybersio';
 
 /** IAM console resources a tenant admin may use (excludes platform-only tenant.*). */
 export const IAM_ADMIN_RESOURCES = [
+  'dashboard',
   'user',
   'role',
   'permission',
@@ -16,4 +17,5 @@ export const IAM_ADMIN_RESOURCES = [
   'policy',
   'audit_log',
   'authorization',
+  'ldap',
 ];

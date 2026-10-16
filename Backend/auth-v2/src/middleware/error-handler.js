@@ -1,6 +1,6 @@
 import { AppError } from '../lib/app-error.js';
 import { sendError } from '../lib/http-response.js';
-import { logger } from '../logger/logger.js';
+import { logger, logError } from '../logger/logger.js';
 
 export function errorHandler(err, req, res, _next) {
   if (err instanceof AppError) {
@@ -9,6 +9,11 @@ export function errorHandler(err, req, res, _next) {
   }
 
   if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    logger.warn(err.message || 'Invalid or expired token', {
+      name: err.name,
+      path: req.path,
+      method: req.method,
+    });
     return sendError(res, 'Invalid or expired token', 401, 'UNAUTHORIZED');
   }
 
@@ -20,11 +25,7 @@ export function errorHandler(err, req, res, _next) {
     return sendError(res, 'Resource already exists', 409, 'CONFLICT');
   }
 
-  logger.error('Unhandled error', {
-    message: err.message,
-    path: req.path,
-    method: req.method,
-  });
+  logError(err, { path: req.path, method: req.method });
 
   return sendError(res, 'Internal server error', 500, 'INTERNAL_ERROR');
 }

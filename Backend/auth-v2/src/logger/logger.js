@@ -50,13 +50,40 @@ export const logger = {
   debug: (message, meta) => writeLine('debug', message, meta),
 };
 
+function appendStack(stack) {
+  if (!stack) return;
+  const suffix = stack.endsWith('\n') ? stack : `${stack}\n`;
+  ensureLogDir();
+  fs.appendFileSync(path.join(env.logDir, 'error.log'), suffix);
+  if (env.nodeEnv !== 'production') {
+    process.stderr.write(suffix);
+  }
+}
+
+/** Log server fault with err.message as headline plus optional PG/JWT fields and stack. */
+export function logError(err, meta = {}) {
+  const message = err?.message || (typeof err === 'string' ? err : 'Internal server error');
+  const enriched = {
+    ...meta,
+    name: err?.name,
+    code: err?.code,
+    detail: err?.detail,
+    constraint: err?.constraint,
+    table: err?.table,
+    column: err?.column,
+  };
+  writeLine('error', message, enriched);
+  appendStack(err?.stack);
+}
+
 export function registerProcessHandlers() {
   process.on('uncaughtException', (err) => {
-    logger.error('Uncaught exception', { error: err.message });
+    logError(err, { source: 'uncaughtException' });
     process.exit(1);
   });
 
   process.on('unhandledRejection', (reason) => {
-    logger.error('Unhandled rejection', { error: String(reason) });
+    const err = reason instanceof Error ? reason : new Error(String(reason));
+    logError(err, { source: 'unhandledRejection' });
   });
 }

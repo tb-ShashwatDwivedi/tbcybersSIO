@@ -99,6 +99,7 @@ const tables = [
   'SESSION_REVOKED',
   'TOKEN_REFRESHED',
   'TOKEN_REUSE_DETECTED',
+  'OTP_REQUESTED',
   'USER_CREATED',
   'USER_UPDATED',
   'USER_STATUS_CHANGED',
@@ -167,6 +168,7 @@ const tables = [
   "username" varchar(255) NOT NULL,
   "email" varchar(255) NOT NULL,
   "display_name" varchar(255),
+  "organization" varchar(255),
   "status" cybersio.user_status NOT NULL DEFAULT 'active',
   "identity_source" cybersio.identity_source NOT NULL DEFAULT 'local',
   "last_login_at" timestamptz,
@@ -525,6 +527,7 @@ const tables = [
   'CREATE INDEX IF NOT EXISTS "profiles_product_id_idx" ON cybersio."profiles" ("product_id")',
   `CREATE UNIQUE INDEX IF NOT EXISTS "users_tenant_username_active_unique" ON cybersio."users" ("tenant_id", "username") WHERE "deleted_at" IS NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "users_tenant_email_active_unique" ON cybersio."users" ("tenant_id", "email") WHERE "deleted_at" IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "users_email_global_active_unique" ON cybersio."users" (lower("email")) WHERE "deleted_at" IS NULL`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "users_tenant_id_id_unique" ON cybersio."users" ("tenant_id", "id")',
   'CREATE INDEX IF NOT EXISTS "users_tenant_id_idx" ON cybersio."users" ("tenant_id")',
   'CREATE INDEX IF NOT EXISTS "users_email_idx" ON cybersio."users" ("email")',
@@ -728,6 +731,41 @@ const migrations = [
   `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'TENANT_CREATED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
   `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'TENANT_UPDATED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
   `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'TENANT_DELETED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'OTP_REQUESTED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$
+  DECLARE dup_count int;
+  BEGIN
+    SELECT count(*)::int INTO dup_count FROM (
+      SELECT lower(trim(email)) AS norm
+      FROM cybersio."users"
+      WHERE deleted_at IS NULL
+      GROUP BY lower(trim(email))
+      HAVING count(*) > 1
+    ) d;
+    IF dup_count > 0 THEN
+      RAISE EXCEPTION 'users_email_global_migration: % duplicate email(s) across tenants; resolve before deploy', dup_count;
+    END IF;
+    UPDATE cybersio."users"
+    SET email = lower(trim(email)), updated_at = now()
+    WHERE deleted_at IS NULL AND email IS DISTINCT FROM lower(trim(email));
+  END $$;`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "users_email_global_active_unique" ON cybersio."users" (lower("email")) WHERE "deleted_at" IS NULL`,
+  `DELETE FROM cybersio."mfa_challenges" old
+   USING cybersio."mfa_challenges" keep
+   WHERE old.challenge_type = 'email_otp'
+     AND keep.challenge_type = 'email_otp'
+     AND old.user_id = keep.user_id
+     AND old.created_at < keep.created_at`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "mfa_challenges_user_email_otp_unique"
+   ON cybersio."mfa_challenges" ("user_id")
+   WHERE "challenge_type" = 'email_otp'`,
+  `ALTER TABLE cybersio."auth_providers" ADD COLUMN IF NOT EXISTS "config_key" varchar(100)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "auth_providers_config_key_unique"
+   ON cybersio."auth_providers" ("config_key") WHERE "config_key" IS NOT NULL AND "deleted_at" IS NULL`,
+  `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "external_dn" text`,
+  `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "external_status" varchar(50) NOT NULL DEFAULT 'active'`,
+  `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "deleted_at" timestamptz`,
+  `ALTER TABLE cybersio."users" ADD COLUMN IF NOT EXISTS "organization" varchar(255)`,
 ];
 
 

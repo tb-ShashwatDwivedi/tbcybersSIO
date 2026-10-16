@@ -41,7 +41,7 @@
 
 ## Authentication (P0)
 
-- [x] `POST /api/auth/login` — tenant slug + username/password, Argon2 verify
+- [x] `POST /api/auth/login` — email + password, tenant from user email, Argon2 verify
 - [x] `POST /api/auth/refresh` — refresh token rotation with reuse detection
 - [x] `POST /api/auth/logout` — session revoke
 - [x] `GET /api/auth/me` — current user + effective permissions
@@ -135,14 +135,14 @@ Server start (pool.js initReady)
 
 ### 2. Login → session → API (any tenant)
 
-Every user belongs to **one tenant**. Login always requires `tenantSlug`.
+Every user belongs to **one tenant**. Login uses globally unique **email**; tenant resolves from user row.
 
 ```text
-POST /api/auth/login  { tenantSlug, username, password }
+POST /api/auth/login  { email, password }
     │
     ├─► Resolve tenants by slug ──► reject if missing / not active
     │
-    ├─► Resolve users by (tenant_id + username) ──► verify user_credentials
+    ├─► Resolve user by global email ──► load tenant from user.tenant_id ──► verify user_credentials
     │
     ├─► Create user_sessions + refresh_tokens
     │
@@ -307,7 +307,7 @@ TENANT_ADMIN (customer tenant)
 
 ## Authentication (P0)
 
-- [x] `POST /api/auth/login` — tenant slug + username/password, Argon2 verify
+- [x] `POST /api/auth/login` — email + password, tenant from user email, Argon2 verify
 - [x] `POST /api/auth/refresh` — refresh token rotation with reuse detection
 - [x] `POST /api/auth/logout` — session revoke
 - [x] `GET /api/auth/me` — current user + effective permissions
@@ -401,14 +401,14 @@ Server start (pool.js initReady)
 
 ### 2. Login → session → API (any tenant)
 
-Every user belongs to **one tenant**. Login always requires `tenantSlug`.
+Every user belongs to **one tenant**. Login uses globally unique **email**; tenant resolves from user row.
 
 ```text
-POST /api/auth/login  { tenantSlug, username, password }
+POST /api/auth/login  { email, password }
     │
     ├─► Resolve tenants by slug ──► reject if missing / not active
     │
-    ├─► Resolve users by (tenant_id + username) ──► verify user_credentials
+    ├─► Resolve user by global email ──► load tenant from user.tenant_id ──► verify user_credentials
     │
     ├─► Create user_sessions + refresh_tokens
     │

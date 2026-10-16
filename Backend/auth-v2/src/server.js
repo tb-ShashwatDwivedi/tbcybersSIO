@@ -6,6 +6,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { initReady } from './database/pool.js';
 import { logger, registerProcessHandlers } from './logger/logger.js';
+import { startLdapSyncScheduler } from './services/ldap-sync.service.js';
 
 registerProcessHandlers();
 
@@ -43,6 +44,7 @@ function listen(app, host, port, onListening) {
 
 async function start() {
   await initReady;
+  startLdapSyncScheduler();
 
   const app = createApp();
   const host = process.env.HOST || '0.0.0.0';

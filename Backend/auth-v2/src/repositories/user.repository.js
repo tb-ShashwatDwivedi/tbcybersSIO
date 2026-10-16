@@ -5,7 +5,7 @@ const SCHEMA = env.pgSchema;
 
 export async function findById(tenantId, userId) {
   const result = await query(
-    `SELECT id, tenant_id, username, email, display_name, status, identity_source,
+    `SELECT id, tenant_id, username, email, display_name, organization, status, identity_source,
             last_login_at, created_at, updated_at
      FROM ${SCHEMA}.users
      WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
@@ -14,9 +14,21 @@ export async function findById(tenantId, userId) {
   return result.rows[0] || null;
 }
 
+/** Includes soft-deleted rows (LDAP sync revive). */
+export async function findByIdAny(tenantId, userId) {
+  const result = await query(
+    `SELECT id, tenant_id, username, email, display_name, organization, status, identity_source,
+            last_login_at, created_at, updated_at, deleted_at
+     FROM ${SCHEMA}.users
+     WHERE id = $1 AND tenant_id = $2`,
+    [userId, tenantId]
+  );
+  return result.rows[0] || null;
+}
+
 export async function findByUsername(tenantId, username) {
   const result = await query(
-    `SELECT id, tenant_id, username, email, display_name, status, identity_source
+    `SELECT id, tenant_id, username, email, display_name, organization, status, identity_source
      FROM ${SCHEMA}.users
      WHERE tenant_id = $1 AND username = $2 AND deleted_at IS NULL`,
     [tenantId, username]
@@ -24,10 +36,22 @@ export async function findByUsername(tenantId, username) {
   return result.rows[0] || null;
 }
 
-export async function listUsers(tenantId, { search, status, sources, limit, offset }) {
+/** Active user by globally unique normalized email (login). */
+export async function findByEmail(email) {
+  const result = await query(
+    `SELECT id, tenant_id, username, email, display_name, organization, status, identity_source
+     FROM ${SCHEMA}.users
+     WHERE lower(email) = $1 AND deleted_at IS NULL`,
+    [email]
+  );
+  return result.rows[0] || null;
+}
+
+export async function listUsers(tenantId, { search, status, source, limit, offset }) {
   const params = [tenantId];
   let where = 'tenant_id = $1 AND deleted_at IS NULL';
 
+  
   if (search) {
     params.push(`%${search}%`);
     where += ` AND (username ILIKE $${params.length} OR email ILIKE $${params.length} OR display_name ILIKE $${params.length})`;
@@ -36,24 +60,16 @@ export async function listUsers(tenantId, { search, status, sources, limit, offs
     params.push(status);
     where += ` AND status = $${params.length}`;
   }
-  if (sources) {
-    const sourceList = String(sources)
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (sourceList.length === 1) {
-      params.push(sourceList[0]);
-      where += ` AND identity_source = $${params.length}`;
-    } else if (sourceList.length > 1) {
-      params.push(sourceList);
-      where += ` AND identity_source = ANY($${params.length})`;
-    }
+  
+  if (source) {
+    params.push(source);
+    where += ` AND identity_source = $${params.length}`;
   }
-
   params.push(limit, offset);
-
+  
+  // console.log("params", params);
   const result = await query(
-    `SELECT id, tenant_id, username, email, display_name, status, identity_source,
+    `SELECT id, tenant_id, username, email, display_name, organization, status, identity_source,
             last_login_at, created_at, updated_at,
             COUNT(*) OVER()::int AS total_count
      FROM ${SCHEMA}.users
@@ -68,26 +84,71 @@ export async function listUsers(tenantId, { search, status, sources, limit, offs
 export async function createUser(tenantId, data, client = null) {
   const q = client ? client.query.bind(client) : query;
   const result = await q(
-    `INSERT INTO ${SCHEMA}.users (tenant_id, username, email, display_name, status, identity_source)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, tenant_id, username, email, display_name, status, identity_source, created_at`,
-    [tenantId, data.username, data.email, data.displayName || null, data.status || 'active', data.identitySource || 'local'],
+    `INSERT INTO ${SCHEMA}.users
+       (tenant_id, username, email, display_name, organization, status, identity_source)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, tenant_id, username, email, display_name, organization, status, identity_source, created_at`,
+    [
+      tenantId,
+      data.username,
+      data.email,
+      data.displayName || null,
+      data.organization || null,
+      data.status || 'active',
+      data.identitySource || 'local',
+    ],
     client ? undefined : { isWrite: true }
   );
   return result.rows[0];
 }
 
-export async function updateUser(tenantId, userId, data) {
-  const result = await query(
+export async function updateUser(tenantId, userId, data, client = null) {
+  const q = client ? client.query.bind(client) : query;
+  const result = await q(
     `UPDATE ${SCHEMA}.users
      SET username = COALESCE($3, username),
          email = COALESCE($4, email),
          display_name = COALESCE($5, display_name),
          status = COALESCE($6, status),
+         organization = COALESCE($7, organization),
          updated_at = now()
      WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
-     RETURNING id, tenant_id, username, email, display_name, status, identity_source, updated_at`,
-    [userId, tenantId, data.username, data.email, data.displayName, data.status],
+     RETURNING id, tenant_id, username, email, display_name, organization, status, identity_source, updated_at`,
+    [
+      userId,
+      tenantId,
+      data.username ?? null,
+      data.email ?? null,
+      data.displayName ?? null,
+      data.status ?? null,
+      data.organization !== undefined ? data.organization : null,
+    ],
+    client ? undefined : { isWrite: true }
+  );
+  return result.rows[0] || null;
+}
+
+/** Revive soft-deleted LDAP user and refresh profile fields. */
+export async function reviveAndUpdateUser(tenantId, userId, data) {
+  const result = await query(
+    `UPDATE ${SCHEMA}.users
+     SET deleted_at = NULL,
+         status = 'active',
+         username = COALESCE($3, username),
+         email = COALESCE($4, email),
+         display_name = COALESCE($5, display_name),
+         organization = COALESCE($6, organization),
+         updated_at = now()
+     WHERE id = $1 AND tenant_id = $2
+     RETURNING id, tenant_id, username, email, display_name, organization, status, identity_source, updated_at`,
+    [
+      userId,
+      tenantId,
+      data.username ?? null,
+      data.email ?? null,
+      data.displayName ?? null,
+      data.organization !== undefined ? data.organization : null,
+    ],
     { isWrite: true }
   );
   return result.rows[0] || null;

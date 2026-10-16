@@ -44,8 +44,25 @@ export async function createRole(tenantId, data, req) {
 export async function updateRole(tenantId, roleId, data, req) {
   if (data.name != null) assertNotOpenApiPlaceholder('name', data.name);
   if (data.description != null) assertNotOpenApiPlaceholder('description', data.description);
-  const role = await roleRepo.updateRole(tenantId, roleId, data);
-  if (!role) throw new NotFoundError('Role not found or is system role');
+
+  const existing = await roleRepo.findById(tenantId, roleId);
+  if (!existing) throw new NotFoundError('Role not found');
+
+  let role = existing;
+  if (existing.is_system) {
+    if (data.name != null && data.name !== existing.name) {
+      throw new ValidationError('System role name cannot be changed');
+    }
+    if (data.status != null && data.status !== existing.status) {
+      throw new ValidationError('System role status cannot be changed');
+    }
+    if (data.description != null && data.description !== existing.description) {
+      role = await roleRepo.updateRoleDescription(tenantId, roleId, data.description) ?? existing;
+    }
+  } else {
+    role = await roleRepo.updateRole(tenantId, roleId, data);
+    if (!role) throw new NotFoundError('Role not found');
+  }
 
   if (data.permissionIds) {
     const found = await roleRepo.findPermissionIds(data.permissionIds);
@@ -70,7 +87,7 @@ export async function updateRole(tenantId, roleId, data, req) {
     actionCode: 'update',
   }, req);
 
-  return role;
+  return getRole(tenantId, roleId);
 }
 
 export async function deleteRole(tenantId, roleId, req) {

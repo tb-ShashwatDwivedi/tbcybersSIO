@@ -46,3 +46,13 @@ export async function findSessionByJwtId(jwtId) {
   );
   return result.rows[0] || null;
 }
+
+export async function revokeAllActiveSessionsForUser(userId, reason) {
+  await query(
+    `UPDATE ${SCHEMA}.user_sessions
+     SET status = 'revoked', revoked_at = now(), revoked_reason = $2, updated_at = now()
+     WHERE user_id = $1 AND status = 'active'`,
+    [userId, reason],
+    { isWrite: true }
+  );
+}

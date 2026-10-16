@@ -1,4 +1,3 @@
-import { withTransaction } from '../../database/pool.js';
 import * as tenantRepo from '../../repositories/tenant.repository.js';
 import * as userRepo from '../../repositories/user.repository.js';
 import * as credentialRepo from '../../repositories/credential.repository.js';
@@ -6,42 +5,56 @@ import * as sessionRepo from '../../repositories/session.repository.js';
 import * as refreshRepo from '../../repositories/refresh-token.repository.js';
 import { verifyPassword } from '../../lib/password.js';
 import { env } from '../../config/env.js';
-
-const SCHEMA = env.pgSchema;
 import jwt from 'jsonwebtoken';
 import {
   signAccessToken,
   hashToken,
   generateOpaqueToken,
 } from '../../lib/tokens.js';
+import { withTransaction } from '../../database/pool.js';
 import { UnauthorizedError, ValidationError } from '../../lib/app-error.js';
+import { parseEmailForAuth } from '../../lib/email.js';
 import { recordAudit } from '../audit.service.js';
 import { getEffectivePermissionsForUser } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
+import { issueAuthTokens } from './session-issue.js';
 
-export async function login({ tenantSlug, username, password }, req) {
-  if (!tenantSlug || !username || !password) {
-    throw new ValidationError('tenantSlug, username and password are required');
+export async function login(body, req) {
+  const { email, password, tenantSlug, username } = body ?? {};
+
+  if (tenantSlug != null && String(tenantSlug).trim() !== '') {
+    throw new ValidationError('tenantSlug is not used for login; use email and password');
+  }
+  if (username != null && String(username).trim() !== '') {
+    throw new ValidationError('username is not used for login; use email and password');
+  }
+  if (!email || !password) {
+    throw new ValidationError('email and password are required');
   }
 
-  const tenant = await tenantRepo.findBySlug(tenantSlug);
-  if (!tenant || tenant.status !== 'active') {
+  const normalizedEmail = parseEmailForAuth(email);
+  if (!normalizedEmail) {
+    throw new ValidationError('email is invalid');
+  }
+
+  const user = await userRepo.findByEmail(normalizedEmail);
+  if (!user || user.status !== 'active') {
     await recordAudit({
-      tenantId: tenant?.id,
+      tenantId: user?.tenant_id,
       eventType: 'AUTHENTICATION_FAILURE',
-      reason: 'Invalid tenant',
+      reason: 'User not found or inactive',
       resourceCode: 'auth',
       actionCode: 'login',
     }, req);
     throw new UnauthorizedError('Invalid credentials');
   }
 
-  const user = await userRepo.findByUsername(tenant.id, username);
-  if (!user || user.status !== 'active') {
+  const tenant = await tenantRepo.findById(user.tenant_id);
+  if (!tenant || tenant.status !== 'active') {
     await recordAudit({
-      tenantId: tenant.id,
+      tenantId: tenant?.id ?? user.tenant_id,
       eventType: 'AUTHENTICATION_FAILURE',
-      reason: 'User not found or inactive',
+      reason: 'Tenant missing or inactive',
       resourceCode: 'auth',
       actionCode: 'login',
     }, req);
@@ -71,54 +84,7 @@ export async function login({ tenantSlug, username, password }, req) {
     throw new UnauthorizedError('Invalid credentials');
   }
 
-  const accessPayload = { sub: user.id, tenantId: tenant.id, username: user.username };
-  const accessToken = signAccessToken(accessPayload);
-  const decoded = jwt.decode(accessToken);
-  const refreshOpaque = generateOpaqueToken();
-  const expiresAt = new Date(Date.now() + env.jwtAccessTtlSeconds * 1000);
-  const refreshExpiresAt = new Date(Date.now() + env.jwtRefreshTtlSeconds * 1000);
-
-  let session;
-  await withTransaction(async (client) => {
-    await credentialRepo.resetFailedLogins(user.id, client);
-    session = await sessionRepo.createSession({
-      userId: user.id,
-      tenantId: tenant.id,
-      jwtId: decoded?.jti,
-      authProviderType: 'local',
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-      expiresAt,
-    }, client);
-
-    await refreshRepo.createRefreshToken({
-      sessionId: session.id,
-      userId: user.id,
-      tenantId: tenant.id,
-      tokenHash: hashToken(refreshOpaque),
-      expiresAt: refreshExpiresAt,
-    }, client);
-
-    await client.query(
-      `UPDATE ${SCHEMA}.users SET last_login_at = now(), updated_at = now() WHERE id = $1`,
-      [user.id]
-    );
-  });
-
-  await recordAudit({
-    tenantId: tenant.id,
-    eventType: 'AUTHENTICATION_SUCCESS',
-    actorUserId: user.id,
-    resourceCode: 'auth',
-    actionCode: 'login',
-  }, req);
-
-  return {
-    accessToken,
-    refreshToken: refreshOpaque,
-    expiresIn: env.jwtAccessTtlSeconds,
-    sessionId: session.id,
-  };
+  return issueAuthTokens({ user, tenant, req, authProviderType: 'local' });
 }
 
 export async function refresh(refreshToken, req) {

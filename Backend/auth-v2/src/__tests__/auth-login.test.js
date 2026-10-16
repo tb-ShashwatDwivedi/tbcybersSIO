@@ -1,0 +1,109 @@
+import { jest } from '@jest/globals';
+
+const findByEmail = jest.fn();
+const findById = jest.fn();
+const findByUserId = jest.fn();
+const verifyPassword = jest.fn();
+const recordFailedLogin = jest.fn();
+const resetFailedLogins = jest.fn();
+const createSession = jest.fn();
+const createRefreshToken = jest.fn();
+const recordAudit = jest.fn();
+const withTransaction = jest.fn();
+
+jest.unstable_mockModule('../repositories/user.repository.js', () => ({
+  findByEmail,
+  findById: jest.fn(),
+  getUserRoles: jest.fn(),
+  getUserGroups: jest.fn(),
+  getUserProfiles: jest.fn(),
+}));
+jest.unstable_mockModule('../repositories/tenant.repository.js', () => ({
+  findById,
+  findBySlug: jest.fn(),
+}));
+jest.unstable_mockModule('../repositories/credential.repository.js', () => ({
+  findByUserId,
+  recordFailedLogin,
+  resetFailedLogins,
+}));
+jest.unstable_mockModule('../repositories/session.repository.js', () => ({
+  createSession,
+}));
+jest.unstable_mockModule('../repositories/refresh-token.repository.js', () => ({
+  createRefreshToken,
+}));
+jest.unstable_mockModule('../lib/password.js', () => ({
+  verifyPassword,
+}));
+jest.unstable_mockModule('../database/pool.js', () => ({
+  withTransaction,
+}));
+jest.unstable_mockModule('../services/audit.service.js', () => ({
+  recordAudit,
+}));
+jest.unstable_mockModule('../config/env.js', () => ({
+  env: { pgSchema: 'cybersio', jwtAccessTtlSeconds: 900, jwtRefreshTtlSeconds: 86400 },
+}));
+jest.unstable_mockModule('../lib/tokens.js', () => ({
+  signAccessToken: () => 'access.jwt.token',
+  hashToken: () => 'hash',
+  generateOpaqueToken: () => 'refresh-opaque',
+}));
+jest.unstable_mockModule('../services/permission.service.js', () => ({
+  getEffectivePermissionsForUser: jest.fn(),
+}));
+
+const { login } = await import('../services/auth/auth.service.js');
+const { ValidationError, UnauthorizedError } = await import('../lib/app-error.js');
+
+describe('auth login', () => {
+  const req = { ip: '127.0.0.1', headers: {} };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    withTransaction.mockImplementation(async (fn) => {
+      const client = { query: jest.fn() };
+      return fn(client);
+    });
+    createSession.mockResolvedValue({ id: 'session-1' });
+    recordAudit.mockResolvedValue(undefined);
+  });
+
+  test('rejects tenantSlug', async () => {
+    await expect(
+      login({ email: 'a@b.co', password: 'x', tenantSlug: 'acme' }, req)
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test('rejects username', async () => {
+    await expect(
+      login({ email: 'a@b.co', password: 'x', username: 'admin' }, req)
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test('resolves tenant from email on success path start', async () => {
+    findByEmail.mockResolvedValue({
+      id: 'u1',
+      tenant_id: 't1',
+      username: 'admin',
+      status: 'active',
+    });
+    findById.mockResolvedValue({ id: 't1', status: 'active' });
+    findByUserId.mockResolvedValue({ password_hash: 'hash', locked_until: null });
+    verifyPassword.mockResolvedValue(true);
+
+    const result = await login({ email: 'Admin@Acme.Co', password: 'secret' }, req);
+
+    expect(findByEmail).toHaveBeenCalledWith('admin@acme.co');
+    expect(findById).toHaveBeenCalledWith('t1');
+    expect(result.accessToken).toBe('access.jwt.token');
+  });
+
+  test('unknown email returns generic unauthorized', async () => {
+    findByEmail.mockResolvedValue(null);
+    await expect(login({ email: 'nope@x.co', password: 'secret' }, req)).rejects.toBeInstanceOf(
+      UnauthorizedError
+    );
+  });
+});
