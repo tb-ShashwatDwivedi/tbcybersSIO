@@ -1,18 +1,18 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
 import { verifyAccessToken } from '../lib/tokens.js';
+import { getAccessTokenFromRequest } from '../lib/auth-cookies.js';
 import { UnauthorizedError } from '../lib/app-error.js';
 
 const SCHEMA = env.pgSchema;
 
 export async function authenticate(req, _res, next) {
   try {
-    const header = req.headers.authorization;
-    if (!header?.startsWith('Bearer ')) {
-      throw new UnauthorizedError('Missing bearer token');
+    const token = getAccessTokenFromRequest(req);
+    if (!token) {
+      throw new UnauthorizedError('Missing access token');
     }
 
-    const token = header.slice(7);
     const payload = verifyAccessToken(token);
 
     const sessionRes = await query(
