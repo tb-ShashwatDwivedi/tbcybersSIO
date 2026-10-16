@@ -2,14 +2,21 @@ import * as authService from '../services/auth/auth.service.js';
 import * as otpService from '../services/auth/otp.service.js';
 import * as ldapAuthService from '../services/auth/ldap-auth.service.js';
 import { sendSuccess } from '../lib/http-response.js';
+import {
+  clearAuthCookies,
+  getRefreshTokenFromRequest,
+  setAuthCookiesIfPresent,
+} from '../lib/auth-cookies.js';
 
 export async function login(req, res) {
   const data = await authService.login(req.body, req);
+  setAuthCookiesIfPresent(res, data);
   return sendSuccess(res, data);
 }
 
 export async function ldapLogin(req, res) {
   const data = await ldapAuthService.ldapLogin(req.body, req);
+  setAuthCookiesIfPresent(res, data);
   return sendSuccess(res, data);
 }
 
@@ -20,16 +27,19 @@ export async function requestOtp(req, res) {
 
 export async function verifyOtp(req, res) {
   const data = await otpService.verifyEmailOtp(req.body, req);
+  setAuthCookiesIfPresent(res, data);
   return sendSuccess(res, data);
 }
 
 export async function refresh(req, res) {
-  const data = await authService.refresh(req.body.refreshToken, req);
+  const data = await authService.refresh(getRefreshTokenFromRequest(req), req);
+  setAuthCookiesIfPresent(res, data);
   return sendSuccess(res, data);
 }
 
 export async function logout(req, res) {
   await authService.logout(req);
+  clearAuthCookies(res);
   return sendSuccess(res, { message: 'Logged out' });
 }
 
