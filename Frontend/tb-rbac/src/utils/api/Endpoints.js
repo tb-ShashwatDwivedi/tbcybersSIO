@@ -10,4 +10,7 @@ export const Endpoints = {
     roleById: (id) => `/v2/api/roles/${id}`,
     GROUPS: "/v2/api/groups",
     PERMISSIONS: "/v2/api/permissions",
+    LDAP_PROVIDERS: "/v2/api/ldap/providers",
+    ldapProviderById: (id) => `/v2/api/ldap/providers/${id}`,
+    ldapProviderSync: (id) => `/v2/api/ldap/providers/${id}/sync`,
 };
