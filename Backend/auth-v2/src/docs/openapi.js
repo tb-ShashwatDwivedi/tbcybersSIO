@@ -629,6 +629,42 @@ export const openApiSpec = {
           },
         },
       },
+      TenantSessionPolicy: {
+        type: 'object',
+        description:
+          'Session limits for this tenant. Omitted keys use env defaults (`SESSION_IDLE_TIMEOUT_SECONDS`, `MAX_CONCURRENT_SESSIONS`).',
+        properties: {
+          idle_timeout_seconds: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 2592000,
+            example: 1800,
+            description:
+              'Idle logout after this many seconds without API calls (sliding window on `user_sessions.last_activity_at`). API returns 401 `SESSION_IDLE`.',
+          },
+          max_concurrent_sessions: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 100,
+            example: 5,
+            description: 'Max simultaneous active logins per user; oldest session revoked when limit exceeded on new login.',
+          },
+        },
+      },
+      TenantSettings: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Tenant JSON config. Use `session` for idle timeout and concurrent login limits.',
+        properties: {
+          session: { $ref: '#/components/schemas/TenantSessionPolicy' },
+        },
+        example: {
+          session: {
+            idle_timeout_seconds: 1800,
+            max_concurrent_sessions: 5,
+          },
+        },
+      },
       Tenant: {
         type: 'object',
         properties: {
@@ -636,7 +672,10 @@ export const openApiSpec = {
           name: { type: 'string', example: 'Acme Corporation' },
           slug: { type: 'string', example: 'acme-corp' },
           status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
-          settings: { type: 'object', additionalProperties: true, nullable: true },
+          settings: {
+            allOf: [{ $ref: '#/components/schemas/TenantSettings' }],
+            nullable: true,
+          },
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time', nullable: true },
         },
@@ -678,7 +717,7 @@ export const openApiSpec = {
           name: { type: 'string', example: 'Acme Corporation' },
           slug: { type: 'string', example: 'acme-corp', description: 'Lowercase URL-safe identifier' },
           status: { type: 'string', enum: ['active', 'inactive', 'suspended'], default: 'active' },
-          settings: { type: 'object', additionalProperties: true },
+          settings: { $ref: '#/components/schemas/TenantSettings' },
           adminUsername: { type: 'string', description: 'Optional initial tenant admin username' },
           adminEmail: { type: 'string', format: 'email' },
           adminPassword: { type: 'string', format: 'password' },
@@ -691,7 +730,19 @@ export const openApiSpec = {
           name: { type: 'string' },
           slug: { type: 'string' },
           status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
-          settings: { type: 'object', additionalProperties: true },
+          settings: {
+            $ref: '#/components/schemas/TenantSettings',
+            description:
+              'Replaces the whole `settings` column (not a deep merge). To change session policy only, send existing keys plus `session`.',
+          },
+        },
+        example: {
+          settings: {
+            session: {
+              idle_timeout_seconds: 3600,
+              max_concurrent_sessions: 3,
+            },
+          },
         },
       },
       Role: {
@@ -1255,7 +1306,9 @@ export const openApiSpec = {
       },
       patch: {
         tags: ['Tenants'],
-        summary: 'Update tenant',
+        summary: 'Update tenant (incl. session idle timeout & max concurrent logins)',
+        description:
+          'Set `settings.session.idle_timeout_seconds` and `settings.session.max_concurrent_sessions` via PATCH body. Requires `cybersio.tenant.update`. `settings` replaces the full JSON — merge on the client if you keep other keys. Affects new requests immediately; existing sessions use updated idle limit on next API call.',
         security: bearerSecurity,
         parameters: [idParam],
         requestBody: jsonBody('#/components/schemas/UpdateTenantRequest'),

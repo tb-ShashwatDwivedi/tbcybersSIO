@@ -23,6 +23,10 @@ export const env = {
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
   jwtAccessTtlSeconds: parseInt(process.env.JWT_ACCESS_TTL_SECONDS || '900', 10),
   jwtRefreshTtlSeconds: parseInt(process.env.JWT_REFRESH_TTL_SECONDS || '604800', 10),
+  /** Default when tenant.settings.session.idle_timeout_seconds is unset */
+  defaultSessionIdleTimeoutSeconds: parseInt(process.env.SESSION_IDLE_TIMEOUT_SECONDS || '1800', 10),
+  /** Default when tenant.settings.session.max_concurrent_sessions is unset */
+  defaultMaxConcurrentSessions: parseInt(process.env.MAX_CONCURRENT_SESSIONS || '5', 10),
   logLevel: process.env.LOG_LEVEL || 'info',
   logDir: process.env.LOG_DIR || 'logs',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',

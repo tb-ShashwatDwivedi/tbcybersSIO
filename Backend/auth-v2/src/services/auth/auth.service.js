@@ -18,6 +18,7 @@ import { recordAudit } from '../audit.service.js';
 import { getEffectivePermissionsForUser } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
 import { issueAuthTokens } from './session-issue.js';
+import { assertSessionNotIdle } from '../../lib/session-guard.js';
 
 export async function login(body, req) {
   const { email, password, tenantSlug, username } = body ?? {};
@@ -98,10 +99,22 @@ export async function refresh(refreshToken, req) {
   const user = await userRepo.findById(stored.tenant_id, stored.user_id);
   if (!user) throw new UnauthorizedError('Invalid refresh token');
 
+  const session = await sessionRepo.findSessionById(stored.session_id);
+  if (!session || session.status !== 'active') {
+    throw new UnauthorizedError('Invalid refresh token');
+  }
+  if (new Date(session.expires_at) < new Date()) {
+    throw new UnauthorizedError('Invalid refresh token');
+  }
+
+  const tenant = await tenantRepo.findById(stored.tenant_id);
+  await assertSessionNotIdle(session, tenant?.settings);
+
   const accessToken = signAccessToken({ sub: user.id, tenantId: user.tenant_id, username: user.username });
-  const decoded = JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64').toString());
+  const decoded = jwt.decode(accessToken);
   const newRefresh = generateOpaqueToken();
   const refreshExpiresAt = new Date(Date.now() + env.jwtRefreshTtlSeconds * 1000);
+  const accessExpiresAt = new Date(Date.now() + env.jwtAccessTtlSeconds * 1000);
 
   await withTransaction(async (client) => {
     const newRow = await refreshRepo.createRefreshToken({
@@ -114,15 +127,13 @@ export async function refresh(refreshToken, req) {
 
     await refreshRepo.markUsed(stored.id, newRow.id, client);
 
-    await sessionRepo.createSession({
-      userId: user.id,
-      tenantId: user.tenant_id,
+    const updated = await sessionRepo.updateSessionJwt(stored.session_id, {
       jwtId: decoded?.jti,
-      authProviderType: 'local',
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-      expiresAt: new Date(Date.now() + env.jwtAccessTtlSeconds * 1000),
+      expiresAt: accessExpiresAt,
     }, client);
+    if (!updated) {
+      throw new UnauthorizedError('Invalid refresh token');
+    }
   });
 
   await recordAudit({

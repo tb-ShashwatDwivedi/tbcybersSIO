@@ -3,6 +3,9 @@ import { jest } from '@jest/globals';
 const query = jest.fn();
 const verifyAccessToken = jest.fn();
 
+const touchSessionActivity = jest.fn().mockResolvedValue(undefined);
+const assertSessionNotIdle = jest.fn().mockResolvedValue({ idleTimeoutSeconds: 1800 });
+
 jest.unstable_mockModule('../config/env.js', () => ({
   env: {
     pgSchema: 'cybersio',
@@ -16,6 +19,12 @@ jest.unstable_mockModule('../config/env.js', () => ({
 }));
 jest.unstable_mockModule('../database/pool.js', () => ({ query }));
 jest.unstable_mockModule('../lib/tokens.js', () => ({ verifyAccessToken }));
+jest.unstable_mockModule('../repositories/session.repository.js', () => ({
+  touchSessionActivity,
+}));
+jest.unstable_mockModule('../lib/session-guard.js', () => ({
+  assertSessionNotIdle,
+}));
 
 const { authenticate } = await import('../middleware/authenticate.js');
 const { ACCESS_COOKIE } = await import('../lib/auth-cookies.js');
@@ -27,6 +36,8 @@ const activeSession = {
   status: 'active',
   mfa_verified: true,
   expires_at: new Date(Date.now() + 60_000).toISOString(),
+  last_activity_at: new Date().toISOString(),
+  tenant_settings: {},
   username: 'admin',
   email: 'admin@example.com',
   display_name: 'Admin',
@@ -43,6 +54,8 @@ describe('authenticate dual transport', () => {
   beforeEach(() => {
     query.mockReset();
     verifyAccessToken.mockReset();
+    touchSessionActivity.mockClear();
+    assertSessionNotIdle.mockClear();
     verifyAccessToken.mockReturnValue({ jti: 'jti-1' });
     query.mockResolvedValue({ rows: [activeSession] });
   });

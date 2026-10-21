@@ -27,8 +27,11 @@ jest.unstable_mockModule('../repositories/credential.repository.js', () => ({
   recordFailedLogin,
   resetFailedLogins,
 }));
+const enforceMaxConcurrentSessions = jest.fn().mockResolvedValue(undefined);
+
 jest.unstable_mockModule('../repositories/session.repository.js', () => ({
   createSession,
+  enforceMaxConcurrentSessions,
 }));
 jest.unstable_mockModule('../repositories/refresh-token.repository.js', () => ({
   createRefreshToken,

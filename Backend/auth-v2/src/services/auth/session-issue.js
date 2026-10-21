@@ -10,6 +10,7 @@ import {
   generateOpaqueToken,
 } from '../../lib/tokens.js';
 import { recordAudit } from '../audit.service.js';
+import { prepareNewLoginSession } from '../../lib/session-guard.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -26,6 +27,7 @@ export async function issueAuthTokens({ user, tenant, req, authProviderType = 'l
 
   let session;
   await withTransaction(async (client) => {
+    await prepareNewLoginSession(user.id, tenant.id, client, tenant.settings);
     await credentialRepo.resetFailedLogins(user.id, client);
     session = await sessionRepo.createSession({
       userId: user.id,

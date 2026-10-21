@@ -235,6 +235,7 @@ const tables = [
   "device_fingerprint" varchar(255),
   "mfa_verified" boolean NOT NULL DEFAULT false,
   "expires_at" timestamptz NOT NULL,
+  "last_activity_at" timestamptz NOT NULL DEFAULT (now()),
   "revoked_at" timestamptz,
   "revoked_reason" varchar(255),
   "created_at" timestamptz NOT NULL DEFAULT (now()),
@@ -766,6 +767,10 @@ const migrations = [
   `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "external_status" varchar(50) NOT NULL DEFAULT 'active'`,
   `ALTER TABLE cybersio."external_identities" ADD COLUMN IF NOT EXISTS "deleted_at" timestamptz`,
   `ALTER TABLE cybersio."users" ADD COLUMN IF NOT EXISTS "organization" varchar(255)`,
+  `ALTER TABLE cybersio."user_sessions" ADD COLUMN IF NOT EXISTS "last_activity_at" timestamptz`,
+  `UPDATE cybersio."user_sessions"
+   SET last_activity_at = COALESCE(updated_at, created_at, now())
+   WHERE last_activity_at IS NULL`,
 ];
 
 
