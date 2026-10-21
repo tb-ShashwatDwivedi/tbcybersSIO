@@ -579,10 +579,6 @@ pipeline {
                             # shellcheck disable=SC2086
                             "${COMPOSE[@]}" ps ${SERVICES}
 
-                            mkdir -p build-info
-                            # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" ps ${SERVICES} > build-info/compose-ps.txt 2>&1 || true
-
                             log "Listening ports on host (compose uses network_mode: host):"
                             ss -tlnp 2>/dev/null | grep -E ':(6379|9000|9001|9002|9003|9004|9005|9006|9007|9010)\\b' || warn "ss not available or no matching ports yet"
 
@@ -593,11 +589,6 @@ pipeline {
                             finish "Stack is up and answering"
                         ''')
                     }
-                }
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'build-info/compose-ps.txt', allowEmptyArchive: true
                 }
             }
         }
