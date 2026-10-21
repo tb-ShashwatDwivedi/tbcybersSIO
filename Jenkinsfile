@@ -346,11 +346,6 @@ pipeline {
                         [ -f "Backend/${b}/system-packages-runtime.txt" ] || die "Backend/${b}/system-packages-runtime.txt missing"
                     done
 
-                    # ---- Bind-mount sources that compose expects at the stable dir ----
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Backend/ai-soc/logs"
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Backend/tb-rbac-backend/logs"
-                    mkdir -p "${STABLE_DEPLOY_DIR}/Backend/dist-api-gateway/logs"
-
                     for p in \
                         "${CERT_DIR}/certificate.pem" \
                         "${CERT_DIR}/key.pem" \
@@ -382,19 +377,6 @@ pipeline {
                         warn "Removing stale ci-* containers from an earlier aborted build"
                         docker rm -f ${STALE_CONTAINERS} >/dev/null
                     fi
-
-                    # ---- Environment record ----
-                    mkdir -p build-info
-                    {
-                        echo "build:    #${BUILD_NUMBER} (${BUILD_TYPE:-Default}) on ${NODE_NAME:-agent}"
-                        echo "commit:   $(git rev-parse HEAD 2>/dev/null || echo unknown)"
-                        echo "docker:   $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo unknown)"
-                        echo "compose:  $(docker compose version --short 2>/dev/null || echo unknown)"
-                        echo "jq:       $(jq --version 2>/dev/null || echo unknown)"
-                        echo "kernel:   $(uname -r)"
-                        echo "disk:     ${FREE_GB} GB free | memory: ${MEM_MB} MB available"
-                    } > build-info/versions.txt
-                    cat build-info/versions.txt
 
                     ok "Preflight passed"
                 ''')
