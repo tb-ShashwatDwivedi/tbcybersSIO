@@ -1,5 +1,5 @@
 const { createProxyMiddleware } = require('http-proxy-middleware');
-const { applySecurityHttpHeadersToProxy } = require('../../../securityHttpHeaders');
+const { applySecurityHttpHeadersToProxy } = require('../../securityHttpHeaders');
 const axios = require('axios');
 const config = require('../config/config');
 const logger = require('../utils/logger');
