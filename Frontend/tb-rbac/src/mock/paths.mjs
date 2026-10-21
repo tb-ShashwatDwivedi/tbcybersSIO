@@ -3,6 +3,7 @@
 export const SETTINGS_PATHS = {
   dashboard: "/settings/dashboard",
   users: "/settings/users",
+  ldap: "/settings/ldap",
   groups: "/settings/groups",
   profiles: "/settings/profiles",
   roles: "/settings/roles",
@@ -34,6 +35,7 @@ export const ROLES_TABS = [
 export function resolveSettingsSection(pathname) {
   if (!pathname) return "dashboard";
   if (pathname.includes("/groups")) return "groups";
+  if (pathname.includes("/ldap")) return "ldap";
   if (pathname.includes("/profiles") && !pathname.endsWith("/profile")) return "profiles";
   if (pathname.includes("/permissions")) return "permissions";
   if (pathname.includes("/scopes")) return "scopes";

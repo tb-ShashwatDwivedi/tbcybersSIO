@@ -27,6 +27,7 @@ import {
   History,
   UserCircle,
   Building2,
+  Network,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import "./index.css";
@@ -44,6 +45,7 @@ import Evaluation from "./pages/v2/evaluation/Evaluation";
 import Requests from "./pages/v2/requests/Requests";
 import Audit from "./pages/v2/audit/Audit";
 import Tenants from "./pages/v2/tenants/Tenants";
+import LdapProviders from "./pages/v2/ldap/LdapProviders";
 import { RbacTenantProvider } from "./context/RbacTenantContext";
 import TenantNavbarControl from "./components/TenantNavbarControl";
 
@@ -76,6 +78,7 @@ const navigation = [
     defaultOpen: true,
     childList: [
       { id: "users", name: "Users", href: "/settings/users", icon: Users, permissions: ["cybersio.user.read"] },
+      { id: "ldap", name: "AD / LDAP", href: "/settings/ldap", icon: Network, permissions: ["cybersio.ldap.read"] },
       { id: "groups", name: "Groups", href: "/settings/groups", icon: UsersRound, permissions: ["cybersio.group.read"] },
       { id: "profiles", name: "Profiles", href: "/settings/profiles", icon: IdCard, permissions: ["cybersio.profile.read"] },
       { id: "roles", name: "Roles", href: "/settings/roles", icon: ShieldCheck, permissions: ["cybersio.role.read"] },
@@ -113,6 +116,7 @@ const SUPER_ADMIN_ROUTES = new Set(["/settings/tenants"]);
 const ROUTE_PERMISSIONS = {
   "/settings/dashboard": ["cybersio.dashboard.read"],
   "/settings/users": ["cybersio.user.read"],
+  "/settings/ldap": ["cybersio.ldap.read"],
   "/settings/groups": ["cybersio.group.read"],
   "/settings/profiles": ["cybersio.profile.read"],
   "/settings/roles": ["cybersio.role.read"],
@@ -245,6 +249,7 @@ function AppRoutes() {
           <Route path="/settings/dashboard" element={<Guard><Dashboard /></Guard>} />
           <Route path="/settings/tenants" element={<Guard><Tenants /></Guard>} />
           <Route path="/settings/users" element={<Guard><UsersPage /></Guard>} />
+          <Route path="/settings/ldap" element={<Guard><LdapProviders /></Guard>} />
           <Route path="/settings/groups" element={<Guard><Groups /></Guard>} />
           <Route path="/settings/profiles" element={<Guard><Profiles /></Guard>} />
           <Route path="/settings/roles" element={<Guard><Roles /></Guard>} />
