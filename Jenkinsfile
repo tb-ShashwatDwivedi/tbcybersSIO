@@ -463,21 +463,29 @@ pipeline {
                                 Backend)  SERVICES="${BACKEND_NAMES}" ;;
                                 *)        SERVICES="" ;;
                             esac
+        
+                            # Bake mode (default in Compose 2.37+) loses job tracking
+                            # under load and fails with "NotFound: forwarding Ping".
+                            # Force the classic BuildKit client.
+                            export COMPOSE_BAKE=false
+        
+                            # No COMPOSE_PARALLEL_LIMIT: compose builds all requested
+                            # services concurrently. 8 vCPU / 7.75 GiB RAM.
+                            # If the kernel OOM killer starts terminating builders,
+                            # reinstate COMPOSE_PARALLEL_LIMIT=2 (or 3) — see the
+                            # OOM diagnostic snippet in the preflight warnings.
+                            unset COMPOSE_PARALLEL_LIMIT
+        
                             log "CWD:          $(pwd)"
                             log "Compose file: ${DOCKER_COMPOSE_FILE}"
                             log "Scope (${BUILD_TYPE:-Default}): ${SERVICES:-all services}"
-                            log "COMPOSE_PARALLEL_LIMIT=${COMPOSE_PARALLEL_LIMIT} (7.75 GB RAM agent)"
-
-                            # --pull refreshes base images so upstream security
-                            # patches are picked up. retry 2 covers transient
-                            # registry / network failures.
+                            log "COMPOSE_BAKE=false | parallelism: unlimited"
+        
                             # shellcheck disable=SC2086
                             retry 2 docker compose -f "${DOCKER_COMPOSE_FILE}" build \
-                                --parallel \
-                                --pull \
                                 --progress=plain \
                                 ${SERVICES}
-
+        
                             ok "Build complete"
                             docker images | grep -E 'root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc' || true
                         ''')
