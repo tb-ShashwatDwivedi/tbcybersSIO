@@ -75,7 +75,7 @@ pipeline {
 
     environment {
         // Paths
-        STABLE_DEPLOY_DIR     = "/home/jenkins/config/tb-CyberSIO"
+        STABLE_DEPLOY_DIR     = "/home/jenkins/workspace/tb-CyberSIO"
         STABLE_COMPOSE_FILE   = "${STABLE_DEPLOY_DIR}/docker-compose.yaml"
         STABLE_ENV_FILE       = "${STABLE_DEPLOY_DIR}/.env"
         CERT_DIR              = "${STABLE_DEPLOY_DIR}/certs"
