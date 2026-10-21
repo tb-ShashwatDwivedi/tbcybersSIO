@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const { createHelmetMiddleware } = require('../../securityHttpHeaders');
+const { createHelmetMiddleware } = require('../securityHttpHeaders');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
