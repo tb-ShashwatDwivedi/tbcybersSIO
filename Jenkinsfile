@@ -482,7 +482,7 @@ pipeline {
                             log "COMPOSE_BAKE=false | parallelism: unlimited"
         
                             # shellcheck disable=SC2086
-                            retry 2 docker compose -f "${DOCKER_COMPOSE_FILE}" build \
+                            docker compose -f "${DOCKER_COMPOSE_FILE}" build \
                                 --progress=plain \
                                 ${SERVICES}
         
