@@ -7,7 +7,8 @@ const path = require('path');
 const {
   devServerSecurityHeaders,
   DEV_CSP_ROOT_CONFIG,
-} = require('../shared-lib/securityHttpHeaders.cjs');
+} = require('./securityHttpHeaders.cjs');
+
 
 // Read config.json to get general config
 const configPath = path.join(__dirname, 'public', 'config.json');
