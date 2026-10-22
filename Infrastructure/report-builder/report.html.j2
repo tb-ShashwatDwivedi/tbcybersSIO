@@ -325,8 +325,7 @@ li { margin-bottom: 1.2mm; }
 {% if frontend.status != 'ok' %}
 {{ unavailable(frontend) }}
 {% elif frontend.exposed %}
-<div class="callout danger"><strong>Source map exposed.</strong> <code>tb-soar-ui.js.map</code> answered HTTP {{ frontend.http_status }}, so the original frontend source can be downloaded. Disable source maps for production builds or block <code>*.map</code> in nginx.</div>
-{% else %}
+<div class="callout danger"><strong>Source map exposed.</strong> At least one frontend bundle's source map was publicly served (HTTP {{ frontend.http_status }}), allowing the original source to be reconstructed. Disable source maps for production builds, or block <code>*.map</code> at the web server. The specific bundle is recorded in the archived <code>zap-reports/frontend-assets.json</code>.</div>
 <div class="callout ok"><strong>No source map exposed.</strong> The bundle's source map is not publicly accessible (HTTP {{ frontend.http_status }}).</div>
 {% endif %}
 
