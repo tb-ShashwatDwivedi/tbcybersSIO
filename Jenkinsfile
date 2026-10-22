@@ -1813,6 +1813,7 @@ pipeline {
         success {
             echo "🎉 BUILD SUCCESSFUL"
             sh 'docker images | grep -E "root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc" || true'
+            script { notifyEmail('Build SUCCESSFUL.') }
         }
         unstable {
             echo "⚠️ BUILD UNSTABLE — a scanner or check had a tooling problem; see the warnings above"
@@ -1826,11 +1827,6 @@ pipeline {
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
             script { notifyEmail('Build was ABORTED (manual abort or timeout).') }
-        }
-        // Recovery mail: only on the first success after a non-successful build.
-        // Plain successes are deliberately silent to keep the inbox quiet.
-        fixed {
-            script { notifyEmail('Build is back to SUCCESS after a failed or unstable build.') }
         }
 
         // cleanup runs AFTER all stage-level post blocks, the report and the
