@@ -155,7 +155,7 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '30'))
         disableConcurrentBuilds()
         // Serialises every build that touches this agent's Docker daemon,
-        // fixed host ports (9000-9010, 6379) and the tb-cybersio compose
+        // fixed host ports (9000-9010, 6382) and the tb-cybersio compose
         // project / named volumes.
         //
         // If agent-127 and agent-51 (tb-SOAR's agent) share a Docker daemon,
@@ -314,7 +314,7 @@ pipeline {
         OPENAPI_SPEC    = ""
         // Entry bundle of each micro-frontend, space-separated name=URL, e.g.
         //   "tb-cybersio-ui=https://localhost:9001/tb-cybersio-ui.js tb-rbac=https://localhost:9004/tb-rbac.js"
-        FRONTEND_URLS   = ""
+        FRONTEND_URLS   = "root-config=https://localhost:9000/tb-root-config.js root-container=https://localhost:9001/tb-root-container-cybersio.js shared-lib=https://localhost:9002/tb-shared.js tb-rbac=https://localhost:9003/tb-rbac.js tb-cybersio-ui=https://localhost:9004/tb-cybersio-ui.js tb-thirdparty-ui=https://localhost:9005/tb-thirdParty-ui.js"
 
         // ------------------------------------------------------------------
         // Behaviour switches
@@ -1331,7 +1331,7 @@ pipeline {
                             "${COMPOSE[@]}" ps ${SERVICES} > "${WORKSPACE}/build-info/compose-ps.txt" 2>&1 || true
 
                             log "Listening ports on host (compose uses network_mode: host):"
-                            ss -tlnp 2>/dev/null | grep -E ':(6379|9000|9001|9002|9003|9004|9005|9006|9007|9010)\\b' || warn "ss not available or no matching ports yet"
+                            ss -tlnp 2>/dev/null | grep -E ':(6382|9000|9001|9002|9003|9004|9005|9006|9007|9010)\\b' || warn "ss not available or no matching ports yet"
 
                             log "Container logs (last 20 lines):"
                             # shellcheck disable=SC2086
