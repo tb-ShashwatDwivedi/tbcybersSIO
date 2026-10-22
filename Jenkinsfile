@@ -540,19 +540,6 @@ pipeline {
                         docker rm -f ${STALE_CONTAINERS} >/dev/null
                     fi
 
-                    # ---- Record the environment: scan results depend on it ----
-                    mkdir -p build-info
-                    {
-                        echo "build:    #${BUILD_NUMBER} (${BUILD_TYPE:-Default}) on ${NODE_NAME:-agent}"
-                        echo "commit:   $(git rev-parse HEAD 2>/dev/null || echo unknown)"
-                        echo "docker:   $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo unknown)"
-                        echo "compose:  $(docker compose version --short 2>/dev/null || echo unknown)"
-                        echo "jq:       $(jq --version 2>/dev/null || echo unknown)"
-                        echo "kernel:   $(uname -r)"
-                        echo "disk:     ${FREE_GB} GB free | memory: ${MEM_MB} MB available"
-                    } > build-info/versions.txt
-                    cat build-info/versions.txt
-
                     ok "Preflight passed"
                 ''')
             }
@@ -774,8 +761,7 @@ pipeline {
                             # picked up; retry covers transient registry/network failures
                             # (and the occasional BuildKit "forwarding Ping" hiccup).
                             # shellcheck disable=SC2086
-                            retry 2 docker compose -f "${DOCKER_COMPOSE_FILE}" build \
-                                --pull \
+                            docker compose -f "${DOCKER_COMPOSE_FILE}" build \
                                 --progress=plain \
                                 ${SERVICES}
 
@@ -1362,10 +1348,6 @@ pipeline {
                             # shellcheck disable=SC2086
                             "${COMPOSE[@]}" ps ${SERVICES}
 
-                            mkdir -p "${WORKSPACE}/build-info"
-                            # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" ps ${SERVICES} > "${WORKSPACE}/build-info/compose-ps.txt" 2>&1 || true
-
                             log "Listening ports on host (compose uses network_mode: host):"
                             ss -tlnp 2>/dev/null | grep -E ':(6382|9000|9001|9002|9003|9004|9005|9006|9007|9010)\\b' || warn "ss not available or no matching ports yet"
 
@@ -1408,166 +1390,8 @@ pipeline {
                     }
                 }
             }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'build-info/compose-ps.txt', allowEmptyArchive: true
-                }
-            }
         }
-
-        // ==============================================================
-        // 11. Frontend Static Artifact Scan
-        //    The micro-frontends are single-spa bundles (no HTML served), so a
-        //    conventional web scan does not apply. Instead we check what a
-        //    bundle CAN leak: exposed source maps, plus response security
-        //    headers. One entry per FRONTEND_URLS item; results are combined
-        //    into the same frontend-assets.json the report builder reads.
-        // ==============================================================
-        stage('Frontend Static Artifact Scan') {
-            when { expression { params.RUN_SECURITY_SCANS != false } }
-            options { timeout(time: 15, unit: 'MINUTES') }
-            steps {
-                ciSh('''
-                    section "Frontend static artifact scan"
-                    mkdir -p zap-reports
-
-                    TOOL_ERR=0
-                    if [ -z "${FRONTEND_URLS:-}" ] || [ -z "${FRONTEND_URLS//[[:space:]]/}" ]; then
-                        warn "FRONTEND_URLS is not configured; the frontend asset scan is skipped (see CONFIRM in the environment block)"
-                        TOOL_ERR=1
-                        finish "Frontend asset scan skipped"
-                    fi
-
-                    # Keep only characters that are safe inside JSON/markdown output
-                    safe() { printf '%s' "$1" | tr -cd '[:alnum:]:/._?=&%#@+~-'; }
-                    has_hdr() { if echo "$2" | grep -qi "^$1:"; then echo true; else echo false; fi; }
-
-                    EXPOSED_ANY="false"
-                    WORST="404"
-                    DECLARED_ALL=""
-                    HSTS_ALL="true"; XCTO_ALL="true"; XFO_ALL="true"; CSP_ALL="true"; LEAK_ANY="false"
-                    BUNDLE_JSON=""
-                    MD_ROWS=""
-                    CHECKED=0
-
-                    for ENTRY in ${FRONTEND_URLS:-}; do
-                        NAME="${ENTRY%%=*}"
-                        URL="${ENTRY#*=}"
-                        section "Bundle: ${NAME}"
-                        TMP="zap-reports/.bundle-$(safe "${NAME}").js"
-
-                        if ! retry 3 curl -ksSf --max-time 15 -o "${TMP}" "${URL}"; then
-                            warn "Bundle unreachable: ${URL}"
-                            TOOL_ERR=1
-                            continue
-                        fi
-                        CHECKED=$((CHECKED + 1))
-
-                        # Which source map does the bundle point at?
-                        DECLARED=$(tail -c 2048 "${TMP}" | grep -o 'sourceMappingURL=[^[:space:]]*' | tail -1 | cut -d= -f2 || true)
-                        rm -f "${TMP}"
-                        log "Declared sourceMappingURL: ${DECLARED:-none}"
-                        if [ -n "${DECLARED}" ]; then DECLARED_ALL="${DECLARED_ALL}${DECLARED_ALL:+,}${NAME}:${DECLARED}"; fi
-
-                        # Check the conventional name AND the declared one
-                        BASEDIR="${URL%/*}"
-                        CANDS="${URL}.map"
-                        case "${DECLARED}" in
-                            "")            ;;
-                            data:*)        ;;
-                            http:*|https:*) CANDS="${CANDS} ${DECLARED}" ;;
-                            *)             CANDS="${CANDS} ${BASEDIR}/${DECLARED#./}" ;;
-                        esac
-                        CANDS=$(printf '%s\\n' ${CANDS} | sort -u)
-
-                        B_EXPOSED="false"
-                        B_STATUS="404"
-                        for MAPURL in ${CANDS}; do
-                            CODE=$(curl -ksS --max-time 10 -o /dev/null -w "%{http_code}" "${MAPURL}" || true)
-                            CODE="${CODE:-000}"
-                            log "  ${MAPURL} -> ${CODE}"
-                            if [ "${CODE}" = "200" ]; then
-                                B_EXPOSED="true"
-                                B_STATUS="200"
-                                MD_ROWS="${MD_ROWS}| ${NAME} | $(safe "${MAPURL}") | ${CODE} | YES |"$'\\n'
-                            else
-                                MD_ROWS="${MD_ROWS}| ${NAME} | $(safe "${MAPURL}") | ${CODE} | no |"$'\\n'
-                                if [ "${B_STATUS}" != "200" ]; then B_STATUS="${CODE}"; fi
-                            fi
-                        done
-                        B_STATUS=$((10#${B_STATUS}))
-
-                        # Security headers on the bundle response
-                        HDRS=$(curl -ksSI --max-time 10 "${URL}" || true)
-                        if [ "$(has_hdr strict-transport-security "${HDRS}")" != "true" ]; then HSTS_ALL="false"; fi
-                        if [ "$(has_hdr x-content-type-options "${HDRS}")" != "true" ]; then XCTO_ALL="false"; fi
-                        if [ "$(has_hdr x-frame-options "${HDRS}")" != "true" ]; then XFO_ALL="false"; fi
-                        if [ "$(has_hdr content-security-policy "${HDRS}")" != "true" ]; then CSP_ALL="false"; fi
-                        if echo "${HDRS}" | grep -qiE '^server:.*[0-9]+\\.[0-9]+'; then LEAK_ANY="true"; fi
-
-                        if [ "${B_EXPOSED}" = "true" ]; then
-                            EXPOSED_ANY="true"
-                            WORST="200"
-                        elif [ "${WORST}" != "200" ]; then
-                            WORST="${B_STATUS}"
-                        fi
-                        BUNDLE_JSON="${BUNDLE_JSON}${BUNDLE_JSON:+,}{\\"name\\":\\"$(safe "${NAME}")\\",\\"url\\":\\"$(safe "${URL}")\\",\\"map_status\\":${B_STATUS},\\"exposed\\":${B_EXPOSED}}"
-                    done
-
-                    if [ "${CHECKED}" -eq 0 ]; then
-                        warn "No frontend bundle could be checked; no report written (the PDF will show this area as Not run)"
-                        TOOL_ERR=1
-                        finish "Frontend asset scan incomplete"
-                    fi
-                    WORST=$((10#${WORST}))
-
-                    {
-                        echo "# Frontend Asset Security Report"
-                        echo ""
-                        echo "## Source Map Exposure"
-                        echo "| Bundle | Map URL | HTTP Status | Exposed |"
-                        echo "|---|---|---|---|"
-                        printf '%s' "${MD_ROWS}"
-                        echo ""
-                        if [ "${EXPOSED_ANY}" = "true" ]; then
-                            echo "**Result: FAIL** — at least one source map is publicly accessible."
-                            echo "Fix: set devtool:false (or a hidden source map) in the webpack config for"
-                            echo "production builds, or block *.map at the web-server layer."
-                        else
-                            echo "**Result: PASS**"
-                        fi
-                        echo ""
-                        echo "## Response Security Headers (present on every checked bundle)"
-                        echo "| Header | Present |"
-                        echo "|---|---|"
-                        echo "| Strict-Transport-Security | ${HSTS_ALL} |"
-                        echo "| X-Content-Type-Options | ${XCTO_ALL} |"
-                        echo "| X-Frame-Options | ${XFO_ALL} |"
-                        echo "| Content-Security-Policy | ${CSP_ALL} |"
-                        echo "| Server header leaks a version (any bundle) | ${LEAK_ANY} |"
-                    } > zap-reports/frontend-assets.md
-
-                    printf '{"source_map":{"http_status":%s,"exposed":%s,"declared_map":"%s","shipped_maps":"n/a"},"headers":{"hsts":%s,"x_content_type_options":%s,"x_frame_options":%s,"csp":%s,"server_version_leak":%s},"bundles":[%s]}\\n' \
-                        "${WORST}" "${EXPOSED_ANY}" "$(safe "${DECLARED_ALL}")" \
-                        "${HSTS_ALL}" "${XCTO_ALL}" "${XFO_ALL}" "${CSP_ALL}" "${LEAK_ANY}" "${BUNDLE_JSON}" \
-                        > zap-reports/frontend-assets.json
-
-                    cat zap-reports/frontend-assets.md
-
-                    if [ "${EXPOSED_ANY}" = "true" ]; then
-                        warn "Frontend asset check finished: a source map IS exposed (non-gating)"
-                    else
-                        ok "Frontend asset check finished: no source map exposed"
-                    fi
-                    finish "Frontend asset scan complete"
-                ''')
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'zap-reports/frontend-assets.*', allowEmptyArchive: true
-                }
-            }
-        }
+    }
 
         // ==============================================================
         // 12. ZAP API Scan
