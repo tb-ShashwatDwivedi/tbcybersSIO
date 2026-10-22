@@ -37,7 +37,19 @@ TRIVY_RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
 SONAR_RANK = {"BLOCKER": 0, "CRITICAL": 1, "MAJOR": 2, "MINOR": 3, "INFO": 4}
 ZAP_RISKS = {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}
 ZAP_CONFIDENCE = {"0": "False positive", "1": "Low", "2": "Medium", "3": "High", "4": "Confirmed"}
-SONAR_LABELS = {"tbsoar-backend": "Backend", "tb-soar-ui": "Frontend"}
+SONAR_LABELS = {
+    # Backends
+    "cybersio-dist-api-gateway": "dist-api-gateway",
+    "cybersio-tb-rbac-backend":  "tb-rbac-backend",
+    "cybersio-ai-soc":           "ai-soc",
+    # Frontends
+    "cybersio-shared-lib":       "shared-lib",
+    "cybersio-root-config":      "root-config",
+    "cybersio-root-container":   "root-container",
+    "cybersio-tb-cybersio-ui":   "tb-cybersio-ui",
+    "cybersio-tb-thirdparty-ui": "tb-thirdparty-ui",
+    "cybersio-tb-rbac":          "tb-rbac",
+}
 SONAR_METRICS = [
     ("bugs", "Bugs", ""),
     ("vulnerabilities", "Vulnerabilities", ""),
