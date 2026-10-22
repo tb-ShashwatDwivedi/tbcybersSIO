@@ -24,7 +24,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # repo directory of each SonarQube project key
-SONAR_DIRS = {"tbsoar-backend": "Backend/tbsoar-backend", "tb-soar-ui": "Frontend/tb-soar-ui"}
+SONAR_DIRS = {
+    "cybersio-dist-api-gateway": "Backend/dist-api-gateway",
+    "cybersio-tb-rbac-backend":  "Backend/tb-rbac-backend",
+    "cybersio-ai-soc":           "Backend/ai-soc",
+    "cybersio-shared-lib":       "Frontend/shared-lib",
+    "cybersio-root-config":      "Frontend/root-config",
+    "cybersio-root-container":   "Frontend/root-container",
+    "cybersio-tb-cybersio-ui":   "Frontend/tb-cybersio-ui",
+    "cybersio-tb-thirdparty-ui": "Frontend/tb-thirdparty-ui",
+    "cybersio-tb-rbac":          "Frontend/tb-rbac",
+}
 
 TRIVY_CAP = 40          # CRITICAL findings listed per sub-list
 TRIVY_HIGH_GROUPS = 40  # HIGH findings are grouped per package
@@ -219,16 +229,18 @@ def build_prompt(ws: Path, meta: dict, generated: str | None = None) -> str:
 
     # ---- header ---------------------------------------------------------
     L += [f"# Cursor Fix Session — Build #{meta['build_number']}", "", "## Context",
-          f"- **Repo:** {clean(meta.get('product', 'tb-SOAR'), 60)}",
+          f"- **Repo:** {clean(meta.get('product', 'tb-CyberSIO'), 60)}",
           f"- **Commit:** `{clean(meta.get('commit', 'unknown'), 40)}`",
           f"- **Branch:** {clean(meta.get('branch', 'unknown'), 80)}",
           f"- **Build:** {clean(meta.get('build_url') or 'n/a', 200)}",
           f"- **Generated:** {generated}",
-          "- **Layout:** `Backend/tbsoar-backend` (Node.js API, esbuild, Jest) and `Frontend/tb-soar-ui` "
-          "(single-spa micro-frontend, webpack, served by nginx). Both build in Docker; "
-          "OS packages come from the base image and the `system-packages*.txt` lists.",
+          "- **Layout:** 3 backends (`Backend/dist-api-gateway`, `Backend/tb-rbac-backend`, `Backend/ai-soc`; "
+          "Node.js APIs, webpack, Jest) and 6 single-spa micro-frontends (`Frontend/root-config`, "
+          "`Frontend/root-container`, `Frontend/shared-lib`, `Frontend/tb-cybersio-ui`, "
+          "`Frontend/tb-thirdparty-ui`, `Frontend/tb-rbac`; webpack, served by nginx). "
+          "All build in Docker; OS packages come from the base image and the `system-packages*.txt` lists.",
           "", "## How to use this file", "",
-          "1. Open Cursor in the tb-SOAR workspace.",
+          "1. Open Cursor in the tb-CyberSIO workspace.",
           "2. Drag this file into the Cursor chat.",
           "3. Send this prompt:", "",
           "```text",
@@ -247,8 +259,9 @@ def build_prompt(ws: Path, meta: dict, generated: str | None = None) -> str:
           "removing it from the code is not enough.",
           "- If a finding is a false positive, say so and propose a targeted suppression "
           "(`.gitleaks.toml` allowlist, a Sonar `// NOSONAR` with a reason) instead of changing behaviour.",
-          "- After each change, run the relevant checks (`npm run coverage` / `npm run build` in "
-          "`Backend/tbsoar-backend`, `npm run build:webpack` in `Frontend/tb-soar-ui`) and report the result.",
+          "- After each change, run the relevant checks (`npm run build` in the affected "
+          "`Backend/<service>`; `npm run build:webpack` in the affected `Frontend/<service>`) "
+          "and report the result.",
           "", "---", ""]
 
     # ---- overview -------------------------------------------------------
@@ -327,7 +340,8 @@ def build_prompt(ws: Path, meta: dict, generated: str | None = None) -> str:
     if z_high:
         any_p1 = True
         L += ["### ZAP — High-risk API findings", "",
-              "Fix these in the Express backend (`Backend/tbsoar-backend/src`). For injection findings use "
+              "Fix these in the Express backend (`Backend/dist-api-gateway/src` — ZAP targets the API gateway "
+              "on port 9007). For injection findings use "
               "parameterised queries and server-side input validation.", ""]
         for a in sorted(z_high, key=lambda a: (-a["count"], a["name"]))[:ZAP_CAP]:
             cwe = f" (CWE-{a['cwe']})" if a["cwe"] else ""
@@ -358,8 +372,9 @@ def build_prompt(ws: Path, meta: dict, generated: str | None = None) -> str:
         any_p2 = True
         L += ["### Frontend source map is publicly accessible", "",
               "The original frontend source can be downloaded. Disable source maps for production builds "
-              "(`devtool: false` or a hidden source map in the webpack config of `Frontend/tb-soar-ui`) "
-              "or block `*.map` in the nginx configuration.", ""]
+              "(`devtool: false` or a hidden source map in each `Frontend/<service>/webpack.config.js`) "
+              "or block `*.map` in the nginx configuration. The specific bundle is recorded in "
+              "`zap-reports/frontend-assets.json`.", ""]
 
     if z_med:
         any_p2 = True
@@ -413,7 +428,7 @@ def build_prompt(ws: Path, meta: dict, generated: str | None = None) -> str:
         L.append(f"- SonarQube {p['key']}: {smells} Major code smells, {left.get('MINOR', 0)} Minor, "
                  f"{left.get('INFO', 0)} Info in the export")
     L += ["- See the attached PDF report for the full breakdown.", "", "---", "",
-          f"_Generated automatically by the tb-SOAR CI pipeline, build #{meta['build_number']}. "
+          f"_Generated automatically by the tb-CyberSIO CI pipeline, build #{meta['build_number']}. "
           "Scan results change over time; re-run the pipeline after fixing to confirm._", ""]
     return "\n".join(L)
 
