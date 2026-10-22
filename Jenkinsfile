@@ -249,11 +249,6 @@ pipeline {
         //   => tb-cybersio
         COMPOSE_PROJECT_NAME = "tb-cybersio"
 
-        // 7.75 GB RAM / 8 vCPU on agent-127. Two concurrent compose builds is
-        // the safe ceiling: each builder peaks around 1.5-2 GB during webpack.
-        // (The Docker Build stage currently unsets this on purpose; see there.)
-        COMPOSE_PARALLEL_LIMIT = "2"
-
         // ------------------------------------------------------------------
         // Security scanning: tools
         // ------------------------------------------------------------------
@@ -794,8 +789,7 @@ pipeline {
 
         // ==============================================================
         // 7a. Trivy Container Scan  (images from Docker Build, pre-deploy)
-        //     Runs for ALL build types (like tb-SOAR). Nine images, so the
-        //     stage timeout is generous.
+        //     Filtered by BUILD_TYPE to save 1-3 minutes on Frontend-only runs.
         // ==============================================================
         stage('VAPT- Trivy Container Scan') {
             when { expression { params.RUN_SECURITY_SCANS != false } }
@@ -811,7 +805,18 @@ pipeline {
                     chmod 777 trivy-reports
                     log "Trivy image: ${TRIVY_IMAGE}"
 
-                    IMAGES=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --images | sort -u)
+                    case "${BUILD_TYPE:-Default}" in
+                        Frontend)
+                            IMAGES="root-config root-container shared-lib tb-cybersio-ui tb-thirdparty-ui tb-rbac"
+                            ;;
+                        Backend)
+                            IMAGES="dist-api-gateway tb-rbac-backend ai-soc"
+                            ;;
+                        *)
+                            IMAGES=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --images | sort -u)
+                            ;;
+                    esac
+                    
                     [ -n "${IMAGES}" ] || die "No images found in ${DOCKER_COMPOSE_FILE}"
 
                     log "Images to scan:"
@@ -899,9 +904,7 @@ pipeline {
         // ==============================================================
         // 8. SonarQube Static Analysis (SAST)
         //     Runs against source code only, no running app needed.
-        //     One Sonar project per component (9). A failing project does
-        //     not stop the others: it marks the stage UNSTABLE.
-        //     Non-gating unless GATE_SONAR is set (see Report Export).
+        //     One Sonar project per component. Parallelized (MAX_PARALLEL=3).
         // ==============================================================
         stage('SonarQube Analysis') {
             when { expression { params.RUN_SECURITY_SCANS != false } }
@@ -909,8 +912,19 @@ pipeline {
             steps {
                 script {
                     // Single source of truth: the two component lists at the top.
-                    def componentDirs = (FRONTEND_SERVICES.collect { "Frontend/${it}" } +
-                                         BACKEND_SERVICES.collect  { "Backend/${it}" }).join(' ')
+                    def componentDirs
+                    switch (env.BUILD_TYPE ?: "Default") {
+                        case "Frontend":
+                            componentDirs = FRONTEND_SERVICES.collect { "Frontend/${it}" }.join(' ')
+                            break
+                        case "Backend":
+                            componentDirs = BACKEND_SERVICES.collect { "Backend/${it}" }.join(' ')
+                            break
+                        default:
+                            componentDirs = (FRONTEND_SERVICES.collect { "Frontend/${it}" } +
+                                             BACKEND_SERVICES.collect  { "Backend/${it}" }).join(' ')
+                    }
+                    
                     withEnv(["COMPONENT_DIRS=${componentDirs}"]) {
                         withSonarQubeEnv('SonarQube') {
                             ciSh('''
@@ -1036,11 +1050,15 @@ pipeline {
                                     fi
                                     ok "${key} analysis complete"
                                 }
+                                export -f run_scan
 
                                 # One project per component. Sources: src/ when it exists, else the
                                 # component root. No lcov report: no component produces coverage yet.
                                 TOOL_ERR=0
+                                MAX_PARALLEL=3
+                                job_count=0
                                 : > sonar-meta/projects.txt
+
                                 for DIR in ${COMPONENT_DIRS}; do
                                     NAME=$(basename "${DIR}")
                                     KEY="${SONAR_KEY_PREFIX}${NAME}"
@@ -1054,11 +1072,29 @@ pipeline {
                                     SOURCES="."
                                     if [ -d "${DIR}/src" ]; then SOURCES="src"; fi
 
-                                    if ! run_scan "${KEY}" "tb-CyberSIO ${NAME}" "${DIR}" \
+                                    # Run in background
+                                    run_scan "${KEY}" "tb-CyberSIO ${NAME}" "${DIR}" \
                                             -Dsonar.sources="${SOURCES}" \
-                                            -Dsonar.exclusions='node_modules/**,dist/**,build/**,coverage/**,**/*.test.*,**/*.spec.*,**/*.stories.*'; then
+                                            -Dsonar.exclusions='node_modules/**,dist/**,build/**,coverage/**,**/*.test.*,**/*.spec.*,**/*.stories.*' \
+                                            > "sonar-meta/${KEY}.log" 2>&1 &
+                                    
+                                    job_count=$((job_count + 1))
+
+                                    # Throttle to MAX_PARALLEL
+                                    if [ "${job_count}" -ge "${MAX_PARALLEL}" ]; then
+                                        if ! wait -n; then
+                                            TOOL_ERR=1
+                                        fi
+                                        job_count=$((job_count - 1))
+                                    fi
+                                done
+
+                                # Drain remaining jobs
+                                while [ "${job_count}" -gt 0 ]; do
+                                    if ! wait -n; then
                                         TOOL_ERR=1
                                     fi
+                                    job_count=$((job_count - 1))
                                 done
 
                                 # Project key -> repo directory. The report builder reads this to
@@ -1143,7 +1179,7 @@ pipeline {
                             fi
 
                             log "Waiting for task ${CE_TASK_ID}..."
-                            TIMEOUT=180
+                            TIMEOUT=90
                             INTERVAL=3
                             ELAPSED=0
                             DONE="false"
@@ -1690,8 +1726,11 @@ pipeline {
                             echo "== disk =="; df -h "${WORKSPACE}"
                             echo "== memory =="; free -m
                         } > diagnostics/host.txt 2>&1 || true
-                        docker compose -f "${STABLE_COMPOSE_FILE}" \
-                            logs --no-color --timestamps --tail=2000 > diagnostics/compose.log 2>&1 || true
+                        
+                        # Timeout prevents hanging if a container is in a restart loop
+                        timeout 20s docker compose -f "${STABLE_COMPOSE_FILE}" \
+                            logs --no-color --timestamps --tail=2000 > diagnostics/compose.log 2>&1 || \
+                            echo "⚠️ Timeout or error collecting compose logs" >> diagnostics/compose.log
 
                         # Remove this product's scanner containers if a stage was aborted mid-run
                         STALE=$(docker ps -aq --filter "name=^${CI_PREFIX}-" || true)
@@ -1842,12 +1881,22 @@ pipeline {
                         # Running and tagged images are never touched.
                         # NEVER run `docker system prune -a --volumes`.
                         docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
-                        docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
+                        
+                        # We removed `docker builder prune` from here.
+                        # Pruning on every build destroys the cache and makes the next build slow.
+                        # Run a separate weekly cron job for `docker builder prune`.
+                        
                         docker system df || true
                     ''')
                 } catch (err) {
                     echo "⚠️ Docker housekeeping failed: ${err.message}"
                 }
+            }
+            
+            script {
+                # Deleting a large .git history (unshallowed by Gitleaks) via 
+                # the Jenkins cleanWs plugin is extremely slow. Do it natively.
+                sh 'rm -rf .git || true'
             }
             cleanWs(deleteDirs: true, notFailBuild: true)
         }
