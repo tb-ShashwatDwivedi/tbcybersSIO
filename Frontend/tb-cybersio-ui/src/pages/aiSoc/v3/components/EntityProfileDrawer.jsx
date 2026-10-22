@@ -104,6 +104,12 @@ export function EntityProfileDrawer({
           <div>
             <h2 className="text-lg font-bold theme-text-primary break-all">{entityValue}</h2>
             <p className="text-xs theme-text-secondary mt-1 capitalize">{entityType} · entity risk</p>
+            {entity?.ip && (
+              <p className="text-xs theme-text-secondary mt-1">
+                IP address:{" "}
+                <span className="font-mono theme-text-primary">{entity.ip}</span>
+              </p>
+            )}
           </div>
 
           {loading && (

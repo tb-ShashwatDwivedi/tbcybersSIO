@@ -65,9 +65,9 @@ const config = {
 
   // CORS Configuration
   cors: {
-    origins: process.env.ALLOWED_ORIGINS ? 
-      process.env.ALLOWED_ORIGINS.split(',') : 
-      ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002']
+    origins: process.env.ALLOWED_ORIGINS
+      ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+      : ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002']
   },
 
   // Service Discovery - Microservices Configuration
