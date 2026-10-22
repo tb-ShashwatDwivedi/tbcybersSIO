@@ -299,14 +299,14 @@ pipeline {
         //
         // Base URL of the API gateway (dist-api-gateway) and its health path.
         //   e.g. API_BASE_URL = "https://localhost:9000"
-        API_BASE_URL    = ""
+        API_BASE_URL    = "https://localhost:9007"
         API_HEALTH_PATH = "/health"
         // Where ZAP gets the OpenAPI document from:
         //   "container:<service>:<path>"  copied out of a running container
         //   "url:<spec URL>"              downloaded over HTTP(S)
         //   e.g. "container:dist-api-gateway:/app/dist/openapi.yaml"
         // The spec's `servers` block is rewritten to API_BASE_URL before the scan.
-        OPENAPI_SPEC    = ""
+        OPENAPI_SPEC    = "url:https://localhost:9007/api/docs/json"
         // Entry bundle of each micro-frontend, space-separated name=URL, e.g.
         //   "tb-cybersio-ui=https://localhost:9001/tb-cybersio-ui.js tb-rbac=https://localhost:9004/tb-rbac.js"
         FRONTEND_URLS   = "root-config=https://localhost:9000/tb-root-config.js root-container=https://localhost:9001/tb-root-container-cybersio.js shared-lib=https://localhost:9002/tb-shared.js tb-rbac=https://localhost:9003/tb-rbac.js tb-cybersio-ui=https://localhost:9004/tb-cybersio-ui.js tb-thirdparty-ui=https://localhost:9005/tb-thirdParty-ui.js"
