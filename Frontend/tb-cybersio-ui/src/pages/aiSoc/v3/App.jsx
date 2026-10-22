@@ -32,11 +32,13 @@ import {
   recentStripFromWindow,
   recentAlertWindowMinutes,
   recentAlertDisplayLimit,
+  filterAlertsByRecentMinutes,
   buildPanelData,
   buildAiSummary,
   heroStats,
   drawerDescription,
 } from './adapter';
+import { formatIstDateTime } from '../ruleBased/formatIst';
 
 function formatTime(date) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
@@ -104,7 +106,10 @@ export default function App() {
       setPeerGroups(null);
       setRecentAlerts(
         recentStripFromWindow(
-          (bundle.recentStripAlerts || []).map(mapAlert),
+          filterAlertsByRecentMinutes(
+            (bundle.recentStripAlerts || []).map(mapAlert),
+            recentAlertWindowMinutes,
+          ),
           recentAlertDisplayLimit,
         ),
       );
@@ -120,6 +125,8 @@ export default function App() {
       if (!silent && epoch === loadEpochRef.current) setLoading(false);
     }
   }, [refreshKpis]);
+
+console.log('recentAlerts in v3', recentAlerts);
 
   const loadIncidentStatusMix = useCallback(async (opts) => {
     const preset = rangeRef.current;
@@ -198,6 +205,8 @@ export default function App() {
     },
     [commitWindow, load, loadIncidentStatusMix, loadRuleBasedCount],
   );
+
+  console.log('recentAlerts', recentAlerts);
 
   useEffect(() => {
     fetchConfig()
@@ -548,9 +557,15 @@ export default function App() {
               onUserClick={openReviewForUser}
               onHostClick={openReviewForHost}
               onIPClick={openReviewForIP}
-              onTimeSliceClick={(label, filter) =>
-                openTimeSlice(label, filter ? undefined : 'Alerts for selected time window', filter)
-              }
+              onTimeSliceClick={(label, filter) => {
+                const subtitle =
+                  filter?.date_from && filter?.date_to
+                    ? `${formatIstDateTime(filter.date_from)} – ${formatIstDateTime(filter.date_to)}`
+                    : filter
+                      ? undefined
+                      : 'Alerts for selected time window';
+                openTimeSlice(label, subtitle, filter);
+              }}
               onSeverityClick={(severity) => {
                 const label = severity.charAt(0).toUpperCase() + severity.slice(1);
                 openTimeSlice(`${label} Alerts`, `${label} severity in window`, { severity });

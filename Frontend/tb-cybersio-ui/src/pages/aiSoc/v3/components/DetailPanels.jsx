@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { api } from "../api";
 import { Donut, SeverityBars, AlertTrendChart } from "../../v2/components/Charts";
+import { alertTrendBucketWindow } from "../../v2/adapter";
+import { formatIstDateTime } from "../../ruleBased/formatIst";
 import { severityConfig, SeverityBadge } from "../../v2/components/ui";
 const cardClass =
   "min-w-0 rounded-xl border theme-border-primary theme-bg-primary p-5 hover:theme-border-secondary transition-colors";
 const cardTitle =
   "text-sm font-semibold theme-text-primary flex flex-wrap items-center gap-2 mb-4 min-w-0";
-const barClass = "w-1 h-4 rounded-full";
+const cardTitleLead = "flex items-center gap-2 min-w-0";
+const barClass = "w-1 h-4 rounded-full shrink-0";
 const listScroll = "max-h-80 overflow-y-auto scrollbar-thin";
 const PAGE_SIZE = 50;
 
@@ -58,7 +61,7 @@ function mapCompactRow(a) {
     entity: a.entity_value || a.title || "—",
     detail: a.title || a.summary?.slice(0, 80) || a.detector_name,
     severity: normalizePanelSeverity(a.severity, "medium"),
-    time: formatPanelTime(a.time),
+    time: formatIstDateTime(a.time),
   };
 }
 
@@ -343,6 +346,7 @@ export function DetailPanels({
     severityDistribution,
     alertTrendData,
     alertTrendLabels,
+    alertTrendBuckets,
     unusualUserActivityTotal,
     highRiskRareEventTotal,
     bruteForceCount,
@@ -482,21 +486,26 @@ export function DetailPanels({
               <span className={`${barClass} bg-sky-500`} />
               Security Alert Trend
             </h3>
-            <span className="text-xs theme-text-secondary">
+            {/* <span className="text-xs theme-text-secondary">
               {rangeLabel} window · {isMultiDay ? "daily (IST)" : "hourly (IST)"}
-            </span>
+            </span> */}
           </div>
-          <div
-            onClick={() => onTimeSliceClick("Alert Trend")}
-            className="cursor-pointer"
-          >
-            <AlertTrendChart
-              data={alertTrendData}
-              labels={trendLabels}
-              height={200}
-              bucketLabel={isMultiDay ? "day" : "hour"}
-            />
-          </div>
+          <AlertTrendChart
+            data={alertTrendData}
+            labels={trendLabels}
+            height={200}
+            bucketLabel={isMultiDay ? "day" : "hour"}
+            onBucketClick={(_, index) => {
+              const bucketWin = alertTrendBucketWindow(
+                alertTrendBuckets,
+                index,
+                range?.date_to,
+              );
+              if (!bucketWin) return;
+              const label = trendLabels[index] || `bucket ${index + 1}`;
+              onTimeSliceClick(`Alert Trend · ${label}`, bucketWin);
+            }}
+          />
         </div>
         <div className={cardClass}>
           <h3 className={cardTitle}>
@@ -637,7 +646,7 @@ export function DetailPanels({
           tabIndex={0}
         >
           <h3 className={`${cardTitle} flex items-center justify-between gap-2`}>
-            <span className="flex items-center min-w-0">
+            <span className={cardTitleLead}>
               <span className={`${barClass} bg-violet-500`} />
               Unusual User Activities
             </span>
@@ -685,9 +694,9 @@ export function DetailPanels({
         </div>
         <div className={cardClass}>
           <h3 className={`${cardTitle} flex items-center justify-between gap-2`}>
-            <span className="flex items-center min-w-0">
-            <span className={`${barClass} bg-rose-500`} />
-            High-Risk Rare Events
+            <span className={cardTitleLead}>
+              <span className={`${barClass} bg-rose-500`} />
+              High-Risk Rare Events
             </span>
             {highRiskRareEventTotal != null && (
               <span className="text-xs font-normal theme-text-secondary tabular-nums shrink-0">
@@ -731,9 +740,9 @@ export function DetailPanels({
       <div className="ai-soc-v2-split-grid">
         <div className={cardClass}>
           <h3 className={`${cardTitle} flex items-center justify-between gap-2`}>
-            <span className="flex items-center min-w-0">
-            <span className={`${barClass} bg-red-500`} />
-            Brute-Force Attacks
+            <span className={cardTitleLead}>
+              <span className={`${barClass} bg-red-500`} />
+              Brute-Force Attacks
             </span>
             {bruteForceCount > 0 && (
               <span className="text-xs font-normal theme-text-secondary tabular-nums shrink-0">
@@ -760,16 +769,16 @@ export function DetailPanels({
                       {s.entity}
                     </span>
                   </div>
-                <span className="text-[11px] theme-text-secondary tabular-nums shrink-0">{s.time}</span>
+                <span className="text-[10px] theme-text-secondary tabular-nums shrink-0 whitespace-nowrap">{s.time}</span>
                 </button>
             )}
           />
         </div>
         <div className={cardClass}>
           <h3 className={`${cardTitle} flex items-center justify-between gap-2`}>
-            <span className="flex items-center min-w-0">
-            <span className={`${barClass} bg-orange-500`} />
-            Privilege Escalation
+            <span className={cardTitleLead}>
+              <span className={`${barClass} bg-orange-500`} />
+              Privilege Escalation
             </span>
             {privilegeEscalationCount > 0 && (
               <span className="text-xs font-normal theme-text-secondary tabular-nums shrink-0">
@@ -796,7 +805,7 @@ export function DetailPanels({
                       {s.detail}
                     </span>
                   </div>
-                <span className="text-[11px] theme-text-secondary tabular-nums shrink-0">{s.time}</span>
+                <span className="text-[10px] theme-text-secondary tabular-nums shrink-0 whitespace-nowrap">{s.time}</span>
                 </button>
             )}
           />

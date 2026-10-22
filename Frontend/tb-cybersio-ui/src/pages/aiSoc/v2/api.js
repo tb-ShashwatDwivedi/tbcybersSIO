@@ -100,8 +100,12 @@ export function windowPreset(range) {
 }
 
 function alertQueryParams(range, page, limit, opts = {}) {
+  const win =
+    opts.date_from && opts.date_to
+      ? { date_from: opts.date_from, date_to: opts.date_to }
+      : exactWindow(range);
   const params = {
-    ...exactWindow(range),
+    ...win,
     limit: String(limit),
     page: String(page),
   };
