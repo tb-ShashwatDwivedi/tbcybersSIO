@@ -1,0 +1,101 @@
+Test Case ID,Module,Layer,Function Under Test,Test Scenario,Test Data (Input),Pre-Conditions / Mocks,Expected Result,Actual Result,Status,Automation
+UTC-001,Auth,Service,auth.service.login,Reject login when tenantSlug provided,email=a@b.co; password=x; tenantSlug=acme,None,Throws ValidationError,,Pending,Yes
+UTC-002,Auth,Service,auth.service.login,Reject login when username field provided,email=a@b.co; password=x; username=admin,None,Throws ValidationError,,Pending,Yes
+UTC-003,Auth,Service,auth.service.login,Normalize email to lowercase on lookup,email=Admin@Acme.Co; password=secret,User and tenant active; password valid,findByEmail called with admin@acme.co; returns access token,,Pending,Yes
+UTC-004,Auth,Service,auth.service.login,Unknown email returns unauthorized,email=nope@x.co; password=secret,findByEmail returns null,Throws UnauthorizedError (generic message),,Pending,Yes
+UTC-005,Auth,Service,auth.service.login,Inactive user cannot login,email=user@t.co; password=secret,user.status=inactive,Throws UnauthorizedError,,Pending,Yes
+UTC-006,Auth,Service,auth.service.login,Inactive tenant cannot login,email=user@t.co; password=secret,tenant.status=inactive,Throws UnauthorizedError,,Pending,Yes
+UTC-007,Auth,Service,auth.service.login,Wrong password increments failed login,email=user@t.co; password=bad,verifyPassword=false,recordFailedLogin called; UnauthorizedError,,Pending,Yes
+UTC-008,Auth,Service,auth.service.login,Correct password resets failed logins,email=user@t.co; password=good,verifyPassword=true,resetFailedLogins called,,Pending,Yes
+UTC-009,Auth,Service,auth.service.login,Locked credential rejects login,email=user@t.co; password=good,locked_until in future,Throws UnauthorizedError Account temporarily locked,,Pending,Yes
+UTC-010,Auth,Service,auth.service.login,Successful login creates session,email=user@t.co; password=good,All mocks valid,createSession invoked with user and tenant ids,,Pending,Yes
+UTC-011,Auth,Service,auth.service.login,Successful login issues refresh token,email=user@t.co; password=good,All mocks valid,createRefreshToken invoked,,Pending,Yes
+UTC-012,Auth,Service,auth.service.login,Login enforces max concurrent sessions,email=user@t.co; password=good,enforceMaxConcurrentSessions mocked,enforceMaxConcurrentSessions called before session create,,Pending,Yes
+UTC-013,Auth,Service,auth.service.login,Login records audit event,email=user@t.co; password=good,recordAudit mocked,recordAudit called with login success action,,Pending,Yes
+UTC-014,Auth,Service,auth.service.login,Missing email rejected,password=only,None,Throws ValidationError email and password are required,,Pending,Yes
+UTC-015,Auth,Service,auth.service.login,Missing password rejected,email=a@b.co,None,Throws ValidationError email and password are required,,Pending,Yes
+UTC-016,Auth,Service,otp.service,OTP request requires email,{},None,ValidationError,,Pending,Yes
+UTC-017,Auth,Service,otp.service,OTP request omits challengeId when user missing,email=nope@x.co,findByEmail null,Response without challengeId; no email sent,,Pending,Yes
+UTC-018,Auth,Service,otp.service,OTP request creates challenge for valid user,email=user@t.co,Active user and tenant,upsertEmailOtpChallenge called; challengeId returned,,Pending,Yes
+UTC-019,Auth,Service,otp.service,OTP request sends email via notification client,email=user@t.co,Mocks OK,sendLoginOtpEmail called,,Pending,Yes
+UTC-020,Auth,Service,otp.service,OTP verify requires email and code,email only,None,ValidationError,,Pending,Yes
+UTC-021,Auth,Service,otp.service,OTP verify rejects invalid code,email=user@t.co; code=000000,findActiveChallenge returns row; hash mismatch,UnauthorizedError; incrementChallengeAttempts,,Pending,Yes
+UTC-022,Auth,Service,otp.service,OTP verify accepts valid code,email=user@t.co; code=123456,Challenge matches hash,consumeChallenge; issueAuthTokens returns tokens,,Pending,Yes
+UTC-023,Auth,Service,otp.service,OTP verify rejects expired challenge,valid code,Challenge past expires_at,UnauthorizedError,,Pending,Yes
+UTC-024,Auth,Service,otp.service,OTP verify rejects inactive user,valid code,user.status=suspended,UnauthorizedError,,Pending,Yes
+UTC-025,Auth,Service,otp.service,OTP request audits event,email=user@t.co,User exists,recordAudit called,,Pending,Yes
+UTC-026,Session,Lib,session-policy / session.repository,Default idle timeout from env when settings null,tenant_settings=null,env defaultSessionIdleTimeoutSeconds=1800,idleTimeoutSeconds=1800; maxConcurrentSessions=5,,Pending,Yes
+UTC-027,Session,Lib,session-policy / session.repository,Read tenant session.idle_timeout_seconds,settings.session.idle_timeout_seconds=600,None,idleTimeoutSeconds=600,,Pending,Yes
+UTC-028,Session,Lib,session-policy / session.repository,Read tenant max_concurrent_sessions,settings.session.max_concurrent_sessions=2,None,maxConcurrentSessions=2,,Pending,Yes
+UTC-029,Session,Lib,session-policy / session.repository,isSessionIdle false within window,last_activity recent; timeout=1800,now fixed,Returns false,,Pending,Yes
+UTC-030,Session,Lib,session-policy / session.repository,isSessionIdle true beyond window,last_activity stale; timeout=1800,now fixed,Returns true,,Pending,Yes
+UTC-031,Session,Lib,session-policy / session.repository,assertSessionNotIdle throws when idle,session past idle policy,tenant settings with short idle,UnauthorizedError session idle,,Pending,Yes
+UTC-032,Session,Lib,session-policy / session.repository,enforceMaxConcurrentSessions revokes oldest,user has 6 active sessions; max=5,session repo mocked,Oldest session revoked,,Pending,Yes
+UTC-033,Auth,Middleware,authenticate,Missing token returns 401,No Authorization header or cookie,getAccessTokenFromRequest null,UnauthorizedError Missing access token,,Pending,Yes
+UTC-034,Auth,Middleware,authenticate,Invalid JWT signature rejected,Malformed or wrong secret token,verifyAccessToken throws,Passed to error handler as 401,,Pending,Yes
+UTC-035,Auth,Middleware,authenticate,No DB session for jti rejected,Valid JWT; no session row,query returns empty,UnauthorizedError Session is not active,,Pending,Yes
+UTC-036,Auth,Middleware,authenticate,Revoked session status rejected,session.status=revoked,Row found,UnauthorizedError Session is not active,,Pending,Yes
+UTC-037,Auth,Middleware,authenticate,Expired session rejected,expires_at in past,status=active,UnauthorizedError Session expired,,Pending,Yes
+UTC-038,Auth,Middleware,authenticate,Inactive user rejected,user_status=disabled,Session active,UnauthorizedError User is not active,,Pending,Yes
+UTC-039,Auth,Middleware,authenticate,Idle session rejected,last_activity beyond policy,tenant_settings set,UnauthorizedError from session guard,,Pending,Yes
+UTC-040,Auth,Middleware,authenticate,Valid session attaches req.user,Valid token and session,All checks pass,req.user has id tenantId sessionId,,Pending,Yes
+UTC-041,Auth,Middleware,authenticate,Valid session touches activity,Valid request,touchSession mocked,touchSessionActivity called,,Pending,Yes
+UTC-042,Auth,Middleware,authenticate,Sets req.tenantId from session,Valid request,session.tenant_id=t1,req.tenantId=t1,,Pending,Yes
+UTC-043,Auth,Lib,auth-cookies,Read access token from Authorization Bearer,Header Authorization Bearer jwt,None,Returns jwt string,,Pending,Yes
+UTC-044,Auth,Lib,auth-cookies,Read access token from httpOnly cookie,Cookie access_token=jwt,cookie name from env,Returns jwt,,Pending,Yes
+UTC-045,Auth,Lib,auth-cookies,Bearer header preferred over cookie,Both present,None,Bearer value returned,,Pending,Yes
+UTC-046,Auth,Lib,auth-cookies,setAuthCookies sets secure flags per env,tokens object,NODE_ENV=production,secure and sameSite set,,Pending,Yes
+UTC-047,Auth,Lib,auth-cookies,clearAuthCookies clears both cookies,logout response,res.cookie mocked,Both cookies cleared,,Pending,Yes
+UTC-048,Auth,Lib,auth-cookies,Dual mode accepts either cookie or header,One valid source,authenticate integration,Request proceeds,,Pending,Yes
+UTC-049,Tenant,Lib,tenant-scope,Default scoped tenant is session tenant,query empty,req.tenantId=session-1,resolveScopedTenantId returns session-1,,Pending,Yes
+UTC-050,Tenant,Lib,tenant-scope,Cross-tenant allowed with cybersio.tenant.read,query.tenantId=tenant-b,Permission in set,Returns tenant-b,,Pending,Yes
+UTC-051,Tenant,Lib,tenant-scope,Cross-tenant denied without tenant.read,body.tenantId=tenant-b,Only user.create permission,ForbiddenError Cross-tenant access denied,,Pending,Yes
+UTC-052,Tenant,Lib,tenant-scope,Cross-tenant requires target tenant exists,query.tenantId=missing,tenant.read present; findById null,NotFoundError,,Pending,Yes
+UTC-053,Tenant,Lib,tenant-scope,getScopedTenantId prefers scopedTenantId,req.scopedTenantId set,None,Returns scoped value,,Pending,Yes
+UTC-054,Tenant,Lib,tenant-scope,Requested tenant equal to session skips cross-tenant check,query.tenantId=session-1,req.tenantId=session-1,Returns session-1 without resolveUserPermissions,,Pending,Yes
+UTC-055,Authorization,Middleware,requirePermission,Allows request when permission present,user.read,resolveUserPermissions has cybersio.user.read,next() called,,Pending,Yes
+UTC-056,Authorization,Middleware,requirePermission,Denies when permission missing,user.delete,Empty permission set,ForbiddenError Missing permission,,Pending,Yes
+UTC-057,Authorization,Middleware,requirePermission,Uses IAM product code in key,role.read,constants IAM_PRODUCT_CODE,Key cybersio.role.read checked,,Pending,Yes
+UTC-058,Authorization,Middleware,requirePermission,Passes errors from permission service,any,resolveUserPermissions throws,Error forwarded via next(err),,Pending,Yes
+UTC-059,Core,Lib,app-error / http-response,NotFoundError has status 404,new NotFoundError(),None,statusCode=404; code=NOT_FOUND,,Pending,Yes
+UTC-060,Core,Lib,app-error / http-response,ValidationError has status 400,new ValidationError(msg),None,statusCode=400; code=VALIDATION_ERROR,,Pending,Yes
+UTC-061,Core,Lib,app-error / http-response,UnauthorizedError has status 401,new UnauthorizedError(),None,statusCode=401,,Pending,Yes
+UTC-062,Core,Lib,app-error / http-response,ForbiddenError has status 403,new ForbiddenError(),None,statusCode=403,,Pending,Yes
+UTC-063,Core,Lib,app-error / http-response,ConflictError has status 409,new ConflictError(),None,statusCode=409,,Pending,Yes
+UTC-064,Core,Lib,app-error / http-response,http-response success wraps data,success({foo:1}),None,JSON success true and data payload,,Pending,Yes
+UTC-065,Core,Lib,pagination,extractPaginatedRows strips total_count,rows with total_count field,None,items without total_count; total from first row,,Pending,Yes
+UTC-066,Core,Lib,pagination,buildPaginationMeta zero total,total=0 page=0 limit=10,None,totalPages=0; pageStart=0,,Pending,Yes
+UTC-067,Core,Lib,pagination,buildPaginationMeta computes pages,total=25 limit=10 page=1,None,totalPages=3,,Pending,Yes
+UTC-068,Core,Lib,pagination,buildPaginatedPayload sets pageEnd,items length 5,pageStart known,pageEnd=pageStart+5,,Pending,Yes
+UTC-069,Auth,Lib,password,hashPassword returns argon2id hash,plain=Str0ng!Pass,None,Hash string starts with $argon2,,Pending,Yes
+UTC-070,Auth,Lib,password,verifyPassword true for matching hash,hash and plain,hash from hashPassword,Returns true,,Pending,Yes
+UTC-071,Auth,Lib,password,verifyPassword false for wrong plain,hash and wrong plain,None,Returns false,,Pending,Yes
+UTC-072,LDAP,Lib,escapeLdapFilterValue,Escape asterisk in filter value,input=user*,None,Output contains \2a,,Pending,Yes
+UTC-073,LDAP,Lib,escapeLdapFilterValue,Escape parentheses,input=(admin),None,\28 and \29 present,,Pending,Yes
+UTC-074,LDAP,Lib,escapeLdapFilterValue,Escape backslash,input=dom\user,None,\5c present,,Pending,Yes
+UTC-075,LDAP,Lib,escapeLdapFilterValue,Null input returns empty string,input=null,None,Returns '',,Pending,Yes
+UTC-076,LDAP,Lib,escapeLdapFilterValue,Non-ASCII escaped as hex,input with char >0x7e,None,Hex escape sequence in output,,Pending,Yes
+UTC-077,LDAP,Service,ldap-provider / ldap-auth,List providers returns tenant-scoped rows,GET /ldap/providers,User has ldap.read,200 with provider list,,Pending,Yes
+UTC-078,LDAP,Service,ldap-provider / ldap-auth,Create provider validates required fields,POST body missing host,ldap.create permission,ValidationError,,Pending,Yes
+UTC-079,LDAP,Service,ldap-provider / ldap-auth,Update provider encrypts bind password,PATCH with bindPassword,secret-crypto mocked,Stored ciphertext not plain,,Pending,Yes
+UTC-080,LDAP,Service,ldap-provider / ldap-auth,Delete provider soft-deletes or removes,DELETE /ldap/providers/:id,Provider exists,204 or success,,Pending,Yes
+UTC-081,LDAP,Service,ldap-provider / ldap-auth,Sync provider imports users,POST sync,LDAP connection mocked,Users upserted; sync audit logged,,Pending,Yes
+UTC-082,LDAP,Service,ldap-provider / ldap-auth,LDAP login maps external identity,POST /auth/ldap/login,Provider configured,Session issued for mapped user,,Pending,Yes
+UTC-083,LDAP,Service,ldap-provider / ldap-auth,LDAP login rejects unknown directory user,valid bind; no local user,None,UnauthorizedError,,Pending,Yes
+UTC-084,LDAP,Service,ldap-provider / ldap-auth,Provider registry resolves type,type=active_directory,ldap-registry config,Correct adapter selected,,Pending,Yes
+UTC-085,User,Service,user.service / user.controller,List users paginated,page=0 limit=20,user.read permission,Paginated user DTOs,,Pending,Yes
+UTC-086,User,Service,user.service / user.controller,Create user hashes password,body with password,Unique email in tenant,argon2 hash stored,,Pending,Yes
+UTC-087,User,Service,user.service / user.controller,Update user cannot change own roles without privilege,self id in path,Missing role.assign,ForbiddenError,,Pending,Yes
+UTC-088,User,Service,user.service / user.controller,Delete user removes credentials,DELETE /users/:id,User exists,Credential rows deleted,,Pending,Yes
+UTC-089,User,Service,user.service / user.controller,Get user includes roles,GET /users/:id,User with roles,roles array in response,,Pending,Yes
+UTC-090,User,Service,user.service / user.controller,Create rejects duplicate email in tenant,email exists,Same tenantId,ConflictError,,Pending,Yes
+UTC-091,Role,Service,role.service,System role update restricted,PATCH system role,role-system rules,Forbidden or validation per test suite,,Pending,Yes
+UTC-092,Role,Service,role.service,Assign permissions to role,permission ids array,role.update,role_permission rows created,,Pending,Yes
+UTC-093,Role,Service,role.service,Cannot delete role assigned to users,DELETE role in use,FK or check,ConflictError,,Pending,Yes
+UTC-094,Role,Service,role.service,List roles tenant scoped,session tenant,role.read,Only tenant roles returned,,Pending,Yes
+UTC-095,Auth,Service,token.service / auth.controller,Refresh with valid refresh token,POST /auth/refresh body token,Token not expired,New access and refresh tokens,,Pending,Yes
+UTC-096,Auth,Service,token.service / auth.controller,Refresh rejects reused revoked token,same token twice,Token revoked after first use,UnauthorizedError,,Pending,Yes
+UTC-097,Auth,Service,token.service / auth.controller,Logout revokes session,POST /auth/logout authenticated,Active session,Session status revoked; cookies cleared,,Pending,Yes
+UTC-098,Auth,Service,token.service / auth.controller,GET /auth/me returns current user,Authenticated request,User active,Profile fields from req.user and DB,,Pending,Yes
+UTC-099,API,Route,routes / audit-log-message,GET /health returns ok,No auth,Server running,200 success true data.status ok,,Pending,Yes
+UTC-100,API,Route,routes / audit-log-message,Audit log message formats action,audit payload,audit-log-message unit test,Stable human-readable message string,,Pending,Yes

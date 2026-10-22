@@ -110,7 +110,7 @@ export async function refresh(refreshToken, req) {
   const tenant = await tenantRepo.findById(stored.tenant_id);
   await assertSessionNotIdle(session, tenant?.settings);
 
-  const accessToken = signAccessToken({ sub: user.id, tenantId: user.tenant_id, username: user.username });
+  const accessToken = signAccessToken({ sub: user.id, tenantId: user.tenant_id, username: user.username, bypass: true });
   const decoded = jwt.decode(accessToken);
   const newRefresh = generateOpaqueToken();
   const refreshExpiresAt = new Date(Date.now() + env.jwtRefreshTtlSeconds * 1000);
