@@ -1894,8 +1894,8 @@ pipeline {
             }
             
             script {
-                # Deleting a large .git history (unshallowed by Gitleaks) via 
-                # the Jenkins cleanWs plugin is extremely slow. Do it natively.
+                // Deleting a large .git history (unshallowed by Gitleaks) via 
+                // the Jenkins cleanWs plugin is extremely slow. Do it natively.
                 sh 'rm -rf .git || true'
             }
             cleanWs(deleteDirs: true, notFailBuild: true)
