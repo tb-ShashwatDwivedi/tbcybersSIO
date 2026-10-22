@@ -1,5 +1,5 @@
 import { getData, postData, buildBackendSseUrl } from '../../../components/api/fetchApi';
-import { recentAlertWindowMinutes, recentAlertDisplayLimit } from '../v2/adapter';
+import { recentAlertDisplayLimit, recentAlertWindowMinutes } from '../v2/adapter';
 
 const V3_PREFIX = '/ai-soc/v3';
 const V2_PREFIX = '/ai-soc/v2';
@@ -129,15 +129,23 @@ function v2Pagination(pagination, items, page1Based, limit) {
   };
 }
 
+function drilldownWindow(range, opts = {}) {
+  if (opts.date_from && opts.date_to) {
+    return { date_from: opts.date_from, date_to: opts.date_to };
+  }
+  const recentM = Number(opts.recentMinutes);
+  if (Number.isFinite(recentM) && recentM > 0) {
+    return { recentMinutes: String(recentM) };
+  }
+  return exactWindow(range);
+}
+
 async function modelDrilldown(range, opts = {}) {
   const page = toV3Page(opts.page);
   const limit = opts.limit ?? 50;
   const entityValue = opts.entity || opts.entity_value;
-  const recentM = Number(opts.recentMinutes);
   const body = await getV3('/model-based-active-alert/drilldown', {
-    ...(Number.isFinite(recentM) && recentM > 0
-      ? { recentMinutes: String(recentM) }
-      : exactWindow(range)),
+    ...drilldownWindow(range, opts),
     page: String(page),
     limit: String(limit),
     ...(opts.pit_id && opts.search_after
@@ -229,7 +237,7 @@ function pickDrilldown(range, opts) {
     const limit = opts.limit ?? 50;
     const sev = v3SeverityParam(opts).severity || 'high';
     return getV3('/high-risk-rare-events/drilldown', {
-      ...exactWindow(range),
+      ...drilldownWindow(range, opts),
       page: String(page),
       limit: String(limit),
       severity: sev,
@@ -244,7 +252,7 @@ function pickDrilldown(range, opts) {
     const page = toV3Page(opts.page);
     const limit = opts.limit ?? 50;
     return getV3('/brute-force-detections/drilldown', {
-      ...exactWindow(range),
+      ...drilldownWindow(range, opts),
       page: String(page),
       limit: String(limit),
       ...v3SeverityParam(opts),
@@ -258,7 +266,7 @@ function pickDrilldown(range, opts) {
     const page = toV3Page(opts.page);
     const limit = opts.limit ?? 50;
     return getV3('/mitre-techniques/drilldown', {
-      ...exactWindow(range),
+      ...drilldownWindow(range, opts),
       page: String(page),
       limit: String(limit),
       mitreTechniques: mitreTechs.join(','),
@@ -274,7 +282,7 @@ function pickDrilldown(range, opts) {
     const page = toV3Page(opts.page);
     const limit = opts.limit ?? 50;
     return getV3('/mitre-tactics/drilldown', {
-      ...exactWindow(range),
+      ...drilldownWindow(range, opts),
       page: String(page),
       limit: String(limit),
       mitre,
@@ -291,7 +299,7 @@ function pickDrilldown(range, opts) {
     const page = toV3Page(opts.page);
     const limit = opts.limit ?? 50;
     return getV3('/privilege-escalation/drilldown', {
-      ...exactWindow(range),
+      ...drilldownWindow(range, opts),
       page: String(page),
       limit: String(limit),
       ...v3SeverityParam(opts),
@@ -331,6 +339,16 @@ function buildTrendChartFromAlerts(alerts, range) {
   return counts.map((count, i) => ({ count, t: from + i * bucketMs }));
 }
 
+/** Latest model-based active alerts in the last 15 minutes (newest first). */
+export async function fetchRecentModelAlerts(range, limit = recentAlertDisplayLimit) {
+  const { items } = await modelDrilldown(range, {
+    page: 1,
+    limit,
+    recentMinutes: recentAlertWindowMinutes,
+  });
+  return items;
+}
+
 /** Parallel v3 fetches for KPI cards + synthetic dashboard. */
 export async function fetchV3DashboardBundle(range) {
   const win = exactWindow(range);
@@ -362,7 +380,7 @@ export async function fetchV3DashboardBundle(range) {
     jsonV3('/model-based-active-alert', { ...win, severity: 'informational' }),
     jsonV3('/risky', { ...win, entity_type: 'user' }),
     jsonV3('/risky', { ...win, entity_type: 'host' }),
-    jsonV3('/risky', { ...win, entity_type: 'source_ip' }),
+    jsonV3('/risky', { ...win, entity_type: 'ip' }),
     jsonV3('/mitre-techniques', win),
     jsonV3('/mitre-tactics', win),
     jsonV3('/unusual-user-activities/count', win),
@@ -404,7 +422,7 @@ export async function fetchV3DashboardBundle(range) {
 export const api = {
   modelBasedActiveAlertCount: (range, opts = {}) =>
     jsonV3('/model-based-active-alert', {
-      ...exactWindow(range),
+      ...drilldownWindow(range, opts),
       ...(opts.severity ? { severity: opts.severity } : {}),
     }),
 

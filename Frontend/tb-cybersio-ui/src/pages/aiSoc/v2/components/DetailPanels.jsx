@@ -3,12 +3,14 @@ import { ChevronRight } from "lucide-react";
 import { api } from "../api";
 import { mergeUnusualRows } from "../adapter";
 import { Donut, SeverityBars, AlertTrendChart } from "./Charts";
+import { alertTrendBucketWindow } from "../adapter";
 import { severityConfig, SeverityBadge } from "./ui";
 const cardClass =
   "min-w-0 rounded-xl border theme-border-primary theme-bg-primary p-5 hover:theme-border-secondary transition-colors";
 const cardTitle =
   "text-sm font-semibold theme-text-primary flex flex-wrap items-center gap-2 mb-4 min-w-0";
-const barClass = "w-1 h-4 rounded-full";
+const cardTitleLead = "flex items-center gap-2 min-w-0";
+const barClass = "w-1 h-4 rounded-full shrink-0";
 const listScroll = "max-h-80 overflow-y-auto scrollbar-thin";
 const UNUSUAL_PAGE = 50;
 
@@ -121,6 +123,7 @@ export function DetailPanels({
     severityDistribution,
     alertTrendData,
     alertTrendLabels,
+    alertTrendBuckets,
     unusualActivityTimeline,
     unusualUserActivityTotal,
     rareEventTimeline,
@@ -256,17 +259,22 @@ export function DetailPanels({
               {rangeLabel} window · {isMultiDay ? "daily (IST)" : "hourly (IST)"}
             </span>
           </div>
-          <div
-            onClick={() => onTimeSliceClick("Alert Trend")}
-            className="cursor-pointer"
-          >
-            <AlertTrendChart
-              data={alertTrendData}
-              labels={trendLabels}
-              height={200}
-              bucketLabel={isMultiDay ? "day" : "hour"}
-            />
-          </div>
+          <AlertTrendChart
+            data={alertTrendData}
+            labels={trendLabels}
+            height={200}
+            bucketLabel={isMultiDay ? "day" : "hour"}
+            onBucketClick={(_, index) => {
+              const bucketWin = alertTrendBucketWindow(
+                alertTrendBuckets,
+                index,
+                range?.date_to,
+              );
+              if (!bucketWin) return;
+              const label = trendLabels[index] || `bucket ${index + 1}`;
+              onTimeSliceClick(`Alert Trend · ${label}`, bucketWin);
+            }}
+          />
         </div>
         <div className={cardClass}>
           <h3 className={cardTitle}>
@@ -473,7 +481,7 @@ export function DetailPanels({
       <div className="ai-soc-v2-split-grid">
         <div className={cardClass}>
           <h3 className={`${cardTitle} flex items-center justify-between gap-2`}>
-            <span className="flex items-center min-w-0">
+            <span className={cardTitleLead}>
               <span className={`${barClass} bg-violet-500`} />
               Unusual User Activities
             </span>

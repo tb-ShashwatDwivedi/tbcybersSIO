@@ -5,6 +5,7 @@ let cachedApiKey = null;
 async function getNotificationApiKey() {
   if (cachedApiKey) return cachedApiKey;
   const config = await fetchConfig();
+  console.log('config', config);
   cachedApiKey = config?.['X-API-Key'] || '';
   return cachedApiKey;
 }

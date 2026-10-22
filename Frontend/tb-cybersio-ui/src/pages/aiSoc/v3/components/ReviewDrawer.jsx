@@ -8,11 +8,6 @@ import {
 import { SeverityBadge, StatusBadge, formatIST, DrawerTitleBar } from "../../v2/components/ui";
 import { api } from "../api";
 import { mapAlert } from "../adapter";
-function basename(path) {
-  const s = path.replace(/\\\\/g, "\\");
-  const parts = s.split(/[/\\]/);
-  return parts[parts.length - 1] || path;
-}
 function isMitreId(value) {
   return /^T\d{4}(?:\.\d{3})?$/i.test(String(value || "").trim());
 }
@@ -76,7 +71,14 @@ function alertFromDetail(detail) {
 function entityLabel(type) {
   if (type === "user") return "User";
   if (type === "host") return "Host";
-  if (type === "process" || type === "process_path") return "Process";
+  if (
+    type === "process" ||
+    type === "process_path" ||
+    type === "process_pair" ||
+    type === "process_name"
+  ) {
+    return "Process";
+  }
   if (type === "source_ip" || type === "ip") return "Source IP";
   return "Entity";
 }
@@ -235,10 +237,6 @@ export function ReviewDrawer({
     String(det.entity_value || "") ||
     (entity && !isMitreId(entity) ? entity : "") ||
     "—";
-  const processLabel =
-    entityTypeRaw === "process" || entityTypeRaw === "process_path"
-      ? basename(snapshotEntity)
-      : snapshotEntity;
   const hostname =
     primaryHost?.name ||
     (entityTypeRaw === "host" ? snapshotEntity : "—");
@@ -280,7 +278,7 @@ export function ReviewDrawer({
         className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50"
         onClick={onClose}
       />
-      <div className="fixed right-0 top-0 bottom-0 w-full max-w-xl theme-bg-secondary border-l theme-border-primary z-50 overflow-y-auto shadow-2xl">
+      <div className="fixed right-0 top-0 bottom-0 w-full max-w-xl theme-bg-secondary border-l theme-border-primary z-50 overflow-y-auto overflow-x-hidden shadow-2xl">
         <div className="sticky top-0 theme-bg-secondary backdrop-blur-md border-b theme-border-primary px-5 py-3 z-10">
           <DrawerTitleBar
             title="Alert Investigation"
@@ -288,7 +286,7 @@ export function ReviewDrawer({
             onBack={onBack}
           />
         </div>
-        <div className="p-5 space-y-5">
+        <div className="p-5 space-y-5 min-w-0 max-w-full">
           {kpiTitle && (
             <div className="rounded-lg bg-sky-500/10 border border-sky-500/20 p-3">
               <div className="text-[10px] font-bold tracking-widest text-sky-400 uppercase mb-1">
@@ -306,8 +304,10 @@ export function ReviewDrawer({
           {(mitreFilter || (entity && !isMitreId(entity))) &&
             filteredAlerts.length > 1 && (
               <div>
-                <div className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-2">
-                  {mitreFilter ? "Matching alerts" : `Alerts for ${entity}`}
+                <div className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-2 break-words">
+                  {mitreFilter ? "Matching alerts" : (
+                    <>Alerts for <span className="break-all font-normal normal-case">{entity}</span></>
+                  )}
                 </div>
                 <div className="space-y-1 max-h-40 overflow-y-auto">
                   {filteredAlerts.map((a) => (
@@ -317,10 +317,10 @@ export function ReviewDrawer({
                       onClick={() => setSelectedId(a.id)}
                       className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors ${selectedId === a.id ? "bg-sky-500/15 border border-sky-500/30 text-sky-200" : "v2-fill-subtle hover:theme-bg-tertiary theme-text-secondary"}`}
                     >
-                      <span className="font-medium truncate block" title={a.title || undefined}>
+                      <span className="font-medium break-words block">
                         {a.title}
                       </span>
-                      <span className="text-[10px] theme-text-secondary">
+                      <span className="text-[10px] theme-text-secondary break-all block">
                         {a.entity}
                       </span>
                     </button>
@@ -338,24 +338,27 @@ export function ReviewDrawer({
                 <SeverityBadge severity={displayAlert.severity} />
                 <StatusBadge status={displayAlert.status} />
               </div>
-              <h3 className="text-lg font-bold theme-text-primary">
+              <h3 className="text-lg font-bold theme-text-primary break-words leading-snug">
                 {displayAlert.title}
               </h3>
             </div>
           )}
           {detail && displayAlert && (
-            <div className="rounded-lg border theme-border-primary theme-bg-primary p-4">
+            <div className="rounded-lg border theme-border-primary theme-bg-primary p-4 min-w-0">
               <div className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase mb-3">
                 Entity Snapshot
               </div>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="col-span-2">
-                  <span className="theme-text-secondary">
+              <div className="grid grid-cols-2 gap-3 text-xs min-w-0">
+                <div className="col-span-2 min-w-0">
+                  <div className="theme-text-secondary mb-0.5">
                     {entityLabel(entityTypeRaw)}:
-                  </span>
-                  <span className="theme-text-primary font-medium break-all">
-                    {processLabel}
-                  </span>
+                  </div>
+                  <div
+                    className="theme-text-primary font-medium break-all font-mono text-[11px] leading-relaxed"
+                    title={snapshotEntity !== "—" ? snapshotEntity : undefined}
+                  >
+                    {snapshotEntity}
+                  </div>
                 </div>
                 {entityTypeRaw && (
                   <div>
@@ -394,15 +397,15 @@ export function ReviewDrawer({
                     </div>
                   )} */}
                 {entityTypeRaw !== "user" && user !== "—" && (
-                  <div>
+                  <div className="min-w-0 col-span-2 sm:col-span-1">
                     <span className="theme-text-secondary">User: </span>
-                    <span className="theme-text-primary">{user}</span>
+                    <span className="theme-text-primary break-all">{user}</span>
                   </div>
                 )}
                 {hostname !== "—" && (
-                  <div>
+                  <div className="min-w-0 col-span-2 sm:col-span-1">
                     <span className="theme-text-secondary">Host: </span>
-                    <span className="theme-text-primary font-mono">{hostname}</span>
+                    <span className="theme-text-primary font-mono break-all">{hostname}</span>
                   </div>
                 )}
                 {sourceIp !== "—" && (
@@ -422,7 +425,7 @@ export function ReviewDrawer({
                 <div className="text-[10px] theme-text-secondary mb-1">
                   Why flagged:
                 </div>
-                <p className="text-xs theme-text-secondary leading-relaxed">
+                <p className="text-xs theme-text-secondary leading-relaxed break-words">
                   {whyFlagged}
                 </p>
               </div>
@@ -431,9 +434,9 @@ export function ReviewDrawer({
           {detail && displayAlert && (
             <>
               {det.module && (
-                <div className="rounded-lg v2-fill-subtle p-3 text-xs">
+                <div className="rounded-lg v2-fill-subtle p-3 text-xs min-w-0">
                   <span className="theme-text-secondary block">Module</span>
-                  <span className="theme-text-primary font-mono text-[11px]">
+                  <span className="theme-text-primary font-mono text-[11px] break-all">
                     {String(det.module)}
                   </span>
                 </div>
@@ -442,9 +445,9 @@ export function ReviewDrawer({
                 title="How It Fired"
                 icon={<AlertCircle className="w-3.5 h-3.5 text-sky-400" />}
               >
-                <ul className="text-xs theme-text-secondary leading-relaxed space-y-1 list-disc pl-4">
+                <ul className="text-xs theme-text-secondary leading-relaxed space-y-1 list-disc pl-4 break-words">
                   {howLines.map((line, i) => (
-                    <li key={i}>{line}</li>
+                    <li key={i} className="break-words">{line}</li>
                   ))}
                 </ul>
                 {detail?.howFired?.nextSteps?.length ? (
@@ -469,7 +472,7 @@ export function ReviewDrawer({
                     {evidence.map((e, i) => (
                       <span
                         key={i}
-                        className="text-[11px] px-2 py-1 rounded-md bg-orange-500/10 text-orange-300 border border-orange-500/20 font-medium"
+                        className="text-[11px] px-2 py-1 rounded-md bg-orange-500/10 text-orange-300 border border-orange-500/20 font-medium break-all max-w-full"
                       >
                         {e}
                       </span>
@@ -486,12 +489,12 @@ export function ReviewDrawer({
                     {origins.hosts.slice(0, 5).map((h) => (
                       <div
                         key={h.name}
-                        className="text-xs flex justify-between gap-2 border-b theme-border-primary pb-1"
+                        className="text-xs flex flex-col gap-1 border-b theme-border-primary pb-2 min-w-0"
                       >
-                        <span className="theme-text-primary font-mono">
+                        <span className="theme-text-primary font-mono break-all">
                           {h.name}
                         </span>
-                        <span className="theme-text-secondary">
+                        <span className="theme-text-secondary break-words">
                           {h.ip || "—"}
                           {h.users?.[0] ? ` · ${h.users[0].name}` : ""}
                           {h.count ? ` · ${h.count} events` : ""}
@@ -511,16 +514,14 @@ export function ReviewDrawer({
                       <button
                         key={a.id}
                         onClick={() => onRelatedAlertClick({ id: a.id })}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group"
+                        className="w-full grid grid-cols-[auto_1fr_auto] gap-x-2 gap-y-1 items-start px-3 py-2 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group text-left"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[10px] theme-text-secondary tabular-nums shrink-0">
-                            {formatIST(a.timestamp)}
-                          </span>
-                          <span className="text-xs theme-text-primary truncate" title={a.title || undefined}>
-                            {a.title}
-                          </span>
-                        </div>
+                        <span className="text-[10px] theme-text-secondary tabular-nums shrink-0 pt-0.5">
+                          {formatIST(a.timestamp)}
+                        </span>
+                        <span className="text-xs theme-text-primary break-words min-w-0 text-left">
+                          {a.title}
+                        </span>
                         <SeverityBadge severity={a.severity} size="xs" />
                       </button>
                     ))}
@@ -595,14 +596,14 @@ export function ReviewDrawer({
 }
 function Section({ title, icon, children }) {
   return (
-    <div>
+    <div className="min-w-0">
       <div className="flex items-center gap-2 mb-2">
         {icon}
         <span className="text-[10px] font-bold tracking-widest theme-text-secondary uppercase">
           {title}
         </span>
       </div>
-      <div className="pl-5">{children}</div>
+      <div className="pl-5 min-w-0">{children}</div>
     </div>
   );
 }

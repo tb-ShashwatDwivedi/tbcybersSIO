@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
-import { SeverityBadge, formatIST, DrawerTitleBar } from "../../v2/components/ui";
+import { SeverityBadge, DrawerTitleBar } from "../../v2/components/ui";
+import { formatIstDateTime } from "../../ruleBased/formatIst";
 import { api } from "../api";
 import { mapAlert } from "../adapter";
 
@@ -201,6 +202,13 @@ export function TimeSliceDrawer({
     [filter, uiSeverity, relaxDrillSeverity, uiDetector],
   );
 
+  const bucketWindow = useMemo(() => {
+    if (filter?.date_from && filter?.date_to) {
+      return { date_from: filter.date_from, date_to: filter.date_to };
+    }
+    return null;
+  }, [filter?.date_from, filter?.date_to]);
+
   const loadAlertsPage = useCallback(
     async (pageNum) => {
       if (!open) return;
@@ -224,6 +232,7 @@ export function TimeSliceDrawer({
           page: pageNum,
           limit: PAGE_SIZE,
           ...alertQuery,
+          ...(bucketWindow || {}),
           ...(pageNum > 1 && cursorRef.current ? cursorRef.current : {}),
         });
         if (gen !== fetchGenRef.current) return;
@@ -278,7 +287,7 @@ export function TimeSliceDrawer({
         }
       }
     },
-    [open, range, alertQuery],
+    [open, range, alertQuery, bucketWindow],
   );
 
   useEffect(() => {
@@ -412,8 +421,8 @@ export function TimeSliceDrawer({
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg v2-fill-subtle hover:theme-bg-tertiary transition-colors group text-left"
                 >
                   <SeverityBadge severity={alert.severity} size="xs" />
-                  <span className="text-[10px] theme-text-secondary tabular-nums w-12 shrink-0">
-                    {formatIST(alert.timestamp).split(" ")[0]}
+                  <span className="text-[10px] theme-text-secondary tabular-nums shrink-0 whitespace-nowrap">
+                    {formatIstDateTime(alert.timestamp)}
                   </span>
                   <span
                     className="text-xs theme-text-primary flex-1 truncate group-hover:text-sky-400 transition-colors"
