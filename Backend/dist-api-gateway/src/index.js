@@ -48,23 +48,20 @@ initializeServiceDiscovery();
 
 app.use(createHelmetMiddleware(helmet));
 
-// CORS configuration
-const allowedOrigins = process.env.ALLOWED_ORIGINS ? 
-  process.env.ALLOWED_ORIGINS.split(',') : 
-  ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'];
-
-// app.use(cors({
-//   // origin: allowedOrigins,
-//   origin: true,
-//   credentials: true,
-//   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-//   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
-// }));
+const allowedOrigins = gatewayConfig.cors.origins;
 
 app.use(cors({
-  origin: true,
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    logger.warn('CORS blocked origin', { origin });
+    callback(null, false);
+  },
   credentials: true,
-  exposedHeaders: [captchaStore.ID_HEADER]
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD'],
+  exposedHeaders: [captchaStore.ID_HEADER],
 }));
 app.use('/health', (req, res) => {
   res.json({
@@ -292,7 +289,7 @@ async function startServer() {
     logger.info(`📊 Environment: ${nodeEnv}`);
     logger.info(`🔒 Security: Helmet enabled`);
     logger.info(`⚡ Rate limiting: ${rateLimitMaxRequests} requests per ${rateLimitWindowMs}ms`);
-    logger.info(`🌐 CORS origins: ${allowedOrigins.join(', ')}`);
+    logger.info(`🌐 CORS allowlist (ALLOWED_ORIGINS): ${allowedOrigins.join(', ')}`);
     
     // Log configured services
     logger.info('🔧 Configured services:');
