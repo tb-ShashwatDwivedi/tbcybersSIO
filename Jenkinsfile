@@ -1,20 +1,17 @@
 // =============================================================================
-//  tb-CyberSIO CI  —  hardened pipeline (tb-SOAR pattern)
+//  tb-CyberSIO CI — Docker-native build
 //
-//  Conventions
-//  -----------
-//  * Every shell step goes through ciSh(): bash strict mode, quiet logs
-//    (no `set -x` noise), ERR trap with line + command, log helpers, retry().
-//    Set the DEBUG_SHELL parameter to bring `set -x` back for a run.
-//  * Exit code 10 from a shell step means "tooling problem, results are
-//    incomplete" (scanner crashed, DB download failed, endpoint not
-//    configured, report missing ...). ciSh() turns that into an UNSTABLE stage
-//    instead of a silent green build. Any other non-zero exit code fails it.
-//  * Findings are NON-GATING by default. Flip GATE_TRIVY / GATE_SONAR /
-//    GATE_ZAP / GATE_SECRETS at build time to enforce them.
+//  Patterned after the tb-SOAR hardened pipeline:
+//    * Every shell step runs through ciSh(): bash strict mode, quiet logs,
+//      ERR trap with line + command, log helpers, retry().
+//      Set the DEBUG_SHELL parameter to bring `set -x` back for a run.
+//    * Exit code 10 from a shell step = "tooling problem, results are
+//      incomplete" (docker daemon issue, missing bind mount source, etc.).
+//      ciSh() turns that into an UNSTABLE stage instead of a silent green
+//      build. Any other non-zero exit code fails the stage.
 //
-//  Compose model (unchanged)
-//  -------------------------
+//  Compose model
+//  -------------
 //    * docker-compose.yaml is NOT committed to Git. It lives permanently at
 //      ${STABLE_COMPOSE_FILE}. Only that copy is real.
 //    * The pipeline copies it into ${WORKSPACE} at Checkout so that
@@ -24,26 +21,15 @@
 //      ${STABLE_COMPOSE_FILE}, so every relative bind mount
 //      (./certs, ./Infra, ./Backend/*/logs) resolves to the stable dir.
 //
-//  Security & reporting (added in this revision)
-//  ---------------------------------------------
-//    Secret Detection (Gitleaks) -> Trivy -> SonarQube (9 components) ->
-//    frontend asset scan -> ZAP API scan -> consolidated PDF + Cursor prompt
-//    + e-mail. The runtime checks need product endpoints: search this file for
-//    "CONFIRM". Until they are set, those steps report UNSTABLE ("not
-//    configured") instead of guessing.
+//  Deferred to a follow-up PR (see INFRA-XXX):
+//    * Security scanning (Trivy, SonarQube, Gitleaks, ZAP) — mirrors the
+//      stages in tb-SOAR, but requires plugins and Infrastructure/report-builder
+//      that tb-CyberSIO does not have yet.
+//    * Unit test runs inside Dockerfiles — no backend has a `coverage` script;
+//      ai-soc has no test framework at all; tb-rbac-backend is on jest 25 (EOL).
+//    * Email notifications (emailext) — same follow-up.
 //
-//  Still deferred (see INFRA-XXX)
-//  ------------------------------
-//    * Unit tests inside the Dockerfiles: no backend has a `coverage` script,
-//      ai-soc has no test framework, tb-rbac-backend is on jest 25 (EOL).
-//      The report simply shows "Not run" for this area until that is fixed.
-//
-//  Prerequisite in the repo: Infrastructure/report-builder (copied from
-//  tb-SOAR and adapted). Without it the PDF/Cursor prompt step is skipped
-//  with a warning; the build itself is unaffected.
-//
-//  Required plugins: Timestamper, Workspace Cleanup, Lockable Resources,
-//  SonarQube Scanner, HTML Publisher, Email Extension (emailext).
+//  Required plugins: Timestamper, Workspace Cleanup, Lockable Resources.
 //  Remove `lock(resource: ...)` from options{} if Lockable Resources is
 //  absent; the pipeline will not parse without the plugin.
 // =============================================================================
@@ -96,66 +82,17 @@ finish() {
     }
 }
 
-/**
- * Send the build status e-mail (Email Extension, same SMTP setup as tb-SOAR).
- * Never fails the build: a mail problem is only logged.
- * Called from post{} AFTER the security report was generated and BEFORE
- * cleanWs(), so the PDF is still in the workspace to be attached.
- */
-def notifyEmail(String headline) {
-    try {
-        def result  = currentBuild.currentResult
-        def summary = currentBuild.description ?: 'n/a'
-        def body = """${headline}
-
-Job:         ${env.JOB_NAME}
-Build:       #${env.BUILD_NUMBER}
-Branch:      ${env.BRANCH_NAME ?: 'n/a'}
-Scope:       ${params.BUILD_TYPE}
-Result:      ${result}
-Duration:    ${currentBuild.durationString}
-
-Security:    ${summary}
-
-Build page:  ${env.BUILD_URL}
-Console:     ${env.BUILD_URL}console
-Report PDF:  ${env.BUILD_URL}artifact/security-report/DevSecOps-Report-${env.BUILD_NUMBER}.pdf
-Cursor fix:  ${env.BUILD_URL}artifact/security-report/Cursor-Prompt-${env.BUILD_NUMBER}.md
-"""
-        if (result != 'SUCCESS') {
-            // Email Extension expands this token itself (hence single quotes)
-            body += '\n--- last 50 lines of the console log ---\n${BUILD_LOG, maxLines=50}\n'
-        }
-        emailext(
-            to: env.EMAIL_TO,
-            from: env.EMAIL_FROM,
-            subject: "[${result}] ${env.JOB_NAME} #${env.BUILD_NUMBER}",
-            body: body,
-            mimeType: 'text/plain',
-            attachmentsPattern: (env.EMAIL_ATTACH_REPORT == 'true') ? 'security-report/*.pdf,security-report/Cursor-Prompt-*.md' : ''
-        )
-        echo "📧 Notification sent to ${env.EMAIL_TO}"
-    } catch (err) {
-        echo "⚠️ Could not send notification e-mail: ${err.message}"
-    }
-}
-
 pipeline {
     agent { label 'agent-127' }
 
     options {
         skipDefaultCheckout(true)
         timestamps()
-        // 3 h (tb-SOAR: 2 h): nine components mean nine Sonar analyses and nine
-        // image scans on top of the build. Every stage has its own timeout too.
-        timeout(time: 3, unit: 'HOURS')
-        // 30 builds of history; the security PDFs/JSON ride along with each
-        // build. Nine projects make the artifacts larger than tb-SOAR's: lower
-        // artifactNumToKeepStr if the Jenkins disk gets tight.
-        buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '30'))
+        timeout(time: 2, unit: 'HOURS')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
         disableConcurrentBuilds()
         // Serialises every build that touches this agent's Docker daemon,
-        // fixed host ports (9000-9010, 6382) and the tb-cybersio compose
+        // fixed host ports (9000-9010, 6379) and the tb-cybersio compose
         // project / named volumes.
         //
         // If agent-127 and agent-51 (tb-SOAR's agent) share a Docker daemon,
@@ -172,31 +109,6 @@ pipeline {
             description: 'Select build scope'
         )
         booleanParam(
-            name: 'RUN_SECURITY_SCANS',
-            defaultValue: true,
-            description: 'Run Gitleaks, Trivy, SonarQube, frontend asset scan and ZAP'
-        )
-        booleanParam(
-            name: 'GATE_TRIVY',
-            defaultValue: false,
-            description: 'Fail the build if Trivy finds any CRITICAL vulnerability'
-        )
-        booleanParam(
-            name: 'GATE_SONAR',
-            defaultValue: false,
-            description: 'Fail the build if any SonarQube quality gate is ERROR'
-        )
-        booleanParam(
-            name: 'GATE_ZAP',
-            defaultValue: false,
-            description: 'Fail the build if ZAP reports any High-risk alert'
-        )
-        booleanParam(
-            name: 'GATE_SECRETS',
-            defaultValue: false,
-            description: 'Fail the build if Gitleaks detects any secret in the git history'
-        )
-        booleanParam(
             name: 'DEBUG_SHELL',
             defaultValue: false,
             description: 'Verbose shell tracing (set -x) for this run'
@@ -208,14 +120,8 @@ pipeline {
         // Paths
         // ------------------------------------------------------------------
         // Stable directory OUTSIDE the Jenkins workspace. deleteDir() and
-        // cleanWs() never touch it. It holds the real compose file, the
+        // cleanWs() never touch this. It holds the real compose file, the
         // certs, and the Infra config that docker-compose bind-mounts.
-        //
-        // CONFIRM: the one-time setup below creates /home/jenkins/config/...
-        // but the value points into /home/jenkins/workspace/. Make sure no
-        // Jenkins job workspace maps to this directory (cleanWs/deleteDir
-        // would wipe the certs and compose file), or switch the value to the
-        // config path.
         //
         // ONE-TIME SETUP ON THE AGENT (as user jenkins):
         //   sudo mkdir -p /home/jenkins/config/tb-CyberSIO/{certs,Infra}
@@ -249,70 +155,13 @@ pipeline {
         //   => tb-cybersio
         COMPOSE_PROJECT_NAME = "tb-cybersio"
 
-        // ------------------------------------------------------------------
-        // Security scanning: tools
-        // ------------------------------------------------------------------
-        // Tool images. ZAP "stable" and yq ":4" are floating tags: findings can
-        // change between runs because the TOOL changed. For fully reproducible
-        // scans pin them by digest (name@sha256:...). The digest actually used
-        // is recorded in build-info/tools.txt on every run.
-        // Keep these in sync with the TOOLS list in
-        // Infrastructure/report-builder/generate_report.py.
-        TRIVY_IMAGE          = "aquasec/trivy:0.50.1"
-        ZAP_IMAGE            = "ghcr.io/zaproxy/zaproxy:stable"
-        YQ_IMAGE             = "mikefarah/yq:4"
-        SONAR_SCANNER_IMAGE  = "sonarsource/sonar-scanner-cli:12.1.0.3233_8.0.1"
-        GITLEAKS_IMAGE       = "ghcr.io/gitleaks/gitleaks:v8.21.2"
-        // Product-specific tag so it never collides with tb-SOAR's image if the
-        // two agents ever share a Docker daemon.
-        REPORT_BUILDER_IMAGE = "tb-cybersio-report-builder:local"
-
-        // Prefix of every scanner container this pipeline creates. Preflight and
-        // post only ever remove containers carrying THIS prefix, so they can
-        // never touch another product's scans on a shared daemon.
-        CI_PREFIX = "ci-cybersio"
-
-        // The pipeline clones with depth=1, which hides all git history from
-        // Gitleaks. "full" deepens the clone first (a leaked-then-deleted secret
-        // lives in history); a number deepens to that many commits; "none"
-        // scans only the checked-out commit.
-        GITLEAKS_FETCH_DEPTH = "full"
-
-        // SonarQube: the same internal server and CA as tb-SOAR (Jenkins server
-        // config name 'SonarQube'). SHA-256 fingerprint of the server's issuing CA
-        // (last cert of the chain). While empty, the chain is trusted on first
-        // use and the value to pin is printed in the log. Once set, ONLY that CA
-        // is trusted, so a man-in-the-middle cannot receive the Sonar token.
-        // Re-pin after the CA is renewed.
-        SONAR_CA_SHA256 = "07:26:39:D0:B1:40:D5:BF:FA:E1:6A:D9:C3:F6:CC:60:86:04:06:21:F5:1E:E6:1A:6D:46:A8:91:5C:07:CF:76"
-        // Project key = prefix + component directory name. The prefix keeps
-        // these projects apart from other products' on the shared server
-        // (e.g. a "shared-lib" or "tb-rbac" that may exist elsewhere).
-        SONAR_KEY_PREFIX = "cybersio-"
+        // 7.75 GB RAM / 8 vCPU on agent-127. Two concurrent compose builds is
+        // the safe ceiling: each builder peaks around 1.5-2 GB during webpack.
+        // Raise to 3 only if warm builds show sustained memory headroom.
+        COMPOSE_PARALLEL_LIMIT = "2"
 
         // ------------------------------------------------------------------
-        // Security scanning: runtime endpoints (smoke tests, frontend scan, ZAP)
-        // ------------------------------------------------------------------
-        // CONFIRM: compose uses network_mode: host, so the stack is reachable
-        // on localhost. Leave a value empty to skip the check that needs it:
-        // that step then reports UNSTABLE ("not configured") rather than guess.
-        //
-        // Base URL of the API gateway (dist-api-gateway) and its health path.
-        //   e.g. API_BASE_URL = "https://localhost:9000"
-        API_BASE_URL    = "https://localhost:9007"
-        API_HEALTH_PATH = "/health"
-        // Where ZAP gets the OpenAPI document from:
-        //   "container:<service>:<path>"  copied out of a running container
-        //   "url:<spec URL>"              downloaded over HTTP(S)
-        //   e.g. "container:dist-api-gateway:/app/dist/openapi.yaml"
-        // The spec's `servers` block is rewritten to API_BASE_URL before the scan.
-        OPENAPI_SPEC    = "url:https://localhost:9007/api/docs/json"
-        // Entry bundle of each micro-frontend, space-separated name=URL, e.g.
-        //   "tb-cybersio-ui=https://localhost:9001/tb-cybersio-ui.js tb-rbac=https://localhost:9004/tb-rbac.js"
-        FRONTEND_URLS   = "root-config=https://localhost:9000/tb-root-config.js root-container=https://localhost:9001/tb-root-container-cybersio.js shared-lib=https://localhost:9002/tb-shared.js tb-rbac=https://localhost:9003/tb-rbac.js tb-cybersio-ui=https://localhost:9004/tb-cybersio-ui.js tb-thirdparty-ui=https://localhost:9005/tb-thirdParty-ui.js"
-
-        // ------------------------------------------------------------------
-        // Behaviour switches
+        // Behaviour switches (mirror tb-SOAR conventions)
         // ------------------------------------------------------------------
         // Full (Default) run recreates the stack. "true" also removes the
         // project's named volumes, matching the previous tb-CyberSIO pipeline.
@@ -326,19 +175,8 @@ pipeline {
         // Refuse to start when the agent has less free disk than this (GB).
         MIN_FREE_GB = "15"
 
-        // Build notification e-mail (Email Extension; SMTP is configured in Jenkins).
-        // The security PDF lists vulnerabilities: keep the recipient list internal,
-        // or set EMAIL_ATTACH_REPORT to "false" to send only the link.
-        EMAIL_TO            = "sai.krishna@tech-bridge.biz"
-        EMAIL_FROM          = "devops@tech-bridge.biz"
-        EMAIL_ATTACH_REPORT = "true"
-
-        // Parameters exposed to shell steps as strings ("true"/"false").
-        GATE_TRIVY   = "${params.GATE_TRIVY}"
-        GATE_SONAR   = "${params.GATE_SONAR}"
-        GATE_ZAP     = "${params.GATE_ZAP}"
-        GATE_SECRETS = "${params.GATE_SECRETS}"
-        DEBUG_SHELL  = "${params.DEBUG_SHELL}"
+        // Parameters exposed to shell steps as strings.
+        DEBUG_SHELL = "${params.DEBUG_SHELL}"
     }
 
     stages {
@@ -533,148 +371,15 @@ pipeline {
                     [ "${FREE_GB:-0}" -ge "${MIN_FREE_GB}" ] || die "Only ${FREE_GB} GB free (need ${MIN_FREE_GB} GB). Prune Docker or the workspace."
                     [ "${MEM_MB:-0}" -ge 2048 ] || warn "Low available memory (${MEM_MB} MB); builds may be killed"
 
-                    # ---- Stale scanner containers from aborted builds (this product only) ----
-                    STALE_CONTAINERS=$(docker ps -aq --filter "name=^${CI_PREFIX}-" || true)
+                    # ---- Stale scanner containers from aborted builds ----
+                    STALE_CONTAINERS=$(docker ps -aq --filter 'name=^ci-' || true)
                     if [ -n "${STALE_CONTAINERS}" ]; then
-                        warn "Removing stale ${CI_PREFIX}-* containers from an earlier aborted build"
+                        warn "Removing stale ci-* containers from an earlier aborted build"
                         docker rm -f ${STALE_CONTAINERS} >/dev/null
                     fi
 
                     ok "Preflight passed"
                 ''')
-            }
-        }
-
-        // ==============================================================
-        // 5a. Secret Detection (Gitleaks)
-        //     Scans the git history for hardcoded credentials, API keys,
-        //     tokens and private keys, before anything is built. Non-gating
-        //     unless GATE_SECRETS is set. Findings are redacted in the report.
-        //     Handle false positives with .gitleaks.toml (allowlist) or
-        //     .gitleaksignore at the repo root; Gitleaks picks both up itself.
-        // ==============================================================
-        stage('Secret Detection') {
-            when { expression { params.RUN_SECURITY_SCANS != false } }
-            options { timeout(time: 20, unit: 'MINUTES') }
-            steps {
-                script {
-                    // Checkout used depth=1, so without this Gitleaks would see ONE
-                    // commit. A depth this large is git's trick for "unshallow", and
-                    // going through checkout() reuses the job's Git credentials.
-                    def depthCfg = env.GITLEAKS_FETCH_DEPTH ?: 'full'
-                    if (depthCfg != 'none') {
-                        def depth = (depthCfg == 'full') ? 2147483647 : (depthCfg as int)
-                        echo "🔎 Deepening the shallow clone (${depthCfg}) so Gitleaks can scan history"
-                        checkout([
-                            $class: 'GitSCM',
-                            branches: scm.branches,
-                            doGenerateSubmoduleConfigurations: false,
-                            extensions: [
-                                [$class: 'CloneOption',
-                                 depth: depth,
-                                 shallow: true,
-                                 noTags: true,
-                                 timeout: 30]
-                            ],
-                            submoduleCfg: [],
-                            userRemoteConfigs: scm.userRemoteConfigs
-                        ])
-                    }
-
-                    ciSh('''
-                        section "Secret detection (Gitleaks)"
-                        mkdir -p secret-reports build-info
-                        chmod 777 secret-reports
-
-                        TOOL_ERR=0
-
-                        # How much history can Gitleaks actually see?
-                        SHALLOW=$(git rev-parse --is-shallow-repository 2>/dev/null || echo unknown)
-                        COMMITS=$(git rev-list --count HEAD 2>/dev/null || echo unknown)
-                        log "Gitleaks image: ${GITLEAKS_IMAGE}"
-                        log "Commits visible to Gitleaks: ${COMMITS} (shallow clone: ${SHALLOW})"
-                        if [ "${SHALLOW}" = "true" ]; then
-                            warn "Clone is still shallow: older history is NOT scanned (see GITLEAKS_FETCH_DEPTH)"
-                        fi
-
-                        docker rm -f "${CI_PREFIX}-gitleaks-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-                        rm -f secret-reports/gitleaks.json
-
-                        # Gitleaks walks .git, so the whole workspace is mounted (read-only).
-                        # --user matches the repo owner: otherwise git refuses to read it
-                        # ("dubious ownership"); safe.directory is the belt to that brace.
-                        # --exit-code=7 separates "secrets found" (7) from "tool error" (1).
-                        if timeout --kill-after=30s 15m docker run --rm \
-                                --name "${CI_PREFIX}-gitleaks-${BUILD_NUMBER}" \
-                                --user "$(id -u):$(id -g)" \
-                                -e HOME=/tmp \
-                                -e GIT_CONFIG_COUNT=1 \
-                                -e GIT_CONFIG_KEY_0=safe.directory \
-                                -e GIT_CONFIG_VALUE_0=/repo \
-                                --memory 2g \
-                                --security-opt no-new-privileges --cap-drop ALL \
-                                -v "${WORKSPACE}:/repo:ro" \
-                                -v "${WORKSPACE}/secret-reports:/reports" \
-                                "${GITLEAKS_IMAGE}" \
-                                detect \
-                                --source=/repo \
-                                --report-format=json \
-                                --report-path=/reports/gitleaks.json \
-                                --exit-code=7 \
-                                --no-banner \
-                                --redact; then
-                            RC=0
-                        else
-                            RC=$?
-                        fi
-                        docker rm -f "${CI_PREFIX}-gitleaks-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-
-                        case "${RC}" in
-                            0)       ok "No secrets detected" ;;
-                            7)       warn "Gitleaks found secrets (non-gating unless GATE_SECRETS=true)" ;;
-                            124|137) warn "Gitleaks timed out"; TOOL_ERR=1 ;;
-                            *)       warn "Gitleaks exited with ${RC} (tool error)"; TOOL_ERR=1 ;;
-                        esac
-
-                        # A clean run may leave no report file: record it as an empty list.
-                        # After a tool error the file is NOT fabricated: a missing report
-                        # shows as "Not run", never as a false "clean".
-                        if [ "${RC}" -eq 0 ] && [ ! -s secret-reports/gitleaks.json ]; then
-                            echo '[]' > secret-reports/gitleaks.json
-                        fi
-
-                        COUNT=0
-                        if [ -s secret-reports/gitleaks.json ] && jq empty secret-reports/gitleaks.json 2>/dev/null; then
-                            COUNT=$(jq 'length' secret-reports/gitleaks.json)
-                        else
-                            rm -f secret-reports/gitleaks.json
-                            if [ "${RC}" -eq 0 ] || [ "${RC}" -eq 7 ]; then
-                                warn "Gitleaks produced no valid report"
-                                TOOL_ERR=1
-                            fi
-                        fi
-                        log "Findings: ${COUNT}"
-
-                        if [ "${COUNT}" -gt 0 ]; then
-                            log "Summary (rule / file / commit), values are redacted:"
-                            jq -r '.[] | "   - " + (.RuleID // "?") + " | " + (.File // "?") + " | " + ((.Commit // "?")[0:8])' \
-                                secret-reports/gitleaks.json | head -20 || true
-                            warn "A secret removed from the current code is still in git history: treat it as compromised, rotate it."
-                        fi
-
-                        echo "gitleaks image: ${GITLEAKS_IMAGE} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${GITLEAKS_IMAGE}" 2>/dev/null || echo 'digest unknown'))" >> build-info/tools.txt
-
-                        if [ "${GATE_SECRETS:-false}" = "true" ] && [ "${COUNT}" -gt 0 ]; then
-                            die "Gate (GATE_SECRETS): ${COUNT} secret(s) detected"
-                        fi
-                        finish "Secret detection complete"
-                    ''')
-                }
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'secret-reports/*.json,build-info/tools.txt', allowEmptyArchive: true
-                }
             }
         }
 
@@ -740,31 +445,29 @@ pipeline {
                                 Backend)  SERVICES="${BACKEND_NAMES}" ;;
                                 *)        SERVICES="" ;;
                             esac
-
+        
                             # Bake mode (default in Compose 2.37+) loses job tracking
                             # under load and fails with "NotFound: forwarding Ping".
                             # Force the classic BuildKit client.
                             export COMPOSE_BAKE=false
-
+        
                             # No COMPOSE_PARALLEL_LIMIT: compose builds all requested
                             # services concurrently. 8 vCPU / 7.75 GiB RAM.
                             # If the kernel OOM killer starts terminating builders,
-                            # reinstate COMPOSE_PARALLEL_LIMIT=2 (or 3).
+                            # reinstate COMPOSE_PARALLEL_LIMIT=2 (or 3) — see the
+                            # OOM diagnostic snippet in the preflight warnings.
                             unset COMPOSE_PARALLEL_LIMIT
-
+        
                             log "CWD:          $(pwd)"
                             log "Compose file: ${DOCKER_COMPOSE_FILE}"
                             log "Scope (${BUILD_TYPE:-Default}): ${SERVICES:-all services}"
                             log "COMPOSE_BAKE=false | parallelism: unlimited"
-
-                            # --pull refreshes base images so upstream security patches are
-                            # picked up; retry covers transient registry/network failures
-                            # (and the occasional BuildKit "forwarding Ping" hiccup).
+        
                             # shellcheck disable=SC2086
                             docker compose -f "${DOCKER_COMPOSE_FILE}" build \
                                 --progress=plain \
                                 ${SERVICES}
-
+        
                             ok "Build complete"
                             docker images | grep -E 'root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc' || true
                         ''')
@@ -774,482 +477,10 @@ pipeline {
         }
 
         // ==============================================================
-        // 7a. Trivy Container Scan  (images from Docker Build, pre-deploy)
-        //     Filtered by BUILD_TYPE to save 1-3 minutes on Frontend-only runs.
-        // ==============================================================
-        stage('VAPT- Trivy Container Scan') {
-            when { expression { params.RUN_SECURITY_SCANS != false } }
-            options { timeout(time: 60, unit: 'MINUTES') }
-            steps {
-                ciSh('''
-                    section "Trivy container scan"
-
-                    # World-writable: Trivy runs as root inside its container, so report
-                    # files are root-owned. An open directory lets cleanWs() (running as
-                    # jenkins) still delete them afterwards.
-                    mkdir -p trivy-reports build-info
-                    chmod 777 trivy-reports
-                    log "Trivy image: ${TRIVY_IMAGE}"
-
-                    case "${BUILD_TYPE:-Default}" in
-                        Frontend)
-                            IMAGES="root-config root-container shared-lib tb-cybersio-ui tb-thirdparty-ui tb-rbac"
-                            ;;
-                        Backend)
-                            IMAGES="dist-api-gateway tb-rbac-backend ai-soc"
-                            ;;
-                        *)
-                            IMAGES=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --images | sort -u)
-                            ;;
-                    esac
-                    
-                    [ -n "${IMAGES}" ] || die "No images found in ${DOCKER_COMPOSE_FILE}"
-
-                    log "Images to scan:"
-                    echo "${IMAGES}" | sed 's/^/   - /'
-
-                    TOOL_ERR=0
-                    TOTAL_CRIT=0
-                    TOTAL_HIGH=0
-                    : > build-info/images.txt
-
-                    for IMAGE in ${IMAGES}; do
-                        # Sanitise image name for use as a filename (/ and : -> __)
-                        SAFE_NAME=$(echo "${IMAGE}" | sed 's#/#__#g; s#:#__#g')
-                        REPORT="trivy-reports/${SAFE_NAME}.json"
-
-                        # Record exactly which image (by ID) was scanned
-                        IMG_ID=$(docker image inspect --format '{{.Id}}' "${IMAGE}" 2>/dev/null || echo "not-local")
-                        echo "${IMAGE} ${IMG_ID}" >> build-info/images.txt
-
-                        section "Scanning ${IMAGE}"
-                        log "image id: ${IMG_ID}"
-                        docker rm -f "${CI_PREFIX}-trivy-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-
-                        # No --exit-code here on purpose: with --exit-code 1 "found
-                        # vulnerabilities" and "scanner crashed" are both exit 1. The
-                        # gate below decides from the report instead (GATE_TRIVY).
-                        # Docker socket lets Trivy read the locally built image layers;
-                        # trivy-cache avoids re-downloading the vulnerability DB.
-                        if ! retry 2 timeout --kill-after=30s 20m docker run --rm \
-                                --name "${CI_PREFIX}-trivy-${BUILD_NUMBER}" \
-                                --memory 2g \
-                                --security-opt no-new-privileges \
-                                -v /var/run/docker.sock:/var/run/docker.sock \
-                                -v trivy-cache:/root/.cache \
-                                -v "${WORKSPACE}/trivy-reports:/reports" \
-                                "${TRIVY_IMAGE}" image \
-                                --severity HIGH,CRITICAL \
-                                --scanners vuln \
-                                --timeout 15m \
-                                --format json \
-                                --output "/reports/${SAFE_NAME}.json" \
-                                "${IMAGE}"; then
-                            warn "Trivy failed for ${IMAGE}"
-                            docker rm -f "${CI_PREFIX}-trivy-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-                            TOOL_ERR=1
-                            continue
-                        fi
-
-                        if [ ! -s "${REPORT}" ] || ! jq empty "${REPORT}" 2>/dev/null; then
-                            warn "No valid report produced for ${IMAGE}"
-                            TOOL_ERR=1
-                            continue
-                        fi
-
-                        CRIT=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "${REPORT}")
-                        HIGH=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "${REPORT}")
-                        FIXABLE=$(jq '[.Results[]?.Vulnerabilities[]? | select((.FixedVersion // "") != "")] | length' "${REPORT}")
-                        log "${IMAGE}: CRITICAL=${CRIT} HIGH=${HIGH} (fix available: ${FIXABLE})"
-                        TOTAL_CRIT=$((TOTAL_CRIT + CRIT))
-                        TOTAL_HIGH=$((TOTAL_HIGH + HIGH))
-                    done
-
-                    # Which tool/DB produced these results (they change over time)
-                    {
-                        echo "trivy image:  ${TRIVY_IMAGE} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${TRIVY_IMAGE}" 2>/dev/null || echo 'digest unknown'))"
-                        docker run --rm -v trivy-cache:/root/.cache "${TRIVY_IMAGE}" --version 2>&1 || true
-                    } >> build-info/tools.txt
-
-                    echo ""
-                    log "Totals across images (not de-duplicated): CRITICAL=${TOTAL_CRIT} HIGH=${TOTAL_HIGH}"
-
-                    if [ "${GATE_TRIVY:-false}" = "true" ] && [ "${TOTAL_CRIT}" -gt 0 ]; then
-                        die "Gate (GATE_TRIVY): ${TOTAL_CRIT} CRITICAL vulnerabilities found"
-                    fi
-                    finish "Trivy scan complete"
-                ''')
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'trivy-reports/*.json,build-info/*', allowEmptyArchive: true
-                }
-            }
-        }
-
-        // ==============================================================
-        // 8. SonarQube Static Analysis (SAST)
-        //     Runs against source code only, no running app needed.
-        //     One Sonar project per component. Parallelized (MAX_PARALLEL=3).
-        // ==============================================================
-        stage('SonarQube Analysis') {
-            when { expression { params.RUN_SECURITY_SCANS != false } }
-            options { timeout(time: 90, unit: 'MINUTES') }
-            steps {
-                script {
-                    // Single source of truth: the two component lists at the top.
-                    def componentDirs
-                    switch (env.BUILD_TYPE ?: "Default") {
-                        case "Frontend":
-                            componentDirs = FRONTEND_SERVICES.collect { "Frontend/${it}" }.join(' ')
-                            break
-                        case "Backend":
-                            componentDirs = BACKEND_SERVICES.collect { "Backend/${it}" }.join(' ')
-                            break
-                        default:
-                            componentDirs = (FRONTEND_SERVICES.collect { "Frontend/${it}" } +
-                                             BACKEND_SERVICES.collect  { "Backend/${it}" }).join(' ')
-                    }
-                    
-                    withEnv(["COMPONENT_DIRS=${componentDirs}"]) {
-                        withSonarQubeEnv('SonarQube') {
-                            ciSh('''
-                                section "SonarQube truststore"
-
-                                # Pass the token to containers by NAME (-e SONAR_TOKEN) so it never
-                                # appears in a command line / docker inspect.
-                                export SONAR_TOKEN="${SONAR_AUTH_TOKEN}"
-
-                                rm -rf sonar-trust sonar-meta
-                                mkdir -p sonar-trust sonar-meta sonar-reports
-                                chmod 777 sonar-trust sonar-meta sonar-reports
-
-                                # Derive host/port from the configured server URL
-                                SONAR_HOSTPORT="${SONAR_HOST_URL#*://}"
-                                SONAR_HOSTPORT="${SONAR_HOSTPORT%%/*}"
-                                SONAR_HOSTNAME="${SONAR_HOSTPORT%%:*}"
-                                case "${SONAR_HOSTPORT}" in
-                                    *:*) SONAR_PORT="${SONAR_HOSTPORT##*:}" ;;
-                                    *)   SONAR_PORT="443" ;;
-                                esac
-
-                                # The scanner image ships a stock JVM truststore that does not know
-                                # the internal CA, so build a truststore from the server's chain.
-                                # s_client may exit non-zero even when it printed the chain.
-                                { openssl s_client -showcerts \
-                                    -connect "${SONAR_HOSTNAME}:${SONAR_PORT}" \
-                                    -servername "${SONAR_HOSTNAME}" </dev/null 2>/dev/null || true; } \
-                                  | awk '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/' \
-                                  > sonar-trust/sonarqube-chain.pem
-
-                                CERT_COUNT=$(grep -c 'BEGIN CERTIFICATE' sonar-trust/sonarqube-chain.pem || true)
-                                [ "${CERT_COUNT:-0}" -gt 0 ] || die "Failed to extract the SonarQube server certificate chain"
-                                log "Extracted ${CERT_COUNT} cert(s)"
-
-                                # Split the chain — keytool imports only the first cert from a bundle
-                                awk '
-                                  /-----BEGIN CERTIFICATE-----/ { n++; out = "sonar-trust/cert-" n ".pem" }
-                                  out { print > out }
-                                  /-----END CERTIFICATE-----/    { out = "" }
-                                ' sonar-trust/sonarqube-chain.pem
-
-                                # Pin the issuing CA (last cert of the chain)
-                                PIN_CERT="sonar-trust/cert-${CERT_COUNT}.pem"
-                                ACTUAL_SHA=$(openssl x509 -in "${PIN_CERT}" -noout -fingerprint -sha256 | cut -d= -f2)
-                                log "Chain CA SHA-256: ${ACTUAL_SHA}"
-
-                                if [ -n "${SONAR_CA_SHA256:-}" ]; then
-                                    [ "${ACTUAL_SHA^^}" = "${SONAR_CA_SHA256^^}" ] \
-                                        || die "SonarQube CA fingerprint mismatch (got ${ACTUAL_SHA}); refusing to send the token"
-                                    ok "CA fingerprint matches the pinned value; trusting ONLY that CA"
-                                    CERT_FILES=("${PIN_CERT}")
-                                else
-                                    warn "SONAR_CA_SHA256 is not set; the chain is trusted on first use. Pin it by setting SONAR_CA_SHA256 to: ${ACTUAL_SHA}"
-                                    CERT_FILES=(sonar-trust/cert-*.pem)
-                                fi
-
-                                # Import each cert with a unique alias into a fresh PKCS12 store
-                                for f in "${CERT_FILES[@]}"; do
-                                    ALIAS="sonarqube-$(basename "${f}" .pem)"
-                                    log "Importing $(basename "${f}") as ${ALIAS}"
-                                    docker run --rm \
-                                        --security-opt no-new-privileges --cap-drop ALL \
-                                        -v "${WORKSPACE}/sonar-trust:/certs" \
-                                        --entrypoint keytool \
-                                        "${SONAR_SCANNER_IMAGE}" \
-                                        -importcert -noprompt -alias "${ALIAS}" \
-                                        -file "/certs/$(basename "${f}")" \
-                                        -keystore /certs/truststore.p12 \
-                                        -storetype PKCS12 -storepass changeit
-                                done
-
-                                # Verify the truststore has the expected entries
-                                docker run --rm \
-                                    --security-opt no-new-privileges --cap-drop ALL \
-                                    -v "${WORKSPACE}/sonar-trust:/certs" \
-                                    --entrypoint keytool \
-                                    "${SONAR_SCANNER_IMAGE}" \
-                                    -list -keystore /certs/truststore.p12 \
-                                    -storetype PKCS12 -storepass changeit
-
-                                ok "Truststore ready ($(stat -c%s sonar-trust/truststore.p12) bytes)"
-
-                                # Connectivity pre-check from the agent. Sent WITHOUT a token, so
-                                # 401 is the healthy answer (reachable + certificate trusted);
-                                # 000 means the agent cannot reach SonarQube at all.
-                                HTTP_CODE=$(curl -sS --max-time 15 \
-                                    --cacert sonar-trust/sonarqube-chain.pem \
-                                    -o /dev/null -w "%{http_code}" \
-                                    "${SONAR_HOST_URL}/api/v2/analysis/version" || true)
-                                log "Reachability: /api/v2/analysis/version -> ${HTTP_CODE:-no response} (200/401 = reachable)"
-
-                                # run_scan <projectKey> <projectName> <dir> [extra -D args...]
-                                # --network host: the default bridge network cannot always resolve
-                                # or route to the internal SonarQube host the agent itself can reach.
-                                # Returns 1 on failure: errexit is suspended inside a function that
-                                # is called from an `if`, so the failure must be returned explicitly.
-                                run_scan() {
-                                    local key="$1" name="$2" dir="$3"; shift 3
-                                    section "SonarQube analysis: ${key}"
-                                    docker rm -f "${CI_PREFIX}-sonar-${key}-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-                                    if ! retry 2 docker run --rm \
-                                            --name "${CI_PREFIX}-sonar-${key}-${BUILD_NUMBER}" \
-                                            --network host \
-                                            --memory 4g \
-                                            --security-opt no-new-privileges --cap-drop ALL \
-                                            -e SONAR_HOST_URL -e SONAR_TOKEN \
-                                            -v "${WORKSPACE}/${dir}:/usr/src" \
-                                            -v "${WORKSPACE}/sonar-trust/truststore.p12:/tmp/truststore.p12:ro" \
-                                            -v "${WORKSPACE}/sonar-meta:/sonar-meta" \
-                                            -w /usr/src \
-                                            "${SONAR_SCANNER_IMAGE}" \
-                                            -Dsonar.scanner.metadataFilePath="/sonar-meta/${key}-report-task.txt" \
-                                            -Dsonar.projectKey="${key}" \
-                                            -Dsonar.projectName="${name}" \
-                                            -Dsonar.sourceEncoding=UTF-8 \
-                                            -Dsonar.javascript.node.maxspace=2048 \
-                                            -Dsonar.scanner.truststorePath=/tmp/truststore.p12 \
-                                            -Dsonar.scanner.truststorePassword=changeit \
-                                            "$@"; then
-                                        warn "SonarQube analysis failed for ${key}"
-                                        return 1
-                                    fi
-                                    ok "${key} analysis complete"
-                                }
-                                export -f run_scan
-
-                                # One project per component. Sources: src/ when it exists, else the
-                                # component root. No lcov report: no component produces coverage yet.
-                                TOOL_ERR=0
-                                MAX_PARALLEL=3
-                                job_count=0
-                                : > sonar-meta/projects.txt
-
-                                for DIR in ${COMPONENT_DIRS}; do
-                                    NAME=$(basename "${DIR}")
-                                    KEY="${SONAR_KEY_PREFIX}${NAME}"
-                                    if [ ! -d "${DIR}" ]; then
-                                        warn "Component directory missing: ${DIR}"
-                                        TOOL_ERR=1
-                                        continue
-                                    fi
-                                    echo "${KEY}|${DIR}" >> sonar-meta/projects.txt
-
-                                    SOURCES="."
-                                    if [ -d "${DIR}/src" ]; then SOURCES="src"; fi
-
-                                    # Run in background
-                                    run_scan "${KEY}" "tb-CyberSIO ${NAME}" "${DIR}" \
-                                            -Dsonar.sources="${SOURCES}" \
-                                            -Dsonar.exclusions='node_modules/**,dist/**,build/**,coverage/**,**/*.test.*,**/*.spec.*,**/*.stories.*' \
-                                            > "sonar-meta/${KEY}.log" 2>&1 &
-                                    
-                                    job_count=$((job_count + 1))
-
-                                    # Throttle to MAX_PARALLEL
-                                    if [ "${job_count}" -ge "${MAX_PARALLEL}" ]; then
-                                        if ! wait -n; then
-                                            TOOL_ERR=1
-                                        fi
-                                        job_count=$((job_count - 1))
-                                    fi
-                                done
-
-                                # Drain remaining jobs
-                                while [ "${job_count}" -gt 0 ]; do
-                                    if ! wait -n; then
-                                        TOOL_ERR=1
-                                    fi
-                                    job_count=$((job_count - 1))
-                                done
-
-                                # Project key -> repo directory. The report builder reads this to
-                                # print repo-relative paths for each Sonar project.
-                                {
-                                    printf '{'
-                                    FIRST=1
-                                    while IFS='|' read -r K D <&3; do
-                                        if [ "${FIRST}" -eq 1 ]; then FIRST=0; else printf ','; fi
-                                        printf '"%s":"%s"' "${K}" "${D}"
-                                    done 3< sonar-meta/projects.txt
-                                    printf '}\\n'
-                                } > sonar-reports/projects.json
-
-                                mkdir -p build-info
-                                echo "sonar scanner: ${SONAR_SCANNER_IMAGE}" >> build-info/tools.txt
-                                finish "SonarQube analysis complete"
-                            ''')
-                        }
-                    }
-                }
-            }
-            post {
-                always {
-                    echo "📊 SonarQube results: https://sonarqube.tech-bridge.biz"
-                }
-            }
-        }
-
-        // ==============================================================
-        // 9. SonarQube Report Export
-        //     Waits for each analysis task to finish processing, then
-        //     pulls quality gate, issues and metrics as JSON per project.
-        // ==============================================================
-        stage('SonarQube Report Export') {
-            when { expression { params.RUN_SECURITY_SCANS != false } }
-            options { timeout(time: 30, unit: 'MINUTES') }
-            steps {
-                withSonarQubeEnv('SonarQube') {
-                    ciSh('''
-                        section "SonarQube report export"
-                        mkdir -p sonar-reports
-                        chmod 777 sonar-reports
-
-                        # The token goes to curl through a config on stdin, never argv.
-                        # sq_get  = strict (fails on HTTP errors, retries transient ones)
-                        # sq_code = prints only the HTTP status (used while polling)
-                        sq_get() {
-                            curl -fsS --max-time 60 --retry 3 --retry-delay 2 --config - "$@" \
-                                <<< "user = \\"${SONAR_AUTH_TOKEN}:\\""
-                        }
-                        sq_code() {
-                            curl -sS --max-time 15 --config - -o sonar-meta/ce-task.json -w "%{http_code}" "$@" \
-                                <<< "user = \\"${SONAR_AUTH_TOKEN}:\\"" || true
-                        }
-
-                        TOOL_ERR=0
-                        GATE_ERRORS=0
-
-                        # The analysis stage writes the project list; if it never got that far,
-                        # an empty file keeps the loop below valid and the step goes UNSTABLE.
-                        mkdir -p sonar-meta
-                        touch sonar-meta/projects.txt
-                        if [ ! -s sonar-meta/projects.txt ]; then
-                            warn "sonar-meta/projects.txt missing or empty; nothing to export"
-                            TOOL_ERR=1
-                        fi
-
-                        # fd 3 keeps the project list away from commands that read stdin
-                        while IFS='|' read -r PROJECT DIR <&3; do
-                            section "${PROJECT} (${DIR})"
-
-                            # The scanner only uploads the report; SonarQube processes it
-                            # asynchronously. Wait on the exact task the scanner submitted.
-                            META="sonar-meta/${PROJECT}-report-task.txt"
-                            CE_TASK_ID=$(grep '^ceTaskId=' "${META}" 2>/dev/null | cut -d= -f2 || true)
-
-                            if [ -z "${CE_TASK_ID}" ]; then
-                                warn "No ceTaskId for ${PROJECT} (analysis failed?); skipping its export"
-                                TOOL_ERR=1
-                                continue
-                            fi
-
-                            log "Waiting for task ${CE_TASK_ID}..."
-                            TIMEOUT=90
-                            INTERVAL=3
-                            ELAPSED=0
-                            DONE="false"
-                            while [ "${ELAPSED}" -lt "${TIMEOUT}" ]; do
-                                HTTP=$(sq_code "${SONAR_HOST_URL}/api/ce/task?id=${CE_TASK_ID}")
-
-                                # Any non-200 will not fix itself by waiting
-                                if [ "${HTTP}" != "200" ]; then
-                                    warn "ce/task returned HTTP ${HTTP:-000}; exporting without waiting"
-                                    TOOL_ERR=1
-                                    break
-                                fi
-
-                                STATUS=$(jq -r '.task.status // "UNKNOWN"' sonar-meta/ce-task.json)
-                                if [ "${STATUS}" = "SUCCESS" ]; then
-                                    ok "Processing finished after ${ELAPSED}s"
-                                    DONE="true"
-                                    break
-                                elif [ "${STATUS}" = "FAILED" ] || [ "${STATUS}" = "CANCELED" ]; then
-                                    warn "Task ${STATUS} on the server; exporting whatever is available"
-                                    TOOL_ERR=1
-                                    break
-                                fi
-
-                                log "status=${STATUS} (${ELAPSED}/${TIMEOUT}s)"
-                                sleep "${INTERVAL}"
-                                ELAPSED=$((ELAPSED + INTERVAL))
-                            done
-
-                            if [ "${DONE}" != "true" ] && [ "${ELAPSED}" -ge "${TIMEOUT}" ]; then
-                                warn "Timed out waiting for ${PROJECT}; exported data may be stale"
-                                TOOL_ERR=1
-                            fi
-
-                            log "Exporting reports for ${PROJECT}..."
-
-                            # Quality gate status
-                            sq_get "${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=${PROJECT}" \
-                                -o "sonar-reports/${PROJECT}-qualitygate.json" \
-                                || { warn "quality gate export failed for ${PROJECT}"; TOOL_ERR=1; }
-
-                            # Unresolved issues, worst first, so the 500-issue cap only
-                            # ever truncates Minor/Info.
-                            sq_get "${SONAR_HOST_URL}/api/issues/search?components=${PROJECT}&ps=500&resolved=false&s=SEVERITY&asc=false" \
-                                -o "sonar-reports/${PROJECT}-issues.json" \
-                                || { warn "issues export failed for ${PROJECT}"; TOOL_ERR=1; }
-
-                            # Key metrics
-                            sq_get "${SONAR_HOST_URL}/api/measures/component?component=${PROJECT}&metricKeys=bugs,vulnerabilities,code_smells,coverage,duplicated_lines_density,security_hotspots" \
-                                -o "sonar-reports/${PROJECT}-metrics.json" \
-                                || { warn "metrics export failed for ${PROJECT}"; TOOL_ERR=1; }
-
-                            # Console summary (never fails the stage)
-                            GATE=$(jq -r '.projectStatus.status // "?"' "sonar-reports/${PROJECT}-qualitygate.json" 2>/dev/null || echo "?")
-                            BUGS=$(jq -r '[.component.measures[]? | select(.metric=="bugs") | .value][0] // "?"' "sonar-reports/${PROJECT}-metrics.json" 2>/dev/null || echo "?")
-                            VULNS=$(jq -r '[.component.measures[]? | select(.metric=="vulnerabilities") | .value][0] // "?"' "sonar-reports/${PROJECT}-metrics.json" 2>/dev/null || echo "?")
-                            TOTAL=$(jq -r '.total // "?"' "sonar-reports/${PROJECT}-issues.json" 2>/dev/null || echo "?")
-                            log "${PROJECT}: gate=${GATE} bugs=${BUGS} vulns=${VULNS} open_issues=${TOTAL}"
-                            if [ "${GATE}" = "ERROR" ]; then GATE_ERRORS=$((GATE_ERRORS + 1)); fi
-                        done 3< sonar-meta/projects.txt
-
-                        echo ""
-                        log "Reports:"
-                        ls -la sonar-reports/
-
-                        if [ "${GATE_SONAR:-false}" = "true" ] && [ "${GATE_ERRORS}" -gt 0 ]; then
-                            die "Gate (GATE_SONAR): ${GATE_ERRORS} project(s) failed the SonarQube quality gate"
-                        fi
-                        finish "SonarQube export complete"
-                    ''')
-                }
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'sonar-reports/*.json', allowEmptyArchive: true
-                }
-            }
-        }
-
-        // ==============================================================
-        // 10. Docker Run & Validate
+        // 8. Docker Run & Validate
         //    Runs FROM ${STABLE_DEPLOY_DIR} against ${STABLE_COMPOSE_FILE}
         //    with --no-build. Every relative bind mount in compose
-        //    (./certs, ./Infra, ./Backend/*/logs) resolves here, NOT in
+        //    (./certs, ./Infra, ./Backend/*/logs) resolves here — NOT in
         //    WORKSPACE. The explicit `cd` makes this version-independent.
         // ==============================================================
         stage('Docker Run & Validate') {
@@ -1349,42 +580,12 @@ pipeline {
                             "${COMPOSE[@]}" ps ${SERVICES}
 
                             log "Listening ports on host (compose uses network_mode: host):"
-                            ss -tlnp 2>/dev/null | grep -E ':(6382|9000|9001|9002|9003|9004|9005|9006|9007|9010)\\b' || warn "ss not available or no matching ports yet"
+                            ss -tlnp 2>/dev/null | grep -E ':(6379|9000|9001|9002|9003|9004|9005|9006|9007|9010)\\b' || warn "ss not available or no matching ports yet"
 
                             log "Container logs (last 20 lines):"
                             # shellcheck disable=SC2086
                             "${COMPOSE[@]}" logs --no-color --tail=20 ${SERVICES} || true
 
-                            # Smoke tests: healthy containers can still serve errors. A failure
-                            # here is a tooling-level warning (UNSTABLE), not a hard failure.
-                            # Endpoints come from the CONFIRM block; unset ones are skipped.
-                            smoke() {
-                                if retry 6 curl -ksSf --max-time 10 -o /dev/null "$2"; then
-                                    ok "Smoke test passed: $1"
-                                else
-                                    warn "Smoke test FAILED: $1 ($2)"
-                                    TOOL_ERR=1
-                                fi
-                            }
-                            TOOL_ERR=0
-                            case "${BUILD_TYPE:-Default}" in
-                                Backend|Default)
-                                    if [ -n "${API_BASE_URL:-}" ]; then
-                                        smoke "API ${API_HEALTH_PATH:-/health}" "${API_BASE_URL}${API_HEALTH_PATH:-/health}"
-                                    else
-                                        log "API_BASE_URL not configured: API smoke test skipped"
-                                    fi ;;
-                            esac
-                            case "${BUILD_TYPE:-Default}" in
-                                Frontend|Default)
-                                    if [ -n "${FRONTEND_URLS:-}" ] && [ -n "${FRONTEND_URLS// /}" ]; then
-                                        for ENTRY in ${FRONTEND_URLS}; do
-                                            smoke "UI ${ENTRY%%=*}" "${ENTRY#*=}"
-                                        done
-                                    else
-                                        log "FRONTEND_URLS not configured: UI smoke tests skipped"
-                                    fi ;;
-                            esac
                             finish "Stack is up and answering"
                         ''')
                     }
@@ -1393,151 +594,13 @@ pipeline {
         }
     }
 
-        // ==============================================================
-        // 12. ZAP API Scan
-        //    The API gateway is the DAST target (API_BASE_URL), driven by its
-        //    OpenAPI document (OPENAPI_SPEC). ACTIVE scan: it sends crafted
-        //    requests (including POST/DELETE) to every endpoint.
-        //    CONFIRM before enabling: the CI stack, in particular ai-soc, must
-        //    not be connected to real external systems or paid APIs.
-        // ==============================================================
-        stage('VAPT- ZAP API Scan') {
-            when { expression { params.RUN_SECURITY_SCANS != false } }
-            options { timeout(time: 60, unit: 'MINUTES') }
-            steps {
-                ciSh('''
-                    section "ZAP API scan"
-                    mkdir -p zap-reports build-info
-                    chmod 777 zap-reports
-
-                    TOOL_ERR=0
-
-                    if [ -z "${API_BASE_URL:-}" ] || [ -z "${OPENAPI_SPEC:-}" ]; then
-                        warn "ZAP is not configured: set API_BASE_URL and OPENAPI_SPEC in the environment block (see CONFIRM). Scan skipped."
-                        TOOL_ERR=1
-                        finish "ZAP API scan skipped"
-                    fi
-
-                    log "Verifying API is reachable: ${API_BASE_URL}${API_HEALTH_PATH:-/health}"
-                    if ! retry 3 curl -ksSf --max-time 10 -o /dev/null "${API_BASE_URL}${API_HEALTH_PATH:-/health}"; then
-                        docker compose -f "${STABLE_COMPOSE_FILE}" logs --no-color --tail=40 dist-api-gateway || true
-                        die "API unreachable"
-                    fi
-                    ok "API reachable"
-
-                    log "Fetching the OpenAPI document (${OPENAPI_SPEC})..."
-                    case "${OPENAPI_SPEC}" in
-                        container:*)
-                            SPEC_REST="${OPENAPI_SPEC#container:}"
-                            SPEC_SVC="${SPEC_REST%%:*}"
-                            SPEC_PATH="${SPEC_REST#*:}"
-                            SPEC_CID=$(docker compose -f "${STABLE_COMPOSE_FILE}" ps -q "${SPEC_SVC}")
-                            [ -n "${SPEC_CID}" ] || die "Container for service '${SPEC_SVC}' not found"
-                            docker cp "${SPEC_CID}:${SPEC_PATH}" zap-reports/openapi.yaml
-                            ;;
-                        url:*)
-                            retry 3 curl -ksSf --max-time 30 -o zap-reports/openapi.yaml "${OPENAPI_SPEC#url:}"
-                            ;;
-                        *)
-                            die "OPENAPI_SPEC must start with 'container:' or 'url:' (got: ${OPENAPI_SPEC})"
-                            ;;
-                    esac
-                    chmod 644 zap-reports/openapi.yaml
-                    ok "Spec fetched ($(wc -l < zap-reports/openapi.yaml) lines)"
-
-                    # The spec lists relative / environment-specific server URLs that ZAP
-                    # cannot turn into requests from a file. Point `servers` at the API.
-                    log "Patching servers block to ${API_BASE_URL}..."
-                    docker run --rm \
-                        --user "$(id -u):$(id -g)" \
-                        -v "${WORKSPACE}/zap-reports:/work" \
-                        "${YQ_IMAGE}" \
-                        eval '.servers = [{"url": "'"${API_BASE_URL}"'"}]' \
-                        /work/openapi.yaml > zap-reports/openapi-patched.yaml
-                    chmod 644 zap-reports/openapi-patched.yaml
-                    ok "Patched spec ready"
-
-                    log "ZAP API scan (OpenAPI, patched spec) with ${ZAP_IMAGE}"
-                    docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-
-                    # Exit codes of zap-api-scan.py: 0 clean, 1 FAIL rules, 2 WARN rules,
-                    # 3 tool error; 124 = our timeout. Findings are never fatal here.
-                    # --network host: ZAP reaches the app on localhost; -P keeps ZAP's own
-                    # listener off port 8080.
-                    if timeout --kill-after=30s 45m docker run --rm \
-                            --name "${CI_PREFIX}-zap-${BUILD_NUMBER}" \
-                            --network host \
-                            --memory 3g \
-                            --security-opt no-new-privileges --cap-drop ALL \
-                            -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
-                            "${ZAP_IMAGE}" \
-                            zap-api-scan.py \
-                            -t "/zap/wrk/openapi-patched.yaml" \
-                            -z "-config scanner.ignoreAllSSLErrors=true" \
-                            -f openapi \
-                            -P 8091 \
-                            -r api-scan.html \
-                            -J api-scan.json; then
-                        ZAP_RC=0
-                    else
-                        ZAP_RC=$?
-                    fi
-                    docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-
-                    case "${ZAP_RC}" in
-                        0)   ok "ZAP finished: no warnings or failures" ;;
-                        1)   warn "ZAP finished: at least one FAIL-level rule fired (findings, non-gating)" ;;
-                        2)   log "ZAP finished: warnings present (expected)" ;;
-                        124|137) warn "ZAP timed out after 45 minutes"; TOOL_ERR=1 ;;
-                        *)   warn "ZAP exited with ${ZAP_RC} (tool error)"; TOOL_ERR=1 ;;
-                    esac
-
-                    echo "zap image:    ${ZAP_IMAGE} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${ZAP_IMAGE}" 2>/dev/null || echo 'digest unknown'))" >> build-info/tools.txt
-
-                    log "ZAP reports:"
-                    ls -la zap-reports
-
-                    HIGH=0
-                    if [ -s zap-reports/api-scan.json ] && jq empty zap-reports/api-scan.json 2>/dev/null; then
-                        HIGH=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' zap-reports/api-scan.json)
-                        MEDIUM=$(jq '[.site[]?.alerts[]? | select(.riskcode == "2")] | length' zap-reports/api-scan.json)
-                        log "ZAP alert types: High=${HIGH} Medium=${MEDIUM}"
-                    else
-                        warn "api-scan.json missing or invalid; the API scan did not produce usable results"
-                        TOOL_ERR=1
-                    fi
-
-                    if [ "${GATE_ZAP:-false}" = "true" ] && [ "${HIGH}" -gt 0 ]; then
-                        die "Gate (GATE_ZAP): ${HIGH} High-risk alert type(s) found"
-                    fi
-                    finish "ZAP API scan complete"
-                ''')
-            }
-            post {
-                always {
-                    sh 'docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
-                    publishHTML(target: [
-                        allowMissing         : true,
-                        alwaysLinkToLastBuild: true,
-                        keepAll              : true,
-                        reportDir            : 'zap-reports',
-                        reportFiles          : 'api-scan.html',
-                        reportName           : 'VAPT- ZAP API Report'
-                    ])
-                    archiveArtifacts artifacts: 'zap-reports/*.json,zap-reports/*.html,zap-reports/openapi*.yaml,build-info/tools.txt',
-                                     allowEmptyArchive: true
-                }
-            }
-        }
-    }
-
     // ==============================================================
-    // post  (same order as tb-SOAR: always -> outcome handlers -> cleanup)
+    // post
     // ==============================================================
     post {
         always {
-            // 1) Diagnostics: always collected, so a failed run leaves evidence
-            //    behind even though cleanWs() runs afterwards.
+            // Diagnostics — collected before cleanWs() so a failed run
+            // still leaves evidence behind.
             script {
                 try {
                     ciSh('''
@@ -1550,14 +613,11 @@ pipeline {
                             echo "== disk =="; df -h "${WORKSPACE}"
                             echo "== memory =="; free -m
                         } > diagnostics/host.txt 2>&1 || true
-                        
-                        # Timeout prevents hanging if a container is in a restart loop
-                        timeout 20s docker compose -f "${STABLE_COMPOSE_FILE}" \
-                            logs --no-color --timestamps --tail=2000 > diagnostics/compose.log 2>&1 || \
-                            echo "⚠️ Timeout or error collecting compose logs" >> diagnostics/compose.log
+                        docker compose -f "${STABLE_COMPOSE_FILE}" \
+                            logs --no-color --timestamps --tail=2000 > diagnostics/compose.log 2>&1 || true
 
-                        # Remove this product's scanner containers if a stage was aborted mid-run
-                        STALE=$(docker ps -aq --filter "name=^${CI_PREFIX}-" || true)
+                        # Remove scanner containers if a stage was aborted mid-run
+                        STALE=$(docker ps -aq --filter 'name=^ci-' || true)
                         if [ -n "${STALE}" ]; then docker rm -f ${STALE} >/dev/null 2>&1 || true; fi
                         ls -la diagnostics
                     ''')
@@ -1566,136 +626,8 @@ pipeline {
                     echo "⚠️ Diagnostics collection failed: ${err.message}"
                 }
             }
-
-            // 2) Security summary: console banner + build description
-            script {
-                try {
-                    ciSh('''
-                        mkdir -p security-report
-                        trivy="n/a"; zap="n/a"; sonar="n/a"; secrets="n/a"
-
-                        if compgen -G "trivy-reports/*.json" >/dev/null; then
-                            trivy=$(jq -s -r '[.[] | .Results[]?.Vulnerabilities[]? | {k: ((.VulnerabilityID // "") + "|" + (.PkgName // "") + "|" + (.InstalledVersion // "")), s: .Severity}] | unique_by(.k) | (map(select(.s == "CRITICAL")) | length | tostring) + "C/" + (map(select(.s == "HIGH")) | length | tostring) + "H"' trivy-reports/*.json 2>/dev/null || echo "n/a")
-                        fi
-
-                        if [ -s zap-reports/api-scan.json ]; then
-                            zap=$(jq -r '[.site[]?.alerts[]? | .riskcode] | (map(select(. == "3")) | length | tostring) + "H/" + (map(select(. == "2")) | length | tostring) + "M" ' zap-reports/api-scan.json 2>/dev/null || echo "n/a")
-                        fi
-
-                        if [ -s secret-reports/gitleaks.json ]; then
-                            secrets=$(jq 'length' secret-reports/gitleaks.json 2>/dev/null || echo "n/a")
-                        fi
-
-                        # Nine Sonar projects: one compact figure instead of nine lines
-                        if compgen -G "sonar-reports/*-qualitygate.json" >/dev/null; then
-                            total=0; failed=0; failed_keys=""
-                            for f in sonar-reports/*-qualitygate.json; do
-                                key=$(basename "${f}" -qualitygate.json)
-                                st=$(jq -r '.projectStatus.status // "?"' "${f}" 2>/dev/null || echo "?")
-                                total=$((total + 1))
-                                if [ "${st}" = "ERROR" ]; then
-                                    failed=$((failed + 1))
-                                    failed_keys="${failed_keys}${key} "
-                                fi
-                            done
-                            sonar="${failed}/${total} gates failed"
-                            if [ -n "${failed_keys}" ]; then sonar="${sonar} (${failed_keys% })"; fi
-                        fi
-
-                        echo ""
-                        echo "════════ SECURITY SUMMARY (build #${BUILD_NUMBER}) ════════"
-                        echo "  Trivy  : ${trivy}   (unique CRITICAL/HIGH)"
-                        echo "  ZAP    : ${zap}   (High/Medium alert types)"
-                        echo "  Sonar  : ${sonar}"
-                        echo "  Secrets: ${secrets}   (potential secrets in git history, redacted)"
-                        echo "════════════════════════════════════════════════════"
-
-                        echo "Trivy ${trivy} | ZAP ${zap} | Sonar ${sonar} | Secrets ${secrets}" > security-report/summary.txt
-                    ''')
-                    if (fileExists('security-report/summary.txt')) {
-                        currentBuild.description = readFile('security-report/summary.txt').trim()
-                    }
-                } catch (err) {
-                    echo "⚠️ Security summary failed: ${err.message}"
-                }
-            }
-
-            // 3) Consolidated PDF report + Cursor fix-prompt (Cursor-Prompt-N.md,
-            //    written by the same container): built even when an earlier stage
-            //    failed (or a gate stopped the pipeline), so they can be partial.
-            //    Wrapped in try/catch so reporting never changes the build result.
-            //    Runs before cleanup, so the workspace is still intact.
-            script {
-                try {
-                    withEnv(["BUILD_RESULT=${currentBuild.currentResult}"]) {
-                        ciSh('''
-                            REPORT_SRC="Infrastructure/report-builder"
-
-                            if [ ! -f "${REPORT_SRC}/Dockerfile" ]; then
-                                warn "${REPORT_SRC} not found; skipping consolidated report (copy it from tb-SOAR)"
-                                exit 0
-                            fi
-
-                            # World-writable: the report container runs as the Jenkins UID
-                            # but the mount is created first, so keep it open for cleanWs().
-                            mkdir -p security-report
-                            chmod 777 security-report
-
-                            log "Building report-builder image..."
-                            docker build -q -t "${REPORT_BUILDER_IMAGE}" "${REPORT_SRC}"
-
-                            COMMIT=$(git rev-parse HEAD 2>/dev/null || echo unknown)
-
-                            log "Generating consolidated report..."
-                            docker run --rm \
-                                --user "$(id -u):$(id -g)" \
-                                --memory 1g \
-                                --security-opt no-new-privileges --cap-drop ALL \
-                                -e HOME=/tmp \
-                                -v "${WORKSPACE}:/workspace:ro" \
-                                -v "${WORKSPACE}/security-report:/out" \
-                                "${REPORT_BUILDER_IMAGE}" \
-                                --workspace /workspace \
-                                --out /out \
-                                --product "tb-CyberSIO" \
-                                --build-number "${BUILD_NUMBER}" \
-                                --branch "${BRANCH_NAME:-unknown}" \
-                                --commit "${COMMIT}" \
-                                --build-url "${BUILD_URL}" \
-                                --result "${BUILD_RESULT}"
-
-                            ls -la security-report
-                        ''')
-                    }
-                    archiveArtifacts artifacts: 'security-report/*.pdf,security-report/summary.txt,security-report/Cursor-Prompt-*.md', allowEmptyArchive: true
-                } catch (err) {
-                    echo "⚠️ Consolidated report failed: ${err.message}"
-                }
-            }
+            cleanWs(deleteDirs: true, notFailBuild: true)
         }
-        success {
-            echo "🎉 BUILD SUCCESSFUL"
-            sh 'docker images | grep -E "root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc" || true'
-            script { notifyEmail('Build SUCCESSFUL.') }
-        }
-        unstable {
-            echo "⚠️ BUILD UNSTABLE — a scanner or check had a tooling problem; see the warnings above"
-            script { notifyEmail('Build finished UNSTABLE: a scanner or check had a tooling problem, so some results are incomplete.') }
-        }
-        failure {
-            echo "❌ BUILD FAILED"
-            echo "📋 Check logs above for details; diagnostics/ is archived with the build"
-            script { notifyEmail('Build FAILED.') }
-        }
-        aborted {
-            echo "🛑 BUILD ABORTED (manual abort or timeout)"
-            script { notifyEmail('Build was ABORTED (manual abort or timeout).') }
-        }
-
-        // cleanup runs AFTER all stage-level post blocks, the report and the
-        // e-mails, so artifacts are never wiped early. (Previously cleanWs()
-        // sat in always{}, which would have removed the workspace before the
-        // report step.)
         cleanup {
             script {
                 try {
@@ -1705,24 +637,27 @@ pipeline {
                         # Running and tagged images are never touched.
                         # NEVER run `docker system prune -a --volumes`.
                         docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
-                        
-                        # We removed `docker builder prune` from here.
-                        # Pruning on every build destroys the cache and makes the next build slow.
-                        # Run a separate weekly cron job for `docker builder prune`.
-                        
+                        docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
                         docker system df || true
                     ''')
                 } catch (err) {
                     echo "⚠️ Docker housekeeping failed: ${err.message}"
                 }
             }
-            
-            script {
-                // Deleting a large .git history (unshallowed by Gitleaks) via 
-                // the Jenkins cleanWs plugin is extremely slow. Do it natively.
-                sh 'rm -rf .git || true'
-            }
-            cleanWs(deleteDirs: true, notFailBuild: true)
+        }
+        success {
+            echo "🎉 BUILD SUCCESSFUL"
+            sh 'docker images | grep -E "root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc" || true'
+        }
+        unstable {
+            echo "⚠️ BUILD UNSTABLE — a tooling problem made some results incomplete; see warnings above"
+        }
+        failure {
+            echo "❌ BUILD FAILED"
+            echo "📋 Check logs above for details; diagnostics/ is archived with the build"
+        }
+        aborted {
+            echo "🛑 BUILD ABORTED (manual abort or timeout)"
         }
     }
 }
