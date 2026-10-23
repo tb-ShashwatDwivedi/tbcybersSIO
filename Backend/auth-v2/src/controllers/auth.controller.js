@@ -1,6 +1,7 @@
 import * as authService from '../services/auth/auth.service.js';
 import * as otpService from '../services/auth/otp.service.js';
 import * as ldapAuthService from '../services/auth/ldap-auth.service.js';
+import { getLdapProviders, isLdapEnabled } from '../config/ldap-registry.js';
 import { sendSuccess } from '../lib/http-response.js';
 import {
   clearAuthCookies,
@@ -9,7 +10,12 @@ import {
 } from '../lib/auth-cookies.js';
 
 export async function login(req, res) {
-  const data = await authService.login(req.body, req);
+  const body = req.body ?? {};
+  const useLdap = body.useLdap === true || body.useLdap === 'true';
+  if (useLdap) {
+    return ldapLogin(req, res);
+  }
+  const data = await authService.login(body, req);
   setAuthCookiesIfPresent(res, data);
   return sendSuccess(res, data);
 }
@@ -18,6 +24,20 @@ export async function ldapLogin(req, res) {
   const data = await ldapAuthService.ldapLogin(req.body, req);
   setAuthCookiesIfPresent(res, data);
   return sendSuccess(res, data);
+}
+
+/** Public list for login UI (configKey + name; no secrets). */
+export async function listPublicLdapProviders(_req, res) {
+  const providers = getLdapProviders().map((p) => ({
+    id: p.id,
+    name: p.name,
+    loginDomains: p.loginDomains || [],
+  }));
+  return sendSuccess(res, {
+    enabled: isLdapEnabled(),
+    multiProvider: providers.length > 1,
+    providers,
+  });
 }
 
 export async function requestOtp(req, res) {

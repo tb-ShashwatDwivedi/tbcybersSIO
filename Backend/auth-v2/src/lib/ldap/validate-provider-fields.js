@@ -1,3 +1,5 @@
+import { normalizeProviderTls } from './normalize-tls.js';
+
 const ALLOWED_AUTH_MODES = new Set(['direct']);
 const ALLOWED_TLS = new Set(['none', 'ldaps', 'starttls']);
 
@@ -75,6 +77,10 @@ export function validateLdapProviderInput(body, opts = { requirePassword: true }
   if (!ALLOWED_TLS.has(tls)) {
     throw new Error(`tls must be one of: ${[...ALLOWED_TLS].join(', ')}`);
   }
+  tls = normalizeProviderTls(url, tls);
+  if (url.startsWith('ldap:') && body.tls === 'ldaps') {
+    throw new Error('tls "ldaps" requires an ldaps:// URL; use "none" or "starttls" for ldap://');
+  }
 
   const connectTimeoutMs = parseInt(body.connectTimeoutMs ?? '10000', 10);
   if (!Number.isFinite(connectTimeoutMs) || connectTimeoutMs < 1000) {
@@ -99,5 +105,41 @@ export function validateLdapProviderInput(body, opts = { requirePassword: true }
     defaultRoleName: body.defaultRoleName ? String(body.defaultRoleName).trim() : null,
     syncFilter: body.syncFilter ? String(body.syncFilter).trim() : null,
     isEnabled: body.isEnabled !== false,
+  };
+}
+
+/** Fields required to test bind + search base (no loginDomains). */
+export function validateLdapTestConnectionInput(body, opts = { requirePassword: true }) {
+  const url = parseLdapUrl(requireString(body, 'url'));
+  const bindDN = requireString(body, 'bindDN');
+  if (opts.requirePassword) {
+    requireString(body, 'bindPassword');
+  } else if (body.bindPassword != null && String(body.bindPassword).trim() === '') {
+    throw new Error('bindPassword cannot be empty string; omit to use stored password');
+  }
+  const searchBase = requireString(body, 'searchBase');
+
+  let tls = body.tls != null ? String(body.tls).toLowerCase() : url.startsWith('ldaps:') ? 'ldaps' : 'none';
+  if (!ALLOWED_TLS.has(tls)) {
+    throw new Error(`tls must be one of: ${[...ALLOWED_TLS].join(', ')}`);
+  }
+  if (url.startsWith('ldap:') && body.tls === 'ldaps') {
+    throw new Error('tls "ldaps" requires an ldaps:// URL; use "none" or "starttls" for ldap://');
+  }
+  tls = normalizeProviderTls(url, tls);
+
+  const connectTimeoutMs = parseInt(body.connectTimeoutMs ?? '10000', 10);
+  if (!Number.isFinite(connectTimeoutMs) || connectTimeoutMs < 1000) {
+    throw new Error('connectTimeoutMs must be >= 1000');
+  }
+
+  return {
+    url,
+    bindDN,
+    bindPassword: body.bindPassword != null ? String(body.bindPassword) : undefined,
+    searchBase,
+    tls,
+    caFile: body.caFile ? String(body.caFile).trim() : null,
+    connectTimeoutMs,
   };
 }

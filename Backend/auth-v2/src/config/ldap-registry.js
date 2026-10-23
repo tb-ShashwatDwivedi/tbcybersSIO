@@ -1,4 +1,5 @@
 import { decryptSecret } from '../lib/secret-crypto.js';
+import { normalizeProviderTls } from '../lib/ldap/normalize-tls.js';
 import * as authProviderRepo from '../repositories/auth-provider.repository.js';
 import { logger } from '../logger/logger.js';
 
@@ -37,7 +38,7 @@ export function rowToRuntime(row) {
     loginDomains: cfg.loginDomains || [],
     userDomain: cfg.userDomain || null,
     emailDomain: cfg.emailDomain || null,
-    tls: cfg.tls || 'none',
+    tls: normalizeProviderTls(cfg.url, cfg.tls || 'none'),
     caFile: cfg.caFile || null,
     connectTimeoutMs: cfg.connectTimeoutMs || 10000,
     defaultRoleName: cfg.defaultRoleName || null,

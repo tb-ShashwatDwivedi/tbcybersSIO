@@ -51,9 +51,33 @@ const userLogin = async (user_data) => {
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
+  if (user_data?.useLdap === true || user_data?.useLdap === 'true') {
+    return ldapUserLogin({
+      username: user_data.username || user_data.email,
+      password: user_data.password,
+      providerId: user_data.ldapProviderId || user_data.providerId,
+      loginDomain: user_data.loginDomain,
+    });
+  }
   return axios.post(`${backendUrl}/v2/api/auth/login`, user_data, { withCredentials: true });
   // return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
   // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
+};
+
+const ldapUserLogin = async ({ username, password, providerId, loginDomain }) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  localStorage.setItem('BACKEND_URL', backendUrl);
+  const payload = {
+    username: String(username || '').trim(),
+    password,
+    providerId: providerId ? String(providerId).trim() : undefined,
+    loginDomain: loginDomain ? String(loginDomain).trim() : undefined,
+  };
+  return axios.post(`${backendUrl}/v2/api/auth/ldap/login`, payload, { withCredentials: true });
 };
 
 const requestEmailLoginOtp = async (payload) => {
@@ -81,6 +105,19 @@ const userLoginWithOtp = async (payload) => {
   });
 };
 
+// const fetchCaptcha = async () => {
+//   const configuration = await fetchConfiguration();
+//   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+//   if (!backendUrl) {
+//     throw new Error('BACKEND_URL is not configured');
+//   }
+//   const res = await axios.get(`${backendUrl}/api/captcha`, {
+//     withCredentials: true,
+//   });
+//   const captchaId = res.headers['x-captcha-id'] || '';
+//   const question = res.data?.question || '';
+//   return { question, captchaId };
+// };
 const fetchCaptcha = async () => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
@@ -91,8 +128,8 @@ const fetchCaptcha = async () => {
     withCredentials: true,
   });
   const captchaId = res.headers['x-captcha-id'] || '';
-  const question = res.data?.question || '';
-  return { question, captchaId };
+  const imagePng = res.data?.imagePng || '';
+  return { imagePng, captchaId };
 };
 
 const getLdapProviders = async () => {
@@ -101,8 +138,11 @@ const getLdapProviders = async () => {
   if (!backendUrl) {
     throw new Error('BACKEND_URL is not configured');
   }
-  const res = await axios.get(`${backendUrl}/api/auth/ldap-providers`);
-  return res.data;
+  const res = await axios.get(`${backendUrl}/v2/api/auth/ldap/providers`, {
+    withCredentials: true,
+  });
+  const body = res.data?.data ?? res.data;
+  return body;
 };
 const userSignup = async (user_data) => {
   return axios.post(`${URL}/v2/users/register/`, user_data);
@@ -274,6 +314,7 @@ const ssoLogout = async (refreshToken) => {
 export {
   pamUserLogin,
   userLogin,
+  ldapUserLogin,
   requestEmailLoginOtp,
   userLoginWithOtp,
   fetchCaptcha,

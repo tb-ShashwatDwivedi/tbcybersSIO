@@ -61,6 +61,22 @@ export function formatAuditLogMessage(row) {
       return `${actor} updated a tenant`;
     case 'TENANT_DELETED':
       return `${actor} deleted a tenant`;
+    case 'LDAP_PROVIDER_CREATED':
+      return reason || `${actor} created an LDAP provider`;
+    case 'LDAP_PROVIDER_UPDATED':
+      return reason || `${actor} updated an LDAP provider`;
+    case 'LDAP_PROVIDER_DELETED':
+      return reason || `${actor} deleted an LDAP provider`;
+    case 'LDAP_PROVIDER_SYNCED':
+      return reason || `${actor} ran LDAP directory sync`;
+    case 'LDAP_AUTHENTICATION_SUCCESS':
+      return `${actor} signed in via LDAP/AD`;
+    case 'LDAP_AUTHENTICATION_FAILURE':
+      return reason ? `LDAP sign-in failed (${reason})` : 'LDAP sign-in failed';
+    case 'LDAP_USER_PROVISIONED':
+      return targetUser
+        ? `${actor} provisioned LDAP user ${targetUser}`
+        : reason || `${actor} provisioned a user from LDAP`;
     case 'AUTHORIZATION_ALLOWED':
       return resource && action
         ? `${actor} allowed ${resource}.${action}`

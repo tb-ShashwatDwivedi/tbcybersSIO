@@ -18,9 +18,9 @@ function getApiErrorMessage(err) {
 
 const identitySources = [
     { value: "local", label: "Local DB" },
-    { value: "AD/LDAP", label: "AD/LDAP" },
-    { value: "SAML", label: "SAML" },
-    { value: "OIDC", label: "OIDC" },
+    // { value: "AD/LDAP", label: "AD/LDAP" },
+    // { value: "SAML", label: "SAML" },
+    // { value: "OIDC", label: "OIDC" },
 ];
 
 const statusOptions = [
@@ -40,6 +40,7 @@ const emptyForm = () => ({
 export default function CreateUser({ onClose, onSave }) {
     const [form, setForm] = useState(emptyForm);
     const [selectedRoles, setSelectedRoles] = useState([]);
+    const [selectedProfiles, setSelectedProfiles] = useState([]);
     const [errors, setErrors] = useState({});
     const [submitting, setSubmitting] = useState(false);
 
@@ -65,6 +66,7 @@ export default function CreateUser({ onClose, onSave }) {
             displayName: form.displayName.trim() || form.username.trim(),
             status: form.status,
             roleIds: selectedRoles.map((role) => role.value),
+            profileIds: selectedProfiles.map((p) => p.value),
             identitySource: form.identitySource,
         };
 
@@ -75,6 +77,7 @@ export default function CreateUser({ onClose, onSave }) {
             onSave?.(payload);
             setForm(emptyForm());
             setSelectedRoles([]);
+            setSelectedProfiles([]);
             setErrors({});
             onClose?.();
         } catch (err) {
@@ -165,6 +168,18 @@ export default function CreateUser({ onClose, onSave }) {
                     }}
                     placeholder="Search roles…"
                     error={errors.roleIds}
+                />
+
+                <MultiSelectWithApiSearch
+                    label="Profiles"
+                    size="sm"
+                    apiUrl={Endpoints.PROFILES}
+                    optionLabel="name"
+                    optionValue="id"
+                    value={selectedProfiles}
+                    onChange={setSelectedProfiles}
+                    placeholder="Optional profile bundles…"
+                    disabled={submitting}
                 />
             </div>
 

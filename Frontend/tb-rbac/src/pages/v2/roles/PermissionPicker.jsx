@@ -99,7 +99,7 @@ export default function PermissionPicker({
       setLoading(true);
       setLoadError("");
       try {
-        const res = await getData(`${Endpoints.PERMISSIONS}?limit=500`);
+        const res = await getData(`${Endpoints.PERMISSIONS}?all=true`);
         const list = Array.isArray(res?.data) ? res.data : [];
         if (!cancelled) setPermissions(list);
       } catch (err) {

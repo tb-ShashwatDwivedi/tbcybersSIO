@@ -1,4 +1,5 @@
 import { validateLdapProviderInput } from '../lib/ldap/validate-provider-fields.js';
+import { normalizeProviderTls } from '../lib/ldap/normalize-tls.js';
 import { encryptSecret, decryptSecret } from '../lib/secret-crypto.js';
 import {
   setLdapProvidersForTests,
@@ -13,6 +14,17 @@ describe('ldap provider field validation', () => {
     const fields = validateLdapProviderInput(baseBody());
     expect(fields.configKey).toBe('tech-bridge');
     expect(fields.loginDomains).toEqual(['tech-bridge.biz']);
+  });
+
+  test('rejects ldaps tls with ldap url', () => {
+    expect(() =>
+      validateLdapProviderInput(baseBody({ url: 'ldap://192.168.0.146:389', tls: 'ldaps' }))
+    ).toThrow(/ldaps:\/\/ URL/);
+  });
+
+  test('normalizeProviderTls coerces ldap url ldaps to none', () => {
+    expect(normalizeProviderTls('ldap://x:389', 'ldaps')).toBe('none');
+    expect(normalizeProviderTls('ldaps://x:636', 'none')).toBe('ldaps');
   });
 
   test('rejects invalid url', () => {

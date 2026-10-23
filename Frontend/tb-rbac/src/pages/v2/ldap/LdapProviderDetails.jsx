@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { Network, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import LdapTestConnection, { ldapTestPayloadFromForm } from "./LdapTestConnection";
 
 const formatDateTime = (value) => {
   if (!value) return "—";
@@ -121,6 +122,28 @@ export default function LdapProviderDetails({
           </button>
         ) : null}
       </div>
+
+      {canUpdate ? (
+        <LdapTestConnection
+          mode="provider"
+          providerId={provider.id}
+          buildPayload={() =>
+            ldapTestPayloadFromForm(
+              {
+                url: provider.url,
+                bindDN: provider.bindDN,
+                searchBase: provider.searchBase,
+                tls: provider.tls || "none",
+                connectTimeoutMs: provider.connectTimeoutMs,
+                caFile: provider.caFile,
+                bindPassword: "",
+              },
+              { includePassword: false, hasStoredPassword: provider.hasBindPassword }
+            )
+          }
+          disabled={!provider.hasBindPassword}
+        />
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="URL">{provider.url || "—"}</Field>

@@ -21,7 +21,7 @@
 
   "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
   "TB_SIEM_UI_URLS": [
-    "https://192.168.0.54:8082/tb-siem-ui.js"
+    "https://192.168.0.23:8082/tb-siem-ui.js"
   ],
   "TB_PAM_UI_URL": "https://192.168.0.54:8083/tb-pam-ui.js",
   "TB_PAM_UI_URLS": [

@@ -41,7 +41,7 @@ export const env = {
   otpTtlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '600', 10),
   otpLength: parseInt(process.env.OTP_LENGTH || '6', 10),
   ldapDefaultRoleName: process.env.LDAP_DEFAULT_ROLE_NAME || '',
-  ldapSyncIntervalMs: parseInt(process.env.LDAP_SYNC_INTERVAL_MS || '900000', 10),
+  ldapSyncIntervalMs: parseInt(process.env.LDAP_SYNC_INTERVAL_MS || '3600000', 10),
   ldapSyncOnBoot: process.env.LDAP_SYNC_ON_BOOT !== 'false',
   cookieSameSite: (process.env.COOKIE_SAME_SITE || 'lax').toLowerCase(),
   cookieDomain: process.env.COOKIE_DOMAIN || '',

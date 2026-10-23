@@ -30,9 +30,16 @@ export async function resolveUserPermissions(userId, tenantId) {
   return new Set(result.rows.map((row) => row.permission_key));
 }
 
-export async function listPermissions({ productCode, search, limit, offset }) {
+export async function listPermissions({ productCode, search, limit, offset, includeDisabled }) {
   const params = [];
-  const conditions = ['p.is_enabled = true'];
+  const conditions = [];
+  if (includeDisabled === 'all') {
+    /* no status filter */
+  } else if (includeDisabled === 'disabled') {
+    conditions.push('p.is_enabled = false');
+  } else {
+    conditions.push('p.is_enabled = true');
+  }
 
   if (productCode) {
     params.push(productCode);
@@ -43,7 +50,13 @@ export async function listPermissions({ productCode, search, limit, offset }) {
     conditions.push(`(p.permission_key ILIKE $${params.length} OR p.description ILIKE $${params.length})`);
   }
 
-  params.push(limit, offset);
+  const lim = Math.min(Math.max(parseInt(limit ?? '5000', 10) || 5000, 1), 10000);
+  const off = Math.max(parseInt(offset ?? '0', 10) || 0, 0);
+  const limitParam = params.length + 1;
+  const offsetParam = params.length + 2;
+  params.push(lim, off);
+
+  const whereClause = conditions.length ? conditions.join(' AND ') : 'true';
 
   const result = await query(
     `SELECT p.id, p.permission_key, p.description, p.is_enabled,
@@ -55,9 +68,9 @@ export async function listPermissions({ productCode, search, limit, offset }) {
      INNER JOIN ${SCHEMA}.products prod ON prod.id = p.product_id
      INNER JOIN ${SCHEMA}.resources res ON res.id = p.resource_id
      INNER JOIN ${SCHEMA}.actions act ON act.id = p.action_id
-     WHERE ${conditions.join(' AND ')}
+     WHERE ${whereClause}
      ORDER BY p.permission_key ASC
-     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+     LIMIT $${limitParam} OFFSET $${offsetParam}`,
     params
   );
 

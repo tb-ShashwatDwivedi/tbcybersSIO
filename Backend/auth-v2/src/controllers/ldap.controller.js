@@ -45,3 +45,20 @@ export async function syncProvider(req, res) {
   );
   return sendSuccess(res, data);
 }
+
+export async function testConnectionDraft(req, res) {
+  const data = await ldapProviderService.testConnectionFromBody(
+    getScopedTenantId(req),
+    req.body
+  );
+  return sendSuccess(res, data);
+}
+
+export async function testConnectionProvider(req, res) {
+  const data = await ldapProviderService.testConnectionForProvider(
+    getScopedTenantId(req),
+    req.params.id,
+    req.body
+  );
+  return sendSuccess(res, data);
+}

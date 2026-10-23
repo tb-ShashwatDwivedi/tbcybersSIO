@@ -1,119 +1,236 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import {
+  ConfirmDialog,
   DetailsDrawer,
-  FormInput,
   Modal,
   Table,
+  SearchInput,
 } from "@tb/cybersio-platform-shared";
-import { Plus } from "lucide-react";
+import { IdCard, Plus } from "lucide-react";
 import PageHeader from "../common/PageHeader";
-import { useRbacMock } from "../../../mock/RbacMockContext";
-import { filterBySearch } from "../../../mock/filters.mjs";
-import { clearFieldError, createProfileSchema, validateForm } from "../../../validation";
+import CreateProfile from "./CreateProfile";
+import EditProfile from "./EditProfile";
+import ProfileDetails from "./ProfileDetails";
+import { deleteData, getData } from "../../../utils/api/apiHelper";
+import { Endpoints } from "../../../utils/api/Endpoints";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
 
-const Status = ({ value }) => (
-  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-    <span className="h-1.5 w-1.5 rounded-full bg-current" />
-    {value}
-  </span>
-);
+const formatDateTime = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString();
+};
+
+function ProductCell({ row }) {
+  if (!row.product_code && !row.product_name) {
+    return <span className="text-sm text-slate-600 dark:text-slate-400">Platform</span>;
+  }
+  return (
+    <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
+      {row.product_name || row.product_code}
+      {row.product_code && row.product_name ? (
+        <span className="mt-0.5 block text-xs font-normal text-slate-500">{row.product_code}</span>
+      ) : null}
+    </span>
+  );
+}
 
 export default function Profiles() {
-  const { profiles, addProfile } = useRbacMock();
-  const [query, setQuery] = useState("");
+  const { tenantRevision } = useRbacTenant();
+  const [inputValue, setInputValue] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [productFilter, setProductFilter] = useState("");
+  const [products, setProducts] = useState([]);
   const [selected, setSelected] = useState(null);
-  const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({ name: "", description: "" });
-  const [errors, setErrors] = useState({});
+  const [editTarget, setEditTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [refreshTable, setRefreshTable] = useState(false);
 
-  const filtered = useMemo(
-    () => filterBySearch(profiles, query, ["name", "description"]),
-    [profiles, query]
-  );
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const body = await getData(Endpoints.PERMISSION_PRODUCTS);
+        const items = body?.data?.items ?? body?.data ?? body?.items ?? body ?? [];
+        if (!cancelled && Array.isArray(items)) setProducts(items);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const tableFilters = useMemo(() => {
+    if (!productFilter || productFilter === "platform") return {};
+    return { productId: productFilter };
+  }, [productFilter]);
+
+  const handleSearch = (term) => {
+    setSearchQuery(term || "");
+    setInputValue(term || "");
+  };
+
+  const bumpTable = () => setRefreshTable((c) => !c);
+
+  const confirmDelete = async () => {
+    if (!deleteTarget?.id) return;
+    setDeleting(true);
+    try {
+      await deleteData(Endpoints.profileById(deleteTarget.id));
+      toast.success("Profile deleted.");
+      bumpTable();
+      setDeleteTarget(null);
+      setSelected(null);
+      setEditTarget(null);
+    } catch (err) {
+      const data = err?.response?.data;
+      toast.error(data?.message || data?.error || err?.message || "Failed to delete profile.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const columns = [
     {
       key: "name",
       header: "Profile",
       renderCell: ({ row }) => (
-        <div>
-          <div className="text-sm font-medium text-slate-900 dark:text-slate-100">{row.name}</div>
-          <div className="text-xs text-slate-500">{row.description}</div>
-        </div>
-      ),
-    },
-    { key: "users", header: "Users" },
-    {
-      key: "groups",
-      header: "Groups",
-      renderCell: ({ row }) => (
-        <div className="flex flex-wrap gap-1">
-          {(row.groups || []).map((g) => (
-            <span key={g} className="rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-700 dark:text-blue-400">
-              {g}
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/12 text-violet-700 dark:text-violet-300">
+            <IdCard size={20} strokeWidth={1.75} />
+          </span>
+          <span>
+            <span className="block font-semibold text-slate-900 dark:text-slate-100">
+              {row.name || "—"}
             </span>
-          ))}
+            <span className="mt-0.5 block max-w-md truncate text-sm text-slate-600 dark:text-slate-400">
+              {row.description || "—"}
+            </span>
+          </span>
         </div>
       ),
     },
     {
-      key: "attributes",
-      header: "Attributes",
-      renderCell: ({ row }) => row.attributes?.length ?? 0,
+      key: "product_code",
+      header: "Product",
+      renderCell: ({ row }) => <ProductCell row={row} />,
     },
     {
-      key: "status",
-      header: "Status",
-      renderCell: ({ value }) => <Status value={value} />,
+      key: "role_count",
+      header: "Roles",
+      renderCell: ({ value }) => (
+        <span className="text-sm tabular-nums text-slate-700 dark:text-slate-300">{value ?? 0}</span>
+      ),
+    },
+    {
+      key: "user_count",
+      header: "Users",
+      renderCell: ({ value }) => (
+        <span className="text-sm tabular-nums text-slate-700 dark:text-slate-300">{value ?? 0}</span>
+      ),
+    },
+    {
+      key: "created_at",
+      header: "Created",
+      renderCell: ({ value }) => (
+        <span className="text-xs text-slate-600 dark:text-slate-400">{formatDateTime(value)}</span>
+      ),
     },
   ];
 
-  const save = () => {
-    const validation = validateForm(createProfileSchema, form);
-    if (!validation.success) {
-      setErrors(validation.errors);
-      return;
-    }
-    addProfile({ name: form.name.trim(), description: form.description.trim() });
-    setForm({ name: "", description: "" });
-    setErrors({});
-    setShowCreate(false);
-  };
-
   return (
-    <div>
+    <div className="min-h-full text-slate-700 dark:text-slate-300">
+      {/* <section className="mb-8 rounded-2xl bg-slate-900 px-6 py-8 text-white dark:bg-slate-950">
+        <p className="max-w-2xl text-base leading-relaxed text-slate-300">
+          Profiles bundle roles for a product or for the whole platform. Assign them to users alongside
+          direct roles and group membership—effective access is the union of all three.
+        </p>
+      </section> */}
+
       <PageHeader
         title="Profiles"
-        description="Authorization context that maps user attributes to roles and entitlements"
+        description="Product-scoped role kits you assign to users."
         action={
           <button
             type="button"
-            onClick={() => setShowCreate(true)}
+            onClick={() => setIsCreateOpen(true)}
             className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
           >
             <Plus size={17} />
-            Create Profile
+            Create profile
           </button>
         }
       />
 
+      <div className="mb-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setProductFilter("")}
+          className={`rounded-lg px-3 py-1.5 text-sm transition ${
+            productFilter === ""
+              ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+              : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+          }`}
+        >
+          All
+        </button>
+        <button
+          type="button"
+          onClick={() => setProductFilter("platform")}
+          className={`rounded-lg px-3 py-1.5 text-sm transition ${
+            productFilter === "platform"
+              ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+              : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+          }`}
+        >
+          Platform-wide
+        </button>
+        {products.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => setProductFilter(p.id)}
+            className={`rounded-lg px-3 py-1.5 text-sm transition ${
+              productFilter === p.id
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+            }`}
+          >
+            {p.name || p.code}
+          </button>
+        ))}
+      </div>
+
       <div className="mb-6 max-w-md">
-        <FormInput
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search profiles..."
-          size="sm"
-          className="h-10 rounded-lg border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80"
+        <SearchInput
+          value={inputValue}
+          onChange={setInputValue}
+          onSearch={handleSearch}
+          placeholder="Search profiles…"
+          dynamicButton={false}
+          searchHistory="rbacProfilesRecentSearches"
         />
       </div>
 
       <Table
-        data={filtered}
+        apiEndpoint={Endpoints.PROFILES}
         columns={columns}
-        total={filtered.length}
         max={20}
         pagination
+        externalPagination
         showColumnSelector={false}
+        searchQuery={searchQuery}
+        extraParams={{
+          ...tableFilters,
+          ...(productFilter === "platform" ? { productId: "null" } : {}),
+        }}
+        refreshTrigger={`${refreshTable}-${tenantRevision}-${productFilter}`}
         onRowClick={setSelected}
       />
 
@@ -122,84 +239,50 @@ export default function Profiles() {
           isOpen
           onClose={() => setSelected(null)}
           title={`${selected.name} · Profile`}
-          width="40vw"
-          minWidth="420px"
+          width="50vw"
+          minWidth="480px"
         >
-          <div className="space-y-4 text-sm">
-            <p className="text-slate-600 dark:text-slate-400">{selected.description}</p>
-            <div className="flex gap-2">
-              <Status value={selected.status} />
-              <span className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[10px] dark:border-slate-600">
-                {selected.users} users
-              </span>
-            </div>
-            <div>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Attributes</h4>
-              <div className="grid grid-cols-2 gap-2">
-                {(selected.attributes || []).map((a) => (
-                  <div key={a.key} className="rounded-lg border border-slate-200 p-2 dark:border-slate-700">
-                    <div className="text-[10px] uppercase text-slate-500">{a.key}</div>
-                    <div className="text-slate-800 dark:text-slate-200">{a.value}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Groups</h4>
-              <div className="flex flex-wrap gap-1">
-                {(selected.groups || []).map((g) => (
-                  <span key={g} className="rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-700 dark:text-blue-400">
-                    {g}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Roles</h4>
-              <div className="flex flex-wrap gap-1">
-                {(selected.roles || []).map((r) => (
-                  <span key={r} className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[10px] dark:border-slate-600">
-                    {r}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
+          <ProfileDetails
+            profileId={selected.id}
+            summary={selected}
+            onEdit={() => {
+              setEditTarget(selected);
+              setSelected(null);
+            }}
+            onDelete={() => {
+              setDeleteTarget(selected);
+              setSelected(null);
+            }}
+          />
         </DetailsDrawer>
       )}
 
-      {showCreate && (
-        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Profile" size="md">
-          <div className="space-y-3">
-            <FormInput
-              label="Name"
-              required
-              value={form.name}
-              onChange={(e) => {
-                clearFieldError(setErrors, "name");
-                setForm((f) => ({ ...f, name: e.target.value }));
-              }}
-              error={errors.name}
-            />
-            <FormInput
-              label="Description"
-              required
-              value={form.description}
-              onChange={(e) => {
-                clearFieldError(setErrors, "description");
-                setForm((f) => ({ ...f, description: e.target.value }));
-              }}
-              error={errors.description}
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg px-3 py-2 text-sm">
-                Cancel
-              </button>
-              <button type="button" onClick={save} className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold">
-                Create
-              </button>
-            </div>
-          </div>
+      {editTarget && (
+        <Modal isOpen onClose={() => setEditTarget(null)} title={`Edit ${editTarget.name}`} size="lg">
+          <EditProfile
+            profileId={editTarget.id}
+            onClose={() => setEditTarget(null)}
+            onSave={bumpTable}
+          />
+        </Modal>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete profile"
+        message={`Delete ${deleteTarget?.name || "this profile"}? Users keep other role assignments; only this bundle is removed.`}
+        buttonText="Delete"
+        loading={deleting}
+        loadingText="Deleting…"
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={confirmDelete}
+      />
+
+      {isCreateOpen && (
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create profile" size="lg">
+          <CreateProfile onClose={() => setIsCreateOpen(false)} onSave={bumpTable} />
         </Modal>
       )}
     </div>

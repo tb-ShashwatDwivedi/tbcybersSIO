@@ -457,3 +457,4 @@ html.dark ::-webkit-scrollbar-thumb:active {
 .pl-12 {
   padding-left: 3rem !important;
 }
+@import "./pages/v2/permissions/permissions.css";

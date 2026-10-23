@@ -1,0 +1,127 @@
+import { jest } from '@jest/globals';
+
+const findProductByCode = jest.fn();
+const findByKey = jest.fn();
+const upsertResource = jest.fn();
+const ensureAction = jest.fn();
+const createPermission = jest.fn();
+const findById = jest.fn();
+const updatePermission = jest.fn();
+const deletePermission = jest.fn();
+const recordAudit = jest.fn();
+
+jest.unstable_mockModule('../repositories/permission.repository.js', () => ({
+  findProductByCode,
+  findByKey,
+  upsertResource,
+  ensureAction,
+  createPermission,
+  findById,
+  updatePermission,
+  deletePermission,
+  listActions: jest.fn(),
+  listProducts: jest.fn(),
+}));
+
+jest.unstable_mockModule('../services/audit.service.js', () => ({
+  recordAudit,
+}));
+
+const { createPermission: createPermissionService, updatePermission: updatePermissionService, deletePermission: deletePermissionService } =
+  await import('../services/permission-admin.service.js');
+const { ConflictError, ValidationError } = await import('../lib/app-error.js');
+
+describe('permission-admin.service', () => {
+  const req = { tenantId: 'tenant-1', user: { id: 'actor-1' } };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    recordAudit.mockResolvedValue(undefined);
+  });
+
+  test('createPermission rejects unknown product', async () => {
+    findProductByCode.mockResolvedValue(null);
+    await expect(
+      createPermissionService(
+        { productCode: 'nope', resourceCode: 'user', actionCode: 'read' },
+        req
+      )
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test('createPermission rejects duplicate key', async () => {
+    findProductByCode.mockResolvedValue({ id: 'prod-1', code: 'cybersio' });
+    findByKey.mockResolvedValue({ id: 'perm-1' });
+    await expect(
+      createPermissionService(
+        { productCode: 'cybersio', resourceCode: 'user', actionCode: 'read' },
+        req
+      )
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  test('createPermission records PERMISSION_CREATED audit', async () => {
+    findProductByCode.mockResolvedValue({ id: 'prod-1', code: 'cybersio' });
+    findByKey.mockResolvedValue(null);
+    upsertResource.mockResolvedValue('res-1');
+    ensureAction.mockResolvedValue('act-1');
+    createPermission.mockResolvedValue({
+      id: 'perm-1',
+      permission_key: 'cybersio.custom.read',
+    });
+
+    await createPermissionService(
+      {
+        productCode: 'cybersio',
+        resourceCode: 'custom',
+        actionCode: 'read',
+        description: 'Read custom',
+      },
+      req
+    );
+
+    expect(createPermission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        permissionKey: 'cybersio.custom.read',
+      })
+    );
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'PERMISSION_CREATED',
+        permissionKey: 'cybersio.custom.read',
+      }),
+      req
+    );
+  });
+
+  test('updatePermission records PERMISSION_UPDATED audit', async () => {
+    findById.mockResolvedValue({ id: 'perm-1', permission_key: 'cybersio.user.read' });
+    updatePermission.mockResolvedValue({ id: 'perm-1' });
+
+    await updatePermissionService('perm-1', { description: 'Updated', isEnabled: false }, req);
+
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'PERMISSION_UPDATED',
+        permissionKey: 'cybersio.user.read',
+      }),
+      req
+    );
+  });
+
+  test('deletePermission records PERMISSION_DELETED audit', async () => {
+    findById.mockResolvedValue({ id: 'perm-1', permission_key: 'cybersio.user.read' });
+    deletePermission.mockResolvedValue({ id: 'perm-1' });
+
+    await deletePermissionService('perm-1', req);
+
+    expect(deletePermission).toHaveBeenCalledWith('perm-1');
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'PERMISSION_DELETED',
+        permissionKey: 'cybersio.user.read',
+      }),
+      req
+    );
+  });
+});

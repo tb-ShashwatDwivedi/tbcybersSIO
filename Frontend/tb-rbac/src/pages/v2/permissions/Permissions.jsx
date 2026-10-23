@@ -1,10 +1,21 @@
 import React, { useMemo, useState } from "react";
-import { Table, SearchInput } from "@tb/cybersio-platform-shared";
-import { KeyRound } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+  ConfirmDialog,
+  Modal,
+  Table,
+  SearchInput,
+  useSharedUser as useUser,
+  hasAnyCybersioPermission,
+} from "@tb/cybersio-platform-shared";
+import { KeyRound, Plus } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
 import ListStatusFilter from "../../../components/ListStatusFilter";
+import CreatePermission from "./CreatePermission";
+import EditPermission from "./EditPermission";
+import { deleteData } from "../../../utils/api/apiHelper";
 
 const Product = ({ name, code }) => (
   <span className="inline-flex flex-col gap-0.5">
@@ -41,18 +52,51 @@ const EnabledBadge = ({ enabled }) => {
 
 export default function Permissions() {
   const { tenantRevision } = useRbacTenant();
+  const { user_info, user } = useUser();
+  const sessionUser = user || user_info;
+
+  const canCreate = hasAnyCybersioPermission(sessionUser, ["cybersio.permission.create"]);
+  const canUpdate = hasAnyCybersioPermission(sessionUser, ["cybersio.permission.update"]);
+  const canDelete = hasAnyCybersioPermission(sessionUser, ["cybersio.permission.delete"]);
+
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [refreshTable, setRefreshTable] = useState(false);
 
   const tableFilters = useMemo(() => {
-    if (status === "all") return {};
+    if (status === "all") return { status: "all" };
     return { status };
   }, [status]);
 
   const handleSearch = (term) => {
     setSearchQuery(term || "");
     setInputValue(term || "");
+  };
+
+  const savePermission = () => {
+    setRefreshTable((current) => !current);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget?.id) return;
+    setDeleting(true);
+    try {
+      await deleteData(Endpoints.permissionById(deleteTarget.id));
+      toast.success("Permission deleted.");
+      setDeleteTarget(null);
+      setEditTarget(null);
+      savePermission();
+    } catch (err) {
+      const data = err?.response?.data;
+      toast.error(data?.message || data?.error || err?.message || "Failed to delete permission.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const columns = [
@@ -66,7 +110,6 @@ export default function Permissions() {
             <span className="block font-mono text-sm text-cyan-700 dark:text-cyan-400">
               {row.permission_key || "—"}
             </span>
-            {/* <span className="mt-0.5 block truncate text-xs text-slate-500">{row.id}</span> */}
           </span>
         </span>
       ),
@@ -74,7 +117,7 @@ export default function Permissions() {
     {
       key: "product_name",
       header: "Product",
-      renderCell: ({ row }) => <Product name={row.product_name}  />,
+      renderCell: ({ row }) => <Product name={row.product_name} code={row.product_code} />,
     },
     {
       key: "resource_name",
@@ -112,6 +155,18 @@ export default function Permissions() {
       <PageHeader
         title="Permissions"
         description="Define granular product, resource, and action rights used to compose access roles."
+        action={
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="btn-primary flex min-h-[38px] items-center gap-2 px-4 py-2 text-sm font-semibold shadow-sm"
+            >
+              <Plus size={18} />
+              Add permission
+            </button>
+          ) : null
+        }
       />
 
       <div className="permissions-filter-toolbar mb-6">
@@ -139,7 +194,47 @@ export default function Permissions() {
         showColumnSelector={false}
         searchQuery={searchQuery}
         extraParams={tableFilters}
-        refreshTrigger={tenantRevision}
+        refreshTrigger={`${tenantRevision}-${refreshTable}`}
+        onRowClick={canUpdate ? (row) => setEditTarget(row) : undefined}
+      />
+
+      {isCreateOpen && canCreate && (
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Add permission" size="md">
+          <CreatePermission onClose={() => setIsCreateOpen(false)} onSave={savePermission} />
+        </Modal>
+      )}
+
+      {editTarget && canUpdate && (
+        <Modal
+          isOpen
+          onClose={() => setEditTarget(null)}
+          title="Edit permission"
+          size="md"
+        >
+          <EditPermission
+            permissionId={editTarget.id}
+            onClose={() => setEditTarget(null)}
+            onSave={savePermission}
+            canDelete={canDelete}
+            onDelete={() => {
+              setDeleteTarget(editTarget);
+              setEditTarget(null);
+            }}
+          />
+        </Modal>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete permission"
+        message={`Delete ${deleteTarget?.permission_key || "this permission"}? It will be removed from all roles.`}
+        buttonText="Delete"
+        loading={deleting}
+        loadingText="Deleting..."
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={confirmDelete}
       />
     </div>
   );

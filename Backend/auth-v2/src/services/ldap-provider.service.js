@@ -1,5 +1,9 @@
-import { validateLdapProviderInput } from '../lib/ldap/validate-provider-fields.js';
-import { encryptSecret } from '../lib/secret-crypto.js';
+import {
+  validateLdapProviderInput,
+  validateLdapTestConnectionInput,
+} from '../lib/ldap/validate-provider-fields.js';
+import { testLdapConnection } from '../lib/ldap/test-connection.js';
+import { decryptSecret, encryptSecret } from '../lib/secret-crypto.js';
 import { ValidationError, NotFoundError, ConflictError } from '../lib/app-error.js';
 import * as authProviderRepo from '../repositories/auth-provider.repository.js';
 import {
@@ -88,7 +92,7 @@ export async function createProvider(tenantId, body, req) {
 
   await recordAudit({
     tenantId,
-    eventType: 'USER_UPDATED',
+    eventType: 'LDAP_PROVIDER_CREATED',
     resourceCode: 'ldap',
     actionCode: 'create',
     reason: `LDAP provider ${fields.configKey} created`,
@@ -151,7 +155,7 @@ export async function updateProvider(tenantId, providerId, body, req) {
 
   await recordAudit({
     tenantId,
-    eventType: 'USER_UPDATED',
+    eventType: 'LDAP_PROVIDER_UPDATED',
     resourceCode: 'ldap',
     actionCode: 'update',
     reason: `LDAP provider ${existing.config_key} updated`,
@@ -170,7 +174,7 @@ export async function deleteProvider(tenantId, providerId, req) {
 
   await recordAudit({
     tenantId,
-    eventType: 'USER_UPDATED',
+    eventType: 'LDAP_PROVIDER_DELETED',
     resourceCode: 'ldap',
     actionCode: 'delete',
     reason: `LDAP provider ${existing.config_key} deleted; usersSoftDeleted=${cascade.users}`,
@@ -181,10 +185,76 @@ export async function syncProvider(tenantId, providerId, req) {
   const stats = await runSyncForProviderId(tenantId, providerId);
   await recordAudit({
     tenantId,
-    eventType: 'USER_UPDATED',
+    eventType: 'LDAP_PROVIDER_SYNCED',
     resourceCode: 'ldap',
     actionCode: 'sync',
     reason: `LDAP provider sync ${JSON.stringify(stats)}`,
   }, req);
   return stats;
+}
+
+function runtimeFromTestFields(tenantId, fields) {
+  return {
+    id: 'test',
+    tenantId,
+    url: fields.url,
+    bindDN: fields.bindDN,
+    bindPassword: fields.bindPassword,
+    searchBase: fields.searchBase,
+    tls: fields.tls,
+    caFile: fields.caFile,
+    connectTimeoutMs: fields.connectTimeoutMs,
+  };
+}
+
+export async function testConnectionFromBody(tenantId, body) {
+  let fields;
+  try {
+    fields = validateLdapTestConnectionInput(body, { requirePassword: true });
+  } catch (err) {
+    throw new ValidationError(err.message);
+  }
+  if (!fields.bindPassword) {
+    throw new ValidationError('bindPassword is required');
+  }
+  return testLdapConnection(runtimeFromTestFields(tenantId, fields));
+}
+
+export async function testConnectionForProvider(tenantId, providerId, body = {}) {
+  const existing = await authProviderRepo.findLdapByIdForTenant(tenantId, providerId);
+  if (!existing) throw new NotFoundError('LDAP provider not found');
+
+  let bindPassword = body.bindPassword != null ? String(body.bindPassword) : '';
+  if (!bindPassword && existing.config?.bindPasswordEnc) {
+    try {
+      bindPassword = decryptSecret(existing.config.bindPasswordEnc);
+    } catch {
+      throw new ValidationError('Stored bind password could not be decrypted');
+    }
+  }
+
+  const merged = {
+    url: body.url ?? existing.config?.url,
+    bindDN: body.bindDN ?? existing.config?.bindDN,
+    bindPassword,
+    searchBase: body.searchBase ?? existing.config?.searchBase,
+    tls: body.tls ?? existing.config?.tls,
+    caFile: body.caFile !== undefined ? body.caFile : existing.config?.caFile,
+    connectTimeoutMs: body.connectTimeoutMs ?? existing.config?.connectTimeoutMs,
+  };
+
+  let fields;
+  try {
+    fields = validateLdapTestConnectionInput(merged, {
+      requirePassword: !existing.config?.bindPasswordEnc,
+    });
+  } catch (err) {
+    throw new ValidationError(err.message);
+  }
+
+  if (!fields.bindPassword) {
+    throw new ValidationError('bindPassword is required (none stored for this provider)');
+  }
+
+  return testLdapConnection(runtimeFromTestFields(tenantId, { ...fields, bindPassword: fields.bindPassword }));
 }

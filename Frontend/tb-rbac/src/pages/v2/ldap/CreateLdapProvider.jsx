@@ -9,6 +9,7 @@ import {
   toLdapProviderPayload,
   validateForm,
 } from "../../../validation";
+import LdapTestConnection, { ldapTestPayloadFromForm } from "./LdapTestConnection";
 
 function getApiErrorMessage(err) {
   const data = err?.response?.data;
@@ -216,6 +217,13 @@ export default function CreateLdapProvider({ onClose, onSave }) {
           options={enabledOptions}
         />
       </div>
+
+      <LdapTestConnection
+        mode="draft"
+        buildPayload={() =>
+          ldapTestPayloadFromForm(form, { includePassword: true, hasStoredPassword: false })
+        }
+      />
 
       <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
         <button

@@ -1,39 +1,90 @@
 import React, { useMemo } from "react";
-import { useSharedUser as useUser } from "@tb/cybersio-platform-shared";
+import {
+  Loader,
+  normalizeRoleNames,
+  useSharedUser as useUser,
+} from "@tb/cybersio-platform-shared";
 import PageHeader from "../common/PageHeader";
-import { useRbacMock } from "../../../mock/RbacMockContext";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
+
+function formatIdentitySource(source) {
+  const labels = {
+    local: "Local DB",
+    "ad/ldap": "AD/LDAP",
+    saml: "SAML",
+    oidc: "OIDC",
+  };
+  const key = String(source || "").toLowerCase();
+  return labels[key] || source || "—";
+}
+
+function mapItemNames(items) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((item) => {
+      if (typeof item === "string") return item;
+      return item?.name ?? item?.label ?? item?.display_name ?? "";
+    })
+    .filter(Boolean);
+}
+
+function formatStatus(status) {
+  if (!status) return "—";
+  const value = String(status);
+  return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+}
 
 export default function Profile() {
-  const { user_info, userProfile } = useUser();
-  const { users } = useRbacMock();
+  const { user_info, user, loading } = useUser();
+  const { tenantName } = useRbacTenant();
+  const sessionUser = user || user_info;
 
   const display = useMemo(() => {
-    const email =
-      user_info?.email ||
-      userProfile?.email ||
-      user_info?.user_email ||
-      "";
+    if (!sessionUser) {
+      return {
+        name: "—",
+        email: "—",
+        roles: [],
+        groups: [],
+        tenant: tenantName || "—",
+        status: "—",
+        source: "—",
+        profiles: [],
+      };
+    }
+
     const name =
-      user_info?.name ||
-      userProfile?.name ||
-      user_info?.username ||
-      "";
-    const mock =
-      users.find((u) => email && u.email?.toLowerCase() === String(email).toLowerCase()) ||
-      users.find((u) => u.status === "Active") ||
-      users[0];
+      sessionUser.display_name ||
+      sessionUser.displayName ||
+      sessionUser.name ||
+      sessionUser.username ||
+      "—";
+    const email = sessionUser.email || sessionUser.user_email || "—";
+    const roles = normalizeRoleNames(sessionUser.roles);
+    const groups = mapItemNames(sessionUser.groups);
+    const profiles = mapItemNames(sessionUser.profiles);
 
     return {
-      name: name || mock?.name || "Unknown user",
-      email: email || mock?.email || "—",
-      roles: mock?.roles || [],
-      groups: mock?.groups || [],
-      tenant: mock?.tenant || "—",
-      status: mock?.status || "Active",
-      source: mock?.source || "—",
-      profile: mock?.profile || "—",
+      name,
+      email,
+      roles,
+      groups,
+      tenant: tenantName || sessionUser.tenant_slug || sessionUser.tenant_name || "—",
+      status: formatStatus(sessionUser.status),
+      source: formatIdentitySource(
+        sessionUser.identity_source || sessionUser.identitySource,
+      ),
+      profiles,
     };
-  }, [user_info, userProfile, users]);
+  }, [sessionUser, tenantName]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <Loader />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
@@ -70,7 +121,9 @@ export default function Profile() {
             </div>
             <div>
               <dt className="text-slate-500">Auth Profile</dt>
-              <dd className="font-medium text-slate-900 dark:text-slate-100">{display.profile}</dd>
+              <dd className="font-medium text-slate-900 dark:text-slate-100">
+                {display.profiles.length ? display.profiles.join(", ") : "—"}
+              </dd>
             </div>
           </dl>
         </section>

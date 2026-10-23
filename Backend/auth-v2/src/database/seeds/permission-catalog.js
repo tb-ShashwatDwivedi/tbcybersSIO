@@ -143,7 +143,7 @@ const CATALOG = [
       { name: 'report_history', permissions: ['Read', 'Delete'] },
       { name: 'user', permissions: ['CRUD'] },
       { name: 'role', permissions: ['CRUD'] },
-      { name: 'permission', permissions: ['Read'] },
+      { name: 'permission', permissions: ['CRUD'] },
       { name: 'group', permissions: ['CRUD'] },
       { name: 'profile', permissions: ['CRUD'] },
       { name: 'scope', permissions: ['CRUD'] },

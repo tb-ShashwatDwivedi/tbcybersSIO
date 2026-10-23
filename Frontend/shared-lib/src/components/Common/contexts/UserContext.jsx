@@ -813,6 +813,7 @@ import axios from "axios";
 import {
   pamUserLogin,
   userLogin,
+  ldapUserLogin,
   requestEmailLoginOtp,
   userLoginWithOtp,
   userSignup,
@@ -1583,13 +1584,7 @@ export const UserProvider = ({ children }) => {
     try {
       let res;
       const loginPayload = useLdap
-        ? {
-            username: identifier,
-            password,
-            useLdap: true,
-            ldapProviderId,
-            ...captchaFields(inputCaptcha, captchaId),
-          }
+        ? null
         : {
             email: identifier,
             password,
@@ -1631,7 +1626,15 @@ export const UserProvider = ({ children }) => {
         return;
       }
 
-      res = await userLogin(loginPayload);
+      if (useLdap) {
+        res = await ldapUserLogin({
+          username: identifier,
+          password,
+          providerId: ldapProviderId,
+        });
+      } else {
+        res = await userLogin(loginPayload);
+      }
       await finishV2AuthLogin(res, setErrorMessage, setError, setIsLoading);
     } catch (error) {
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {

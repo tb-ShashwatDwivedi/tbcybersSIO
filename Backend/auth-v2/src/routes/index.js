@@ -27,6 +27,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
 router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
 
 router.post('/auth/login', authLimiter, asyncHandler(authController.login));
+router.get('/auth/ldap/providers', asyncHandler(authController.listPublicLdapProviders));
 router.post('/auth/ldap/login', authLimiter, asyncHandler(authController.ldapLogin));
 router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));
 router.post('/auth/otp/verify', authLimiter, asyncHandler(authController.verifyOtp));
@@ -50,7 +51,29 @@ router.post('/roles', requirePermission('role', 'create'), asyncHandler(roleCont
 router.patch('/roles/:id', requirePermission('role', 'update'), asyncHandler(roleController.update));
 router.delete('/roles/:id', requirePermission('role', 'delete'), asyncHandler(roleController.remove));
 
+router.get(
+  '/permissions/meta/actions',
+  requirePermission('permission', 'read'),
+  asyncHandler(permissionController.listActions)
+);
+router.get(
+  '/permissions/meta/products',
+  requirePermission('permission', 'read'),
+  asyncHandler(permissionController.listProducts)
+);
 router.get('/permissions', requirePermission('permission', 'read'), asyncHandler(permissionController.list));
+router.get('/permissions/:id', requirePermission('permission', 'read'), asyncHandler(permissionController.get));
+router.post('/permissions', requirePermission('permission', 'create'), asyncHandler(permissionController.create));
+router.patch(
+  '/permissions/:id',
+  requirePermission('permission', 'update'),
+  asyncHandler(permissionController.update)
+);
+router.delete(
+  '/permissions/:id',
+  requirePermission('permission', 'delete'),
+  asyncHandler(permissionController.remove)
+);
 
 router.get('/tenants', requirePermission('tenant', 'read'), asyncHandler(tenantController.list));
 router.get('/tenants/:id', requirePermission('tenant', 'read'), asyncHandler(tenantController.get));
@@ -108,6 +131,11 @@ router.post(
   requirePermission('ldap', 'create'),
   asyncHandler(ldapController.createProvider)
 );
+router.post(
+  '/ldap/providers/test',
+  requirePermission('ldap', 'create'),
+  asyncHandler(ldapController.testConnectionDraft)
+);
 router.patch(
   '/ldap/providers/:id',
   requirePermission('ldap', 'update'),
@@ -122,6 +150,11 @@ router.post(
   '/ldap/providers/:id/sync',
   requirePermission('ldap', 'update'),
   asyncHandler(ldapController.syncProvider)
+);
+router.post(
+  '/ldap/providers/:id/test',
+  requirePermission('ldap', 'update'),
+  asyncHandler(ldapController.testConnectionProvider)
 );
 
 router.get(

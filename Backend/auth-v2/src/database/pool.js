@@ -733,6 +733,13 @@ const migrations = [
   `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'TENANT_UPDATED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
   `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'TENANT_DELETED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
   `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'OTP_REQUESTED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'LDAP_PROVIDER_CREATED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'LDAP_PROVIDER_UPDATED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'LDAP_PROVIDER_DELETED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'LDAP_PROVIDER_SYNCED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'LDAP_AUTHENTICATION_FAILURE'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'LDAP_AUTHENTICATION_SUCCESS'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+  `DO $$ BEGIN ALTER TYPE cybersio."audit_event_type" ADD VALUE 'LDAP_USER_PROVISIONED'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
   `DO $$
   DECLARE dup_count int;
   BEGIN

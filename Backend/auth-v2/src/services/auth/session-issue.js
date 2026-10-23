@@ -53,12 +53,13 @@ export async function issueAuthTokens({ user, tenant, req, authProviderType = 'l
     );
   });
 
+  const isLdap = authProviderType === 'ldap';
   await recordAudit({
     tenantId: tenant.id,
-    eventType: 'AUTHENTICATION_SUCCESS',
+    eventType: isLdap ? 'LDAP_AUTHENTICATION_SUCCESS' : 'AUTHENTICATION_SUCCESS',
     actorUserId: user.id,
-    resourceCode: 'auth',
-    actionCode: 'login',
+    resourceCode: isLdap ? 'ldap' : 'auth',
+    actionCode: isLdap ? 'ldap_login' : 'login',
   }, req);
 
   return {

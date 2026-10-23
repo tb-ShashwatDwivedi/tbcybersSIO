@@ -4,7 +4,11 @@ import { getScopedTenantId } from '../lib/tenant-scope.js';
 
 export async function list(req, res) {
   const pagination = parsePagination(req.query);
-  const { items, total } = await profileService.listProfiles(getScopedTenantId(req), { ...pagination, search: req.query.search });
+  const { items, total } = await profileService.listProfiles(getScopedTenantId(req), {
+    ...pagination,
+    search: req.query.search,
+    productId: req.query.productId || req.query.product_id || null,
+  });
   return sendPaginatedSuccess(res, {
     items,
     total,

@@ -2,6 +2,7 @@ import { withTransaction } from '../database/pool.js';
 import * as userRepo from '../repositories/user.repository.js';
 import * as credentialRepo from '../repositories/credential.repository.js';
 import * as roleRepo from '../repositories/role.repository.js';
+import { assignUserProfiles } from './profile.service.js';
 import { hashPassword } from '../lib/password.js';
 import { NotFoundError, ValidationError, ConflictError } from '../lib/app-error.js';
 import { recordAudit } from './audit.service.js';
@@ -48,6 +49,9 @@ export async function createUser(tenantId, data, req) {
       if (payload.roleIds?.length) {
         await assignUserRoles(tenantId, created.id, payload.roleIds, req.user?.id, client);
       }
+      if (payload.profileIds?.length) {
+        await assignUserProfiles(tenantId, created.id, payload.profileIds, req.user?.id, client);
+      }
     });
 
     await recordAudit({
@@ -76,7 +80,7 @@ async function assignUserRoles(tenantId, userId, roleIds, assignedBy, client = n
 
 export async function updateUser(tenantId, userId, data, req) {
   const payload = omitTenantIdField(data);
-  const { roleIds, ...userFields } = payload;
+  const { roleIds, profileIds, ...userFields } = payload;
 
   if (userFields.email != null) {
     const email = parseEmailForAuth(userFields.email);
@@ -87,6 +91,9 @@ export async function updateUser(tenantId, userId, data, req) {
   if (roleIds !== undefined && !Array.isArray(roleIds)) {
     throw new ValidationError('roleIds must be an array');
   }
+  if (profileIds !== undefined && !Array.isArray(profileIds)) {
+    throw new ValidationError('profileIds must be an array');
+  }
 
   let updated;
   try {
@@ -96,6 +103,9 @@ export async function updateUser(tenantId, userId, data, req) {
 
       if (roleIds !== undefined) {
         await assignUserRoles(tenantId, userId, roleIds, req.user?.id, client);
+      }
+      if (profileIds !== undefined) {
+        await assignUserProfiles(tenantId, userId, profileIds, req.user?.id, client);
       }
 
       if (userFields.password) {

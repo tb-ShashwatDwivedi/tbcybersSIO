@@ -19,7 +19,8 @@ import { logger } from '../../logger/logger.js';
 const FORBIDDEN_DEFAULT_ROLES = new Set(['SUPER_ADMIN']);
 
 function parseUsernameAndDomain(body) {
-  const { username, password, loginDomain, providerId } = body ?? {};
+  const { username, password, loginDomain, providerId, ldapProviderId } = body ?? {};
+  const resolvedProviderId = providerId ?? ldapProviderId;
   if (!username || !password) {
     throw new ValidationError('username and password are required');
   }
@@ -41,7 +42,7 @@ function parseUsernameAndDomain(body) {
     username: userPart,
     password: String(password),
     loginDomain: domain,
-    providerId: providerId ? String(providerId).trim() : null,
+    providerId: resolvedProviderId ? String(resolvedProviderId).trim() : null,
   };
 }
 
@@ -105,7 +106,7 @@ async function ensureDefaultRole(tenantId, userId, roleName, req) {
     eventType: 'USER_ROLE_ASSIGNED',
     targetUserId: userId,
     targetRoleId: role.id,
-    resourceCode: 'auth',
+    resourceCode: 'ldap',
     actionCode: 'ldap_default_role',
   }, req);
 }
@@ -137,9 +138,9 @@ export async function ldapLogin(body, req) {
     if (err instanceof UnauthorizedError) {
       await recordAudit({
         tenantId: tenant.id,
-        eventType: 'AUTHENTICATION_FAILURE',
+        eventType: 'LDAP_AUTHENTICATION_FAILURE',
         reason: 'LDAP bind failed',
-        resourceCode: 'auth',
+        resourceCode: 'ldap',
         actionCode: 'ldap_login',
       }, req);
     }
@@ -158,10 +159,10 @@ export async function ldapLogin(body, req) {
     }
     await recordAudit({
       tenantId: tenant.id,
-      eventType: 'AUTHENTICATION_FAILURE',
+      eventType: 'LDAP_AUTHENTICATION_FAILURE',
       actorUserId: existing?.user_id,
       reason: 'LDAP account disabled',
-      resourceCode: 'auth',
+      resourceCode: 'ldap',
       actionCode: 'ldap_login',
     }, req);
     throw new UnauthorizedError('Invalid credentials');
@@ -186,10 +187,10 @@ export async function ldapLogin(body, req) {
     if (user.status === 'suspended' || user.status === 'locked') {
       await recordAudit({
         tenantId: tenant.id,
-        eventType: 'AUTHENTICATION_FAILURE',
+        eventType: 'LDAP_AUTHENTICATION_FAILURE',
         actorUserId: user.id,
         reason: `Local account ${user.status}`,
-        resourceCode: 'auth',
+        resourceCode: 'ldap',
         actionCode: 'ldap_login',
       }, req);
       throw new UnauthorizedError('Invalid credentials');
@@ -256,24 +257,15 @@ export async function ldapLogin(body, req) {
   if (isNew) {
     await recordAudit({
       tenantId: tenant.id,
-      eventType: 'USER_JIT_PROVISIONED',
+      eventType: 'LDAP_USER_PROVISIONED',
       actorUserId: user.id,
       targetUserId: user.id,
-      resourceCode: 'auth',
+      resourceCode: 'ldap',
       actionCode: 'ldap_login',
       reason: `provider=${provider.id}`,
     }, req);
     await ensureDefaultRole(tenant.id, user.id, provider.defaultRoleName, req);
   }
-
-  await recordAudit({
-    tenantId: tenant.id,
-    eventType: 'IDENTITY_MAPPED',
-    actorUserId: user.id,
-    targetUserId: user.id,
-    resourceCode: 'auth',
-    actionCode: 'ldap_login',
-  }, req);
 
   return issueAuthTokens({
     user,

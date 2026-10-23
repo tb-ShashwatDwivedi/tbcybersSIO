@@ -16,25 +16,18 @@ function getApiErrorMessage(err, fallback) {
     return err?.message || fallback;
 }
 
-const identitySources = [
-    { value: "local", label: "Local DB" },
-    { value: "AD/LDAP", label: "AD/LDAP" },
-    { value: "SAML", label: "SAML" },
-    { value: "OIDC", label: "OIDC" },
-];
-
 const statusOptions = [
     { value: "active", label: "Active" },
     { value: "inactive", label: "Inactive" },
 ];
 
-function mapRoles(roles) {
-    if (!Array.isArray(roles)) return [];
-    return roles
-        .map((role) => {
-            const value = role?.id ?? role?.value;
+function mapEntities(list, labelKey = "name") {
+    if (!Array.isArray(list)) return [];
+    return list
+        .map((item) => {
+            const value = item?.id ?? item?.value;
             if (!value) return null;
-            return { value, label: role.name || role.label || String(value) };
+            return { value, label: item[labelKey] || item.name || item.label || String(value) };
         })
         .filter(Boolean);
 }
@@ -49,6 +42,7 @@ export default function EditUser({ userId, onClose, onSave }) {
         identitySource: "local",
     });
     const [selectedRoles, setSelectedRoles] = useState([]);
+    const [selectedProfiles, setSelectedProfiles] = useState([]);
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
@@ -69,7 +63,8 @@ export default function EditUser({ userId, onClose, onSave }) {
                     status: user.status || "active",
                     identitySource: user.identity_source || user.identitySource || "local",
                 });
-                setSelectedRoles(mapRoles(user.roles));
+                setSelectedRoles(mapEntities(user.roles));
+                setSelectedProfiles(mapEntities(user.profiles));
             } catch (err) {
                 if (!cancelled) {
                     toast.error(getApiErrorMessage(err, "Failed to load user."));
@@ -103,10 +98,10 @@ export default function EditUser({ userId, onClose, onSave }) {
             email: form.email.trim(),
             displayName: form.displayName.trim(),
             status: form.status,
-            identitySource: form.identitySource,
             roleIds: selectedRoles.map((role) => role.value),
+            profileIds: selectedProfiles.map((p) => p.value),
         };
-        if (form.password.trim()) payload.password = form.password;
+        if (localAccount && form.password.trim()) payload.password = form.password;
 
         setSubmitting(true);
         try {
@@ -121,7 +116,10 @@ export default function EditUser({ userId, onClose, onSave }) {
         }
     };
 
-    const localAccount = form.identitySource === "local";
+    const localAccount =
+        form.identitySource === "local" ||
+        form.identitySource === "Local DB" ||
+        !form.identitySource;
 
     if (loading) {
         return <p className="py-8 text-center text-sm text-slate-500">Loading user…</p>;
@@ -161,12 +159,11 @@ export default function EditUser({ userId, onClose, onSave }) {
                         onChange={update("email")}
                         error={errors.email}
                     />
-                    <FormSelect
+                    <FormInput
                         size="sm"
                         label="Identity source"
-                        value={form.identitySource}
-                        options={identitySources}
-                        onChange={update("identitySource")}
+                        value={localAccount ? "Local DB" : form.identitySource}
+                        disabled
                     />
                 </div>
 
@@ -205,6 +202,18 @@ export default function EditUser({ userId, onClose, onSave }) {
                     }}
                     placeholder="Search roles…"
                     error={errors.roleIds}
+                />
+
+                <MultiSelectWithApiSearch
+                    label="Profiles"
+                    size="sm"
+                    apiUrl={Endpoints.PROFILES}
+                    optionLabel="name"
+                    optionValue="id"
+                    value={selectedProfiles}
+                    onChange={setSelectedProfiles}
+                    placeholder="Profile role bundles…"
+                    disabled={submitting}
                 />
             </div>
 
