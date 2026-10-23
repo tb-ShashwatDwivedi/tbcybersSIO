@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
+import { requestPasswordReset } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editUserSchema, validateForm } from "../../../validation";
@@ -46,6 +47,7 @@ export default function EditUser({ userId, onClose, onSave }) {
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [sendingReset, setSendingReset] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -120,6 +122,24 @@ export default function EditUser({ userId, onClose, onSave }) {
         form.identitySource === "local" ||
         form.identitySource === "Local DB" ||
         !form.identitySource;
+
+    const sendResetEmail = async () => {
+        const email = form.email?.trim();
+        if (!email) {
+            toast.error("User has no email.");
+            return;
+        }
+        setSendingReset(true);
+        try {
+            const res = await requestPasswordReset({ email });
+            const body = res.data?.data ?? res.data;
+            toast.success(body?.message || "Reset email sent if the account is eligible.");
+        } catch (err) {
+            toast.error(getApiErrorMessage(err, "Failed to send reset email."));
+        } finally {
+            setSendingReset(false);
+        }
+    };
 
     if (loading) {
         return <p className="py-8 text-center text-sm text-slate-500">Loading user…</p>;
@@ -217,7 +237,20 @@ export default function EditUser({ userId, onClose, onSave }) {
                 />
             </div>
 
-            <div className="mt-5 flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                {localAccount ? (
+                    <button
+                        type="button"
+                        onClick={sendResetEmail}
+                        disabled={sendingReset}
+                        className="rounded-lg px-3 py-2 text-sm text-sky-700 hover:bg-sky-50 disabled:opacity-60 dark:text-sky-400 dark:hover:bg-sky-950/40"
+                    >
+                        {sendingReset ? "Sending…" : "Send password reset email"}
+                    </button>
+                ) : (
+                    <span />
+                )}
+                <div className="flex gap-2">
                 <button
                     type="button"
                     onClick={onClose}
@@ -233,6 +266,7 @@ export default function EditUser({ userId, onClose, onSave }) {
                 >
                     {submitting ? "Saving…" : "Save changes"}
                 </button>
+                </div>
             </div>
         </div>
     );

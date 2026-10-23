@@ -278,6 +278,67 @@ export const openApiSpec = {
           challengeId: { type: 'string', format: 'uuid' },
         },
       },
+      PasswordResetRequest: {
+        type: 'object',
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+        },
+      },
+      PasswordResetRequestResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+        },
+      },
+      PasswordResetConfirmRequest: {
+        type: 'object',
+        required: ['token', 'newPassword'],
+        properties: {
+          token: { type: 'string' },
+          newPassword: { type: 'string', format: 'password' },
+        },
+      },
+      PasswordResetConfirmResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+        },
+      },
+      PasswordPolicySettings: {
+        type: 'object',
+        properties: {
+          complexity: {
+            type: 'object',
+            properties: {
+              enabled: { type: 'boolean' },
+              min_length: { type: 'integer', minimum: 8, maximum: 128 },
+              require_uppercase: { type: 'boolean' },
+              require_lowercase: { type: 'boolean' },
+              require_digit: { type: 'boolean' },
+              require_special: { type: 'boolean' },
+              disallow_username_email: { type: 'boolean' },
+              history_count: { type: 'integer', minimum: 0, maximum: 24 },
+            },
+          },
+          rotation: {
+            type: 'object',
+            properties: {
+              enabled: { type: 'boolean' },
+              max_age_days: { type: 'integer', minimum: 1, maximum: 3650 },
+              warn_before_days: { type: 'integer', minimum: 0, maximum: 90 },
+            },
+          },
+        },
+      },
+      PasswordPolicyResponse: {
+        type: 'object',
+        properties: {
+          effective: { $ref: '#/components/schemas/PasswordPolicySettings' },
+          defaults: { $ref: '#/components/schemas/PasswordPolicySettings' },
+          stored: { $ref: '#/components/schemas/PasswordPolicySettings' },
+        },
+      },
       LdapLoginRequest: {
         type: 'object',
         required: ['username', 'password'],
@@ -1170,6 +1231,29 @@ export const openApiSpec = {
           200: successResponse('#/components/schemas/TokenResponse'),
           400: errorResponse(400, 'Validation error'),
           401: errorResponse(401, 'Invalid credentials'),
+          403: errorResponse(403, 'Password expired (code PASSWORD_EXPIRED)'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/password-reset/request`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request password reset email (local users)',
+        requestBody: jsonBody('#/components/schemas/PasswordResetRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/PasswordResetRequestResponse'),
+          400: errorResponse(400, 'Validation error'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/password-reset/confirm`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Confirm password reset with token',
+        requestBody: jsonBody('#/components/schemas/PasswordResetConfirmRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/PasswordResetConfirmResponse'),
+          400: errorResponse(400, 'Validation error'),
         },
       },
     },
@@ -1444,6 +1528,30 @@ export const openApiSpec = {
           401: errorResponse(401, 'Unauthorized'),
           403: errorResponse(403, 'Forbidden'),
           404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/policies/password`]: {
+      get: {
+        tags: ['Policies'],
+        summary: 'Get tenant password policy (complexity and rotation)',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/PasswordPolicyResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      patch: {
+        tags: ['Policies'],
+        summary: 'Update tenant password policy',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/PasswordPolicySettings'),
+        responses: {
+          200: successResponse('#/components/schemas/PasswordPolicyResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
         },
       },
     },

@@ -9,6 +9,7 @@ import { NotFoundError, ValidationError, ConflictError } from '../lib/app-error.
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { parseEmailForAuth } from '../lib/email.js';
+import { mergeTenantSettingsWithPasswordDefaults } from '../lib/password-policy.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -85,7 +86,12 @@ export async function createTenant(data, req) {
 
     await withTransaction(async (client) => {
       tenant = await tenantRepo.createTenant(
-        { name: data.name, slug, status: data.status, settings: data.settings },
+        {
+          name: data.name,
+          slug,
+          status: data.status,
+          settings: mergeTenantSettingsWithPasswordDefaults(data.settings),
+        },
         client
       );
 

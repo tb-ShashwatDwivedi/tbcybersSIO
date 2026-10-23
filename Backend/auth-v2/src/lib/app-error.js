@@ -36,3 +36,11 @@ export class ConflictError extends AppError {
     super(message, 409, 'CONFLICT');
   }
 }
+
+export class PasswordExpiredError extends AppError {
+  constructor(
+    message = 'Password has expired. Use forgot password to reset via email.'
+  ) {
+    super(message, 403, 'PASSWORD_EXPIRED');
+  }
+}

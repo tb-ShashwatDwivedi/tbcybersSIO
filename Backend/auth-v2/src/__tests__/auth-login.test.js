@@ -91,9 +91,14 @@ describe('auth login', () => {
       tenant_id: 't1',
       username: 'admin',
       status: 'active',
+      identity_source: 'local',
     });
-    findById.mockResolvedValue({ id: 't1', status: 'active' });
-    findByUserId.mockResolvedValue({ password_hash: 'hash', locked_until: null });
+    findById.mockResolvedValue({ id: 't1', status: 'active', settings: {} });
+    findByUserId.mockResolvedValue({
+      password_hash: 'hash',
+      locked_until: null,
+      password_changed_at: new Date().toISOString(),
+    });
     verifyPassword.mockResolvedValue(true);
 
     const result = await login({ email: 'Admin@Acme.Co', password: 'secret' }, req);

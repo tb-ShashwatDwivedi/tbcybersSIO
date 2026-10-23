@@ -4,6 +4,21 @@ import { extractPaginatedRows } from '../lib/pagination.js';
 
 const SCHEMA = env.pgSchema;
 
+export async function userHasSuperAdminRole(userId, tenantId) {
+  const result = await query(
+    `SELECT 1
+     FROM ${SCHEMA}.roles r
+     INNER JOIN ${SCHEMA}.user_roles ur ON ur.role_id = r.id
+     WHERE ur.user_id = $1
+       AND r.tenant_id = $2
+       AND r.name = 'SUPER_ADMIN'
+       AND r.deleted_at IS NULL
+     LIMIT 1`,
+    [userId, tenantId]
+  );
+  return result.rows.length > 0;
+}
+
 export async function resolveUserPermissions(userId, tenantId) {
   const result = await query(
     `SELECT DISTINCT p.permission_key

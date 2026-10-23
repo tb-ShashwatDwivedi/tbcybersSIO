@@ -1,241 +1,220 @@
-import React, { useMemo, useState } from "react";
-import {
-  FormInput,
-  FormSelect,
-  Modal,
-  Table,
-} from "@tb/cybersio-platform-shared";
-import { FileText, Plus } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import { FormInput, Loader, useSharedUser as useUser, hasAnyCybersioPermission } from "@tb/cybersio-platform-shared";
+import { KeyRound, RefreshCw } from "lucide-react";
 import PageHeader from "../common/PageHeader";
-import { useRbacMock } from "../../../mock/RbacMockContext";
-import { clearFieldError, createPolicySchema, validateForm } from "../../../validation";
+import { getData, patchData } from "../../../utils/api/apiHelper";
+import { Endpoints } from "../../../utils/api/Endpoints";
+import { useRbacTenant } from "../../../context/RbacTenantContext";
 
-const selectClass =
-  "h-10 w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800/80";
+function Toggle({ label, checked, onChange, disabled }) {
+  return (
+    <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+      <span className="text-sm text-slate-700 dark:text-slate-200">{label}</span>
+      <input
+        type="checkbox"
+        className="h-4 w-4 rounded border-slate-300"
+        checked={Boolean(checked)}
+        onChange={(e) => onChange(e.target.checked)}
+        disabled={disabled}
+      />
+    </label>
+  );
+}
+
+function unwrapPolicy(body) {
+  const inner = body?.success === true && body?.data != null ? body.data : body;
+  return inner?.effective ?? inner;
+}
 
 export default function Policies() {
-  const { policies, products, addPolicy, togglePolicyStatus } = useRbacMock();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [product, setProduct] = useState("all");
-  const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    product: products[0] || "tbSIEM",
-    resource: "",
-    action: "READ",
-    control: "None",
-    decision: "ALLOW",
-  });
-  const [errors, setErrors] = useState({});
+  const { user, user_info } = useUser();
+  const sessionUser = user || user_info;
+  const { tenantRevision, tenantName, canSwitchTenant } = useRbacTenant();
+  const canUpdate = hasAnyCybersioPermission(sessionUser, ["cybersio.policy.update"]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [complexity, setComplexity] = useState({});
+  const [rotation, setRotation] = useState({});
 
-  const filtered = useMemo(
-    () =>
-      policies.filter((p) => {
-        const q = query.trim().toLowerCase();
-        if (q && !`${p.name} ${p.description}`.toLowerCase().includes(q)) return false;
-        if (status !== "all" && p.status !== status) return false;
-        if (product !== "all" && p.product !== product) return false;
-        return true;
-      }),
-    [policies, query, status, product]
-  );
-
-  const columns = [
-    {
-      key: "name",
-      header: "Policy",
-      renderCell: ({ row }) => (
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            <FileText size={15} />
-          </span>
-          <span>
-            <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">{row.name}</span>
-            <span className="block text-xs text-slate-500">{row.description}</span>
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: "resource",
-      header: "Resource",
-      renderCell: ({ row }) => `${row.product} / ${row.resource}`,
-    },
-    {
-      key: "conditions",
-      header: "Conditions",
-      renderCell: ({ row }) => `${row.conditions?.length ?? 0} condition(s)`,
-    },
-    { key: "control", header: "Control" },
-    { key: "priority", header: "Priority" },
-    {
-      key: "status",
-      header: "Status",
-      renderCell: ({ row }) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            togglePolicyStatus(row.id);
-          }}
-          className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${
-            row.status === "on"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              : "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
-          }`}
-        >
-          {row.status === "on" ? "On" : "Off"}
-        </button>
-      ),
-    },
-  ];
-
-  const save = () => {
-    const validation = validateForm(createPolicySchema, form);
-    if (!validation.success) {
-      setErrors(validation.errors);
-      return;
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const body = await getData(Endpoints.PASSWORD_POLICY);
+      const policy = unwrapPolicy(body);
+      setComplexity(policy.complexity || {});
+      setRotation(policy.rotation || {});
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to load password policies.");
+    } finally {
+      setLoading(false);
     }
-    addPolicy(form);
-    setShowCreate(false);
-    setErrors({});
-    setForm({
-      name: "",
-      description: "",
-      product: products[0] || "tbSIEM",
-      resource: "",
-      action: "READ",
-      control: "None",
-      decision: "ALLOW",
-    });
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load, tenantRevision]);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const body = await patchData(Endpoints.PASSWORD_POLICY, { complexity, rotation });
+      const policy = unwrapPolicy(body);
+      setComplexity(policy.complexity || {});
+      setRotation(policy.rotation || {});
+      toast.success("Password policies saved.");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to save password policies.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[240px] items-center justify-center">
+        <Loader />
+      </div>
+    );
+  }
 
   return (
     <div>
       <PageHeader
         title="Policies"
-        description="Conditional controls that refine allow, deny, MFA, and approval decisions"
-        action={
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
-          >
-            <Plus size={17} />
-            Create Policy
-          </button>
+        description={
+          canSwitchTenant
+            ? `Password complexity and rotation for tenant “${tenantName || "—"}” (local users only).`
+            : "Tenant password complexity and rotation (local users only). Access policies (ABAC) remain catalog-only for now."
         }
       />
 
-      <div className="policies-filter-toolbar mb-6">
-        <FormInput
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search policies..."
-          size="sm"
-          className={selectClass}
-        />
-        <div className="policies-filter-selects mt-2">
-          <FormSelect
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            options={[
-              { value: "all", label: "All Status" },
-              { value: "on", label: "On" },
-              { value: "off", label: "Off" },
-            ]}
-            size="sm"
-            className={selectClass}
-          />
-          <FormSelect
-            value={product}
-            onChange={(e) => setProduct(e.target.value)}
-            options={[
-              { value: "all", label: "All Products" },
-              ...products.map((p) => ({ value: p, label: p })),
-              { value: "All", label: "All" },
-            ]}
-            size="sm"
-            className={selectClass}
-          />
-        </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900/40">
+          <div className="mb-4 flex items-center gap-2 text-slate-900 dark:text-slate-100">
+            <KeyRound size={18} className="text-amber-600" />
+            <h2 className="text-base font-semibold">Set password policy</h2>
+          </div>
+          <div className="space-y-3">
+            <Toggle
+              label="Enforce complexity rules"
+              checked={complexity.enabled}
+              onChange={(v) => setComplexity((c) => ({ ...c, enabled: v }))}
+              disabled={!canUpdate}
+            />
+            <FormInput
+              size="sm"
+              label="Minimum length"
+              type="number"
+              min={8}
+              max={128}
+              value={complexity.min_length ?? ""}
+              onChange={(e) =>
+                setComplexity((c) => ({ ...c, min_length: parseInt(e.target.value, 10) || 0 }))
+              }
+              disabled={!canUpdate}
+            />
+            <Toggle
+              label="Require uppercase"
+              checked={complexity.require_uppercase}
+              onChange={(v) => setComplexity((c) => ({ ...c, require_uppercase: v }))}
+              disabled={!canUpdate}
+            />
+            <Toggle
+              label="Require lowercase"
+              checked={complexity.require_lowercase}
+              onChange={(v) => setComplexity((c) => ({ ...c, require_lowercase: v }))}
+              disabled={!canUpdate}
+            />
+            <Toggle
+              label="Require digit"
+              checked={complexity.require_digit}
+              onChange={(v) => setComplexity((c) => ({ ...c, require_digit: v }))}
+              disabled={!canUpdate}
+            />
+            <Toggle
+              label="Require special character"
+              checked={complexity.require_special}
+              onChange={(v) => setComplexity((c) => ({ ...c, require_special: v }))}
+              disabled={!canUpdate}
+            />
+            <Toggle
+              label="Disallow username / email in password"
+              checked={complexity.disallow_username_email}
+              onChange={(v) => setComplexity((c) => ({ ...c, disallow_username_email: v }))}
+              disabled={!canUpdate}
+            />
+            <FormInput
+              size="sm"
+              label="Password history (reuse last N passwords, 0 = off)"
+              type="number"
+              min={0}
+              max={24}
+              value={complexity.history_count ?? ""}
+              onChange={(e) =>
+                setComplexity((c) => ({ ...c, history_count: parseInt(e.target.value, 10) || 0 }))
+              }
+              disabled={!canUpdate}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900/40">
+          <div className="mb-4 flex items-center gap-2 text-slate-900 dark:text-slate-100">
+            <RefreshCw size={18} className="text-sky-600" />
+            <h2 className="text-base font-semibold">Password rotation policy</h2>
+          </div>
+          <div className="space-y-3">
+            <Toggle
+              label="Require periodic password change"
+              checked={rotation.enabled}
+              onChange={(v) => setRotation((r) => ({ ...r, enabled: v }))}
+              disabled={!canUpdate}
+            />
+            <FormInput
+              size="sm"
+              label="Max password age (days)"
+              type="number"
+              min={1}
+              value={rotation.max_age_days ?? ""}
+              onChange={(e) =>
+                setRotation((r) => ({ ...r, max_age_days: parseInt(e.target.value, 10) || 0 }))
+              }
+              disabled={!canUpdate || !rotation.enabled}
+            />
+            <FormInput
+              size="sm"
+              label="Warn before expiry (days, audit/logging in v1)"
+              type="number"
+              min={0}
+              value={rotation.warn_before_days ?? ""}
+              onChange={(e) =>
+                setRotation((r) => ({
+                  ...r,
+                  warn_before_days: parseInt(e.target.value, 10) || 0,
+                }))
+              }
+              disabled={!canUpdate || !rotation.enabled}
+            />
+            <p className="text-xs text-slate-500">
+              When rotation is enabled, expired passwords block login until the user completes email reset.
+            </p>
+          </div>
+        </section>
       </div>
 
-      <Table
-        data={filtered}
-        columns={columns}
-        total={filtered.length}
-        max={20}
-        pagination
-        showColumnSelector={false}
-      />
-
-      {showCreate && (
-        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Policy" size="lg">
-          <div className="space-y-3">
-            <FormInput
-              label="Name"
-              required
-              value={form.name}
-              onChange={(e) => {
-                clearFieldError(setErrors, "name");
-                setForm((f) => ({ ...f, name: e.target.value }));
-              }}
-              error={errors.name}
-            />
-            <FormInput
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            />
-            <FormSelect
-              label="Product"
-              value={form.product}
-              onChange={(e) => setForm((f) => ({ ...f, product: e.target.value }))}
-              options={[...products, "All"].map((p) => ({ value: p, label: p }))}
-            />
-            <FormInput
-              label="Resource"
-              required
-              value={form.resource}
-              onChange={(e) => {
-                clearFieldError(setErrors, "resource");
-                setForm((f) => ({ ...f, resource: e.target.value }));
-              }}
-              error={errors.resource}
-            />
-            <FormSelect
-              label="Action"
-              value={form.action}
-              onChange={(e) => setForm((f) => ({ ...f, action: e.target.value }))}
-              options={["READ", "UPDATE", "DELETE", "EXECUTE", "DEPLOY", "CONNECT", "ROTATE"].map((a) => ({
-                value: a,
-                label: a,
-              }))}
-            />
-            <FormSelect
-              label="Control"
-              value={form.control}
-              onChange={(e) => setForm((f) => ({ ...f, control: e.target.value }))}
-              options={[
-                { value: "None", label: "None" },
-                { value: "MFA", label: "MFA" },
-                { value: "Approval", label: "Approval" },
-              ]}
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg px-3 py-2 text-sm">
-                Cancel
-              </button>
-              <button type="button" onClick={save} className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold">
-                Create
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      {canUpdate ? (
+        <div className="mt-6 flex justify-end">
+          <button
+            type="button"
+            onClick={save}
+            disabled={saving}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
+          >
+            {saving ? "Saving…" : "Save password policies"}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

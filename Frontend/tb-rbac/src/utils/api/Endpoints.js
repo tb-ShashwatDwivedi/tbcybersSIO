@@ -20,4 +20,6 @@ export const Endpoints = {
     ldapProviderById: (id) => `/v2/api/ldap/providers/${id}`,
     ldapProviderSync: (id) => `/v2/api/ldap/providers/${id}/sync`,
     ldapProviderTest: (id) => `/v2/api/ldap/providers/${id}/test`,
+    PASSWORD_POLICY: "/v2/api/policies/password",
+    PASSWORD_RESET_REQUEST: "/v2/api/auth/password-reset/request",
 };

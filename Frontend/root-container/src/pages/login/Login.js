@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ReloadIcon,
   LockClosedIcon,
@@ -417,6 +417,11 @@ function Login(props) {
       );
  
     } catch (error) {
+      if (error?.passwordExpired || error?.message === "PASSWORD_EXPIRED") {
+        setIsLoginLoading(false);
+        navigate("/forgot-password", { state: { email: loginValue, expired: true } });
+        return;
+      }
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoginLoading(false);
         if (error.mfa.mfaEnrollmentRequired) {
@@ -675,6 +680,13 @@ function Login(props) {
                     disabled={isFormDisabled}
                     className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                   />
+                  {!useLdap ? (
+                    <p className="text-right text-xs">
+                      <Link to="/forgot-password" className="text-sky-400 hover:underline">
+                        Forgot password?
+                      </Link>
+                    </p>
+                  ) : null}
                 </div>
  
                 {/* Captcha Field */}

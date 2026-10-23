@@ -36,6 +36,16 @@ export async function findByUsername(tenantId, username) {
   return result.rows[0] || null;
 }
 
+export async function findByIdGlobal(userId) {
+  const result = await query(
+    `SELECT id, tenant_id, username, email, display_name, organization, status, identity_source
+     FROM ${SCHEMA}.users
+     WHERE id = $1 AND deleted_at IS NULL`,
+    [userId]
+  );
+  return result.rows[0] || null;
+}
+
 /** Active user by globally unique normalized email (login). */
 export async function findByEmail(email) {
   const result = await query(

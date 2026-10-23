@@ -13,6 +13,7 @@ import * as groupController from '../controllers/group.controller.js';
 import * as profileController from '../controllers/profile.controller.js';
 import * as scopeController from '../controllers/scope.controller.js';
 import * as policyController from '../controllers/policy.controller.js';
+import * as passwordPolicyController from '../controllers/password-policy.controller.js';
 import * as authorizationController from '../controllers/authorization.controller.js';
 import * as auditController from '../controllers/audit.controller.js';
 import * as dashboardController from '../controllers/dashboard.controller.js';
@@ -32,6 +33,16 @@ router.post('/auth/ldap/login', authLimiter, asyncHandler(authController.ldapLog
 router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));
 router.post('/auth/otp/verify', authLimiter, asyncHandler(authController.verifyOtp));
 router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
+router.post(
+  '/auth/password-reset/request',
+  authLimiter,
+  asyncHandler(authController.requestPasswordReset)
+);
+router.post(
+  '/auth/password-reset/confirm',
+  authLimiter,
+  asyncHandler(authController.confirmPasswordReset)
+);
 
 router.use(authenticate);
 router.use(attachScopedTenant);
@@ -100,6 +111,16 @@ router.patch('/scopes/:id', requirePermission('scope', 'update'), asyncHandler(s
 router.delete('/scopes/:id', requirePermission('scope', 'delete'), asyncHandler(scopeController.remove));
 
 router.get('/policies', requirePermission('policy', 'read'), asyncHandler(policyController.list));
+router.get(
+  '/policies/password',
+  requirePermission('policy', 'read'),
+  asyncHandler(passwordPolicyController.getPasswordPolicy)
+);
+router.patch(
+  '/policies/password',
+  requirePermission('policy', 'update'),
+  asyncHandler(passwordPolicyController.updatePasswordPolicy)
+);
 router.get('/policies/:id', requirePermission('policy', 'read'), asyncHandler(policyController.get));
 router.post('/policies', requirePermission('policy', 'create'), asyncHandler(policyController.create));
 router.patch('/policies/:id', requirePermission('policy', 'update'), asyncHandler(policyController.update));

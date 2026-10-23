@@ -4,6 +4,7 @@ import * as credentialRepo from '../repositories/credential.repository.js';
 import * as roleRepo from '../repositories/role.repository.js';
 import { assignUserProfiles } from './profile.service.js';
 import { hashPassword } from '../lib/password.js';
+import { assertPasswordAllowed, applyLocalUserPassword } from './password-enforcement.service.js';
 import { NotFoundError, ValidationError, ConflictError } from '../lib/app-error.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
@@ -42,6 +43,8 @@ export async function createUser(tenantId, data, req) {
 
   try {
     let created;
+    await assertPasswordAllowed(tenantId, { ...payload, identity_source: 'local' }, payload.password);
+
     await withTransaction(async (client) => {
       created = await userRepo.createUser(tenantId, payload, client);
       await credentialRepo.createCredential(created.id, await hashPassword(payload.password), client);
@@ -109,7 +112,8 @@ export async function updateUser(tenantId, userId, data, req) {
       }
 
       if (userFields.password) {
-        await credentialRepo.updatePassword(userId, await hashPassword(userFields.password), client);
+        const userForPolicy = updated || (await userRepo.findById(tenantId, userId));
+        await applyLocalUserPassword(tenantId, userForPolicy, userFields.password, client);
       }
     });
   } catch (err) {

@@ -4,6 +4,7 @@ import { logger } from '../../logger/logger.js';
 import { hashPassword } from '../../lib/password.js';
 import { parseEmailForAuth } from '../../lib/email.js';
 import { IAM_PRODUCT_CODE } from '../../config/constants.js';
+import { getInitialPasswordSettingsForTenant } from '../../lib/password-policy.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -31,7 +32,15 @@ export async function seedDefaults() {
       `INSERT INTO ${SCHEMA}.tenants (name, slug, status, settings)
        VALUES ($1, $2, 'active', $3::jsonb)
        RETURNING id`,
-      ['Platform', tenantSlug, JSON.stringify({ is_platform: true, mfa_required: false })]
+      [
+        'Platform',
+        tenantSlug,
+        JSON.stringify({
+          is_platform: true,
+          mfa_required: false,
+          password: getInitialPasswordSettingsForTenant(),
+        }),
+      ]
     );
     const tenantId = tenantRes.rows[0].id;
 

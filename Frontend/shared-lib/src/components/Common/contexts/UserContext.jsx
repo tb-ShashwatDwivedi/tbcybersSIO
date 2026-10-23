@@ -1642,6 +1642,15 @@ export const UserProvider = ({ children }) => {
         throw error;
       }
 
+      const errCode = error?.response?.data?.code;
+      if (errCode === "PASSWORD_EXPIRED") {
+        const expiredErr = new Error("PASSWORD_EXPIRED");
+        expiredErr.passwordExpired = true;
+        expiredErr.response = error.response;
+        setIsLoading(false);
+        throw expiredErr;
+      }
+
       const errData = error?.response?.data?.data;
       if (errData?.translatableMessage?.key === "TOTP.INFO_ENROLL_REQUIRED") {
         setIsLoading(false);

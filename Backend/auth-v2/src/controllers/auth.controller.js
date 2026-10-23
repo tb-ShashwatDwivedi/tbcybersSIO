@@ -1,6 +1,7 @@
 import * as authService from '../services/auth/auth.service.js';
 import * as otpService from '../services/auth/otp.service.js';
 import * as ldapAuthService from '../services/auth/ldap-auth.service.js';
+import * as passwordResetService from '../services/auth/password-reset.service.js';
 import { getLdapProviders, isLdapEnabled } from '../config/ldap-registry.js';
 import { sendSuccess } from '../lib/http-response.js';
 import {
@@ -65,5 +66,15 @@ export async function logout(req, res) {
 
 export async function me(req, res) {
   const data = await authService.getMe(req.user.id, req.tenantId);
+  return sendSuccess(res, data);
+}
+
+export async function requestPasswordReset(req, res) {
+  const data = await passwordResetService.requestPasswordReset(req.body, req);
+  return sendSuccess(res, data);
+}
+
+export async function confirmPasswordReset(req, res) {
+  const data = await passwordResetService.confirmPasswordReset(req.body, req);
   return sendSuccess(res, data);
 }

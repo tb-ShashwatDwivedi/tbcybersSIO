@@ -92,6 +92,28 @@ const requestEmailLoginOtp = async (payload) => {
   });
 };
 
+const requestPasswordReset = async (payload) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  return axios.post(`${backendUrl}/v2/api/auth/password-reset/request`, payload, {
+    withCredentials: true,
+  });
+};
+
+const confirmPasswordReset = async (payload) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  return axios.post(`${backendUrl}/v2/api/auth/password-reset/confirm`, payload, {
+    withCredentials: true,
+  });
+};
+
 const userLoginWithOtp = async (payload) => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
@@ -316,6 +338,8 @@ export {
   userLogin,
   ldapUserLogin,
   requestEmailLoginOtp,
+  requestPasswordReset,
+  confirmPasswordReset,
   userLoginWithOtp,
   fetchCaptcha,
   getLdapProviders,

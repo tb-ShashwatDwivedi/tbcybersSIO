@@ -188,6 +188,22 @@ export async function notificationEnginePostMultipart(path, fields) {
   return { status: response.status, body };
 }
 
+export async function sendPasswordResetEmail({ to, resetUrl, ttlMinutes }) {
+  const subject = 'Reset your password';
+  const body = `<p>Use the link below to reset your password. It expires in ${ttlMinutes} minutes.</p><p><a href="${resetUrl}">Reset password</a></p><p>If you did not request this, ignore this email.</p>`;
+  const { status, body: responseBody } = await notificationEnginePostMultipart('/notifications/emails', {
+    to,
+    subject,
+    body,
+    priority: 'high',
+  });
+  if (status >= 400 || responseBody?.success === false) {
+    const message = responseBody?.message || 'Failed to send password reset email';
+    throw new AppError(message, status >= 400 && status < 600 ? status : 502, 'NOTIFICATION_FAILED');
+  }
+  return responseBody;
+}
+
 export async function sendLoginOtpEmail({ to, code, ttlMinutes }) {
   const subject = 'Your login code';
   const body = `<p>Your one-time login code is <strong>${code}</strong>.</p><p>It expires in ${ttlMinutes} minutes.</p><p>If you did not request this, ignore this email.</p>`;

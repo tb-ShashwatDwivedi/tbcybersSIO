@@ -4,6 +4,10 @@ import * as credentialRepo from '../../repositories/credential.repository.js';
 import * as sessionRepo from '../../repositories/session.repository.js';
 import * as refreshRepo from '../../repositories/refresh-token.repository.js';
 import { verifyPassword } from '../../lib/password.js';
+import {
+  getPasswordPolicyFromTenantSettings,
+  isPasswordExpired,
+} from '../../lib/password-policy.js';
 import { env } from '../../config/env.js';
 import jwt from 'jsonwebtoken';
 import {
@@ -12,7 +16,7 @@ import {
   generateOpaqueToken,
 } from '../../lib/tokens.js';
 import { withTransaction } from '../../database/pool.js';
-import { UnauthorizedError, ValidationError } from '../../lib/app-error.js';
+import { PasswordExpiredError, UnauthorizedError, ValidationError } from '../../lib/app-error.js';
 import { parseEmailForAuth } from '../../lib/email.js';
 import { recordAudit } from '../audit.service.js';
 import { getEffectivePermissionsForUser } from '../permission.service.js';
@@ -83,6 +87,22 @@ export async function login(body, req) {
       actionCode: 'login',
     }, req);
     throw new UnauthorizedError('Invalid credentials');
+  }
+
+  if (user.identity_source === 'local') {
+    const rotationPolicy = getPasswordPolicyFromTenantSettings(tenant.settings).rotation;
+    if (isPasswordExpired(credential, rotationPolicy)) {
+      await recordAudit({
+        tenantId: tenant.id,
+        eventType: 'LOGIN_DENIED_PASSWORD_EXPIRED',
+        actorUserId: user.id,
+        resourceCode: 'auth',
+        actionCode: 'login',
+      }, req);
+      throw new PasswordExpiredError(
+        'Your password has expired. Use forgot password to set a new one.'
+      );
+    }
   }
 
   return issueAuthTokens({ user, tenant, req, authProviderType: 'local' });

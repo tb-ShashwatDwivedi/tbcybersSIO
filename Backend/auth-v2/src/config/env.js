@@ -27,6 +27,7 @@ export const env = {
   defaultSessionIdleTimeoutSeconds: parseInt(process.env.SESSION_IDLE_TIMEOUT_SECONDS || '1800', 10),
   /** Default when tenant.settings.session.max_concurrent_sessions is unset */
   defaultMaxConcurrentSessions: parseInt(process.env.MAX_CONCURRENT_SESSIONS || '5', 10),
+  passwordResetTtlSeconds: parseInt(process.env.PASSWORD_RESET_TTL_SECONDS || '3600', 10),
   logLevel: process.env.LOG_LEVEL || 'info',
   logDir: process.env.LOG_DIR || 'logs',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
