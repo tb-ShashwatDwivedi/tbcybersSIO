@@ -44,7 +44,7 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund
 
 COPY --from=builder /app/dist ./dist/
-COPY --from=builder /app/dist/fonts ./
+COPY --from=builder /app/dist/fonts ./fonts/
 
 EXPOSE 9007
 CMD ["node", "dist/bundle.js"]
