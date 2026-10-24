@@ -56,6 +56,9 @@ jest.unstable_mockModule('../lib/tokens.js', () => ({
 jest.unstable_mockModule('../services/permission.service.js', () => ({
   getEffectivePermissionsForUser: jest.fn(),
 }));
+jest.unstable_mockModule('../services/license/license-enforcement.service.js', () => ({
+  assertTenantPlatformLicenseForLogin: jest.fn().mockResolvedValue(null),
+}));
 
 const { login } = await import('../services/auth/auth.service.js');
 const { ValidationError, UnauthorizedError } = await import('../lib/app-error.js');

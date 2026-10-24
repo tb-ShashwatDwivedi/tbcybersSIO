@@ -46,6 +46,8 @@ export const env = {
   ldapSyncOnBoot: process.env.LDAP_SYNC_ON_BOOT !== 'false',
   cookieSameSite: (process.env.COOKIE_SAME_SITE || 'lax').toLowerCase(),
   cookieDomain: process.env.COOKIE_DOMAIN || '',
+  licenseHmacSecret: process.env.LICENSE_HMAC_SECRET || '',
+  defaultProductLicenseStatus: process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued',
 };
 
 if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {

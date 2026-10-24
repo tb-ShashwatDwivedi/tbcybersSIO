@@ -9,6 +9,11 @@ import { NotFoundError, ValidationError, ConflictError } from '../lib/app-error.
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { parseEmailForAuth } from '../lib/email.js';
+import {
+  assertSeatAvailableForNewAssignment,
+  adjustSeatsAfterRoleChange,
+  getUserRoleIds,
+} from './license/license-enforcement.service.js';
 
 export async function listUsers(tenantId, filters) {
   const rows = await userRepo.listUsers(tenantId, filters);
@@ -50,6 +55,7 @@ export async function createUser(tenantId, data, req) {
       await credentialRepo.createCredential(created.id, await hashPassword(payload.password), client);
 
       if (payload.roleIds?.length) {
+        await assertSeatAvailableForNewAssignment(tenantId, payload.roleIds, client);
         await assignUserRoles(tenantId, created.id, payload.roleIds, req.user?.id, client);
       }
       if (payload.profileIds?.length) {
@@ -105,6 +111,12 @@ export async function updateUser(tenantId, userId, data, req) {
       if (!updated) return;
 
       if (roleIds !== undefined) {
+        const previousRoleIds = await getUserRoleIds(tenantId, userId, client);
+        if (previousRoleIds.length === 0 && roleIds.length > 0) {
+          await assertSeatAvailableForNewAssignment(tenantId, roleIds, client);
+        } else if (previousRoleIds.length > 0) {
+          await adjustSeatsAfterRoleChange(tenantId, userId, previousRoleIds, roleIds, client);
+        }
         await assignUserRoles(tenantId, userId, roleIds, req.user?.id, client);
       }
       if (profileIds !== undefined) {

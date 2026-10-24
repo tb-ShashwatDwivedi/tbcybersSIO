@@ -20,6 +20,8 @@ import * as dashboardController from '../controllers/dashboard.controller.js';
 import * as tenantController from '../controllers/tenant.controller.js';
 import * as notificationController from '../controllers/notification.controller.js';
 import * as ldapController from '../controllers/ldap.controller.js';
+import * as licenseController from '../controllers/license.controller.js';
+import { requireSuperAdmin } from '../middleware/require-super-admin.js';
 
 const router = Router();
 
@@ -208,5 +210,23 @@ router.post(
   requirePermission('notification', 'send'),
   asyncHandler(notificationController.postSms)
 );
+
+const licenseSuperAdmin = [requireSuperAdmin];
+
+router.get('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.listProducts));
+router.get('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.getPlatform));
+router.post('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.savePlatform));
+router.get('/licenses/utilization', licenseSuperAdmin, asyncHandler(licenseController.listLicenses));
+router.get('/licenses/audit', licenseSuperAdmin, asyncHandler(licenseController.audit));
+router.get('/licenses/my', licenseSuperAdmin, asyncHandler(licenseController.listMyLicenses));
+router.get('/licenses', licenseSuperAdmin, asyncHandler(licenseController.listLicenses));
+router.post('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.createProductLicense));
+router.post('/licenses/validate', licenseSuperAdmin, asyncHandler(licenseController.validate));
+router.get('/licenses/:id', licenseSuperAdmin, asyncHandler(licenseController.getLicense));
+router.patch('/licenses/:id/activate', licenseSuperAdmin, asyncHandler(licenseController.activate));
+router.patch('/licenses/:id/deactivate', licenseSuperAdmin, asyncHandler(licenseController.deactivate));
+router.patch('/licenses/:id/renew', licenseSuperAdmin, asyncHandler(licenseController.renew));
+router.patch('/licenses/:id/revoke', licenseSuperAdmin, asyncHandler(licenseController.revoke));
+router.patch('/licenses/:id/expire', licenseSuperAdmin, asyncHandler(licenseController.expire));
 
 export default router;

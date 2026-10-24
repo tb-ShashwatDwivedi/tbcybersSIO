@@ -27,12 +27,19 @@ jest.unstable_mockModule('../repositories/credential.repository.js', () => ({
 }));
 jest.unstable_mockModule('../database/pool.js', () => ({
   withTransaction,
+  query: jest.fn(),
 }));
 jest.unstable_mockModule('../services/audit.service.js', () => ({
   recordAudit,
 }));
 jest.unstable_mockModule('../lib/password.js', () => ({
   hashPassword: jest.fn(),
+  verifyPassword: jest.fn(),
+}));
+jest.unstable_mockModule('../services/license/license-enforcement.service.js', () => ({
+  getUserRoleIds: jest.fn().mockResolvedValue(['r1']),
+  adjustSeatsAfterRoleChange: jest.fn().mockResolvedValue(undefined),
+  assertSeatAvailableForNewAssignment: jest.fn().mockResolvedValue(undefined),
 }));
 
 const { updateUser: updateUserService } = await import('../services/user.service.js');

@@ -23,6 +23,7 @@ import { getEffectivePermissionsForUser } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
 import { issueAuthTokens } from './session-issue.js';
 import { assertSessionNotIdle } from '../../lib/session-guard.js';
+import { assertTenantPlatformLicenseForLogin } from '../license/license-enforcement.service.js';
 
 export async function login(body, req) {
   const { email, password, tenantSlug, username } = body ?? {};
@@ -65,6 +66,8 @@ export async function login(body, req) {
     }, req);
     throw new UnauthorizedError('Invalid credentials');
   }
+
+  await assertTenantPlatformLicenseForLogin(tenant.id, user.id);
 
   const credential = await credentialRepo.findByUserId(user.id);
   if (!credential) {

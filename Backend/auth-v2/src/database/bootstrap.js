@@ -9,12 +9,14 @@ import {
   syncTenantAdminPermissions,
 } from '../services/tenant.service.js';
 import { syncLdapProvidersFromEnv } from '../services/ldap-provider-sync.service.js';
+import { seedLicenseProducts } from './seeds/license-products.js';
 import { backfillTenantPasswordSettings } from '../services/password-policy.service.js';
 
 /** Seeds only — schema DDL runs from pool.js `tables` / `migrations`. */
 export async function runSeeds() {
   logger.info('Running database seeds', { schema: env.pgSchema });
   await seedPermissions();
+  await seedLicenseProducts();
   await purgeLegacyTbiamPermissions();
   await seedDefaults();
   await backfillTenantPasswordSettings();
