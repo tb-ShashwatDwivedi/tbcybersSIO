@@ -296,14 +296,14 @@ export function buildSecurityKpisFromV3(bundle) {
     card(14, 'Brute-Force Attacks', {
       description: securityKpiDescription(14),
       value: n(bundle.bruteForce),
-      unit: 'T1110',
+      unit: '',
       status: n(bundle.bruteForce) > 0 ? 'critical' : 'normal',
       drillDown: alertDrill({ detector: 'bruteforce' }, 'Brute-force detections', 'Auth-failure detectors'),
     }),
     card(15, 'Privilege Escalation', {
       description: securityKpiDescription(15),
       value: n(bundle.privilegeEscalation),
-      unit: 'T1548',
+      unit: '',
       drillDown: alertDrill({ mitre: 'privilege-escalation' }, 'Privilege escalation', 'MITRE privilege-escalation'),
     }),
   ];

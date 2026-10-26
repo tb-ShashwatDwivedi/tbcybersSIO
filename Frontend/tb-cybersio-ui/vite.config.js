@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
-import { devServerSecurityHeaders, DEV_CSP_MICROFRONTEND } from '../shared-lib/src/securityHttpHeaders.js'
+import { devServerSecurityHeaders, DEV_CSP_MICROFRONTEND } from './securityHttpHeaders.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 

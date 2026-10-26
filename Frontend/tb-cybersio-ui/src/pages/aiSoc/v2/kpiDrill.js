@@ -6,7 +6,11 @@ export function mapDrillUsers(users) {
     score: Math.round((Number(u.score) || 0) * 10) / 10,
     riskLevel: u.level || undefined,
     department: "—",
-    reason: u.modules?.length ? `${u.level || "elevated"} · ${u.modules.join(", ")}` : "Elevated risk",
+    reason: u.ip
+      ? `IP ${u.ip} · ${u.modules?.length ? `${u.level || "elevated"} · ${u.modules.join(", ")}` : "Elevated risk"}`
+      : u.modules?.length
+        ? `${u.level || "elevated"} · ${u.modules.join(", ")}`
+        : "Elevated risk",
     status: u.level === "high" || u.level === "critical" || u.score >= 70 ? "outlier" : "normal",
   }));
 }

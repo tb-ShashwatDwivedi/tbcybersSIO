@@ -18,6 +18,7 @@ import {
 } from './components/SpecialDrawers';
 import { fetchConfig } from '@tb/cybersio-platform-shared';
 import { api, exactWindow } from './api';
+import { fetchRecentModelAlerts } from '../v3/api';
 import { RULE_ALERTS_PATH, saveRuleAlertsHandoff } from '../ruleBased/navigate';
 import { usePolling, resolveAiSocRefreshMs, AI_SOC_V2_POLL_MS } from './polling';
 import {
@@ -26,11 +27,13 @@ import {
   fetchRuleCriticalCount,
   fetchAllScannersVulnerabilitySummary,
 } from '../../../components/api/apiHelpers';
+import { formatIstDateTime } from '../ruleBased/formatIst';
 import {
   mapAlert,
   recentStripFromWindow,
   recentAlertWindowMinutes,
   recentAlertDisplayLimit,
+  filterVisibleRecentAlerts,
   filterAlertsByRecentMinutes,
   buildPanelData,
   buildAiSummary,
@@ -93,21 +96,25 @@ export default function App() {
     const epoch = loadEpochRef.current;
     const silent = Boolean(opts?.silent);
     try {
-      const [dash, alertRes, liveFeed, peers] = await Promise.all([
+      const [dash, alertRes, recentFeed, peers] = await Promise.all([
         api.dashboard(range, { fresh: opts?.fresh }),
         api.alertsPage(range, { page: 1, limit: 25 }).then(({ items }) => items),
-        api.alerts(range, 80, { recentMinutes: recentAlertWindowMinutes }),
+        fetchRecentModelAlerts(range, recentAlertDisplayLimit),
         api.peerGroups(range, { fresh: opts?.fresh }).catch(() => null),
       ]);
+      console.log('recentFeed', recentFeed);
       if (epoch !== loadEpochRef.current || preset !== rangeRef.current || stamp !== `${windowRef.current.date_from}|${windowRef.current.date_to}`) return;
       setDashboard(dash);
       setPeerGroups(peers);
       const mapped = filterVisibleRecentAlerts(alertRes.map(mapAlert));
+     
       setAlerts(mapped);
-      const windowLive = liveFeed.map(mapAlert);
       setRecentAlerts(
         recentStripFromWindow(
-          filterAlertsByRecentMinutes(windowLive, recentAlertWindowMinutes),
+          filterAlertsByRecentMinutes(
+            recentFeed.map(mapAlert),
+            recentAlertWindowMinutes,
+          ),
           recentAlertDisplayLimit,
         ),
       );
@@ -121,6 +128,9 @@ export default function App() {
       if (!silent && epoch === loadEpochRef.current) setLoading(false);
     }
   }, []);
+
+  console.log('recentAlerts', recentAlerts);
+  
 
   const loadSecurityKpis = useCallback(async (opts) => {
     const preset = rangeRef.current;
@@ -637,9 +647,15 @@ export default function App() {
               onUserClick={openReviewForUser}
               onHostClick={openReviewForHost}
               onIPClick={openReviewForIP}
-              onTimeSliceClick={(label, filter) =>
-                openTimeSlice(label, filter ? undefined : 'Alerts for selected time window', filter)
-              }
+              onTimeSliceClick={(label, filter) => {
+                const subtitle =
+                  filter?.date_from && filter?.date_to
+                    ? `${formatIstDateTime(filter.date_from)} – ${formatIstDateTime(filter.date_to)}`
+                    : filter
+                      ? undefined
+                      : 'Alerts for selected time window';
+                openTimeSlice(label, subtitle, filter);
+              }}
               onSeverityClick={(severity) => {
                 const label = severity.charAt(0).toUpperCase() + severity.slice(1);
                 openTimeSlice(`${label} Alerts`, `${label} severity in window`, { severity });

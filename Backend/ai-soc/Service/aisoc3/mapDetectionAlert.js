@@ -22,7 +22,7 @@ function mapDetectionHitToAlert({ _id, _source }) {
 
     return {
         id: d.id,
-        time: d.event_time || d['@timestamp'],
+        time: d['@timestamp'] || d.event_time,
         module: d.module,
         category: MODULE_BY_ID[d.module]?.category || d.module,
         detector_name: d.detector_name,

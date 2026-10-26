@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   AreaChart,
   Area,
@@ -57,7 +57,14 @@ function TrendTooltip({ active, payload, stats, data }) {
   );
 }
 
-export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8", bucketLabel = "bucket" }) {
+export function AlertTrendChart({
+  data,
+  labels,
+  height = 220,
+  color = "#38bdf8",
+  bucketLabel = "bucket",
+  onBucketClick,
+}) {
   const stats = useMemo(() => trendStats(data), [data]);
   const [scaleChoice, setScaleChoice] = useState(null);
   const useLog = (scaleChoice ?? (stats.skewed ? "log" : "linear")) === "log";
@@ -79,20 +86,55 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
   }
   const fromY = (y) => (useLog ? Math.round(10 ** y - 1) : y);
 
+  const fireBucketClick = useCallback(
+    (payload, source) => {
+      console.log("[AlertTrendChart] fireBucketClick", { source, payload, hasHandler: Boolean(onBucketClick) });
+      if (!onBucketClick || payload?.idx == null) return;
+      onBucketClick(payload, Number(payload.idx));
+    },
+    [onBucketClick],
+  );
+ 
+
   const renderDot = ({ cx, cy, payload, index }) => {
     if (cx == null || cy == null) return null;
+    const hitTarget = onBucketClick ? (
+      <circle
+        cx={cx}
+        cy={cy}
+        r={12}
+        fill="transparent"
+        style={{ cursor: "pointer" }}
+        onClick={(e) => {
+          e.stopPropagation();
+          console.log("[AlertTrendChart] dot hit", { index, payload, cx, cy, event: e.type });
+          fireBucketClick(payload, "dot");
+        }}
+      />
+    ) : null;
     if (payload.count === 0) {
-      return <circle key={index} cx={cx} cy={cy} r={2.5} fill="none" stroke="#64748b" strokeWidth={1.5} />;
+      return (
+        <g key={index}>
+          {hitTarget}
+          <circle cx={cx} cy={cy} r={2.5} fill="none" stroke="#64748b" strokeWidth={1.5} pointerEvents="none" />
+        </g>
+      );
     }
     if (payload.spike) {
       return (
         <g key={index}>
-          <circle cx={cx} cy={cy} r={8} fill="rgba(239,68,68,0.2)" />
-          <circle cx={cx} cy={cy} r={4} fill="#ef4444" stroke="#fff" strokeWidth={1.5} />
+          {hitTarget}
+          <circle cx={cx} cy={cy} r={8} fill="rgba(239,68,68,0.2)" pointerEvents="none" />
+          <circle cx={cx} cy={cy} r={4} fill="#ef4444" stroke="#fff" strokeWidth={1.5} pointerEvents="none" />
         </g>
       );
     }
-    return <circle key={index} cx={cx} cy={cy} r={3} fill={color} stroke="rgba(15,23,42,0.8)" strokeWidth={1.5} />;
+    return (
+      <g key={index}>
+        {hitTarget}
+        <circle cx={cx} cy={cy} r={3} fill={color} stroke="rgba(15,23,42,0.8)" strokeWidth={1.5} pointerEvents="none" />
+      </g>
+    );
   };
 
   const peakLabel = rows[stats.peakIdx]?.label;
@@ -141,7 +183,26 @@ export function AlertTrendChart({ data, labels, height = 220, color = "#38bdf8",
         </div>
       </div>
       <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={rows} margin={{ top: 12, right: 12, bottom: 0, left: 0 }}>
+        <AreaChart
+          data={rows}
+          margin={{ top: 12, right: 12, bottom: 0, left: 0 }}
+          className={onBucketClick ? "cursor-pointer" : undefined}
+          onClick={(state, event) => {
+            const idx = state?.activeIndex ?? state?.activeTooltipIndex;
+            console.log("[AlertTrendChart] chart click", {
+              state,
+              activeIndex: state?.activeIndex,
+              activeTooltipIndex: state?.activeTooltipIndex,
+              activeLabel: state?.activeLabel,
+              activePayload: state?.activePayload,
+              resolvedIdx: idx,
+              eventType: event?.type,
+            });
+            if (idx == null) return;
+            const row = rows[Number(idx)];
+            if (row) fireBucketClick(row, "chart");
+          }}
+        >
           <defs>
             <linearGradient id="alertTrendFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={color} stopOpacity={0.35} />

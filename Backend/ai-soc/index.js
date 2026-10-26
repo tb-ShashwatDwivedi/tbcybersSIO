@@ -9,7 +9,7 @@ const http = require('http');
 const https = require('https');
 const aisoc3Router = require('./Routes/aisoc3');
 const { buildHttpsOptions } = require('./Utils/tlsOptions');
-const { securityHeadersMiddleware } = require('../securityHttpHeaders');
+const { securityHeadersMiddleware } = require('./securityHttpHeaders');
 
 const aisocRouter = require('./Routes/aisoc');
 const aisoc2Router = require('./Routes/aisoc2');

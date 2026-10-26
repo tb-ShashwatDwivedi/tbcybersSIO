@@ -4,7 +4,7 @@
 export const AISOC3_RISKY_MIN_SCORE = 40;
 
 export function riskyEntityDrillSubtitle(entityLabel = 'Entity-risk') {
-  return `${entityLabel} score ≥ ${AISOC3_RISKY_MIN_SCORE} · last_seen in window`;
+  return `${entityLabel} score ≥ ${AISOC3_RISKY_MIN_SCORE}`;
 }
 
 const AISOC3_RISKY_KPI_IDS = new Set(['03', '04', '12']);
@@ -18,7 +18,7 @@ export function securityKpiDescriptionAisoc3(id) {
 
 export const HERO_KPI_DESCRIPTIONS = {
   eps:
-    'Events Per Second (EPS) measures how many alerts OpenSearch is indexing right now. The live counter and sparkline reflect the last minute of ingest, with peak rate and time shown when available. Use this to spot pipeline slowdowns, ingestion gaps, or sudden log floods that may precede a large-scale attack or SIEM overload.',
+    'Events Per Second (EPS) measures how many alerts is indexing right now. The live counter and sparkline reflect the last minute of ingest, with peak rate and time shown when available. Use this to spot pipeline slowdowns, ingestion gaps, or sudden log floods that may precede a large-scale attack or SIEM overload.',
   modelActiveAlerts:
     'Counts all active AI model-based detections in your selected time window — behavioral anomalies, UEBA rarity signals, peer-group outliers, and other machine-learned alerts from Astra AI. These are not SIEM correlation-rule hits. Use this KPI to gauge how much ML-driven workload your SOC must triage alongside traditional rule alerts.',
   ruleBasedAlerts:

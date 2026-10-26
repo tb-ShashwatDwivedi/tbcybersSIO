@@ -8,6 +8,7 @@ import {
   mfaAdminEnable,
   mfaAdminDisable,
   mfaAdminReset,
+  encrypt_Password,
 } from "@tb/cybersio-platform-shared";
 import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, Lock, LockOpen } from "lucide-react";
 import Swal from "sweetalert2";
@@ -256,9 +257,9 @@ function createUser(data) {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username,
+      username: username ? encrypt_Password(username) : username,
       email: data.email,
-      password: data.password,
+      password: data.password ? encrypt_Password(data.password) : data.password,
       user_active_status: data.status === "active",
       roles: Array.isArray(data.roles)
         ? data.roles
@@ -293,9 +294,9 @@ function updateUser(id, data) {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username,
+      username: username ? encrypt_Password(username) : username,
       email: data.email,
-      password: data.password || undefined,
+      password: data.password ? encrypt_Password(data.password) : undefined,
       roles: Array.isArray(data.roles) ? data.roles : [data.role],
       groups: Array.isArray(data.groups) ? data.groups : [],
       user_active_status: data.status === "active",
