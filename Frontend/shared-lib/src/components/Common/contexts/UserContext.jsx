@@ -1388,14 +1388,20 @@ export const UserProvider = ({ children }) => {
         setIsLoading(false)
         throw error;
       }
+      const lockout = error?.response?.data?.error?.lockout;
+      const baseTitle =
+        error?.response?.data?.error?.message ||
+        error?.response?.data?.message ||
+        error?.response?.data?.data?.message ||
+        "Something went wrong!";
+      const attemptsLeft =
+        lockout?.attemptsRemaining != null
+          ? `Login attempts remaining: ${lockout.attemptsRemaining}.`
+          : "";
       Swal.fire({
         ...TOAST_ERROR_CONFIG,
         icon: "error",
-        title:
-          error?.response?.data?.error?.message ||
-          error?.response?.data?.message ||
-          error?.response?.data?.data?.message ||
-          "Something went wrong!",
+        title: attemptsLeft ? `${baseTitle} ${attemptsLeft}` : baseTitle,
       });
 
       setError(true);

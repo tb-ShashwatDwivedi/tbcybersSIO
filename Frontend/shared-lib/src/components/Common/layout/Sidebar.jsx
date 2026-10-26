@@ -10,18 +10,48 @@ const Indent = ({ depth }) => {
   return <span className={`inline-block ${cls}`} />;
 };
 
+const collectHrefs = (items = []) =>
+  items.flatMap((item) => [
+    ...(item.href ? [item.href] : []),
+    ...collectHrefs(item.childList || []),
+  ]);
+
+const resolveActiveHref = (currentPath, hrefs) => {
+  if (!currentPath || !hrefs.length) return null;
+  if (hrefs.includes(currentPath)) return currentPath;
+  const prefixMatches = hrefs
+    .filter(
+      (href) =>
+        href &&
+        href !== "/settings" &&
+        currentPath.startsWith(`${href}/`),
+    )
+    .sort((a, b) => b.length - a.length);
+  return prefixMatches[0] || null;
+};
+
 const SidebarItem = ({
   item,
   depth = 0,
   isCollapsed,
   onNavigate,
   currentPath,
+  activeHref,
   userRole = [],
 }) => {
  
   const hasChildren =
     Array.isArray(item.childList) && item.childList.length > 0;
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (
+      hasChildren &&
+      item.childList?.some((child) => child.href === currentPath)
+    ) {
+      setOpen(true);
+    }
+  }, [currentPath, hasChildren, item.childList]);
 
   useEffect(() => {
     if (isCollapsed) setOpen(false);
@@ -76,6 +106,7 @@ const SidebarItem = ({
                   depth={depth + 1}
                   onNavigate={onNavigate}
                   currentPath={currentPath}
+                  activeHref={activeHref}
                   userRole={userRole}
                 />
               ))}
@@ -84,7 +115,7 @@ const SidebarItem = ({
     );
   }
 
-  const isActive = currentPath === item.href;
+  const isActive = Boolean(item.href && activeHref === item.href);
   const handleClick = (e) => {
     e.preventDefault();
     if (onNavigate) onNavigate(item.href);
@@ -145,6 +176,7 @@ export default function Sidebar({
   const addTeamRef = useRef(null);
   const toggleSidebar = () => setIsCollapsed(!isCollapsed);
   const showBackButton = window.location.pathname !== "/cybersio";
+  const activeHref = resolveActiveHref(currentPath, collectHrefs(navigation));
 
   const handleNavigate = (href) => {
     onCloseMobileNav?.();
@@ -347,6 +379,7 @@ export default function Sidebar({
                 isCollapsed={isCollapsed}
                 onNavigate={handleNavigate}
                 currentPath={currentPath}
+                activeHref={activeHref}
                 userRole={userRole}
               />
             )

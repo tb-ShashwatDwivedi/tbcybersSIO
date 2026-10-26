@@ -1,3 +1,4 @@
+require('../config/loadEnv');
 const { Pool } = require('pg');
 // const console = require('./console');
 const {
@@ -49,6 +50,19 @@ const createTableQueries = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS account_lock_type VARCHAR(20);`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_window_started_at TIMESTAMPTZ;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_expired BOOLEAN DEFAULT false;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS external_directory_blocked BOOLEAN DEFAULT false;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_expiry_reminder_sent_on DATE;`,
+  `CREATE TABLE IF NOT EXISTS password_reset_otps (
+   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+   otp_hash TEXT NOT NULL,
+   expires_at TIMESTAMPTZ NOT NULL,
+   attempt_count INT NOT NULL DEFAULT 0,
+   consumed_at TIMESTAMPTZ,
+   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );`,
 
   // Local users: restore unique email (SSO lives in sso_users)
   `DROP INDEX IF EXISTS idx_users_keycloak_id_unique;`,

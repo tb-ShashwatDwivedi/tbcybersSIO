@@ -11,13 +11,13 @@
     "https://192.168.0.20:5002",
     "https://192.168.0.20:5002"
   ],
-  "SSO_BACKEND_URL": "https://192.168.0.23:9007",
+  "SSO_BACKEND_URL": "https://192.168.0.20:9007",
   "SSO_BACKEND_URLS": [
-    "https://192.168.0.23:9007",
-    "https://192.168.0.23:9007"
+    "https://192.168.0.20:9007",
+    "https://192.168.0.20:9007"
   ],
-  "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.23:9007/api/auth/sso/tbiam/callback",
-  "SSO_POST_LOGOUT_REDIRECT_URI": "https://192.168.0.23:9000/login",
+  "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.20:9007/api/auth/sso/tbiam/callback",
+  "SSO_POST_LOGOUT_REDIRECT_URI": "https://192.168.0.20:9000/login",
 
   "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
   "TB_SIEM_UI_URLS": [
