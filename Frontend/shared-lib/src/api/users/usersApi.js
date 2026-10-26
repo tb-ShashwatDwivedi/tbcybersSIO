@@ -98,7 +98,14 @@ const userROPC = async (user_data) => {
   const configuration = await fetchConfiguration();
   localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, user_data);
+  const payload = { ...user_data };
+  if (payload.username) {
+    payload.username = encrypt_Password(payload.username);
+  }
+  if (payload.password) {
+    payload.password = encrypt_Password(payload.password);
+  }
+  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, payload);
 };
 
 const getCurrentUser = async (accessToken) => {
