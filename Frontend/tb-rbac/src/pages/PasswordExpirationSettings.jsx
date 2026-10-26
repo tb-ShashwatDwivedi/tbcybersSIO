@@ -55,8 +55,7 @@ export default function PasswordExpirationSettings() {
           Password expiration
         </h2>
         <p className="text-gray-600 dark:text-gray-400 mt-1">
-          Local users must change passwords after the validity period. Super Admin accounts are exempt.
-          Reminder emails are sent daily during the final 7 days.
+          Local users must change passwords after the validity period. 
         </p>
       </div>
 
