@@ -17,6 +17,7 @@ const {
 const mfaRoutes = require('../modules/mfa/mfa.routes');
 const mfaController = require('../modules/mfa/mfa.controller');
 const { expressPasswordComplexity } = require('../utils/passwordPolicy');
+const { decryptTransportPasswordFields } = require('../middleware/decryptTransportPassword');
 
 mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 
@@ -140,6 +141,7 @@ router.get('/users/by-username/:username',
 
 // Update user by username (no auth required)
 router.put('/users/by-username/:username',
+  decryptTransportPasswordFields(['password']),
   [
     param('username').notEmpty().withMessage('Username is required'),
     expressPasswordComplexity('password'),
@@ -425,6 +427,7 @@ router.post('/sso/tbiam/logout',
 
 // Keycloak ROPC (Resource Owner Password Credentials) login
 router.post('/sso/tbiam/ropc',
+  decryptTransportPasswordFields(['username', 'password']),
   [
     body('username').notEmpty().withMessage('Username is required'),
     body('password').notEmpty().withMessage('Password is required')
@@ -449,6 +452,7 @@ router.post('/sso/tbiam/ropc',
 // User registration
 router.post('/register',
   enforcePlatformProductLicense({ type: 'user' }),
+  decryptTransportPasswordFields(['username', 'password']),
   [
     body('username').trim().notEmpty().withMessage('Username is required')
       .matches(/^\S+$/)
@@ -556,6 +560,7 @@ router.get(
 
 // User login — local by default; set useLdap: true for Active Directory / LDAP
 router.post('/login',
+  decryptTransportPasswordFields(['username', 'email', 'password']),
   [
     body().custom((_, { req }) => {
       const hasUsername = String(req.body.username || '').trim();
@@ -719,6 +724,7 @@ router.post('/refresh-token',
 
 // Change password
 router.post('/change-password',
+  decryptTransportPasswordFields(['oldPassword', 'newPassword']),
   [
     body('oldPassword').notEmpty().withMessage('Old password is required'),
     expressPasswordComplexity('newPassword'),
@@ -778,6 +784,7 @@ router.patch('/:userId/status',
 
 // Update user
 router.put('/:userId',
+  decryptTransportPasswordFields(['username', 'password']),
   [
     param('userId').isUUID().withMessage('VaSlid user ID is required'),
     body('username').optional().trim().isString().withMessage('Username must be a string')

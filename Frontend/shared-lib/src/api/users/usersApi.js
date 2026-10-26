@@ -3,6 +3,7 @@ import axios from "axios";
 import { TBXMS_BACKEND_IP } from "../../config/Config";
 import { fetchConfig } from '../../config';
 import { getBackendAPI } from '../../config/getBackendAPI';
+import { encrypt_Password } from '../../services/commonServices';
 
 const fetchConfiguration = async () => {
   try {
@@ -51,7 +52,17 @@ const userLogin = async (user_data) => {
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
+  const payload = { ...user_data };
+  if (payload.username) {
+    payload.username = encrypt_Password(payload.username);
+  }
+  if (payload.email) {
+    payload.email = encrypt_Password(payload.email);
+  }
+  if (payload.password) {
+    payload.password = encrypt_Password(payload.password);
+  }
+  return axios.post(`${backendUrl}/api/auth/login`, payload, { withCredentials: true });
   // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
 };
 
@@ -87,7 +98,14 @@ const userROPC = async (user_data) => {
   const configuration = await fetchConfiguration();
   localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, user_data);
+  const payload = { ...user_data };
+  if (payload.username) {
+    payload.username = encrypt_Password(payload.username);
+  }
+  if (payload.password) {
+    payload.password = encrypt_Password(payload.password);
+  }
+  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, payload);
 };
 
 const getCurrentUser = async (accessToken) => {
