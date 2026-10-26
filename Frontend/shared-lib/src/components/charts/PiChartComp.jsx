@@ -1,4 +1,4 @@
-import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import Card from "../Common/Card";
 import InfoPopover from "../reusables/InfoPopover";
 
@@ -16,12 +16,11 @@ const COLORS = [
 ];
 
 
-const renderLegend = ({ payload, compact = false }) => {
-    if (!payload) return null;
-
+function ChartLegend({ items = [], colors = COLORS, dataKey = 'value', nameKey = 'name', compact = false }) {
+    if (!items.length) return null;
     return (
         <ul
-            className="hide-scrollbar"
+            className="hide-scrollbar w-full min-w-0"
             style={{
                 listStyle: 'none',
                 margin: 0,
@@ -32,54 +31,35 @@ const renderLegend = ({ payload, compact = false }) => {
                 msOverflowStyle: 'none',
             }}
         >
-            {payload.map((entry, index) => {
-                const fullText =
-                    entry.payload?.name ||
-                    entry.payload?.key ||
-                    entry.payload?.label ||
-                    '';
-
-                const displayText =
-                    fullText.length > 20
-                        ? fullText.substring(0, 20) + '...'
-                        : fullText;
-
-                const value = entry.payload?.value || entry.payload?.doc_count || 0;
-
+            {items.map((entry, index) => {
+                const fullText = entry[nameKey] || entry.key || entry.label || '';
+                const value = entry[dataKey] ?? entry.doc_count ?? 0;
                 return (
-                    <li
-                        key={`item-${index}`}
-                        style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}
-                    >
+                    <li key={`legend-${index}`} className="flex items-center gap-1.5 mb-2 min-w-0 w-full">
                         <span
+                            className="shrink-0"
                             style={{
-                                display: 'inline-block',
                                 width: 12,
                                 height: 12,
                                 borderRadius: '50%',
-                                backgroundColor: entry.color,
-                                marginRight: 8
+                                backgroundColor: colors[index % colors.length],
                             }}
                         />
-                        <span
-                            style={{
-                                fontSize: compact ? 10 : 12,
-                                marginLeft: 8,
-                                cursor: fullText.length > 20 ? 'help' : 'default'
-                            }}
-                            title={fullText.length > 20 ? fullText : ''}
-                        >
-                            {displayText}
-                        </span>
-                        <span className="text-xs text-theme-text-secondary">
-                            : {value}
+                        <span className="inline-flex items-center min-w-0 max-w-[calc(100%-18px)] overflow-hidden">
+                            <span
+                                className={`truncate min-w-0 ${compact ? 'text-[10px]' : 'text-xs'}`}
+                                title={fullText}
+                            >
+                                {fullText}
+                            </span>
+                            <span className="shrink-0 text-xs text-theme-text-secondary">: {value}</span>
                         </span>
                     </li>
                 );
             })}
         </ul>
     );
-};
+}
 
 const PieChartCard = ({
     title,
@@ -134,11 +114,12 @@ const PieChartCard = ({
             </div>
 
             <div
-                className="flex-grow w-full"
+                className="flex-grow w-full flex items-center gap-3"
                 style={{ minHeight: `${height}px`, height: `${height}px` }}
             >
+                <div className="shrink-0 w-[42%] min-w-[120px] max-w-[200px] h-full">
                 <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
+                    <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                         <Pie
                             data={data}
                             dataKey={dataKey}
@@ -188,15 +169,18 @@ const PieChartCard = ({
                             }}
                         />
 
-                        <Legend
-                            verticalAlign="middle"
-                            align="right"
-                            layout="vertical"
-                            iconType="circle"
-                            content={(legendProps) => renderLegend({ ...legendProps, compact })}
-                        />
                     </PieChart>
                 </ResponsiveContainer>
+                </div>
+                <div className="flex-1 min-w-0 self-center">
+                    <ChartLegend
+                        items={data}
+                        colors={colors}
+                        dataKey={dataKey}
+                        nameKey={nameKey}
+                        compact={compact}
+                    />
+                </div>
             </div>
         </Card>
     );

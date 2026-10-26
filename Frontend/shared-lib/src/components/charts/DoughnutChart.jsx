@@ -1,4 +1,4 @@
-import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import Card from "../Common/Card";
 import InfoPopover from "../reusables/InfoPopover";
 
@@ -15,54 +15,48 @@ const COLORS = [
     '#C94C4C'  // Muted Red
 ];
 
-const renderLegend = ({ payload }) => {
-    if (!payload) return null;
+function ChartLegend({ items = [], colors = COLORS, dataKey = 'doc_count' }) {
+    if (!items.length) return null;
     return (
-        <ul style={{
-            listStyle: 'none',
-            margin: 0,
-            padding: 0,
-            maxHeight: 250,
-            overflowY: 'auto',
-            WebkitOverflowScrolling: 'touch',
-            /* Hide scrollbar for Chrome, Safari and Opera */
-            scrollbarWidth: 'none', /* Firefox */
-            msOverflowStyle: 'none', /* IE and Edge */
-        }}
-            /* Hide scrollbar for Chrome, Safari and Opera */
-            className="hide-scrollbar"
+        <ul
+            className="hide-scrollbar w-full min-w-0"
+            style={{
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+                maxHeight: 250,
+                overflowY: 'auto',
+                WebkitOverflowScrolling: 'touch',
+                scrollbarWidth: 'none',
+                msOverflowStyle: 'none',
+            }}
         >
-            {payload.map((entry, index) => {
-                const fullText = entry.payload?.key || entry.payload?.name || entry.payload?.label || '';
-                const displayText = fullText.length > 35 ? fullText.substring(0, 35) + '...' : fullText;
-                const doc_count = entry.payload?.doc_count || 0;
+            {items.map((entry, index) => {
+                const fullText = entry.key || entry.name || entry.label || '';
+                const count = entry[dataKey] ?? entry.doc_count ?? 0;
                 return (
-                    <li key={`item-${index}`} style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
-                        <span style={{
-                            display: 'inline-block',
-                            width: 12,
-                            height: 12,
-                            borderRadius: '50%',
-                            backgroundColor: entry.color,
-                            marginRight: 8
-                        }} />
+                    <li key={`legend-${index}`} className="flex items-center gap-1.5 mb-2 min-w-0 w-full">
                         <span
+                            className="shrink-0"
                             style={{
-                                fontSize: 12,
-                                marginLeft: 8,
-                                cursor: fullText.length > 20 ? 'help' : 'default'
+                                width: 12,
+                                height: 12,
+                                borderRadius: '50%',
+                                backgroundColor: colors[index % colors.length],
                             }}
-                            title={fullText.length > 20 ? fullText : ''}
-                        >
-                            {displayText}
+                        />
+                        <span className="inline-flex items-center min-w-0 max-w-[calc(100%-18px)] overflow-hidden">
+                            <span className="truncate text-xs min-w-0" title={fullText}>
+                                {fullText}
+                            </span>
+                            <span className="shrink-0 text-xs text-theme-text-secondary">: {count}</span>
                         </span>
-                        <span className="text-xs text-theme-text-secondary">: {doc_count}</span>
                     </li>
                 );
             })}
         </ul>
     );
-};
+}
 const DoughnutChart = ({ styles={}, title, data = [], colors = COLORS, nested = false, outerData = [], innerData = [], dataKey = "doc_count", height = 250, onPieClick = () => { } , showPopover=false , popoverContent=''}) => {
     // console.log("DoughnutChart data: ", data);
 
@@ -104,10 +98,13 @@ const DoughnutChart = ({ styles={}, title, data = [], colors = COLORS, nested = 
                 }
             </div>
 
-            <div className="flex-grow w-full" style={{ minHeight: `${height}px`, height: `${height}px` }}>
-
+            <div
+                className="flex-grow w-full flex items-center gap-3"
+                style={{ minHeight: `${height}px`, height: `${height}px` }}
+            >
+                <div className="shrink-0 w-[42%] min-w-[120px] max-w-[200px] h-full">
                 <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
+                    <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                         {nested ? (
                             <>
                                 <Pie
@@ -181,15 +178,16 @@ const DoughnutChart = ({ styles={}, title, data = [], colors = COLORS, nested = 
                                 return null;
                             }}
                         />
-                        <Legend
-                            verticalAlign="middle"
-                            align="right"
-                            layout="vertical"
-                            iconType="circle"
-                            content={renderLegend}
-                        />
                     </PieChart>
                 </ResponsiveContainer>
+                </div>
+                <div className="flex-1 min-w-0 self-center">
+                    <ChartLegend
+                        items={nested ? (outerData.length ? outerData : innerData) : data}
+                        colors={colors}
+                        dataKey={dataKey}
+                    />
+                </div>
             </div>
         </Card>
     );
