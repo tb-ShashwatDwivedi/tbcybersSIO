@@ -331,7 +331,7 @@ console.log('recentAlerts in v3', recentAlerts);
         pushKpiDrawer({
           type: 'entities',
           entityDrawer: {
-            kind: 'source_ip',
+            kind: 'ip',
             cardId: kpi.sourceNumber || kpi.id,
             title: drill.title || kpi.title,
             subtitle: drill.subtitle || kpi.description,
@@ -445,7 +445,7 @@ console.log('recentAlerts in v3', recentAlerts);
     openEntityProfile('host', { hostname: host?.hostname });
   }, [openEntityProfile]);
   const openReviewForIP = useCallback((ip) => {
-    openEntityProfile('source_ip', { ip: ip?.ip });
+    openEntityProfile('ip', { ip: ip?.ip });
   }, [openEntityProfile]);
   const openBaseline = useCallback((entity) => {
     pushDrawer({ type: 'baseline', baselineEntity: entity || '' });
@@ -655,7 +655,7 @@ console.log('recentAlerts in v3', recentAlerts);
         onUserClick={(row) => {
           const kind = top?.entityDrawer?.kind;
           if (kind === 'host') openReviewForHost(row);
-          else if (kind === 'source_ip') openReviewForIP(row);
+          else if (kind === 'ip') openReviewForIP(row);
           else openReviewForUser(row);
         }}
       />
