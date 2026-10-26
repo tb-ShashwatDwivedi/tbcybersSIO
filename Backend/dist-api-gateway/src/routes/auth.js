@@ -17,6 +17,7 @@ const {
 const mfaRoutes = require('../modules/mfa/mfa.routes');
 const mfaController = require('../modules/mfa/mfa.controller');
 const { expressPasswordComplexity } = require('../utils/passwordPolicy');
+const { decryptTransportPasswordFields } = require('../middleware/decryptTransportPassword');
 
 mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 
@@ -556,6 +557,7 @@ router.get(
 
 // User login — local by default; set useLdap: true for Active Directory / LDAP
 router.post('/login',
+  decryptTransportPasswordFields(['username', 'email', 'password']),
   [
     body().custom((_, { req }) => {
       const hasUsername = String(req.body.username || '').trim();

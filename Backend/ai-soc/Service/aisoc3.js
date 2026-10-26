@@ -624,8 +624,10 @@ aisoc3Service.getRiskyEntityProfile = async ({
             return { entity: null, related: { hosts: [], ips: [], users: [] }, alerts: [] };
         }
 
+        const ipTypes = new Set(['ip', 'source_ip', 'destination_ip', 'host_ip']);
+        const riskEt = ipTypes.has(et) ? 'ip' : et;
         const riskFilter = [
-            ...riskyFilter(date_from, date_to, et),
+            ...riskyFilter(date_from, date_to, riskEt),
             { term: { entity_value: ev } }
         ];
 
@@ -649,7 +651,7 @@ aisoc3Service.getRiskyEntityProfile = async ({
             featureMust.push({ term: { 'user.name': ev } });
         } else if (et === 'host') {
             featureMust.push({ term: { 'host.name': ev } });
-        } else if (et === 'ip') {
+        } else if (ipTypes.has(et)) {
             featureMust.push({
                 bool: {
                     should: [
@@ -763,6 +765,14 @@ aisoc3Service.getRiskyEntityProfile = async ({
         }
 
         entityWithIp.ip = pickEntityPrimaryIp(et, ev, aggs, ips);
+
+        const liveScore = Math.max(0, ...(alerts || []).map((a) => Number(a.score) || 0));
+        if (!Number(entityWithIp.risk_score) && liveScore > 0) {
+            entityWithIp.score = entityWithIp.risk_score = Math.round(liveScore * 10) / 10;
+            if (!entityWithIp.level) {
+                entityWithIp.level = liveScore >= 70 ? 'high' : liveScore >= 50 ? 'medium' : 'low';
+            }
+        }
 
         return {
             entity: entityWithIp,

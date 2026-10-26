@@ -765,32 +765,33 @@ async function getRiskyUsersRoster(range = "24h", { page = 1, limit = 50 } = {})
   const query = riskyUsersEntityRiskQuery(gte, lte);
   const pg = Math.max(1, Number(page) || 1);
   const lim = Math.min(100, Math.max(1, Number(limit) || 50));
+  const activeForCards = await loadActiveEntitySets(range);
+  const fetchSize = Math.min(500, Math.max(lim * pg * 3, 100));
+  const listResp = await os.search(os.INDICES.entityRisk, {
+    from: 0,
+    size: fetchSize,
+    query,
+    sort: [{ risk_score: "desc" }],
+    _source: [
+      "entity_value",
+      "risk_score",
+      "risk_level",
+      "detection_count",
+      "modules",
+      "detectors_triggered",
+    ],
+  });
+  const users = os.sourceHits(listResp)
+    .map(rosterRowFromEntityRiskUser)
+    .filter((u) => hasFeatureActivity(u.name, "user", activeForCards));
+  const total = users.length;
   const from = (pg - 1) * lim;
-  const [listResp, countResp] = await Promise.all([
-    os.search(os.INDICES.entityRisk, {
-      from,
-      size: lim,
-      query,
-      sort: [{ risk_score: "desc" }],
-      _source: [
-        "entity_value",
-        "risk_score",
-        "risk_level",
-        "detection_count",
-        "modules",
-        "detectors_triggered",
-      ],
-    }),
-    os.count(os.INDICES.entityRisk, { query }),
-  ]);
-  const total = Number(countResp?.count) || 0;
-  const users = os.sourceHits(listResp).map(rosterRowFromEntityRiskUser);
   return {
     total,
     page: pg,
     limit: lim,
     totalPages: total ? Math.ceil(total / lim) : 0,
-    users,
+    users: users.slice(from, from + lim),
   };
 }
 
@@ -2222,7 +2223,9 @@ async function getDashboard(range = "24h", part = "full") {
   const riskyUserCount = bucketCount(entityRisk.aggregations?.risky_users);
   const riskyHostCount = bucketCount(entityRisk.aggregations?.risky_hosts);
   const riskyIpCount = bucketCount(entityRisk.aggregations?.risky_ips);
-  let userHits = allUserHits.slice(0, 10);
+  let userHits = allUserHits
+    .filter((u) => !activeForCards || hasFeatureActivity(u.entity_value, "user", activeForCards))
+    .slice(0, 10);
   let hostHits = filterHostRiskHits(os.sourceHits(topHosts));
   const onlyIps = hostHits.length > 0 && hostHits.every((h) => isIpLike(h.entity_value));
   if (hostHits.length === 0 || onlyIps) {
@@ -2586,17 +2589,17 @@ async function getDashboard(range = "24h", part = "full") {
       riskyHostCount,
       riskyIpCount,
       riskyUserRoster: kpiUserRoster,
-      topRiskyUsers: userHits.map((u) => {
-        const inc = userIncMap[u.entity_value];
+      topRiskyUsers: kpiUserRoster.slice(0, 10).map((u) => {
+        const inc = userIncMap[u.name];
         const incScore = inc ? incidentScore(inc.calculated_score ?? inc.incident_score) : null;
-        const score = Number(u.display_score ?? u.risk_score) || 0;
+        const score = Number(u.score) || 0;
         return {
-          name: u.entity_value,
+          name: u.name,
           score,
-          level: String(u.risk_level || displayRiskLevel(score, null)).toLowerCase(),
-          department: deptMap[u.entity_value] || "",
-          anomalies: Number(u.detection_count) || 0,
-          why: whyFromDetectors(u.modules, u.detectors_triggered, reasonMap[u.entity_value] || u.entity_class),
+          level: String(u.level || displayRiskLevel(score, null)).toLowerCase(),
+          department: deptMap[u.name] || "",
+          anomalies: Number(u.detections) || 0,
+          why: whyFromDetectors(u.modules, [], reasonMap[u.name] || ""),
           incident: inc ? `${inc.severity || ""} ${incScore ?? ""}`.trim() : "",
           trend: null,
           modules: u.modules || [],
