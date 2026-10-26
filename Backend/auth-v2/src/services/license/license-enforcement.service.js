@@ -3,16 +3,10 @@ import { env } from '../../config/env.js';
 import { ConflictError, ForbiddenError } from '../../lib/app-error.js';
 import * as licenseRepo from '../../repositories/license.repository.js';
 import { userHasSuperAdminRole } from '../permission.service.js';
+import { isWithinLicenseWindow } from '../../lib/license-dates.js';
 
 const SCHEMA = env.pgSchema;
 const ADMIN_ROLE_NAMES = new Set(['SUPER_ADMIN', 'TENANT_ADMIN']);
-
-function isWithinWindow(license) {
-  const now = new Date();
-  const start = new Date(license.start_date);
-  const graceEnd = new Date(license.grace_end_date || license.end_date);
-  return now >= start && now <= graceEnd;
-}
 
 function assertPlatformRowValid(license) {
   if (!license) {
@@ -21,7 +15,7 @@ function assertPlatformRowValid(license) {
   if (!['active', 'validated'].includes(license.status)) {
     throw new ForbiddenError('Platform license is not active');
   }
-  if (!isWithinWindow(license)) {
+  if (!isWithinLicenseWindow(license)) {
     throw new ForbiddenError('Platform license has expired');
   }
 }

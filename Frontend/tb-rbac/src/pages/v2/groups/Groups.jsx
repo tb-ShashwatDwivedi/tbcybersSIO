@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import {
+  ConfirmDialog,
   DetailsDrawer,
   Modal,
   Table,
@@ -8,27 +10,26 @@ import {
 import { Plus, Users as UsersIcon } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import CreateGroup from "./CreateGroup";
+import EditGroup from "./EditGroup";
+import GroupDetails from "./GroupDetails";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { deleteData } from "../../../utils/api/apiHelper";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
 import { statusQueryParam } from "../../../utils/listQueryParams";
 import ListStatusFilter from "../../../components/ListStatusFilter";
-
-const formatSource = (source) => {
-  const labels = {
-    local: "Local DB",
-    "ad/ldap": "AD/LDAP",
-    saml: "SAML",
-    oidc: "OIDC",
-  };
-  const key = String(source || "").toLowerCase();
-  return labels[key] || source || "—";
-};
+import { formatGroupSource, getApiErrorMessage } from "./groupUtils";
 
 const formatDateTime = (value) => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString();
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 };
 
 const EnabledBadge = ({ enabled }) => {
@@ -48,11 +49,14 @@ const EnabledBadge = ({ enabled }) => {
 };
 
 export default function Groups() {
-  const { tenantRevision } = useRbacTenant();
+  const { tenantRevision, tenantName } = useRbacTenant();
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
 
@@ -71,46 +75,53 @@ export default function Groups() {
             <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">
               {row.name || "—"}
             </span>
-            <span className="block text-xs text-slate-500">{row.description || "—"}</span>
+            <span className="block text-xs text-slate-500 line-clamp-1">
+              {row.description || "No description"}
+            </span>
           </span>
         </div>
       ),
     },
     {
+      key: "member_count",
+      header: "Members",
+      width: 96,
+      renderCell: ({ row }) => (
+        <span className="text-sm tabular-nums text-slate-700 dark:text-slate-300">
+          {row.member_count ?? "—"}
+        </span>
+      ),
+    },
+    {
+      key: "role_count",
+      header: "Roles",
+      width: 88,
+      renderCell: ({ row }) => (
+        <span className="text-sm tabular-nums text-slate-700 dark:text-slate-300">
+          {row.role_count ?? "—"}
+        </span>
+      ),
+    },
+    {
       key: "source",
       header: "Source",
+      width: 100,
       renderCell: ({ value }) => (
-        <span className="text-sm text-slate-700 dark:text-slate-300">{formatSource(value)}</span>
+        <span className="text-sm text-slate-700 dark:text-slate-300">{formatGroupSource(value)}</span>
       ),
     },
     {
       key: "is_enabled",
       header: "Status",
+      width: 100,
       renderCell: ({ row }) => <EnabledBadge enabled={row.is_enabled} />,
-    },
-    {
-      key: "tenant_id",
-      header: "Tenant ID",
-      renderCell: ({ value }) => (
-        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">{value || "—"}</span>
-      ),
-    },
-    {
-      key: "created_at",
-      header: "Created",
-      renderCell: ({ value }) => (
-        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
-          {formatDateTime(value)}
-        </span>
-      ),
     },
     {
       key: "updated_at",
       header: "Updated",
+      width: 140,
       renderCell: ({ value }) => (
-        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
-          {formatDateTime(value)}
-        </span>
+        <span className="text-xs text-slate-600 dark:text-slate-400">{formatDateTime(value)}</span>
       ),
     },
   ];
@@ -120,15 +131,36 @@ export default function Groups() {
     setInputValue(term || "");
   };
 
-  const saveGroup = () => {
-    setRefreshTable((current) => !current);
+  const bumpTable = () => setRefreshTable((c) => !c);
+
+  const confirmDelete = async () => {
+    if (!deleteTarget?.id) return;
+    setDeleting(true);
+    try {
+      await deleteData(Endpoints.groupById(deleteTarget.id));
+      toast.success("Group deleted.");
+      bumpTable();
+      setDeleteTarget(null);
+      setSelected(null);
+      setEditTarget(null);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to delete group."));
+    } finally {
+      setDeleting(false);
+    }
   };
 
+  const tenantHint = tenantName ? `Tenant: ${tenantName}` : null;
+
   return (
-    <div>
+    <div className="space-y-6 p-4 md:p-6">
       <PageHeader
         title="Groups"
-        description="Manage user groups that map to roles through profiles and attributes"
+        description={
+          tenantHint
+            ? `${tenantHint}. Map users to roles through shared group membership.`
+            : "Map users to roles through shared group membership and inherited permissions."
+        }
         action={
           <button
             type="button"
@@ -136,18 +168,18 @@ export default function Groups() {
             className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
           >
             <Plus size={17} />
-            Create Group
+            Create group
           </button>
         }
       />
 
-      <div className="users-filter-toolbar mb-6">
+      <div className="users-filter-toolbar">
         <div className="min-w-0 max-w-md">
           <SearchInput
             value={inputValue}
             onChange={setInputValue}
             onSearch={handleSearch}
-            placeholder="Search groups..."
+            placeholder="Search by group name…"
             dynamicButton={false}
             searchHistory="rbacGroupsRecentSearches"
           />
@@ -168,50 +200,72 @@ export default function Groups() {
         refreshTrigger={`${refreshTable}-${tenantRevision}`}
         showColumnSelector={false}
         onRowClick={setSelected}
+        emptyMessage="No groups yet. Create one to assign members and roles in bulk."
       />
 
       {selected && (
         <DetailsDrawer
           isOpen
           onClose={() => setSelected(null)}
-          title={`${selected.name} · Group`}
-          width="40vw"
+          title={selected.name || "Group"}
+          width="42vw"
           minWidth="420px"
         >
-          <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300">
-            <p className="text-slate-600 dark:text-slate-400">{selected.description || "—"}</p>
-            <EnabledBadge enabled={selected.is_enabled} />
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Group ID</p>
-                <p className="mt-1 font-mono text-xs">{selected.id || "—"}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Source</p>
-                <p className="mt-1">{formatSource(selected.source)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Tenant ID</p>
-                <p className="mt-1 font-mono text-xs">{selected.tenant_id || "—"}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Created</p>
-                <p className="mt-1 font-mono text-xs">{formatDateTime(selected.created_at)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Updated</p>
-                <p className="mt-1 font-mono text-xs">{formatDateTime(selected.updated_at)}</p>
-              </div>
-            </div>
-          </div>
+          <GroupDetails
+            groupId={selected.id}
+            summary={selected}
+            onEdit={() => {
+              setEditTarget(selected);
+            }}
+            onDelete={() => setDeleteTarget(selected)}
+          />
         </DetailsDrawer>
       )}
 
-      {showCreate && (
-        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Group" size="lg">
-          <CreateGroup onClose={() => setShowCreate(false)} onSave={saveGroup} />
+      {editTarget && (
+        <Modal
+          isOpen
+          onClose={() => setEditTarget(null)}
+          title={`Edit · ${editTarget.name}`}
+          size="lg"
+        >
+          <EditGroup
+            groupId={editTarget.id}
+            onClose={() => setEditTarget(null)}
+            onSave={() => {
+              bumpTable();
+              setSelected(null);
+            }}
+          />
         </Modal>
       )}
+
+      {showCreate && (
+        <Modal isOpen onClose={() => setShowCreate(false)} title="Create group" size="lg">
+          <CreateGroup
+            onClose={() => setShowCreate(false)}
+            onSave={() => {
+              bumpTable();
+              setShowCreate(false);
+            }}
+          />
+        </Modal>
+      )}
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Delete group"
+        message={
+          deleteTarget
+            ? `Remove “${deleteTarget.name}”? Members keep their user accounts; only this group and its role mappings are deleted.`
+            : ""
+        }
+        confirmText="Delete"
+        loading={deleting}
+        variant="danger"
+      />
     </div>
   );
 }

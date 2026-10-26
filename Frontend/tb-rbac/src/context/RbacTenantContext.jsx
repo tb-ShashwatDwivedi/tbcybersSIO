@@ -12,6 +12,7 @@ import {
   canSwitchRbacTenant,
   readStoredTenantId,
   resolveUserTenant,
+  tenantDisplayLabel,
   writeStoredTenantId,
 } from "../utils/tenantAccess";
 import { setActiveTenantId, setAttachTenantOnWrites } from "../utils/tenantQuery";
@@ -88,10 +89,15 @@ export function RbacTenantProvider({ children }) {
       return undefined;
     }
 
-    const cachedSlug = homeTenant.slug && homeTenant.id === tenantId ? homeTenant.slug : "";
-    if (!canSwitchTenant && cachedSlug) {
-      setSelectedTenantLabel(cachedSlug);
+    const homeLabel =
+      homeTenant.id === tenantId ? tenantDisplayLabel(homeTenant) : "";
+    if (!canSwitchTenant) {
+      setSelectedTenantLabel(homeLabel || "—");
       return undefined;
+    }
+
+    if (homeLabel) {
+      setSelectedTenantLabel(homeLabel);
     }
 
     (async () => {
@@ -100,11 +106,11 @@ export function RbacTenantProvider({ children }) {
         const res = await getTenantById(tenantId);
         const tenant = unwrapTenantPayload(res);
         if (cancelled) return;
-        const slug = tenantSlugFromApi(tenant);
-        setSelectedTenantLabel(slug || cachedSlug || "—");
+        const label = tenant?.name || tenantSlugFromApi(tenant) || homeLabel || "—";
+        setSelectedTenantLabel(label);
       } catch {
         if (!cancelled) {
-          setSelectedTenantLabel(cachedSlug || homeTenant.name || "—");
+          setSelectedTenantLabel(homeLabel || "—");
         }
       } finally {
         if (!cancelled) setTenantLabelLoading(false);
@@ -126,10 +132,8 @@ export function RbacTenantProvider({ children }) {
   const displayTenantName = useMemo(() => {
     if (tenantLabelLoading && !selectedTenantLabel) return "Loading…";
     if (selectedTenantLabel) return selectedTenantLabel;
-    if (homeTenant.slug) return homeTenant.slug;
-    if (homeTenant.name) return homeTenant.name;
-    return "—";
-  }, [homeTenant.name, homeTenant.slug, selectedTenantLabel, tenantLabelLoading]);
+    return tenantDisplayLabel(homeTenant);
+  }, [homeTenant, selectedTenantLabel, tenantLabelLoading]);
 
   const value = useMemo(
     () => ({

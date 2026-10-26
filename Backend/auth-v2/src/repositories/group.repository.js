@@ -5,26 +5,28 @@ const SCHEMA = env.pgSchema;
 
 export async function listGroups(tenantId, { search, status, limit, offset }) {
   const params = [tenantId];
-  let where = 'tenant_id = $1';
+  let where = 'g.tenant_id = $1';
 
   if (search) {
     params.push(`%${search}%`);
-    where += ` AND name ILIKE $${params.length}`;
+    where += ` AND g.name ILIKE $${params.length}`;
   }
   if (status === 'active') {
-    where += ' AND is_enabled = TRUE';
+    where += ' AND g.is_enabled = TRUE';
   } else if (status === 'inactive') {
-    where += ' AND is_enabled = FALSE';
+    where += ' AND g.is_enabled = FALSE';
   }
 
   params.push(limit, offset);
 
   const result = await query(
-    `SELECT id, tenant_id, name, description, source, is_enabled, created_at, updated_at,
+    `SELECT g.id, g.tenant_id, g.name, g.description, g.source, g.is_enabled, g.created_at, g.updated_at,
+            (SELECT COUNT(*)::int FROM ${SCHEMA}.user_groups ug WHERE ug.group_id = g.id) AS member_count,
+            (SELECT COUNT(*)::int FROM ${SCHEMA}.group_roles gr WHERE gr.group_id = g.id) AS role_count,
             COUNT(*) OVER()::int AS total_count
-     FROM ${SCHEMA}.groups
+     FROM ${SCHEMA}.groups g
      WHERE ${where}
-     ORDER BY name ASC
+     ORDER BY g.name ASC
      LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
   );
@@ -74,6 +76,18 @@ export async function deleteGroup(tenantId, groupId) {
     { isWrite: true }
   );
   return result.rows[0] || null;
+}
+
+export async function getGroupRoles(tenantId, groupId) {
+  const result = await query(
+    `SELECT r.id, r.name, r.description, r.status
+     FROM ${SCHEMA}.group_roles gr
+     INNER JOIN ${SCHEMA}.roles r ON r.id = gr.role_id AND r.tenant_id = gr.tenant_id
+     WHERE gr.group_id = $1 AND gr.tenant_id = $2 AND r.deleted_at IS NULL
+     ORDER BY r.name ASC`,
+    [groupId, tenantId]
+  );
+  return result.rows;
 }
 
 export async function getMembers(tenantId, groupId) {

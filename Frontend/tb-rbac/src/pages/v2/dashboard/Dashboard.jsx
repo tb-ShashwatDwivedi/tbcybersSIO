@@ -149,7 +149,7 @@ export default function Dashboard() {
         </p>
       ) : null}
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
           label="Active users"
           value={users.active ?? 0}
@@ -162,7 +162,6 @@ export default function Dashboard() {
           value={kpis?.permissions ?? 0}
           onClick={() => navigate("/settings/permissions")}
         />
-        <StatCard label="Scopes" value={kpis?.scopes ?? 0} onClick={() => navigate("/settings/scopes")} />
         <StatCard
           label="Active policies"
           value={policies.active ?? 0}

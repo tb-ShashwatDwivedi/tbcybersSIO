@@ -21,7 +21,7 @@ function pickTenantFields(source) {
     nested?.name ??
     nested?.display_name ??
     null;
-  return { id, slug, name: slug || name || id };
+  return { id, slug, name: name || slug || null };
 }
 
 export function resolveUserTenant(user, userProfile, userInfo) {
@@ -30,6 +30,11 @@ export function resolveUserTenant(user, userProfile, userInfo) {
     if (tenant) return tenant;
   }
   return { id: null, slug: null, name: null };
+}
+
+export function tenantDisplayLabel(tenant) {
+  if (!tenant) return "—";
+  return tenant.name || tenant.slug || "—";
 }
 
 export function readStoredTenantId() {

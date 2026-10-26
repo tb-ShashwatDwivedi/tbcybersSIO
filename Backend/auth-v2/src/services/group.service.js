@@ -11,7 +11,8 @@ export async function getGroup(tenantId, groupId) {
   const group = await groupRepo.findById(tenantId, groupId);
   if (!group) throw new NotFoundError('Group not found');
   const members = await groupRepo.getMembers(tenantId, groupId);
-  return { ...group, members };
+  const roles = await groupRepo.getGroupRoles(tenantId, groupId);
+  return { ...group, members, roles };
 }
 
 export async function createGroup(tenantId, data, req) {
@@ -23,7 +24,11 @@ export async function createGroup(tenantId, data, req) {
 }
 
 export async function updateGroup(tenantId, groupId, data, req) {
-  const group = await groupRepo.updateGroup(tenantId, groupId, data);
+  const group = await groupRepo.updateGroup(tenantId, groupId, {
+    name: data.name,
+    description: data.description,
+    isEnabled: data.isEnabled ?? data.is_enabled,
+  });
   if (!group) throw new NotFoundError('Group not found');
   if (data.memberIds) await groupRepo.setMembers(groupId, data.memberIds);
   if (data.roleIds) await groupRepo.setGroupRoles(tenantId, groupId, data.roleIds, req.user?.id);

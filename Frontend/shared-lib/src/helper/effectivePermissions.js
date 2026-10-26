@@ -79,7 +79,15 @@ export function hasAnyCybersioPermission(user, requiredPermissions) {
 export function canAccessNavItem(item, userRole = [], userPermissions = []) {
   const roleNames = normalizeRoleNames(userRole);
   const hasRoleAccess = item?.roles?.length
-    ? item.roles.some((role) => roleNames.includes(role))
+    ? item.roles.some((role) => {
+        const want = String(role).toLowerCase().replace(/-/g, "_");
+        if (want === "super_admin" || want === "superadmin") {
+          return roleNames.some((r) => String(r).toUpperCase() === "SUPER_ADMIN");
+        }
+        return roleNames.some(
+          (r) => String(r).toLowerCase().replace(/-/g, "_") === want
+        );
+      })
     : false;
   const hasPermAccess = item?.permissions?.length
     ? hasAnyPermission(userPermissions, item.permissions)

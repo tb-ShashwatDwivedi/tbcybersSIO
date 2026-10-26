@@ -28,6 +28,7 @@ import {
   UserCircle,
   Building2,
   Network,
+  ScrollText,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import "./index.css";
@@ -46,6 +47,7 @@ import Requests from "./pages/v2/requests/Requests";
 import Audit from "./pages/v2/audit/Audit";
 import Tenants from "./pages/v2/tenants/Tenants";
 import LdapProviders from "./pages/v2/ldap/LdapProviders";
+import Licenses from "./pages/v2/licenses/Licenses";
 import { RbacTenantProvider } from "./context/RbacTenantContext";
 import TenantNavbarControl from "./components/TenantNavbarControl";
 
@@ -59,8 +61,8 @@ const navigation = [
     permissions: ["cybersio.dashboard.read"],
   },
   {
-    id: "platform",
-    keyparameter: "Platform",
+    id: "platform-administration",
+    keyparameter: "Platform Administration",
     defaultOpen: true,
     childList: [
       {
@@ -68,6 +70,13 @@ const navigation = [
         name: "Tenants",
         href: "/settings/tenants",
         icon: Building2,
+        superAdminOnly: true,
+      },
+      {
+        id: "licenses",
+        name: "Licenses",
+        href: "/settings/licenses",
+        icon: ScrollText,
         superAdminOnly: true,
       },
     ],
@@ -83,35 +92,38 @@ const navigation = [
       { id: "profiles", name: "Profiles", href: "/settings/profiles", icon: IdCard, permissions: ["cybersio.profile.read"] },
       { id: "roles", name: "Roles", href: "/settings/roles", icon: ShieldCheck, permissions: ["cybersio.role.read"] },
       { id: "permissions", name: "Permissions", href: "/settings/permissions", icon: KeyRound, permissions: ["cybersio.permission.read"] },
-      { id: "scopes", name: "Scopes", href: "/settings/scopes", icon: Target, permissions: ["cybersio.scope.read"] },
+      // TODO: Scopes are not supported yet
+      // { id: "scopes", name: "Scopes", href: "/settings/scopes", icon: Target, permissions: ["cybersio.scope.read"] },
       { id: "policies", name: "Policies", href: "/settings/policies", icon: FileText, permissions: ["cybersio.policy.read"] },
     ],
   },
-  {
-    id: "authorization",
-    keyparameter: "Authorization",
-    defaultOpen: true,
-    childList: [
-      { id: "evaluation", name: "Access Evaluation", href: "/settings/evaluation", icon: Gavel, permissions: ["cybersio.authorization.read"] },
-      { id: "requests", name: "Access Requests", href: "/settings/requests", icon: ClipboardList, permissions: ["cybersio.authorization.read"] },
-    ],
-  },
+  // {
+  //   id: "authorization",
+  //   keyparameter: "Authorization",
+  //   defaultOpen: true,
+  //   childList: [
+  //     { id: "evaluation", name: "Access Evaluation", href: "/settings/evaluation", icon: Gavel, permissions: ["cybersio.authorization.read"] },
+  //     { id: "requests", name: "Access Requests", href: "/settings/requests", icon: ClipboardList, permissions: ["cybersio.authorization.read"] },
+  //   ],
+  // },
   {
     id: "audit",
-    name: "Audit logs",
-    href: "/settings/audit",
-    icon: History,
-    permissions: ["cybersio.audit_log.read"],
+    keyparameter: "Audit",
+    defaultOpen: true,
+    childList: [
+      { id: "audit", name: "Audit logs", href: "/settings/audit", icon: History, permissions: ["cybersio.audit_log.read"] },
+    ],
   },
   {
     id: "profile",
     name: "My Profile",
     href: "/settings/profile",
     icon: UserCircle,
+    permissions: ["cybersio.profile.read"],
   },
 ];
 
-const SUPER_ADMIN_ROUTES = new Set(["/settings/tenants"]);
+const SUPER_ADMIN_ROUTES = new Set(["/settings/tenants", "/settings/licenses"]);
 
 const ROUTE_PERMISSIONS = {
   "/settings/dashboard": ["cybersio.dashboard.read"],
@@ -248,6 +260,7 @@ function AppRoutes() {
 
           <Route path="/settings/dashboard" element={<Guard><Dashboard /></Guard>} />
           <Route path="/settings/tenants" element={<Guard><Tenants /></Guard>} />
+          <Route path="/settings/licenses" element={<Guard><Licenses /></Guard>} />
           <Route path="/settings/users" element={<Guard><UsersPage /></Guard>} />
           <Route path="/settings/ldap" element={<Guard><LdapProviders /></Guard>} />
           <Route path="/settings/groups" element={<Guard><Groups /></Guard>} />

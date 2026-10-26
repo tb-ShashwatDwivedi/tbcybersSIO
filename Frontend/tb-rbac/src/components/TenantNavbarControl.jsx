@@ -69,7 +69,7 @@ export default function TenantNavbarControl() {
     return (
       <div
         className="flex max-w-[200px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-        title={tenantId || ""}
+        title={tenantName || ""}
       >
         <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
         <span className="truncate font-medium">{tenantName || "—"}</span>

@@ -8,6 +8,7 @@ import {
   formatProductLicense,
   parseStorageToMB,
 } from './license-format.js';
+import { isWithinLicenseWindow } from '../../lib/license-dates.js';
 
 function normalizeOptionalDate(value) {
   if (value === undefined) return undefined;
@@ -332,7 +333,7 @@ export async function validateProductLicense(tenantId, body) {
       r.product_id === product.id &&
       ['active', 'validated'].includes(r.status) &&
       new Date(r.start_date) <= new Date() &&
-      new Date(r.grace_end_date || r.end_date) >= new Date()
+      isWithinLicenseWindow(r)
   );
   if (!match) throw new NotFoundError('License not valid, expired, or inactive');
   return {

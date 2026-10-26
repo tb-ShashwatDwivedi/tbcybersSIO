@@ -5,7 +5,7 @@ export {
   manageUserAccessSchema,
 } from "./schemas/user.schema";
 export { createRoleSchema, editRoleSchema } from "./schemas/role.schema";
-export { createGroupSchema } from "./schemas/group.schema";
+export { createGroupSchema, editGroupSchema } from "./schemas/group.schema";
 export { createPolicySchema } from "./schemas/policy.schema";
 export { createProfileSchema, editProfileSchema } from "./schemas/profile.schema";
 export { createTenantSchema, editTenantSchema } from "./schemas/tenant.schema";

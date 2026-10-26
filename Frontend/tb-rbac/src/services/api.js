@@ -1,4 +1,5 @@
-import { api as sharedApi } from "@tb/cybersio-platform-shared";
+import { api as sharedApi, getBackendAPI } from "@tb/cybersio-platform-shared";
+import { appendTenantIdToUrl, getActiveTenantId } from "../utils/tenantQuery";
 
 // Get base URL from localStorage BACKEND_URL, then window.config, else fallback
 // const getBaseURL = () => {
@@ -58,9 +59,13 @@ export const rbacAPI = {
   /** Active licensed products for role assignment dropdowns. */
   getLicensedProducts: async (isAdmin = true) => {
     try {
-      const endpoint = isAdmin ? "/api/v1/license/" : "/api/v1/license/my/licenses";
-      const response = await api.get(`${API_BASE}${endpoint}`);
-      const licenses = response?.data?.licenses ?? [];
+      const backendUrl = (await getBackendAPI()) || API_BASE;
+      const endpoint = isAdmin ? "/v2/api/licenses" : "/v2/api/licenses/my";
+      const tenantId = getActiveTenantId();
+      const path = tenantId ? appendTenantIdToUrl(endpoint, tenantId) : endpoint;
+      const response = await api.get(`${backendUrl.replace(/\/$/, "")}${path}`);
+      const body = response?.data?.data ?? response?.data;
+      const licenses = body?.licenses ?? [];
       return mapLicensesToProductOptions(licenses);
     } catch (error) {
       const message =

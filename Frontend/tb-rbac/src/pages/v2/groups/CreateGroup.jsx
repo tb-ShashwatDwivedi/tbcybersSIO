@@ -4,17 +4,7 @@ import { FormInput, MultiSelectWithApiSearch } from "@tb/cybersio-platform-share
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createGroupSchema, validateForm } from "../../../validation";
-
-function getApiErrorMessage(err) {
-  const data = err?.response?.data;
-  if (typeof data === "string" && data.trim()) return data;
-  if (data?.message) return data.message;
-  if (data?.error) return data.error;
-  if (Array.isArray(data?.errors) && data.errors.length) {
-    return data.errors.map((e) => e.message || e).join(", ");
-  }
-  return err?.message || "Failed to create group.";
-}
+import { getApiErrorMessage } from "./groupUtils";
 
 const emptyForm = () => ({
   name: "",
@@ -62,7 +52,7 @@ export default function CreateGroup({ onClose, onSave }) {
       setErrors({});
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      toast.error(getApiErrorMessage(err, "Failed to create group."));
     } finally {
       setSubmitting(false);
     }

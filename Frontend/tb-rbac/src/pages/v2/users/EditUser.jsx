@@ -99,10 +99,12 @@ export default function EditUser({ userId, onClose, onSave }) {
             username: form.username.trim(),
             email: form.email.trim(),
             displayName: form.displayName.trim(),
-            status: form.status,
             roleIds: selectedRoles.map((role) => role.value),
             profileIds: selectedProfiles.map((p) => p.value),
         };
+        if (!ldapAccount) {
+            payload.status = form.status;
+        }
         if (localAccount && form.password.trim()) payload.password = form.password;
 
         setSubmitting(true);
@@ -122,6 +124,7 @@ export default function EditUser({ userId, onClose, onSave }) {
         form.identitySource === "local" ||
         form.identitySource === "Local DB" ||
         !form.identitySource;
+    const ldapAccount = String(form.identitySource || "").toLowerCase() === "ldap";
 
     const sendResetEmail = async () => {
         const email = form.email?.trim();
@@ -201,10 +204,11 @@ export default function EditUser({ userId, onClose, onSave }) {
                     />
                     <FormSelect
                         size="sm"
-                        label="Status"
+                        label={ldapAccount ? "Status (from AD)" : "Status"}
                         value={form.status}
                         options={statusOptions}
                         onChange={update("status")}
+                        disabled={ldapAccount || submitting}
                     />
                 </div>
 
