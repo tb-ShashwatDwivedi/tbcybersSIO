@@ -362,7 +362,7 @@ install_docker_if_requested() {
 
                 # Show Docker status
                 echo ""
-		systemctl status docker --no-pager 2>/dev/null | head -10 || true
+                systemctl status docker --no-pager 2>/dev/null | head -10 || true
                 echo ""
             else
                 echo -e "\n\
@@ -900,7 +900,7 @@ configure_aisoc_url() {
 
         if [[ ${#AISOC_SERVICE_URLS[@]} -eq 0 ]]; then
                 echo "Warning: No AISOC IP provided. Using default."
-                AISOC_SERVICE_URLS=("https://192.168.0.20:9010")
+                AISOC_SERVICE_URLS=("https://aisoc.tech-bridge.biz:9010")
         fi
 
         echo "AISOC URL configured: ${AISOC_SERVICE_URLS[0]}"
