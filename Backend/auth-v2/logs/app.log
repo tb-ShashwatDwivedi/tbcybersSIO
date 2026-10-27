@@ -1,0 +1,1353 @@
+19/09/2026 13:19:44 IST [INFO] Database schema applied schema=cybersio
+19/09/2026 13:19:46 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 13:19:46 IST [INFO] Default tenant and SUPER_ADMIN user seeded tenantSlug=default adminUsername=admin
+19/09/2026 13:19:46 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 13:20:47 IST [INFO] Database schema already present schema=cybersio
+19/09/2026 13:20:48 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 13:20:48 IST [INlFO] Default tenant already exists slug=default
+19/09/2026 13:20:48 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 13:44:58 IST [INFO] Running database seeds schema=cybersio
+19/09/2026 13:44:59 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 13:44:59 IST [INFO] Default tenant already exists slug=default
+19/09/2026 13:45:19 IST [INFO] Running database seeds schema=cybersio_test
+19/09/2026 13:45:20 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 13:45:21 IST [INFO] Default tenant and SUPER_ADMIN user seeded tenantSlug=default adminUsername=admin
+19/09/2026 13:56:21 IST [INFO] Running database seeds schema=public
+19/09/2026 13:56:22 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 13:56:22 IST [INFO] Default tenant and SUPER_ADMIN user seeded tenantSlug=default adminUsername=admin
+19/09/2026 13:56:22 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 14:12:29 IST [INFO] Running database seeds schema=public
+19/09/2026 14:12:30 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 14:12:30 IST [INFO] Default tenant already exists slug=default
+19/09/2026 14:12:30 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 14:12:35 IST [INFO] Running database seeds schema=public
+19/09/2026 14:12:36 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 14:12:36 IST [INFO] Default tenant already exists slug=default
+19/09/2026 14:12:36 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 14:12:46 IST [INFO] Running database seeds schema=public
+19/09/2026 14:12:47 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 14:12:47 IST [INFO] Default tenant already exists slug=default
+19/09/2026 14:19:34 IST [INFO] Running database seeds schema=public
+19/09/2026 14:19:35 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 14:19:35 IST [INFO] Default tenant already exists slug=default
+19/09/2026 14:19:35 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 14:19:37 IST [INFO] Running database seeds schema=public
+19/09/2026 14:19:38 IST [INFO] Running database seeds schema=public
+19/09/2026 14:19:39 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 14:19:39 IST [INFO] Default tenant already exists slug=default
+19/09/2026 14:19:39 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 14:19:42 IST [INFO] Running database seeds schema=public
+19/09/2026 14:19:43 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 14:19:43 IST [INFO] Default tenant already exists slug=default
+19/09/2026 14:19:43 IST [INFO] CyberSIO IAM API started port=3000 env=development
+19/09/2026 14:19:46 IST [INFO] Running database seeds schema=public
+19/09/2026 14:19:47 IST [INFO] Permission catalog seeded permissionsProcessed=199
+19/09/2026 14:19:47 IST [INFO] Default tenant already exists slug=default
+19/09/2026 14:19:47 IST [INFO] CyberSIO IAM API started port=3000 env=development
+20/09/2026 12:36:09 IST [INFO] Running database seeds schema=public
+20/09/2026 12:36:11 IST [INFO] Permission catalog seeded permissionsProcessed=199
+20/09/2026 12:36:11 IST [INFO] Default tenant already exists slug=default
+20/09/2026 12:36:11 IST [INFO] CyberSIO IAM API started port=3000 env=development
+20/09/2026 12:45:22 IST [INFO] Running database seeds schema=public
+20/09/2026 12:45:23 IST [INFO] Permission catalog seeded permissionsProcessed=199
+20/09/2026 12:45:23 IST [INFO] Default tenant already exists slug=default
+20/09/2026 12:45:23 IST [INFO] CyberSIO IAM API started port=3000 env=development
+20/09/2026 12:46:09 IST [INFO] Running database seeds schema=public
+20/09/2026 12:46:10 IST [INFO] Permission catalog seeded permissionsProcessed=199
+20/09/2026 12:46:10 IST [INFO] Default tenant already exists slug=default
+20/09/2026 12:46:10 IST [INFO] CyberSIO IAM API started port=3000 env=development
+20/09/2026 13:09:19 IST [INFO] Running database seeds schema=public
+20/09/2026 13:09:20 IST [INFO] Permission catalog seeded permissionsProcessed=199
+20/09/2026 13:09:20 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:09:20 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+20/09/2026 13:11:13 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/api/auth/login
+20/09/2026 13:13:30 IST [WARN] Operational error code=UNAUTHORIZED message=Missing bearer token path=/api/auth/me
+20/09/2026 13:27:38 IST [INFO] Running database seeds schema=public
+20/09/2026 13:27:39 IST [INFO] Permission catalog seeded permissionsProcessed=201
+20/09/2026 13:27:39 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:27:40 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+20/09/2026 13:27:57 IST [INFO] Running database seeds schema=public
+20/09/2026 13:27:58 IST [INFO] Permission catalog seeded permissionsProcessed=201
+20/09/2026 13:27:58 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:27:58 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+20/09/2026 13:28:00 IST [INFO] Running database seeds schema=public
+20/09/2026 13:28:02 IST [INFO] Running database seeds schema=public
+20/09/2026 13:28:03 IST [INFO] Permission catalog seeded permissionsProcessed=201
+20/09/2026 13:28:03 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:28:03 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+20/09/2026 13:28:04 IST [INFO] Running database seeds schema=public
+20/09/2026 13:28:06 IST [INFO] Permission catalog seeded permissionsProcessed=201
+20/09/2026 13:28:06 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:28:06 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+20/09/2026 13:28:24 IST [INFO] Running database seeds schema=public
+20/09/2026 13:28:25 IST [INFO] Permission catalog seeded permissionsProcessed=201
+20/09/2026 13:28:25 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:28:25 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+20/09/2026 13:28:26 IST [INFO] Running database seeds schema=public
+20/09/2026 13:28:27 IST [INFO] Permission catalog seeded permissionsProcessed=201
+20/09/2026 13:28:27 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:28:33 IST [INFO] Running database seeds schema=public
+20/09/2026 13:28:34 IST [INFO] Permission catalog seeded permissionsProcessed=201
+20/09/2026 13:28:34 IST [INFO] Default tenant already exists slug=default
+20/09/2026 13:28:34 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+21/09/2026 12:17:54 IST [INFO] Running database seeds schema=public
+21/09/2026 12:17:55 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 12:17:55 IST [INFO] Default tenant already exists slug=default
+21/09/2026 12:17:55 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://localhost:3000/api/health swaggerUi=http://localhost:3000/api-docs/ swaggerJson=http://localhost:3000/api-docs.json
+21/09/2026 14:03:39 IST [INFO] Running database seeds schema=public
+21/09/2026 14:03:40 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 14:03:40 IST [INFO] Default tenant already exists slug=default
+21/09/2026 14:03:40 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://127.0.0.1:3000/api/health swaggerUi=http://127.0.0.1:3000/api-docs/ swaggerJson=http://127.0.0.1:3000/api-docs.json swaggerUiLan=["http://192.168.0.19:3000/api-docs/"]
+21/09/2026 14:03:45 IST [INFO] Running database seeds schema=public
+21/09/2026 14:03:46 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 14:03:46 IST [INFO] Default tenant already exists slug=default
+21/09/2026 14:03:46 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://127.0.0.1:3000/api/health swaggerUi=http://127.0.0.1:3000/api-docs/ swaggerJson=http://127.0.0.1:3000/api-docs.json swaggerUiLan=["http://192.168.0.19:3000/api-docs/"]
+21/09/2026 15:28:09 IST [INFO] Running database seeds schema=public
+21/09/2026 15:28:11 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 15:28:11 IST [INFO] Default tenant already exists slug=default
+21/09/2026 15:28:11 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 env=development health=http://127.0.0.1:3000/api/health swaggerUi=http://127.0.0.1:3000/api-docs/ swaggerJson=http://127.0.0.1:3000/api-docs.json swaggerUiLan=["http://192.168.0.19:3000/api-docs/"]
+21/09/2026 15:28:13 IST [INFO] Running database seeds schema=public
+21/09/2026 15:28:15 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 15:28:15 IST [INFO] Default tenant already exists slug=default
+21/09/2026 15:28:16 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 serverType=http env=development health=http://127.0.0.1:3000/api/health swaggerUi=http://127.0.0.1:3000/api-docs/ swaggerJson=http://127.0.0.1:3000/api-docs.json swaggerUiLan=["http://192.168.0.19:3000/api-docs/"]
+21/09/2026 15:28:23 IST [INFO] Running database seeds schema=public
+21/09/2026 15:28:24 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 15:28:24 IST [INFO] Default tenant already exists slug=default
+21/09/2026 15:28:44 IST [INFO] Running database seeds schema=public
+21/09/2026 15:28:45 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 15:28:45 IST [INFO] Default tenant already exists slug=default
+21/09/2026 15:28:45 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=3000 serverType=https env=development health=https://127.0.0.1:3000/api/health swaggerUi=https://127.0.0.1:3000/api-docs/ swaggerJson=https://127.0.0.1:3000/api-docs.json swaggerUiLan=["https://192.168.0.19:3000/api-docs/"]
+21/09/2026 15:32:59 IST [INFO] Running database seeds schema=public
+21/09/2026 15:33:01 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 15:33:01 IST [INFO] Default tenant already exists slug=default
+21/09/2026 15:33:26 IST [INFO] Running database seeds schema=public
+21/09/2026 15:33:28 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 15:33:28 IST [INFO] Default tenant already exists slug=default
+21/09/2026 15:33:28 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+21/09/2026 15:49:32 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/api/auth/login
+21/09/2026 15:50:22 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/api/auth/login
+21/09/2026 16:03:50 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/api/auth/login
+21/09/2026 16:05:13 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/api/auth/login
+21/09/2026 16:06:35 IST [WARN] Operational error code=VALIDATION_ERROR message=tenantSlug, username and password are required path=/api/auth/login
+21/09/2026 16:59:13 IST [INFO] Running database seeds schema=public
+21/09/2026 16:59:14 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 16:59:14 IST [INFO] Default tenant already exists slug=default
+21/09/2026 16:59:14 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+21/09/2026 16:59:31 IST [INFO] Running database seeds schema=public
+21/09/2026 16:59:32 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 16:59:32 IST [INFO] Default tenant already exists slug=default
+21/09/2026 16:59:32 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+21/09/2026 17:05:02 IST [INFO] Running database seeds schema=public
+21/09/2026 17:05:04 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 17:05:04 IST [INFO] Default tenant already exists slug=default
+21/09/2026 17:05:58 IST [INFO] Running database seeds schema=public
+21/09/2026 17:06:01 IST [INFO] Permission catalog seeded permissionsProcessed=201
+21/09/2026 17:06:01 IST [INFO] Default tenant already exists slug=default
+21/09/2026 17:06:01 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+22/09/2026 13:53:40 IST [INFO] Running database seeds schema=public
+22/09/2026 13:53:42 IST [INFO] Permission catalog seeded permissionsProcessed=201
+22/09/2026 13:53:42 IST [INFO] Default tenant already exists slug=default
+22/09/2026 13:53:42 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 11:04:59 IST [INFO] Running database seeds schema=public
+23/09/2026 11:05:00 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 11:05:00 IST [INFO] Default tenant already exists slug=default
+23/09/2026 11:05:00 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 11:06:44 IST [INFO] Running database seeds schema=public
+23/09/2026 11:06:46 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 11:06:46 IST [INFO] Default tenant already exists slug=default
+23/09/2026 11:06:46 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 11:07:02 IST [INFO] Running database seeds schema=public
+23/09/2026 11:07:03 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 11:07:03 IST [INFO] Default tenant already exists slug=default
+23/09/2026 11:07:03 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 11:07:34 IST [INFO] Running database seeds schema=public
+23/09/2026 11:07:35 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 11:07:35 IST [INFO] Default tenant already exists slug=default
+23/09/2026 11:07:35 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:06:38 IST [INFO] Running database seeds schema=public
+23/09/2026 14:06:40 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 14:06:40 IST [INFO] Default tenant already exists slug=default
+23/09/2026 14:06:40 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:06:43 IST [INFO] Running database seeds schema=public
+23/09/2026 14:06:44 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 14:06:44 IST [INFO] Default tenant already exists slug=default
+23/09/2026 14:06:44 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:06:48 IST [INFO] Running database seeds schema=public
+23/09/2026 14:06:49 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 14:06:49 IST [INFO] Default tenant already exists slug=default
+23/09/2026 14:06:49 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:07:02 IST [INFO] Running database seeds schema=public
+23/09/2026 14:07:03 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 14:07:03 IST [INFO] Default tenant already exists slug=default
+23/09/2026 14:07:03 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:07:30 IST [INFO] Running database seeds schema=public
+23/09/2026 14:07:31 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 14:07:31 IST [INFO] Default tenant already exists slug=default
+23/09/2026 14:07:31 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:08:40 IST [INFO] Running database seeds schema=public
+23/09/2026 14:08:42 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 14:08:42 IST [INFO] Default tenant already exists slug=default
+23/09/2026 14:08:42 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:10:11 IST [INFO] Running database seeds schema=public
+23/09/2026 14:10:12 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 14:10:12 IST [INFO] Default tenant already exists slug=default
+23/09/2026 14:10:12 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 14:19:57 IST [WARN] Operational error code=UNAUTHORIZED message=Missing bearer token path=/v2/api/users
+23/09/2026 15:01:33 IST [INFO] Running database seeds schema=public
+23/09/2026 15:01:34 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 15:01:34 IST [INFO] Default tenant already exists slug=default
+23/09/2026 15:01:34 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 15:21:18 IST [WARN] Operational error code=VALIDATION_ERROR message=One or more roleIds are invalid path=/v2/api/users
+23/09/2026 15:52:02 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 15:58:51 IST [INFO] Running database seeds schema=public
+23/09/2026 15:58:53 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 15:58:53 IST [INFO] Default tenant already exists slug=default
+23/09/2026 15:58:53 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 15:59:07 IST [INFO] Running database seeds schema=public
+23/09/2026 15:59:08 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 15:59:08 IST [INFO] Default tenant already exists slug=default
+23/09/2026 15:59:08 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 16:34:10 IST [INFO] Running database seeds schema=public
+23/09/2026 16:34:11 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 16:34:11 IST [INFO] Default tenant already exists slug=default
+23/09/2026 16:34:24 IST [INFO] Running database seeds schema=public
+23/09/2026 16:34:25 IST [INFO] Permission catalog seeded permissionsProcessed=201
+23/09/2026 16:34:25 IST [INFO] Default tenant already exists slug=default
+23/09/2026 16:34:25 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 16:35:36 IST [WARN] Operational error code=CONFLICT message=Username or email already exists path=/v2/api/users
+23/09/2026 16:35:48 IST [WARN] Operational error code=CONFLICT message=Username or email already exists path=/v2/api/users
+23/09/2026 16:35:58 IST [WARN] Operational error code=CONFLICT message=Username or email already exists path=/v2/api/users
+23/09/2026 17:01:10 IST [INFO] Running database seeds schema=public
+23/09/2026 17:01:10 IST [INFO] Running database seeds schema=public
+23/09/2026 17:01:12 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:01:12 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:01:12 IST [INFO] Default tenant already exists slug=default
+23/09/2026 17:01:12 IST [INFO] Default tenant already exists slug=default
+23/09/2026 17:01:12 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 17:01:24 IST [INFO] Running database seeds schema=public
+23/09/2026 17:01:25 IST [INFO] Running database seeds schema=public
+23/09/2026 17:01:26 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:01:26 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:01:27 IST [INFO] Removed legacy tbiam permissions count=32
+23/09/2026 17:01:27 IST [INFO] Removed legacy tbiam permissions count=32
+23/09/2026 17:01:27 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:01:27 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:01:27 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 17:01:32 IST [INFO] Running database seeds schema=public
+23/09/2026 17:01:32 IST [INFO] Running database seeds schema=public
+23/09/2026 17:01:33 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:01:33 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:01:33 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:01:33 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:01:33 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 17:20:29 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 17:20:41 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 17:21:00 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 17:21:20 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 17:25:34 IST [INFO] Running database seeds schema=public
+23/09/2026 17:25:34 IST [INFO] Running database seeds schema=public
+23/09/2026 17:25:37 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:25:37 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:25:37 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:25:37 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:25:37 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 17:55:02 IST [INFO] Running database seeds schema=public
+23/09/2026 17:55:02 IST [INFO] Running database seeds schema=public
+23/09/2026 17:55:03 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:55:03 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:55:03 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:55:03 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:55:03 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 17:59:38 IST [INFO] Running database seeds schema=public
+23/09/2026 17:59:39 IST [INFO] Running database seeds schema=public
+23/09/2026 17:59:39 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:59:39 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 17:59:40 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 17:59:40 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 17:59:40 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 18:11:33 IST [INFO] Running database seeds schema=public
+23/09/2026 18:11:33 IST [INFO] Running database seeds schema=public
+23/09/2026 18:11:33 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:11:33 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 18:11:34 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:11:36 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:11:36 IST [INFO] Platform tenant already exists slug=default
+23/09/2026 18:16:14 IST [INFO] Running database seeds schema=public
+23/09/2026 18:16:14 IST [INFO] Running database seeds schema=public
+23/09/2026 18:16:15 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:16:15 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:16:15 IST [INFO] Platform tenant and SUPER_ADMIN user seeded tenantSlug=platform adminUsername=admin
+23/09/2026 18:16:15 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:31:58 IST [INFO] Running database seeds schema=public
+23/09/2026 18:31:58 IST [INFO] Running database seeds schema=public
+23/09/2026 18:31:59 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:31:59 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:31:59 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:32:00 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:32:00 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:34:07 IST [WARN] Operational error code=UNAUTHORIZED message=Missing bearer token path=/v2/api/groups
+23/09/2026 18:36:13 IST [INFO] Running database seeds schema=public
+23/09/2026 18:36:14 IST [INFO] Running database seeds schema=public
+23/09/2026 18:36:15 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:36:15 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:36:15 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:36:15 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:36:15 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:44:35 IST [INFO] Running database seeds schema=public
+23/09/2026 18:44:35 IST [INFO] Running database seeds schema=public
+23/09/2026 18:44:36 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:44:36 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:44:36 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:44:36 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:44:36 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:44:43 IST [INFO] Running database seeds schema=public
+23/09/2026 18:44:43 IST [INFO] Running database seeds schema=public
+23/09/2026 18:44:44 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:44:44 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:44:44 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:44:44 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:44:45 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:45:21 IST [INFO] Running database seeds schema=public
+23/09/2026 18:45:21 IST [INFO] Running database seeds schema=public
+23/09/2026 18:45:22 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:45:22 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:45:22 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:45:22 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:45:22 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:45:26 IST [INFO] Running database seeds schema=public
+23/09/2026 18:45:27 IST [INFO] Running database seeds schema=public
+23/09/2026 18:45:27 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:45:27 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:45:27 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:45:27 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:45:27 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:45:33 IST [INFO] Running database seeds schema=public
+23/09/2026 18:45:33 IST [INFO] Running database seeds schema=public
+23/09/2026 18:45:34 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:45:34 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:45:34 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+23/09/2026 18:45:34 IST [INFO] Permission catalog seeded permissionsProcessed=190
+23/09/2026 18:45:34 IST [INFO] Platform tenant already exists slug=platform
+23/09/2026 18:51:24 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 18:51:39 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 18:51:46 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 18:52:06 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+23/09/2026 18:58:22 IST [WARN] Operational error code=UNAUTHORIZED message=Missing bearer token path=/v2/api/auth/me
+23/09/2026 19:36:23 IST [WARN] Operational error code=UNAUTHORIZED message=Missing bearer token path=/v2/api/auth/login
+24/09/2026 10:20:54 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+24/09/2026 21:03:22 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+24/09/2026 21:03:59 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+24/09/2026 21:06:20 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+26/09/2026 12:31:40 IST [INFO] Running database seeds schema=public
+26/09/2026 12:31:42 IST [INFO] Permission catalog seeded permissionsProcessed=190
+26/09/2026 12:31:42 IST [INFO] Platform tenant already exists slug=platform
+26/09/2026 12:31:42 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 10:57:48 IST [INFO] Running database seeds schema=public
+12/10/2026 10:57:49 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 10:57:49 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 10:57:50 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 10:58:30 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 11:21:12 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/6b085331-06eb-4875-ab9c-1a36a37e1a2d
+12/10/2026 11:21:35 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/0ad5cc97-eb0a-4e93-8e6b-c05327b2b9fb
+12/10/2026 11:23:25 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/0ad5cc97-eb0a-4e93-8e6b-c05327b2b9fb
+12/10/2026 12:22:21 IST [WARN] Operational error code=NOT_FOUND message=Tenant not found path=/v2/api/tenants/1e5f4b14-5780-4c07-ad74-07a49b641e04
+12/10/2026 12:23:14 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/1e5f4b14-5780-4c07-ad74-07a49b641e04
+12/10/2026 12:23:27 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/1e5f4b14-5780-4c07-ad74-07a49b641e04
+12/10/2026 12:23:32 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/1e5f4b14-5780-4c07-ad74-07a49b641e04
+12/10/2026 12:23:39 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/1e5f4b14-5780-4c07-ad74-07a49b641e04
+12/10/2026 12:23:49 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/1e5f4b14-5780-4c07-ad74-07a49b641e04
+12/10/2026 12:24:12 IST [WARN] Operational error code=NOT_FOUND message=User not found path=/v2/api/users/1e5f4b14-5780-4c07-ad74-07a49b641e04
+12/10/2026 12:26:34 IST [INFO] Running database seeds schema=public
+12/10/2026 12:26:35 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 12:26:35 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 12:26:35 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 12:51:10 IST [INFO] Running database seeds schema=public
+12/10/2026 12:51:11 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 12:51:11 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 12:51:11 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 12:51:15 IST [INFO] Running database seeds schema=public
+12/10/2026 12:51:18 IST [INFO] Running database seeds schema=public
+12/10/2026 12:51:19 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 12:51:19 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 12:51:20 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 12:54:22 IST [INFO] Running database seeds schema=public
+12/10/2026 12:54:23 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 12:54:23 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 12:54:23 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 12:54:34 IST [INFO] Running database seeds schema=public
+12/10/2026 12:54:36 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 12:54:36 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 12:54:36 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 14:46:44 IST [INFO] Running database seeds schema=public
+12/10/2026 14:46:45 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 14:46:45 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 14:46:45 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 14:47:05 IST [INFO] Running database seeds schema=public
+12/10/2026 14:47:07 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 14:47:07 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 14:47:07 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 14:47:16 IST [INFO] Running database seeds schema=public
+12/10/2026 14:47:17 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 14:47:17 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 14:47:17 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 14:47:23 IST [INFO] Running database seeds schema=public
+12/10/2026 14:47:24 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 14:47:24 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 14:47:25 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 14:47:31 IST [INFO] Running database seeds schema=public
+12/10/2026 14:47:33 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 14:47:33 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 14:47:33 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 14:47:36 IST [INFO] Running database seeds schema=public
+12/10/2026 14:47:37 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 14:47:37 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 14:47:37 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 14:56:28 IST [INFO] Running database seeds schema=public
+12/10/2026 14:56:30 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 14:56:30 IST [INFO] Platform tenant and SUPER_ADMIN user seeded tenantSlug=platform adminUsername=admin
+12/10/2026 14:56:30 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 15:00:55 IST [WARN] Operational error code=UNAUTHORIZED message=Session is not active path=/v2/api/tenants
+12/10/2026 15:06:51 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:06:57 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:08:36 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:09:04 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:09:22 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:14:35 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:18:02 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:22:58 IST [WARN] Operational error code=VALIDATION_ERROR message=tenantSlug, username and password are required path=/v2/api/auth/login
+12/10/2026 15:23:40 IST [WARN] Operational error code=VALIDATION_ERROR message=tenantSlug, username and password are required path=/v2/api/auth/login
+12/10/2026 15:37:21 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:37:32 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:40:45 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 15:40:59 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+12/10/2026 19:12:47 IST [INFO] Running database seeds schema=public
+12/10/2026 19:12:48 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 19:12:48 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 19:12:48 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 21:30:57 IST [INFO] Running database seeds schema=public
+12/10/2026 21:30:58 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 21:30:58 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 21:30:58 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 21:31:01 IST [INFO] Running database seeds schema=public
+12/10/2026 21:31:02 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 21:31:02 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 21:31:02 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 21:31:07 IST [INFO] Running database seeds schema=public
+12/10/2026 21:31:08 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 21:31:08 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 21:31:09 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 21:31:12 IST [INFO] Running database seeds schema=public
+12/10/2026 21:31:13 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 21:31:13 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 21:31:13 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 21:31:16 IST [INFO] Running database seeds schema=public
+12/10/2026 21:31:19 IST [INFO] Running database seeds schema=public
+12/10/2026 21:31:20 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 21:31:20 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 21:31:20 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 21:31:44 IST [INFO] Running database seeds schema=public
+12/10/2026 21:31:45 IST [INFO] Permission catalog seeded permissionsProcessed=190
+12/10/2026 21:31:45 IST [INFO] Platform tenant already exists slug=platform
+12/10/2026 21:31:46 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+12/10/2026 21:33:47 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+13/10/2026 10:09:14 IST [INFO] Running database seeds schema=public
+13/10/2026 10:09:15 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 10:09:15 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 10:09:15 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+13/10/2026 11:04:13 IST [WARN] Operational error code=UNAUTHORIZED message=Session is not active path=/v2/api/users
+13/10/2026 11:15:35 IST [WARN] Operational error code=UNAUTHORIZED message=Session is not active path=/v2/api/auth/logout
+13/10/2026 11:17:53 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/95a16da1-b3b6-4566-b260-e755aa64f054
+13/10/2026 11:18:38 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/95a16da1-b3b6-4566-b260-e755aa64f054
+13/10/2026 11:24:03 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/95a16da1-b3b6-4566-b260-e755aa64f054
+13/10/2026 11:33:38 IST [INFO] Running database seeds schema=public
+13/10/2026 11:33:39 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 11:33:39 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 11:33:39 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+13/10/2026 11:33:41 IST [INFO] Running database seeds schema=public
+13/10/2026 11:33:42 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 11:33:42 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 11:33:42 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+13/10/2026 11:33:50 IST [INFO] Running database seeds schema=public
+13/10/2026 11:33:51 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 11:33:51 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 11:33:51 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+13/10/2026 11:33:59 IST [INFO] Running database seeds schema=public
+13/10/2026 11:34:00 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 11:34:01 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 11:34:01 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+13/10/2026 11:38:13 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/95a16da1-b3b6-4566-b260-e755aa64f054
+13/10/2026 11:39:07 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/95a16da1-b3b6-4566-b260-e755aa64f054
+13/10/2026 11:39:27 IST [WARN] Operational error code=NOT_FOUND message=Role not found or is system role path=/v2/api/roles/b9805694-31ce-4d3b-94f6-0aaeffd67307
+13/10/2026 11:41:00 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/95a16da1-b3b6-4566-b260-e755aa64f054
+13/10/2026 11:47:59 IST [WARN] Operational error code=NOT_FOUND message=Role not found or is system role path=/v2/api/roles/26968afc-3333-44e2-b44e-8e98cbb44001
+13/10/2026 11:48:05 IST [WARN] Operational error code=NOT_FOUND message=Role not found or is system role path=/v2/api/roles/26968afc-3333-44e2-b44e-8e98cbb44001
+13/10/2026 11:52:17 IST [WARN] Operational error code=NOT_FOUND message=Role not found or is system role path=/v2/api/roles/b9805694-31ce-4d3b-94f6-0aaeffd67307
+13/10/2026 11:56:26 IST [INFO] Running database seeds schema=public
+13/10/2026 11:56:28 IST [INFO] Running database seeds schema=public
+13/10/2026 11:56:30 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 11:56:30 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 11:56:30 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+13/10/2026 11:56:33 IST [INFO] Running database seeds schema=public
+13/10/2026 11:56:35 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 11:56:35 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 11:56:35 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+13/10/2026 12:01:32 IST [WARN] Operational error code=VALIDATION_ERROR message=System role name cannot be changed path=/v2/api/roles/f4606209-588d-4c4f-9b78-0809e4b8f03e
+13/10/2026 18:24:40 IST [WARN] Operational error code=UNAUTHORIZED message=Session is not active path=/v2/api/auth/me
+13/10/2026 18:32:19 IST [INFO] Running database seeds schema=public
+13/10/2026 18:32:20 IST [INFO] Permission catalog seeded permissionsProcessed=190
+13/10/2026 18:32:20 IST [INFO] Platform tenant already exists slug=platform
+13/10/2026 18:32:20 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 10:49:01 IST [INFO] Running database seeds schema=public
+14/10/2026 10:49:02 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 10:49:02 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 10:49:02 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 10:50:50 IST [INFO] Running database seeds schema=public
+14/10/2026 10:50:51 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 10:50:51 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 10:50:51 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 10:50:56 IST [WARN] Operational error code=VALIDATION_ERROR message=status is required path=/v2/api/tenants
+14/10/2026 10:51:19 IST [INFO] Running database seeds schema=public
+14/10/2026 10:51:21 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 10:51:21 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 10:51:21 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 10:57:37 IST [INFO] Running database seeds schema=public
+14/10/2026 10:57:38 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 10:57:38 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 10:57:38 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 10:57:46 IST [INFO] Running database seeds schema=public
+14/10/2026 10:57:48 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 10:57:48 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 10:57:48 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 10:57:50 IST [INFO] Running database seeds schema=public
+14/10/2026 10:57:51 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 10:57:51 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 10:57:51 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:01:07 IST [INFO] Running database seeds schema=public
+14/10/2026 11:01:08 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:01:08 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:01:09 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:01:15 IST [INFO] Running database seeds schema=public
+14/10/2026 11:01:17 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:01:17 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:01:17 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:03:02 IST [INFO] Running database seeds schema=public
+14/10/2026 11:03:03 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:03:03 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:03:03 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:03:05 IST [INFO] Running database seeds schema=public
+14/10/2026 11:03:06 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:03:06 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:03:06 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:03:31 IST [INFO] Running database seeds schema=public
+14/10/2026 11:03:33 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:03:33 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:03:33 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:07:26 IST [INFO] Running database seeds schema=public
+14/10/2026 11:07:27 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:07:27 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:07:27 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:11:08 IST [INFO] Running database seeds schema=public
+14/10/2026 11:11:09 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:11:09 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:11:09 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:12:28 IST [INFO] Running database seeds schema=public
+14/10/2026 11:12:29 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:12:29 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:12:29 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 11:56:17 IST [INFO] Running database seeds schema=public
+14/10/2026 11:56:18 IST [INFO] Permission catalog seeded permissionsProcessed=190
+14/10/2026 11:56:18 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 11:56:19 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:39:30 IST [INFO] Running database seeds schema=public
+14/10/2026 12:39:38 IST [INFO] Running database seeds schema=public
+14/10/2026 12:39:39 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:39:39 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:39:40 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:39:51 IST [INFO] Running database seeds schema=public
+14/10/2026 12:39:52 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:39:52 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:39:53 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:39:56 IST [INFO] Running database seeds schema=public
+14/10/2026 12:39:57 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:39:57 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:39:57 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:40:30 IST [INFO] Running database seeds schema=public
+14/10/2026 12:40:31 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:40:31 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:40:31 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:47:45 IST [WARN] Operational error code=SERVICE_UNAVAILABLE message=Notification engine API key is not configured path=/v2/api/notifications/emailSetup
+14/10/2026 12:49:12 IST [INFO] Running database seeds schema=public
+14/10/2026 12:49:13 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:49:13 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:49:14 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:53:23 IST [INFO] Running database seeds schema=public
+14/10/2026 12:53:25 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:53:25 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:53:25 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:53:48 IST [INFO] Running database seeds schema=public
+14/10/2026 12:53:49 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:53:49 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:53:49 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:54:44 IST [INFO] Running database seeds schema=public
+14/10/2026 12:54:45 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:54:45 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:54:47 IST [INFO] Running database seeds schema=public
+14/10/2026 12:54:49 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:54:49 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:54:51 IST [INFO] Running database seeds schema=public
+14/10/2026 12:54:52 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:54:52 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:54:52 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 12:55:24 IST [INFO] Running database seeds schema=public
+14/10/2026 12:55:25 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 12:55:25 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 12:55:25 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 13:00:47 IST [INFO] Running database seeds schema=public
+14/10/2026 13:00:49 IST [INFO] Running database seeds schema=public
+14/10/2026 13:00:51 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 13:00:51 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 13:00:51 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 13:01:15 IST [INFO] Running database seeds schema=public
+14/10/2026 13:01:16 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 13:01:17 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 13:01:17 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 13:03:11 IST [INFO] Running database seeds schema=public
+14/10/2026 13:03:13 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 13:03:13 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 13:03:13 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 13:03:21 IST [INFO] Running database seeds schema=public
+14/10/2026 13:03:23 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 13:03:23 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 13:03:23 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:10:09 IST [INFO] Running database seeds schema=public
+14/10/2026 14:10:10 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:10:10 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:10:10 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:12:27 IST [INFO] Running database seeds schema=public
+14/10/2026 14:12:29 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:12:29 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:12:29 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:13:13 IST [INFO] Running database seeds schema=public
+14/10/2026 14:13:14 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:13:14 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:13:15 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:13:18 IST [INFO] Running database seeds schema=public
+14/10/2026 14:13:19 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:13:20 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:13:20 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:26:05 IST [INFO] Running database seeds schema=public
+14/10/2026 14:26:06 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:26:06 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:26:09 IST [INFO] Running database seeds schema=public
+14/10/2026 14:26:10 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:26:10 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:26:10 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:26:25 IST [INFO] Running database seeds schema=public
+14/10/2026 14:26:27 IST [INFO] Running database seeds schema=public
+14/10/2026 14:26:29 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:26:29 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:26:29 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:26:34 IST [INFO] Running database seeds schema=public
+14/10/2026 14:26:35 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:26:35 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:26:35 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:27:15 IST [INFO] Running database seeds schema=public
+14/10/2026 14:27:16 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:27:16 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:27:16 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:27:21 IST [INFO] Running database seeds schema=public
+14/10/2026 14:27:22 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:27:22 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:27:23 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:27:25 IST [INFO] Running database seeds schema=public
+14/10/2026 14:27:33 IST [INFO] Running database seeds schema=public
+14/10/2026 14:27:35 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:27:35 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:27:35 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:28:16 IST [INFO] Running database seeds schema=public
+14/10/2026 14:28:17 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:28:17 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:28:17 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:28:53 IST [INFO] Running database seeds schema=public
+14/10/2026 14:28:54 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:28:54 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:28:54 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:28:57 IST [INFO] Running database seeds schema=public
+14/10/2026 14:28:59 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:28:59 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:28:59 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:29:02 IST [INFO] Running database seeds schema=public
+14/10/2026 14:29:03 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:29:03 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:29:03 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:29:07 IST [INFO] Running database seeds schema=public
+14/10/2026 14:29:08 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:29:08 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:29:08 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:37:16 IST [WARN] Operational error code=NOT_FOUND message=Tenant not found path=/v2/api/users
+14/10/2026 14:37:45 IST [WARN] Operational error code=NOT_FOUND message=Tenant not found path=/v2/api/users
+14/10/2026 14:38:41 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+14/10/2026 14:39:44 IST [WARN] Operational error code=NOT_FOUND message=Tenant not found path=/v2/api/users
+14/10/2026 14:39:50 IST [WARN] Operational error code=NOT_FOUND message=Tenant not found path=/v2/api/users
+14/10/2026 14:42:00 IST [INFO] Running database seeds schema=public
+14/10/2026 14:42:01 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:42:01 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:42:02 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:43:20 IST [INFO] Running database seeds schema=public
+14/10/2026 14:43:21 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:43:21 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:43:21 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:44:20 IST [WARN] Operational error code=VALIDATION_ERROR message=One or more roleIds are invalid path=/v2/api/users
+14/10/2026 14:44:23 IST [WARN] Operational error code=VALIDATION_ERROR message=One or more roleIds are invalid path=/v2/api/users
+14/10/2026 14:44:54 IST [INFO] Running database seeds schema=public
+14/10/2026 14:44:56 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 14:44:56 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 14:44:56 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 14:56:49 IST [WARN] Operational error code=VALIDATION_ERROR message=One or more roleIds are invalid path=/v2/api/users
+14/10/2026 15:06:53 IST [WARN] Operational error code=VALIDATION_ERROR message=One or more roleIds are invalid path=/v2/api/users
+14/10/2026 15:29:49 IST [INFO] Running database seeds schema=public
+14/10/2026 15:29:52 IST [INFO] Running database seeds schema=public
+14/10/2026 15:29:54 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 15:29:54 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 15:29:54 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 15:30:06 IST [INFO] Running database seeds schema=public
+14/10/2026 15:30:08 IST [INFO] Running database seeds schema=public
+14/10/2026 15:30:09 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 15:30:09 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 15:30:09 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 15:30:19 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 15:30:54 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 15:32:46 IST [INFO] Running database seeds schema=public
+14/10/2026 15:32:49 IST [INFO] Running database seeds schema=public
+14/10/2026 15:32:51 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 15:32:51 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 15:32:51 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 15:33:25 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 16:58:42 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+14/10/2026 16:58:50 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+14/10/2026 16:59:24 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+14/10/2026 16:59:57 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:00:06 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:03:25 IST [INFO] Running database seeds schema=public
+14/10/2026 17:03:27 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 17:03:27 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 17:03:27 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 17:15:39 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:18:34 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:19:28 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/40bfb4a4-5e78-4fab-a459-279422d859e6
+14/10/2026 17:21:28 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/40bfb4a4-5e78-4fab-a459-279422d859e6
+14/10/2026 17:21:54 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/40bfb4a4-5e78-4fab-a459-279422d859e6
+14/10/2026 17:26:52 IST [WARN] Operational error code=UNAUTHORIZED message=Session is not active path=/v2/api/audit-logs
+14/10/2026 17:28:50 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:28:54 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:28:54 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:28:55 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:28:56 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 17:28:57 IST [WARN] Operational error code=UNAUTHORIZED message=Too many attempts; request a new code path=/v2/api/auth/otp/verify
+14/10/2026 17:28:59 IST [WARN] Operational error code=UNAUTHORIZED message=Too many attempts; request a new code path=/v2/api/auth/otp/verify
+14/10/2026 17:29:00 IST [WARN] Operational error code=UNAUTHORIZED message=Too many attempts; request a new code path=/v2/api/auth/otp/verify
+14/10/2026 17:29:15 IST [WARN] Operational error code=UNAUTHORIZED message=Too many attempts; request a new code path=/v2/api/auth/otp/verify
+14/10/2026 17:39:40 IST [INFO] Running database seeds schema=public
+14/10/2026 17:39:41 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 17:39:41 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 17:39:42 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 17:43:49 IST [INFO] Running database seeds schema=public
+14/10/2026 17:43:50 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 17:43:50 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 17:43:50 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 17:44:21 IST [INFO] Running database seeds schema=public
+14/10/2026 17:44:23 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 17:44:23 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 17:44:23 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 17:44:30 IST [INFO] Running database seeds schema=public
+14/10/2026 17:44:31 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 17:44:31 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 17:44:31 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 17:49:12 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid or expired login code path=/v2/api/auth/otp/verify
+14/10/2026 21:58:01 IST [INFO] Running database seeds schema=public
+14/10/2026 21:58:02 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 21:58:02 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 21:58:02 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+14/10/2026 21:58:37 IST [INFO] Running database seeds schema=public
+14/10/2026 21:58:39 IST [INFO] Permission catalog seeded permissionsProcessed=193
+14/10/2026 21:58:39 IST [INFO] Platform tenant already exists slug=platform
+14/10/2026 21:58:39 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 17:59:16 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 17:59:16 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 17:59:27 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 17:59:27 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:02:38 IST [INFO] Running database seeds schema=public
+15/10/2026 18:02:40 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:02:40 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:02:40 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:02:40 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:02:40 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:03:22 IST [WARN] jwt expired name=TokenExpiredError path=/v2/api/ldap/providers method=GET
+15/10/2026 18:05:34 IST [WARN] jwt expired name=TokenExpiredError path=/v2/api/auth/me method=GET
+15/10/2026 18:26:04 IST [INFO] Running database seeds schema=public
+15/10/2026 18:26:06 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:26:06 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:26:06 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:26:06 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:26:06 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:26:20 IST [INFO] Running database seeds schema=public
+15/10/2026 18:26:21 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:26:21 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:26:22 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:26:22 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:26:22 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:44:37 IST [INFO] Running database seeds schema=public
+15/10/2026 18:44:39 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:44:39 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:44:39 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:44:39 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:44:39 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:44:42 IST [INFO] Running database seeds schema=public
+15/10/2026 18:44:44 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:44:44 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:44:44 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:44:44 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:44:44 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:44:49 IST [INFO] Running database seeds schema=public
+15/10/2026 18:44:50 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:44:50 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:44:50 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:44:50 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:44:50 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:44:59 IST [INFO] Running database seeds schema=public
+15/10/2026 18:45:00 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:45:00 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:45:00 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:45:00 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:45:00 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:45:05 IST [INFO] Running database seeds schema=public
+15/10/2026 18:45:07 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:45:07 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:45:07 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:45:07 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:45:07 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:45:22 IST [INFO] Running database seeds schema=public
+15/10/2026 18:45:24 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:45:24 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:45:24 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:45:24 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:45:24 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:45:40 IST [INFO] Running database seeds schema=public
+15/10/2026 18:45:41 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:45:41 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:45:41 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:45:41 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:45:41 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:45:53 IST [INFO] Running database seeds schema=public
+15/10/2026 18:45:55 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:45:55 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:45:55 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:45:55 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:45:55 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:46:23 IST [INFO] Running database seeds schema=public
+15/10/2026 18:46:24 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:46:24 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:46:25 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:46:25 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:46:25 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:46:41 IST [INFO] Running database seeds schema=public
+15/10/2026 18:46:42 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:46:42 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:46:42 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:46:42 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:46:42 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:46:45 IST [INFO] Running database seeds schema=public
+15/10/2026 18:46:47 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:46:47 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:46:47 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:46:47 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:46:47 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:46:56 IST [INFO] Running database seeds schema=public
+15/10/2026 18:46:58 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:46:58 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:46:58 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:46:58 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:46:58 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:47:03 IST [INFO] Running database seeds schema=public
+15/10/2026 18:47:04 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:47:04 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:47:05 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:47:05 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:47:05 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:47:16 IST [INFO] Running database seeds schema=public
+15/10/2026 18:47:17 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:47:17 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:47:17 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:47:17 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:47:17 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:47:29 IST [INFO] Running database seeds schema=public
+15/10/2026 18:47:30 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:47:30 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:47:30 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:47:30 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:47:30 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:47:30 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:47:49 IST [INFO] Running database seeds schema=public
+15/10/2026 18:47:50 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:47:50 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:47:50 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:47:50 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:47:50 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:47:50 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:47:54 IST [INFO] Running database seeds schema=public
+15/10/2026 18:47:55 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:47:55 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:47:56 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:47:56 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:47:56 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:47:56 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:48:25 IST [INFO] Running database seeds schema=public
+15/10/2026 18:48:26 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:48:26 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:48:27 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:27 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:48:27 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:48:27 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:48:31 IST [INFO] Running database seeds schema=public
+15/10/2026 18:48:32 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:48:32 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:48:32 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:32 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:48:32 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:48:32 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:48:38 IST [INFO] Running database seeds schema=public
+15/10/2026 18:48:38 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:38 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:39 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:48:39 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:48:39 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:39 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:48:39 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:48:39 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:48:45 IST [WARN] LDAP sync skip: email conflict email=jdoe@tech-bridge.biz configKey=tech-bridge username=jdoe
+15/10/2026 18:48:45 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=tenant-1 created=1 updated=0 skipped=0 removed=1 searched=1
+15/10/2026 18:48:45 IST [INFO] Running database seeds schema=public
+15/10/2026 18:48:46 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:48:46 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:48:46 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:46 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:48:46 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:48:46 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+15/10/2026 18:48:57 IST [INFO] Running database seeds schema=public
+15/10/2026 18:48:57 IST [WARN] LDAP sync skip: email conflict email=jdoe@tech-bridge.biz configKey=tech-bridge username=jdoe
+15/10/2026 18:48:57 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=tenant-1 created=1 updated=0 skipped=0 removed=1 searched=1
+15/10/2026 18:48:58 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:58 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:58 IST [INFO] Permission catalog seeded permissionsProcessed=197
+15/10/2026 18:48:58 IST [INFO] Platform tenant already exists slug=platform
+15/10/2026 18:48:59 IST [INFO] LDAP registry loaded from database count=0
+15/10/2026 18:48:59 IST [INFO] No enabled LDAP providers in database
+15/10/2026 18:48:59 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+15/10/2026 18:48:59 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+16/10/2026 11:01:36 IST [INFO] Running database seeds schema=public
+16/10/2026 11:01:38 IST [INFO] Permission catalog seeded permissionsProcessed=197
+16/10/2026 11:01:38 IST [INFO] Platform tenant already exists slug=platform
+16/10/2026 11:01:38 IST [INFO] LDAP registry loaded from database count=0
+16/10/2026 11:01:38 IST [INFO] No enabled LDAP providers in database
+16/10/2026 11:01:38 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+16/10/2026 11:01:38 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+16/10/2026 12:57:21 IST [INFO] Running database seeds schema=public
+16/10/2026 12:57:22 IST [INFO] Permission catalog seeded permissionsProcessed=197
+16/10/2026 12:57:22 IST [INFO] Platform tenant already exists slug=platform
+16/10/2026 12:57:22 IST [INFO] LDAP registry loaded from database count=0
+16/10/2026 12:57:22 IST [INFO] No enabled LDAP providers in database
+16/10/2026 12:57:22 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+16/10/2026 12:57:22 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+16/10/2026 12:58:52 IST [INFO] Running database seeds schema=public
+16/10/2026 12:58:53 IST [INFO] Permission catalog seeded permissionsProcessed=197
+16/10/2026 12:58:53 IST [INFO] Platform tenant already exists slug=platform
+16/10/2026 12:58:53 IST [INFO] LDAP registry loaded from database count=0
+16/10/2026 12:58:53 IST [INFO] No enabled LDAP providers in database
+16/10/2026 12:58:53 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+16/10/2026 12:59:05 IST [INFO] Running database seeds schema=public
+16/10/2026 12:59:06 IST [INFO] Permission catalog seeded permissionsProcessed=197
+16/10/2026 12:59:06 IST [INFO] Platform tenant already exists slug=platform
+16/10/2026 12:59:06 IST [INFO] LDAP registry loaded from database count=0
+16/10/2026 12:59:06 IST [INFO] No enabled LDAP providers in database
+16/10/2026 12:59:06 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+16/10/2026 12:59:06 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+19/10/2026 10:52:30 IST [INFO] Running database seeds schema=public
+19/10/2026 10:52:31 IST [INFO] Permission catalog seeded permissionsProcessed=197
+19/10/2026 10:52:31 IST [INFO] Platform tenant already exists slug=platform
+19/10/2026 10:52:32 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 10:52:32 IST [INFO] No enabled LDAP providers in database
+19/10/2026 10:52:32 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+19/10/2026 10:52:32 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+19/10/2026 10:55:09 IST [WARN] jwt expired name=TokenExpiredError path=/v2/api/auth/me method=GET
+19/10/2026 12:50:17 IST [INFO] Running database seeds schema=public
+19/10/2026 12:50:18 IST [INFO] Permission catalog seeded permissionsProcessed=197
+19/10/2026 12:50:18 IST [INFO] Platform tenant already exists slug=platform
+19/10/2026 12:50:18 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 12:50:18 IST [INFO] No enabled LDAP providers in database
+19/10/2026 12:50:18 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+19/10/2026 12:50:36 IST [INFO] Running database seeds schema=public
+19/10/2026 12:50:37 IST [INFO] Permission catalog seeded permissionsProcessed=197
+19/10/2026 12:50:37 IST [INFO] Platform tenant already exists slug=platform
+19/10/2026 12:50:37 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 12:50:37 IST [INFO] No enabled LDAP providers in database
+19/10/2026 12:50:37 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+19/10/2026 12:50:37 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+19/10/2026 12:50:41 IST [INFO] Running database seeds schema=public
+19/10/2026 12:50:42 IST [INFO] Permission catalog seeded permissionsProcessed=197
+19/10/2026 12:50:42 IST [INFO] Platform tenant already exists slug=platform
+19/10/2026 12:50:43 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 12:50:43 IST [INFO] No enabled LDAP providers in database
+19/10/2026 12:50:43 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+19/10/2026 12:51:02 IST [INFO] Running database seeds schema=public
+19/10/2026 12:51:03 IST [INFO] Permission catalog seeded permissionsProcessed=197
+19/10/2026 12:51:03 IST [INFO] Platform tenant already exists slug=platform
+19/10/2026 12:51:03 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 12:51:03 IST [INFO] No enabled LDAP providers in database
+19/10/2026 12:51:03 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+19/10/2026 12:51:03 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+19/10/2026 15:30:33 IST [INFO] Running database seeds schema=public
+19/10/2026 15:48:30 IST [INFO] Running database seeds schema=public
+19/10/2026 16:08:02 IST [WARN] LDAP sync skip: email conflict email=jdoe@tech-bridge.biz configKey=tech-bridge username=jdoe
+19/10/2026 16:08:02 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=tenant-1 created=1 updated=0 skipped=0 removed=1 searched=1
+19/10/2026 16:08:03 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 16:08:03 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 16:08:24 IST [WARN] LDAP sync skip: email conflict email=jdoe@tech-bridge.biz configKey=tech-bridge username=jdoe
+19/10/2026 16:08:24 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=tenant-1 created=1 updated=0 skipped=0 removed=1 searched=1
+19/10/2026 16:08:24 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 16:08:24 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 17:04:21 IST [INFO] Running database seeds schema=public
+19/10/2026 17:04:22 IST [INFO] Permission catalog seeded permissionsProcessed=197
+19/10/2026 17:04:22 IST [INFO] Platform tenant already exists slug=platform
+19/10/2026 17:04:22 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 17:04:22 IST [INFO] No enabled LDAP providers in database
+19/10/2026 17:04:22 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+19/10/2026 17:04:22 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+19/10/2026 17:31:19 IST [INFO] Running database seeds schema=public
+19/10/2026 17:31:20 IST [INFO] Permission catalog seeded permissionsProcessed=197
+19/10/2026 17:31:20 IST [INFO] Platform tenant already exists slug=platform
+19/10/2026 17:31:20 IST [INFO] LDAP registry loaded from database count=0
+19/10/2026 17:31:20 IST [INFO] No enabled LDAP providers in database
+19/10/2026 17:31:20 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+19/10/2026 17:31:20 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+21/10/2026 12:12:01 IST [INFO] Running database seeds schema=public
+21/10/2026 12:12:02 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 12:12:02 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 12:12:02 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 12:12:02 IST [INFO] No enabled LDAP providers in database
+21/10/2026 12:12:02 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 12:12:02 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+21/10/2026 12:12:48 IST [INFO] Running database seeds schema=public
+21/10/2026 12:12:50 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 12:12:50 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 12:12:50 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 12:12:50 IST [INFO] No enabled LDAP providers in database
+21/10/2026 12:12:50 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 12:12:50 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+21/10/2026 14:02:01 IST [WARN] Operational error code=SESSION_IDLE message=Session expired due to inactivity path=/v2/api/auth/me
+21/10/2026 14:11:19 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+21/10/2026 14:12:29 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+21/10/2026 14:13:49 IST [WARN] Operational error code=UNAUTHORIZED message=Invalid credentials path=/v2/api/auth/login
+21/10/2026 14:27:33 IST [WARN] jwt expired name=TokenExpiredError path=/v2/api/auth/me method=GET
+21/10/2026 14:33:35 IST [INFO] Running database seeds schema=public
+21/10/2026 15:24:56 IST [INFO] Running database seeds schema=public
+21/10/2026 15:24:57 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 15:24:57 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 15:24:58 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 15:24:58 IST [INFO] No enabled LDAP providers in database
+21/10/2026 15:24:58 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 15:24:58 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/","https://172.19.0.1:9010/api-docs/"]
+21/10/2026 15:25:27 IST [WARN] Operational error code=SESSION_IDLE message=Session expired due to inactivity path=/v2/api/auth/me
+21/10/2026 15:28:12 IST [WARN] Operational error code=SESSION_IDLE message=Session expired due to inactivity path=/v2/api/auth/me
+21/10/2026 15:34:29 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/bc02f6ac-c592-4041-a654-39bf664d8bfa
+21/10/2026 15:43:35 IST [WARN] Operational error code=FORBIDDEN message=Missing permission: cybersio.tenant.read path=/v2/api/tenants/bc02f6ac-c592-4041-a654-39bf664d8bfa
+21/10/2026 16:09:55 IST [INFO] Running database seeds schema=public
+21/10/2026 16:09:56 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 16:09:56 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 16:09:57 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 16:09:57 IST [INFO] No enabled LDAP providers in database
+21/10/2026 16:09:57 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 16:09:57 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/","https://172.19.0.1:9010/api-docs/"]
+21/10/2026 17:06:28 IST [INFO] Running database seeds schema=public
+21/10/2026 17:06:29 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 17:06:29 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 17:06:29 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:06:29 IST [INFO] No enabled LDAP providers in database
+21/10/2026 17:06:29 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 17:06:29 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/","https://172.19.0.1:9010/api-docs/"]
+21/10/2026 17:06:36 IST [INFO] Running database seeds schema=public
+21/10/2026 17:06:37 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 17:06:37 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 17:06:37 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:06:37 IST [INFO] No enabled LDAP providers in database
+21/10/2026 17:06:37 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 17:06:37 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/","https://172.19.0.1:9010/api-docs/"]
+21/10/2026 17:06:44 IST [WARN] LDAP sync skip: email conflict email=jdoe@tech-bridge.biz configKey=tech-bridge username=jdoe
+21/10/2026 17:06:44 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=tenant-1 created=1 updated=0 skipped=0 removed=1 searched=1
+21/10/2026 17:06:44 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:06:44 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:06:55 IST [WARN] LDAP sync skip: email conflict email=jdoe@tech-bridge.biz configKey=tech-bridge username=jdoe
+21/10/2026 17:06:55 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=tenant-1 created=1 updated=0 skipped=0 removed=1 searched=1
+21/10/2026 17:06:56 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:06:56 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:13:54 IST [INFO] Running database seeds schema=public
+21/10/2026 17:13:55 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 17:13:55 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 17:13:55 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:13:55 IST [INFO] No enabled LDAP providers in database
+21/10/2026 17:13:55 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 17:13:55 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/","https://172.19.0.1:9010/api-docs/"]
+21/10/2026 17:16:12 IST [INFO] Running database seeds schema=public
+21/10/2026 17:16:14 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 17:16:14 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 17:16:19 IST [INFO] Running database seeds schema=public
+21/10/2026 17:16:20 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 17:16:20 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 17:16:21 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:16:21 IST [INFO] No enabled LDAP providers in database
+21/10/2026 17:16:21 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 17:16:21 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/","https://172.19.0.1:9010/api-docs/"]
+21/10/2026 17:16:51 IST [INFO] Running database seeds schema=public
+21/10/2026 17:16:52 IST [INFO] Permission catalog seeded permissionsProcessed=197
+21/10/2026 17:16:52 IST [INFO] Platform tenant already exists slug=platform
+21/10/2026 17:16:52 IST [INFO] LDAP registry loaded from database count=0
+21/10/2026 17:16:52 IST [INFO] No enabled LDAP providers in database
+21/10/2026 17:16:52 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+21/10/2026 17:16:52 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/","https://172.19.0.1:9010/api-docs/"]
+21/10/2026 18:19:01 IST [WARN] Operational error code=SESSION_IDLE message=Session expired due to inactivity path=/v2/api/auth/me
+22/10/2026 10:00:26 IST [INFO] Running database seeds schema=public
+22/10/2026 10:33:30 IST [INFO] Running database seeds schema=public
+22/10/2026 10:33:32 IST [INFO] Permission catalog seeded permissionsProcessed=197
+22/10/2026 10:33:32 IST [INFO] Platform tenant already exists slug=platform
+22/10/2026 10:33:32 IST [INFO] LDAP registry loaded from database count=0
+22/10/2026 10:33:32 IST [INFO] No enabled LDAP providers in database
+22/10/2026 10:33:32 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+22/10/2026 10:33:32 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+22/10/2026 10:34:00 IST [WARN] Operational error code=SESSION_IDLE message=Session expired due to inactivity path=/v2/api/auth/me
+22/10/2026 10:52:42 IST [INFO] Running database seeds schema=public
+22/10/2026 10:52:45 IST [INFO] Permission catalog seeded permissionsProcessed=197
+22/10/2026 10:52:45 IST [INFO] Platform tenant already exists slug=platform
+22/10/2026 10:52:45 IST [INFO] LDAP registry loaded from database count=0
+22/10/2026 10:52:45 IST [INFO] No enabled LDAP providers in database
+22/10/2026 10:52:45 IST [INFO] LDAP sync scheduler started intervalMs=900000 onBoot=true
+22/10/2026 10:52:45 IST [INFO] CyberSIO IAM API started host=0.0.0.0 port=9010 serverType=https env=development health=https://127.0.0.1:9010/v2/api/health swaggerUi=https://127.0.0.1:9010/api-docs/ swaggerJson=https://127.0.0.1:9010/api-docs.json swaggerUiLan=["https://192.168.0.19:9010/api-docs/"]
+22/10/2026 12:37:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 12:37:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 12:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 12:52:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 12:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 12:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 13:07:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 13:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 13:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 13:22:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 13:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 13:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 13:37:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 13:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 13:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 13:52:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 13:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 13:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 14:07:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 14:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 14:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 14:22:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 14:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 14:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 14:37:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 14:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 14:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 14:52:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 14:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 14:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 15:07:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 15:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 15:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 15:22:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 15:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 15:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 15:37:49 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 15:37:50 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 15:37:52 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 15:52:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 15:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 15:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 16:07:46 IST [WARN] LDAP sync skip: email conflict email=shashwat.dwivedi@tech-bridge.biz configKey=tech-bridge username=shashwat.dwivedi
+22/10/2026 16:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 16:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=228 skipped=2 removed=0 searched=230
+22/10/2026 16:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 16:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 16:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 16:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 16:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 16:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 17:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 17:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 17:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 17:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 17:37:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 17:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 17:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 17:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 18:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 18:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 18:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 18:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 18:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 18:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 18:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 18:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 19:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 19:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 19:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 19:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 19:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 19:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 19:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 19:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 20:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 20:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 20:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 20:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 20:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 20:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 20:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 20:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 21:07:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 21:07:50 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 21:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 21:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 21:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 21:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 21:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 21:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 22:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 22:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 22:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 22:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 22:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 22:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 22:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 22:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 23:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 23:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 23:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 23:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 23:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 23:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+22/10/2026 23:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+22/10/2026 23:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 00:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 00:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 00:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 00:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 00:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 00:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 00:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 00:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 01:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 01:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 01:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 01:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 01:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 01:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 01:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 01:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 02:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 02:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 02:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 02:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 02:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 02:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 02:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 02:52:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 03:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 03:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 03:22:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 03:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 03:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 03:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 03:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 03:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 04:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 04:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 04:22:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 04:22:50 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 04:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 04:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 04:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 04:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 05:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 05:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 05:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 05:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 05:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 05:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 05:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 05:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 06:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 06:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 06:22:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 06:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 06:37:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 06:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 06:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 06:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 07:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 07:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 07:22:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 07:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 07:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 07:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 07:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 07:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 08:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 08:07:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 08:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 08:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 08:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 08:37:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 08:52:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 08:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 09:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 09:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 09:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 09:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 09:37:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 09:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 09:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 09:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 10:07:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 10:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 10:22:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 10:22:48 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 10:37:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 10:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 10:52:49 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 10:52:50 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 11:07:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 11:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 11:22:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 11:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 11:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 11:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 11:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 11:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 12:07:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 12:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 12:22:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 12:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 12:37:49 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 12:37:50 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 12:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 12:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 13:07:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 13:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 13:22:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 13:22:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 13:37:47 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 13:37:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 13:52:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 13:52:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230
+23/10/2026 14:07:48 IST [WARN] LDAP sync skip: email conflict email=pawan.bisht@tech-bridge.biz configKey=tech-bridge username=pawan.bisht
+23/10/2026 14:07:49 IST [INFO] LDAP sync completed configKey=tech-bridge tenantId=bc02f6ac-c592-4041-a654-39bf664d8bfa created=0 updated=229 skipped=1 removed=0 searched=230

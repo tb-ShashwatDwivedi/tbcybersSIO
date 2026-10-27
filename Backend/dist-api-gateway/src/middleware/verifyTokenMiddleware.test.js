@@ -8,6 +8,10 @@ jest.mock("../services/userSessionValidation", () => ({
   touchUserSession: jest.fn(),
 }));
 
+jest.mock("../utils/authCookies", () => ({
+  getAccessTokenFromReq: jest.fn(() => null),
+}));
+
 jest.mock("jsonwebtoken", () => ({
   verify: jest.fn(),
 }));

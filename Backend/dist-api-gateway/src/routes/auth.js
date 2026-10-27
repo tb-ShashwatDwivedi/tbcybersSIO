@@ -20,6 +20,12 @@ const { expressPasswordComplexity } = require('../utils/passwordPolicy');
 const { decryptTransportPasswordFields } = require('../middleware/decryptTransportPassword');
 const rateLimit = require('express-rate-limit');
 const accountLockout = require('../services/accountLockout.service');
+const {
+  sendAuthJson,
+  clearAuthCookies,
+  getAccessTokenFromReq,
+  getRefreshTokenFromReq,
+} = require('../utils/authCookies');
 
 const loginRateLimiter = rateLimit({
   windowMs: parseInt(process.env.LOGIN_RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
@@ -600,7 +606,7 @@ router.post('/sso/tbiam/callback',
       userId: result.user?.user_id,
       email: result.user?.user_email
     });
-    res.json(result);
+    sendAuthJson(res, req, result);
   })
 );
 
@@ -608,7 +614,7 @@ router.post('/sso/tbiam/callback',
 router.get('/sso/tbiam/complete',
   asyncHandler(async (req, res) => {
     const result = authIntegration.consumePendingSsoResult(req.query.pending);
-    res.json(result);
+    sendAuthJson(res, req, result);
   })
 );
 
@@ -616,7 +622,7 @@ router.post('/sso/tbiam/complete',
   asyncHandler(async (req, res) => {
     const pending = req.body.pending ?? req.query.pending;
     const result = authIntegration.consumePendingSsoResult(pending);
-    res.json(result);
+    sendAuthJson(res, req, result);
   })
 );
 
@@ -677,15 +683,22 @@ router.post('/sso/tbiam/logout',
     const idTokenHint = req.body.idTokenHint || req.body.id_token_hint;
     const realm = req.body.realm;
 
-    await authIntegration.revokeGatewaySessionFromAuthHeader(req.headers.authorization);
+    const authHeader =
+      req.headers.authorization ||
+      (getAccessTokenFromReq(req) ? `Bearer ${getAccessTokenFromReq(req)}` : null);
+    await authIntegration.revokeGatewaySessionFromAuthHeader(authHeader);
 
-    const result = await authIntegration.keycloakLogout(refreshToken, {
+    const result = await authIntegration.keycloakLogout(
+      refreshToken || getRefreshTokenFromReq(req),
+      {
       realm,
       idTokenHint
-    });
+    }
+    );
 
     logger.info('Keycloak SSO logout via gateway', { realm: result.realm });
 
+    clearAuthCookies(res, req);
     res.json(result);
   })
 );
@@ -710,7 +723,7 @@ router.post('/sso/tbiam/ropc',
       tbpamTokenAvailable: !!result.tbpamToken
     });
 
-    res.json(result);
+    sendAuthJson(res, req, result);
   })
 );
 
@@ -766,7 +779,7 @@ router.post('/register',
         userId: result.user?.user_id
       });
 
-      res.status(201).json(result);
+      sendAuthJson(res, req, result, 201);
     } catch (error) {
       if (
         error.code === 'ADMIN_LICENSE_LIMIT_EXCEEDED'
@@ -919,7 +932,7 @@ router.post('/login',
       tbpamTokenAvailable: !!result.tbpamToken
     });
 
-    res.json(result);
+    sendAuthJson(res, req, result);
   })
 );
 
@@ -954,6 +967,7 @@ router.post('/logout',
       req.user.sessionId,
       req.user.accountType || 'local'
     );
+    clearAuthCookies(res, req);
     res.json({
       message: 'Logout successful'
     });
@@ -962,28 +976,25 @@ router.post('/logout',
 
 // Refresh authentication token
 router.post('/refresh-token',
-  [
-    body('token').notEmpty().withMessage('Refresh token is required')
-  ],
   asyncHandler(async (req, res) => {
-    const { token } = req.body;
-
-    // Get token from Authorization header
-    const authToken = req.headers.authorization?.replace('Bearer ', '');
-    if (!authToken) {
-      return res.status(401).json({
-        error: 'Authentication token required',
-        code: 'TOKEN_REQUIRED'
+    const refreshTok = req.body?.token || getRefreshTokenFromReq(req);
+    if (!refreshTok) {
+      return res.status(400).json({
+        error: 'Refresh token required',
+        code: 'REFRESH_TOKEN_REQUIRED'
       });
     }
 
-    const result = await authIntegration.refreshToken(token, authToken);
+    const authToken =
+      req.headers.authorization?.replace('Bearer ', '') || getAccessTokenFromReq(req);
+
+    const result = await authIntegration.refreshToken(refreshTok, authToken);
 
     logger.info('Token refreshed via gateway', {
       userId: result.user?.user_id
     });
 
-    res.json(result);
+    sendAuthJson(res, req, result);
   })
 );
 
@@ -999,7 +1010,8 @@ router.post('/change-password',
     const { oldPassword, newPassword } = req.body;
 
     // Get user from token (assuming middleware extracts user)
-    const token = req.headers.authorization?.replace('Bearer ', '');
+    const token =
+      req.headers.authorization?.replace('Bearer ', '') || getAccessTokenFromReq(req);
     if (!token) {
       return res.status(401).json({
         error: 'Authentication token required',
@@ -1151,9 +1163,14 @@ router.put('/:userId',
 router.get('/current-user',
   verifyToken,
   asyncHandler(async (req, res) => {
-    const authHeader = req.headers.authorization;
+    const cookieToken = getAccessTokenFromReq(req);
+    const authHeader = req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization
+      : cookieToken
+        ? `Bearer ${cookieToken}`
+        : null;
 
-    if (!authHeader?.startsWith('Bearer ')) {
+    if (!authHeader) {
       return res.status(401).json({
         error: 'Authentication token required',
         code: 'TOKEN_REQUIRED',

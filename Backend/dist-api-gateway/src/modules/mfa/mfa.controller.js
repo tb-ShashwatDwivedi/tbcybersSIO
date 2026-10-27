@@ -1,4 +1,5 @@
 const mfaService = require('./mfa.service');
+const { sendAuthJson } = require('../../utils/authCookies');
 
 let finalizeUserLoginRef = null;
 
@@ -56,7 +57,7 @@ const postEnrollmentVerify = async (req, res) => {
     auditMeta: auditMetaFromReq(req),
   });
 
-  return res.json(result);
+  return sendAuthJson(res, req, result);
 };
 
 const postVerifyLogin = async (req, res) => {
@@ -83,7 +84,7 @@ const postVerifyLogin = async (req, res) => {
     auditMeta: auditMetaFromReq(req),
   });
 
-  return res.json(result);
+  return sendAuthJson(res, req, result);
 };
 
 const getStatus = async (req, res) => {

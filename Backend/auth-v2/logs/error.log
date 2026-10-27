@@ -1,0 +1,118 @@
+20/09/2026 13:11:13 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+21/09/2026 15:28:24 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:3000
+21/09/2026 15:33:01 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:3000
+21/09/2026 15:49:32 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+21/09/2026 15:50:22 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+21/09/2026 16:03:50 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+21/09/2026 16:05:13 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+21/09/2026 17:02:59 IST [ERROR] Unhandled error message=insert or update on table "user_roles" violates foreign key constraint "user_roles_user_id_fkey" path=/v2/api/users method=POST
+21/09/2026 17:03:37 IST [ERROR] Unhandled error message=insert or update on table "user_roles" violates foreign key constraint "user_roles_user_id_fkey" path=/v2/api/users method=POST
+21/09/2026 17:05:04 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+21/09/2026 17:06:10 IST [ERROR] Unhandled error message=insert or update on table "user_roles" violates foreign key constraint "user_roles_user_id_fkey" path=/v2/api/users method=POST
+21/09/2026 17:09:27 IST [ERROR] Unhandled error message=insert or update on table "user_roles" violates foreign key constraint "user_roles_user_id_fkey" path=/v2/api/users method=POST
+23/09/2026 14:06:33 IST [ERROR] Unhandled error message=insert or update on table "user_roles" violates foreign key constraint "user_roles_user_id_fkey" path=/v2/api/users method=POST
+23/09/2026 14:54:53 IST [ERROR] Unhandled error message=insert or update on table "role_permissions" violates foreign key constraint "role_permissions_permission_id_fkey" path=/v2/api/roles method=POST
+23/09/2026 16:34:11 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 16:36:10 IST [ERROR] Unhandled error message=invalid input syntax for type uuid: "role-1" path=/v2/api/users method=POST
+23/09/2026 17:01:12 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 17:01:16 IST [ERROR] Failed to start server error=The requested module '../services/tenant.service.js' does not provide an export named 'syncPlatformSuperAdminPermissions'
+23/09/2026 17:01:17 IST [ERROR] Failed to start server error=The requested module '../services/tenant.service.js' does not provide an export named 'syncPlatformSuperAdminPermissions'
+23/09/2026 17:01:27 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 17:01:33 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 17:25:37 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 17:55:03 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 17:59:40 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:11:36 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:16:15 IST [ERROR] Failed to start server error=duplicate key value violates unique constraint "tenants_slug_active_unique"
+23/09/2026 18:32:00 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:36:15 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:44:36 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:44:45 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:45:22 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:45:28 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+23/09/2026 18:45:34 IST [ERROR] Uncaught exception error=listen EADDRINUSE: address already in use 0.0.0.0:9010
+12/10/2026 15:08:36 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+12/10/2026 15:09:04 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+12/10/2026 15:09:22 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+12/10/2026 15:14:35 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+12/10/2026 15:18:02 IST [ERROR] Failed to persist audit log error=null value in column "tenant_id" of relation "audit_logs" violates not-null constraint eventType=AUTHENTICATION_FAILURE
+12/10/2026 15:23:17 IST [ERROR] Unhandled error message=Expected ',' or '}' after property value in JSON at position 24 (line 3 column 3) path=/v2/api/auth/login method=POST
+14/10/2026 11:02:09 IST [ERROR] Unhandled error message=source is not defined path=/v2/api/users method=GET
+14/10/2026 11:10:39 IST [ERROR] Unhandled error message=argument of OFFSET must be type bigint, not type identity_source path=/v2/api/users method=GET
+14/10/2026 11:10:42 IST [ERROR] Unhandled error message=argument of OFFSET must be type bigint, not type identity_source path=/v2/api/users method=GET
+14/10/2026 12:49:25 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 12:53:35 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 12:55:02 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 12:55:34 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 13:01:03 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 14:06:00 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 14:26:43 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 14:27:38 IST [ERROR] Unhandled error message=fetch failed path=/v2/api/notifications/emailSetup method=GET
+14/10/2026 14:41:37 IST [ERROR] Unhandled error message=Assignment to constant variable. path=/v2/api/users method=POST
+14/10/2026 14:42:10 IST [ERROR] Unhandled error message=Assignment to constant variable. path=/v2/api/users method=POST
+14/10/2026 15:27:42 IST [ERROR] Failed to persist audit log error=invalid input value for enum audit_event_type: "OTP_REQUESTED" eventType=OTP_REQUESTED
+14/10/2026 15:28:55 IST [ERROR] invalid input value for enum auth_provider_type: "email_otp" path=/v2/api/auth/otp/verify method=POST name=error code=22P02
+error: invalid input value for enum auth_provider_type: "email_otp"
+    at /root/tb-CyberSIO/Backend/auth-v2/node_modules/pg/lib/client.js:694:17
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async Module.createSession (file:///root/tb-CyberSIO/Backend/auth-v2/src/repositories/session.repository.js:8:18)
+    at async file:///root/tb-CyberSIO/Backend/auth-v2/src/services/auth/session-issue.js:30:15
+    at async withTransaction (file:///root/tb-CyberSIO/Backend/auth-v2/src/database/pool.js:972:24)
+    at async issueAuthTokens (file:///root/tb-CyberSIO/Backend/auth-v2/src/services/auth/session-issue.js:28:3)
+    at async verifyOtp (file:///root/tb-CyberSIO/Backend/auth-v2/src/controllers/auth.controller.js:16:16)
+14/10/2026 15:30:34 IST [ERROR] Failed to persist audit log error=invalid input value for enum audit_event_type: "OTP_REQUESTED" eventType=OTP_REQUESTED
+16/10/2026 12:58:53 IST [ERROR] listen EADDRINUSE: address already in use 0.0.0.0:9010 source=uncaughtException name=Error code=EADDRINUSE
+Error: listen EADDRINUSE: address already in use 0.0.0.0:9010
+    at Server.setupListenHandle [as _listen2] (node:net:1941:16)
+    at listenInCluster (node:net:1998:12)
+    at node:net:2207:7
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
+19/10/2026 12:50:19 IST [ERROR] listen EADDRINUSE: address already in use 0.0.0.0:9010 source=uncaughtException name=Error code=EADDRINUSE
+Error: listen EADDRINUSE: address already in use 0.0.0.0:9010
+    at Server.setupListenHandle [as _listen2] (node:net:1941:16)
+    at listenInCluster (node:net:1998:12)
+    at node:net:2207:7
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
+19/10/2026 12:50:43 IST [ERROR] listen EADDRINUSE: address already in use 0.0.0.0:9010 source=uncaughtException name=Error code=EADDRINUSE
+Error: listen EADDRINUSE: address already in use 0.0.0.0:9010
+    at Server.setupListenHandle [as _listen2] (node:net:1941:16)
+    at listenInCluster (node:net:1998:12)
+    at node:net:2207:7
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
+19/10/2026 15:48:30 IST [ERROR] EIO: i/o error, write source=uncaughtException name=Error code=EIO
+Error: EIO: i/o error, write
+    at writeSync (node:fs:916:3)
+    at SyncWriteStream._write (node:internal/fs/sync_write_stream:27:5)
+    at writeOrBuffer (node:internal/streams/writable:572:12)
+    at _write (node:internal/streams/writable:501:10)
+    at Writable.write (node:internal/streams/writable:510:10)
+    at writeLine (file:///root/tb-CyberSIO/Backend/auth-v2/src/logger/logger.js:42:20)
+    at Object.info (file:///root/tb-CyberSIO/Backend/auth-v2/src/logger/logger.js:47:28)
+    at runSeeds (file:///root/tb-CyberSIO/Backend/auth-v2/src/database/bootstrap.js:15:10)
+    at createTable (file:///root/tb-CyberSIO/Backend/auth-v2/src/database/pool.js:979:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+21/10/2026 14:33:35 IST [ERROR] EIO: i/o error, write source=uncaughtException name=Error code=EIO
+Error: EIO: i/o error, write
+    at writeSync (node:fs:916:3)
+    at SyncWriteStream._write (node:internal/fs/sync_write_stream:27:5)
+    at writeOrBuffer (node:internal/streams/writable:572:12)
+    at _write (node:internal/streams/writable:501:10)
+    at Writable.write (node:internal/streams/writable:510:10)
+    at writeLine (file:///root/tb-CyberSIO/Backend/auth-v2/src/logger/logger.js:42:20)
+    at Object.info (file:///root/tb-CyberSIO/Backend/auth-v2/src/logger/logger.js:47:28)
+    at runSeeds (file:///root/tb-CyberSIO/Backend/auth-v2/src/database/bootstrap.js:15:10)
+    at createTable (file:///root/tb-CyberSIO/Backend/auth-v2/src/database/pool.js:984:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+22/10/2026 10:00:26 IST [ERROR] EIO: i/o error, write source=uncaughtException name=Error code=EIO
+Error: EIO: i/o error, write
+    at writeSync (node:fs:916:3)
+    at SyncWriteStream._write (node:internal/fs/sync_write_stream:27:5)
+    at writeOrBuffer (node:internal/streams/writable:572:12)
+    at _write (node:internal/streams/writable:501:10)
+    at Writable.write (node:internal/streams/writable:510:10)
+    at writeLine (file:///root/tb-CyberSIO/Backend/auth-v2/src/logger/logger.js:42:20)
+    at Object.info (file:///root/tb-CyberSIO/Backend/auth-v2/src/logger/logger.js:47:28)
+    at runSeeds (file:///root/tb-CyberSIO/Backend/auth-v2/src/database/bootstrap.js:15:10)
+    at createTable (file:///root/tb-CyberSIO/Backend/auth-v2/src/database/pool.js:984:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+22/10/2026 12:22:45 IST [ERROR] LDAP sync failed for provider providerId=9a1ec2bf-a91e-4970-862b-5d41eecc841c configKey=tech-bridge error=Directory authentication failed

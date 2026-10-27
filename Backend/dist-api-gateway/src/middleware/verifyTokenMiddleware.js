@@ -1,5 +1,6 @@
 const logger = require("../utils/logger");
 const jwt = require("jsonwebtoken");
+const { getAccessTokenFromReq } = require("../utils/authCookies");
 const {
   isAccessTokenSessionValid,
   touchUserSession,
@@ -67,9 +68,9 @@ const verifyToken = async (req, res, next) => {
   };
 
   try {
-    let token = null;
+    let token = getAccessTokenFromReq(req);
     const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
+    if (!token && authHeader && authHeader.startsWith("Bearer ")) {
       token = authHeader.substring(7);
     }
     if (!token && req.query.token) {
