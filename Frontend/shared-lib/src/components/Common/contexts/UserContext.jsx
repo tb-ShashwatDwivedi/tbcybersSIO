@@ -815,6 +815,7 @@ import {
   userLogin,
   userSignup,
   userROPC,
+  getCurrentUser,
 } from "../../../api/users/usersApi";
 import { getTbiamLogoutUrl } from "../../../api/users/tbiamSsoApi";
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
@@ -841,7 +842,6 @@ export const UserProvider = ({ children }) => {
   const [licenseAlerts, setLicenseAlerts] = useState([])
   const [siemEps, setSiemEps] = useState(null)
   const [isAuthenticated, setIsAuthenticated] = useState(
-    !!localStorage.getItem("access_token") &&
     !!localStorage.getItem("user_info")
   );
   const [isAdmin, setIsAdmin] = useState(
@@ -907,6 +907,35 @@ export const UserProvider = ({ children }) => {
     } catch (_) { }
   };
 
+  const applyCyberSioLoginSession = (data) => {
+    if (!data?.user) {
+      throw new Error('User details unavailable');
+    }
+
+    // Gateway JWTs live in HttpOnly cookies; do not mirror them in localStorage.
+    const pamToken = resolvePamTokenFromLogin(data);
+    if (pamToken) {
+      localStorage.setItem('pam_token', pamToken);
+    }
+    localStorage.setItem('isAdmin', data.user.roles?.includes('admin'));
+    localStorage.setItem('user_info', JSON.stringify(data.user));
+    localStorage.setItem(
+      'user_profile',
+      JSON.stringify(data.rbacCatalogExternalUserProfile || null)
+    );
+    localStorage.setItem(
+      'mapped_profile',
+      JSON.stringify(data.user_profiles ?? null)
+    );
+
+    setIsAuthenticated(true);
+    setIsAdmin(data.user.roles?.includes('admin'));
+    setUserInfo(data.user);
+    setUserProfile(data.rbacCatalogExternalUserProfile ?? null);
+    setUser(data.user);
+    setUserMappedProfile(data.user_profiles ?? null);
+  };
+
   useEffect(() => {
     const enablePam = async () => {
       try {
@@ -960,7 +989,6 @@ export const UserProvider = ({ children }) => {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        const hasToken = localStorage.getItem("access_token");
         const storedUserInfo = localStorage.getItem("user_info");
         const storedUserProfileRaw = localStorage.getItem('user_profile');
         const storedUserProfile = storedUserProfileRaw
@@ -968,24 +996,34 @@ export const UserProvider = ({ children }) => {
           : null;
         const hasUserInfo = !!storedUserInfo;
 
-        if (hasToken && hasUserInfo) {
+        if (hasUserInfo) {
           const parsed = JSON.parse(storedUserInfo);
           setUser(parsed);
           setUserInfo(parsed);
           setIsAuthenticated(true);
-          setUserProfile(storedUserProfile)
-        } else if (hasToken) {
+          setUserProfile(storedUserProfile);
+        } else {
           const ssoPending = new URLSearchParams(window.location.search).get(
             "sso_pending"
           );
           if (ssoPending) {
-            // Browser SSO handshake is finishing; tokens/user_info are applied in App.js
             return;
           }
-          // Token exists but no user info – inconsistent; clear session (calls API once)
-          logout();
+          try {
+            const res = await getCurrentUser();
+            const body = res?.data;
+            const user = body?.user || body?.data;
+            if (user) {
+              applyCyberSioLoginSession({
+                user,
+                rbacCatalogExternalUserProfile: body?.rbacCatalogExternalUserProfile,
+                user_profiles: body?.user_profiles,
+              });
+            }
+          } catch (_) {
+            /* no cookie session */
+          }
         }
-        // If no token: already logged out, do not call logout() again (avoids multiple api/auth/logout)
       } catch (error) {
         console.error("Authentication check failed:", error);
 
@@ -1238,34 +1276,6 @@ export const UserProvider = ({ children }) => {
   //   }
   // };
 
-
-  const applyCyberSioLoginSession = (data) => {
-    if (!data?.user) {
-      throw new Error('User details unavailable');
-    }
-
-    localStorage.setItem('access_token', data.token);
-    localStorage.setItem('pam_token', resolvePamTokenFromLogin(data));
-    localStorage.setItem('refresh_token', data.refreshToken);
-    localStorage.setItem('isAdmin', data.user.roles?.includes('admin'));
-    localStorage.setItem('user_info', JSON.stringify(data.user));
-    localStorage.setItem(
-      'user_profile',
-      JSON.stringify(data.rbacCatalogExternalUserProfile || null)
-    );
-    localStorage.setItem(
-      'mapped_profile',
-      JSON.stringify(data.user_profiles ?? null)
-    );
-
-    setIsAuthenticated(true);
-    setIsAdmin(data.user.roles?.includes('admin'));
-    setUserInfo(data.user);
-    setUserProfile(data.rbacCatalogExternalUserProfile ?? null);
-    setUser(data.user);
-    setUserMappedProfile(data.user_profiles ?? null);
-  };
-
   const login = async (
     login,
     password,
@@ -1338,7 +1348,7 @@ export const UserProvider = ({ children }) => {
         };
 
 
-        localStorage.setItem("access_token", data.authToken);
+        localStorage.setItem("pam_token", data.authToken);
         localStorage.setItem("user_info", JSON.stringify(pamUser));
         localStorage.setItem("isAdmin", true);
         localStorage.setItem("user_role", "tbpamadmin");
@@ -1367,7 +1377,6 @@ export const UserProvider = ({ children }) => {
         throw new Error('User details unavailable');
       }
 
-      // --- TOKEN STORAGE ---
       applyCyberSioLoginSession(data);
       setIsLoading(false);
 
@@ -1433,10 +1442,6 @@ export const UserProvider = ({ children }) => {
           if (!data.user) {
             throw new Error("user details unavailable");
           }
-          // Store all tokens from ROPC response
-          localStorage.setItem("access_token", data?.token);
-          localStorage.setItem("pam_token", resolvePamTokenFromLogin(data));
-          localStorage.setItem("refresh_token", data?.refreshToken);
           localStorage.setItem(
             "keycloakAccessToken",
             data?.keycloakAccessToken || ""
@@ -1445,19 +1450,10 @@ export const UserProvider = ({ children }) => {
             "keycloakRefreshToken",
             data?.keycloakRefreshToken || ""
           );
-          localStorage.setItem("isAdmin", data?.user?.roles?.includes("admin"));
-          localStorage.setItem("user_info", JSON.stringify(data?.user));
-          // localStorage.setItem("board", data?.board);
+          applyCyberSioLoginSession(data);
 
           setError(null);
           setIsLoading(false);
-
-          // Update state
-          setIsAuthenticated(true);
-          setIsAdmin(data?.user?.roles?.includes("admin"));
-          setUserInfo(data?.user);
-          setUserProfile(data.rbacCatalogExternalUserProfile)
-          setUser(data?.user);
 
           // redirectByTbiamRoles(data?.user);
         }
@@ -1522,13 +1518,7 @@ export const UserProvider = ({ children }) => {
         const res = await userSignup(data);
         if (res.status === 201) {
           const { data } = res;
-          localStorage.setItem("access_token", data?.token);
-          localStorage.setItem("isAdmin", data?.user?.roles?.includes("admin"));
-          localStorage.setItem("user_info", JSON.stringify(data?.user));
-          setIsAuthenticated(true);
-          setIsAdmin(data?.user?.roles?.includes("admin"));
-          setUserInfo(data?.user);
-          setUser(data?.user);
+          applyCyberSioLoginSession(data);
           window.location.href = "/siem";
           Swal.fire({
             ...TOAST_ERROR_CONFIG,
@@ -1577,10 +1567,7 @@ export const UserProvider = ({ children }) => {
     const configuration = await fetchConfiguration();
 
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");
-    const idTokenHint =
-      localStorage.getItem("keycloak_id_token") ||
-      localStorage.getItem("access_token");
-    const accessToken = localStorage.getItem("access_token");
+    const idTokenHint = localStorage.getItem("keycloak_id_token");
     const postLogoutRedirect =
       configuration?.SSO_POST_LOGOUT_REDIRECT_URI ||
       `${window.location.origin}/login`;
@@ -1596,9 +1583,7 @@ export const UserProvider = ({ children }) => {
           `${ssoBase}/api/auth/sso/tbiam/logout`,
           { refreshToken: keycloakRefreshToken },
           {
-            headers: accessToken
-              ? { Authorization: `Bearer ${accessToken}` }
-              : {},
+            withCredentials: true,
             timeout: 8000,
           }
         );
@@ -1629,7 +1614,7 @@ export const UserProvider = ({ children }) => {
         `${configuration?.BACKEND_URL}/api/auth/logout`,
         {},
         {
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          withCredentials: true,
           timeout: 8000,
         }
       );

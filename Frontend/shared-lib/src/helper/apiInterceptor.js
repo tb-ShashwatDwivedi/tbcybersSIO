@@ -14,6 +14,7 @@ const api = axios.create({
     // Note: baseURL should be a string; callers typically pass absolute URLs using getBackendAPI
     // Generous default for slow LAN / Keycloak-adjacent APIs (avoids premature ECONNABORTED)
     timeout: 120000,
+    withCredentials: true,
     headers: isPam ? {
         // 'tbpam_token': localStorage.getItem('access_token') || '',
         'Content-Type': 'application/json',
@@ -96,25 +97,32 @@ const forceLogoutRedirect = () => {
 const refreshToken = async () => {
     const currentToken = getAccessTokenLocal();
     const refreshTok = getRefreshTokenLocal();
-    if (!currentToken || !refreshTok) throw new Error('Missing tokens for refresh');
 
     const backend = await getBackendAPI();
     const url = `${backend.replace(/\/$/, '')}/api/auth/refresh-token`;
-    const res = await axios.post(url, { token: refreshTok }, {
-        headers: {
-            'Authorization': `Bearer ${currentToken}`,
-            'Content-Type': 'application/json'
-        }
+    const headers = { 'Content-Type': 'application/json' };
+    if (currentToken) {
+        headers.Authorization = `Bearer ${currentToken}`;
+    }
+    const body = refreshTok ? { token: refreshTok } : {};
+    const res = await axios.post(url, body, {
+        headers,
+        withCredentials: true,
     });
     const newToken = res?.data?.token;
-    const newRefresh = res?.data?.refreshToken;
-    if (!newToken || !newRefresh) throw new Error('Invalid refresh response');
-    try {
-        localStorage.setItem('access_token', newToken);
-        localStorage.setItem('userJWT', newToken);
-        localStorage.setItem('refresh_token', newRefresh);
-    } catch (_) { }
-    return newToken;
+    if (newToken) {
+        try {
+            localStorage.setItem('access_token', newToken);
+            localStorage.setItem('userJWT', newToken);
+            const newRefresh = res?.data?.refreshToken;
+            if (newRefresh) localStorage.setItem('refresh_token', newRefresh);
+        } catch (_) { }
+        return newToken;
+    }
+    if (res?.data?.user || res?.data?.message) {
+        return null;
+    }
+    throw new Error('Invalid refresh response');
 };
 
 const isKeycloakSessionExpiredResponse = (error) => {
@@ -364,7 +372,10 @@ api.interceptors.response.use(
                 const newToken = await refreshToken();
                 processQueue(null, newToken);
                 originalRequest.headers = originalRequest.headers || {};
-                originalRequest.headers.Authorization = `Bearer ${newToken}`;
+                if (newToken) {
+                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
+                }
+                originalRequest.withCredentials = true;
                 return api(originalRequest);
             } catch (refreshError) {
                 processQueue(refreshError, null);

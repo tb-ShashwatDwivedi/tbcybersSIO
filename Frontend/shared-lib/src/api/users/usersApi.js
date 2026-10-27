@@ -105,18 +105,20 @@ const userROPC = async (user_data) => {
   if (payload.password) {
     payload.password = encrypt_Password(payload.password);
   }
-  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, payload);
+  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, payload, {
+    withCredentials: true,
+  });
 };
 
 const getCurrentUser = async (accessToken) => {
   const configuration = await fetchConfiguration();
   console.log("configuration", configuration);
   localStorage.setItem("BACKEND_URL", configuration?.BACKEND_URL);
-  return axios.get(`${configuration?.BACKEND_URL}/api/auth/current-user`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
+  const config = { withCredentials: true };
+  if (accessToken) {
+    config.headers = { Authorization: `Bearer ${accessToken}` };
+  }
+  return axios.get(`${configuration?.BACKEND_URL}/api/auth/current-user`, config);
 };
 
 const mfaAuthHeaders = (mfaToken) => ({
