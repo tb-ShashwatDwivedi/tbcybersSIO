@@ -1551,6 +1551,39 @@ export const UserProvider = ({ children }) => {
     setIsLoading(false);
   };
 
+  const finishLegacyAuthLogin = async (
+    res,
+    setErrorMessage,
+    setError,
+    setIsLoading
+  ) => {
+    setErrorMessage?.(res);
+
+    if (res.status !== 200) {
+      const error = new Error("Login failed");
+      error.response = res;
+      throw error;
+    }
+
+    const data = res.data;
+    if (data?.mfaEnrollmentRequired || data?.mfaRequired) {
+      const mfaErr = new Error("MFA_REQUIRED");
+      mfaErr.mfa = data;
+      setIsLoading(false);
+      throw mfaErr;
+    }
+
+    if (!data?.user) {
+      const error = new Error(data?.message || "User details unavailable");
+      error.response = res;
+      throw error;
+    }
+
+    applyCyberSioLoginSession(data);
+    setError(null);
+    setIsLoading(false);
+  };
+
   const login = async (
     loginIdentifier,
     password,
@@ -1581,15 +1614,27 @@ export const UserProvider = ({ children }) => {
       return;
     }
 
+    let useLegacyRBAC = false;
     try {
       let res;
-      const loginPayload = useLdap
-        ? null
-        : {
-            email: identifier,
+      const configuration = await fetchConfig();
+      useLegacyRBAC = configuration?.USE_LEGACY_RBAC === true;
+      const loginPayload = useLegacyRBAC
+        ? {
+            username: identifier,
             password,
+            tenantSlug: "default",
             ...captchaFields(inputCaptcha, captchaId),
-          };
+            ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
+            ...(totpCode ? { "guac-totp": totpCode } : {}),
+          }
+        : useLdap
+          ? null
+          : {
+              email: identifier,
+              password,
+              ...captchaFields(inputCaptcha, captchaId),
+            };
 
       if (enabled) {
         res = totpCode
@@ -1626,16 +1671,25 @@ export const UserProvider = ({ children }) => {
         return;
       }
 
-      if (useLdap) {
+      if (useLegacyRBAC) {
+        res = await userLogin(loginPayload);
+        await finishLegacyAuthLogin(
+          res,
+          setErrorMessage,
+          setError,
+          setIsLoading
+        );
+      } else if (useLdap) {
         res = await ldapUserLogin({
           username: identifier,
           password,
           providerId: ldapProviderId,
         });
+        await finishV2AuthLogin(res, setErrorMessage, setError, setIsLoading);
       } else {
         res = await userLogin(loginPayload);
+        await finishV2AuthLogin(res, setErrorMessage, setError, setIsLoading);
       }
-      await finishV2AuthLogin(res, setErrorMessage, setError, setIsLoading);
     } catch (error) {
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoading(false);
@@ -1643,7 +1697,7 @@ export const UserProvider = ({ children }) => {
       }
 
       const errCode = error?.response?.data?.code;
-      if (errCode === "PASSWORD_EXPIRED") {
+      if (!useLegacyRBAC && errCode === "PASSWORD_EXPIRED") {
         const expiredErr = new Error("PASSWORD_EXPIRED");
         expiredErr.passwordExpired = true;
         expiredErr.response = error.response;
@@ -1951,6 +2005,7 @@ export const UserProvider = ({ children }) => {
     }
 
     const backendUrl = configuration?.BACKEND_URL || localStorage.getItem("BACKEND_URL");
+    const useLegacyRBAC = configuration?.USE_LEGACY_RBAC === true;
     const postLogoutRedirect =
       configuration?.SSO_POST_LOGOUT_REDIRECT_URI ||
       `${window.location.origin}/login`;
@@ -1993,7 +2048,7 @@ export const UserProvider = ({ children }) => {
       }
 
       if (accessToken && backendUrl) {
-        if (shouldCallV2Logout(accessToken)) {
+        if (!useLegacyRBAC && shouldCallV2Logout(accessToken)) {
           try {
             await v2AuthLogout(accessToken);
           } catch (error) {

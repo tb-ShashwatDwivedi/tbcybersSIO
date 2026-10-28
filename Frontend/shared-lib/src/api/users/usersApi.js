@@ -51,7 +51,36 @@ const userLogin = async (user_data) => {
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  if (user_data?.useLdap === true || user_data?.useLdap === 'true') {
+  const useLegacy = configuration?.USE_LEGACY_RBAC === true;
+  const useLdap =
+    user_data?.useLdap === true || user_data?.useLdap === 'true';
+
+  if (useLegacy) {
+    const totpRaw =
+      user_data?.['guac-totp'] ?? user_data?.guacTotp ?? user_data?.totpCode;
+    const payload = {
+      username: String(user_data.username || user_data.email || '').trim(),
+      password: user_data.password,
+      tenantSlug: user_data.tenantSlug || 'default',
+      captcha: user_data.captcha,
+      ...(user_data.captchaId ? { captchaId: user_data.captchaId } : {}),
+      ...(useLdap
+        ? {
+            useLdap: true,
+            ldapProviderId:
+              user_data.ldapProviderId || user_data.providerId || undefined,
+          }
+        : {}),
+      ...(totpRaw != null && String(totpRaw).trim() !== ''
+        ? { 'guac-totp': String(totpRaw).trim() }
+        : {}),
+    };
+    return axios.post(`${backendUrl}/api/auth/login`, payload, {
+      withCredentials: true,
+    });
+  }
+
+  if (useLdap) {
     return ldapUserLogin({
       username: user_data.username || user_data.email,
       password: user_data.password,
@@ -60,8 +89,6 @@ const userLogin = async (user_data) => {
     });
   }
   return axios.post(`${backendUrl}/v2/api/auth/login`, user_data, { withCredentials: true });
-  // return axios.post(`${backendUrl}/api/auth/login`, user_data, { withCredentials: true });
-  // return axios.post(`http://192.168.0.84:5000/api/auth/login`, user_data);
 };
 
 const ldapUserLogin = async ({ username, password, providerId, loginDomain }) => {

@@ -96,6 +96,10 @@ export {
   ConfigProvider as SharedConfigProvider,
   useConfig as useSharedConfig,
 } from "./components/Common/contexts/ConfigContext";
+export {
+  UseLegacyRBACProvider,
+  useLegacyRBACContext,
+} from "./components/Common/contexts/UselegacyContext";
 
 // Config exports
 export * from "./config/Config";

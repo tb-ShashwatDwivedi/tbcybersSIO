@@ -24,5 +24,6 @@
     "PACKAGE_TRANSFER": 900000
   },
   "X-API-Key": "cybersio-key-01-ChangeMe",
-  "AISOC_NGSIEM_Refresh_Time": "300000"
+  "AISOC_NGSIEM_Refresh_Time": "300000",
+  "USE_LEGACY_RBAC": true
 }
