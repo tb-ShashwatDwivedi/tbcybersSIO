@@ -3,18 +3,23 @@ import { getBackendAPI, api } from '@tb/cybersio-platform-shared';
 export const NAC_NODE_HTTPS_PORT = 9005;
 
 export function getAuthToken() {
-  return localStorage.getItem('access_token') || localStorage.getItem('userJWT') || '';
+  try {
+    return (
+      sessionStorage.getItem('access_token')
+      || localStorage.getItem('access_token')
+      || localStorage.getItem('userJWT')
+      || ''
+    );
+  } catch (_) {
+    return '';
+  }
 }
 
-/** SSE URL via platform BACKEND_URL (resolves from cache / microfrontends.json). */
+/** SSE URL via platform BACKEND_URL — use with openCredentialedSse (cookies + optional Bearer). */
 export async function buildBackendSseUrl(apiPath) {
   const backend = (await getBackendAPI()).replace(/\/$/, '');
   if (!backend) throw new Error('BACKEND_URL is not configured');
-  const base = `${backend}${apiPath}`;
-  const token = getAuthToken();
-  if (!token) return base;
-  const separator = base.includes('?') ? '&' : '?';
-  return `${base}${separator}token=${encodeURIComponent(token)}`;
+  return `${backend}${apiPath}`;
 }
 
 /** SSE URL for a tbNAC node: https://{ip}:9005/v1/tbnac/... */
@@ -38,7 +43,7 @@ export const getNacNodeData = async (ip, apiPath, params = {}) => {
   const token = getAuthToken();
   if (token) query.token = token;
 
-  const response = await api.get(`${base}${apiPath}`, { params: query });
+  const response = await api.get(`${base}${apiPath}`, { params: query, withCredentials: true });
   return response?.data?.data ?? response?.data ?? null;
 };
 
@@ -60,7 +65,10 @@ function hasPaginationMeta(pagination) {
 
 export const getData = async (apiUrl, params = {}) => {
     const backend = await getBackendAPI();
-    const response = await api.get(`${backend}${apiUrl}`, { params });
+    const response = await api.get(`${backend}${apiUrl}`, {
+      params,
+      withCredentials: true,
+    });
     const body = response?.data;
     if (!body) return null;
     // Keep full envelope when list pagination meta is present: { success, data, pagination }
@@ -73,24 +81,24 @@ export const getData = async (apiUrl, params = {}) => {
 
 export const postData = async (apiUrl, payload = {}, headers = {}) => {
     const backend = await getBackendAPI();
-    const response = await api.post(`${backend}${apiUrl}`, payload, { headers });
+    const response = await api.post(`${backend}${apiUrl}`, payload, { headers, withCredentials: true });
     return response?.data?.data ?? response?.data ?? null;
 }
 
 export const deleteData = async (apiUrl, payload = {}, headers = {}) => {
     const backend = await getBackendAPI();
-    const response = await api.delete(`${backend}${apiUrl}`, { data: payload, headers });
+    const response = await api.delete(`${backend}${apiUrl}`, { data: payload, headers, withCredentials: true });
     return response?.data?.data ?? response?.data ?? null;
 }
 
 export const putData = async (apiUrl, payload = {}, headers = {}) => {
     const backend = await getBackendAPI();
-    const response = await api.put(`${backend}${apiUrl}`, payload, { headers });
+    const response = await api.put(`${backend}${apiUrl}`, payload, { headers, withCredentials: true });
     return response?.data?.data ?? response?.data ?? null;
 }
 
 export const patchData = async (apiUrl, payload = {}, headers = {}) => {
     const backend = await getBackendAPI();
-    const response = await api.patch(`${backend}${apiUrl}`, payload, { headers });
+    const response = await api.patch(`${backend}${apiUrl}`, payload, { headers, withCredentials: true });
     return response?.data?.data ?? response?.data ?? null;
 }

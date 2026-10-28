@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
-import { Loader } from "@tb/cybersio-platform-shared";
+import { Loader, fetchWithCredentials, getAuthHeaders } from "@tb/cybersio-platform-shared";
 import { API_BASE } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
 
 const fieldClass =
   "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-function getAuthHeaders() {
-  const token = localStorage.getItem("access_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+function authFetchHeaders() {
+  return {
+    "Content-Type": "application/json",
+    ...getAuthHeaders(),
+  };
 }
 
 function normalizeLockoutType(lockoutType) {
@@ -29,8 +31,8 @@ export default function AccountLockoutSettings() {
   const [policy, setPolicy] = useState(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/auth/security/account-lockout`, {
-      headers: { ...getAuthHeaders() },
+    fetchWithCredentials(`${API_BASE}/api/auth/security/account-lockout`, {
+      headers: authFetchHeaders(),
     })
       .then((res) => res.json())
       .then((data) => {
@@ -66,12 +68,9 @@ export default function AccountLockoutSettings() {
         permanentEscalationWindowMinutes: policy.permanentEscalationWindowMinutes ?? 60,
       };
 
-      const res = await fetch(`${API_BASE}/api/auth/security/account-lockout`, {
+      const res = await fetchWithCredentials(`${API_BASE}/api/auth/security/account-lockout`, {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          ...getAuthHeaders(),
-        },
+        headers: authFetchHeaders(),
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));

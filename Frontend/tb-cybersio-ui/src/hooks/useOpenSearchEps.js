@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { buildBackendSseUrl } from '../components/api/fetchApi';
+import { openCredentialedSse } from '@tb/cybersio-platform-shared';
 
 const DEFAULT_HISTORY_LEN = 60;
 const STREAM_PATH = '/ai-soc/v2/api/metrics/opensearch-indexing/stream';
@@ -38,10 +39,10 @@ export function useOpenSearchEps(historyLen = DEFAULT_HISTORY_LEN) {
       try {
         const url = await buildBackendSseUrl(STREAM_PATH);
         if (cancelled) return;
-        es = new EventSource(url);
+        es = openCredentialedSse(url, {
+          onError: () => setEpsStatus('error'),
+        });
         es.addEventListener('eps', onEps);
-        es.addEventListener('error', () => setEpsStatus('error'));
-        es.onerror = () => setEpsStatus('error');
       } catch {
         if (!cancelled) setEpsStatus('error');
       }

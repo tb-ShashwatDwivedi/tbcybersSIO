@@ -1,7 +1,6 @@
-import axios from "axios";
+import axios from 'axios';
 
 const HYDRATION_ALLOWLIST = [
-  "/api/auth/current-user",
   "/config.json",
   "/microfrontends.json",
 ];

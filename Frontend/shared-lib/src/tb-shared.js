@@ -2,6 +2,9 @@
 // export function publicApiFunction() {}
 
 import "regenerator-runtime/runtime";
+import axios from "axios";
+
+axios.defaults.withCredentials = true;
 
 // Import CSS to ensure styles are loaded
 import "./index.css";
@@ -161,6 +164,9 @@ export { fetchUserRoles } from "./helper/fetchUserRoles";
 export { getCombinedResult } from "./helper/getResultCode";
 export { getRowsData } from "./helper/getRowsData";
 export { getToken } from "./helper/getToken";
+export { fetchWithCredentials, getAuthHeaders } from "./helper/authFetch";
+export { openCredentialedSse } from "./helper/credentialedSse";
+export { hasStoredUserSession, readStoredJson } from "./helper/authSessionStorage";
 export { formatDate } from "./helper/modifyDate";
 export { findOptionsToAssignRole } from "./helper/roleHelper";
 export {

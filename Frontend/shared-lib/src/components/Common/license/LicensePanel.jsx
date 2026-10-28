@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, RefreshCw, AlertTriangle, CheckCircle2, Clock, Ban, Shield } from 'lucide-react';
 import { fetchConfig } from '../../../config';
 import { useUser } from '../contexts/UserContext';
@@ -18,6 +18,9 @@ import {
   buildToolLiveRestUrl,
   LIVE_UTILIZATION_REST_POLL_MS,
 } from './licenseLiveMetrics';
+import { fetchWithCredentials } from '../../../helper/authFetch';
+import { openCredentialedSse } from '../../../helper/credentialedSse';
+import { hasStoredUserSession } from '../../../helper/authSessionStorage';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -32,7 +35,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   const [platformLicense, setPlatformLicense] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const token = useMemo(() => localStorage.getItem('access_token') || '', []);
   const [epsMap, setEpsMap] = useState({});
   const [products, setProducts] = useState([]);
   const [liveMetricsByProductId, setLiveMetricsByProductId] = useState({});
@@ -123,8 +125,15 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     return null;
   };
   const startEpsStream = (url, { syncSiemEpsToContext = false } = {}) => {
-    const eventSource = new EventSource(url);
-    eventSource.addEventListener("monitor", (event) => {
+    let stream;
+    stream = openCredentialedSse(url, {
+      onEvent: {},
+      onError: (err) => {
+        console.error("SSE error", err);
+        stream?.close();
+      },
+    });
+    stream.addEventListener("monitor", (event) => {
       try {
         const parsed = JSON.parse(event.data);
         const eps = parsed?.data;
@@ -152,25 +161,21 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         console.error("Bad monitor event", e);
       }
     });
-    eventSource.onerror = (err) => {
-      console.error("SSE error", err);
-      eventSource.close();
-    };
 
-    return eventSource;
+    return stream;
   };
   useEffect(() => {
     let streams = [];
 
     const init = async () => {
       const baseUrl = localStorage.getItem("BACKEND_URL");
-      const streamToken = localStorage.getItem("access_token");
+      if (!baseUrl || !hasStoredUserSession()) return;
       if (!products || products.length === 0) return;
 
       // If SIEM exists
       if (products.includes("dashboard")) {
         const siemStream = startEpsStream(
-          baseUrl + `/tbsiem/eps/Monitoring?token=${streamToken}`,
+          `${baseUrl.replace(/\/$/, '')}/tbsiem/eps/Monitoring`,
           { syncSiemEpsToContext: true }
         );
         streams.push(siemStream);
@@ -179,7 +184,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       // If SYSLOGNG exists
       if (products.includes("syslog")) {
         const syslogStream = startEpsStream(
-          baseUrl + `/syslog/monitor?token=${streamToken}`
+          `${baseUrl.replace(/\/$/, '')}/syslog/monitor`
         );
         streams.push(syslogStream);
       }
@@ -194,7 +199,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   useEffect(() => {
     let streams = [];
     const baseUrl = localStorage.getItem("BACKEND_URL");
-    const streamToken = localStorage.getItem("access_token");
     const licensedProductIds = getLicensedProductIds(licenses);
 
     Object.entries(PRODUCT_LIVE_SSE).forEach(([productId, config]) => {
@@ -210,10 +214,15 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         return;
       }
 
-      if (!baseUrl || !streamToken) return;
+      if (!baseUrl || !hasStoredUserSession()) return;
 
-      const streamUrl = `${baseUrl.replace(/\/$/, '')}${config.ssePath}?token=${encodeURIComponent(streamToken)}`;
-      const liveStream = new EventSource(streamUrl);
+      const streamUrl = `${baseUrl.replace(/\/$/, '')}${config.ssePath}`;
+      const liveStream = openCredentialedSse(streamUrl, {
+        onError: (err) => {
+          console.error(`Live metrics SSE error (product ${productId})`, err);
+          liveStream.close();
+        },
+      });
       liveStream.onmessage = (event) => {
         try {
           const parsed = JSON.parse(event.data);
@@ -224,10 +233,6 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         } catch (e) {
           console.error(`Live metrics SSE parse error (product ${productId})`, e);
         }
-      };
-      liveStream.onerror = (err) => {
-        console.error(`Live metrics SSE error (product ${productId})`, err);
-        liveStream.close();
       };
       streams.push(liveStream);
     });
@@ -243,18 +248,13 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     const baseUrl = localStorage.getItem("BACKEND_URL");
     const restProductIds = getRestUtilizationProductIds(licenses);
 
-    if (!baseUrl || !token || restProductIds.length === 0) {
+    if (!baseUrl || !hasStoredUserSession() || restProductIds.length === 0) {
       return undefined;
     }
 
-    const headers = {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    };
-
     const pollUtilization = async (productId) => {
       try {
-        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), { headers });
+        const res = await fetchWithCredentials(buildUtilizationRestUrl(baseUrl, productId));
         if (!res.ok || cancelled) return;
 
         const data = await res.json();
@@ -280,7 +280,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       cancelled = true;
       intervals.forEach((id) => clearInterval(id));
     };
-  }, [licenses, token]);
+  }, [licenses]);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,14 +300,9 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       }
     });
 
-    if (!baseUrl || !token || pollTargets.length === 0) {
+    if (!baseUrl || !hasStoredUserSession() || pollTargets.length === 0) {
       return undefined;
     }
-
-    const headers = {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    };
 
     pollTargets.forEach(({ productId, restPath, extract }) => {
       const pollSource = async () => {
@@ -315,7 +310,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         if (!url) return;
 
         try {
-          const res = await fetch(url, { headers });
+          const res = await fetchWithCredentials(url);
           if (!res.ok || cancelled) return;
 
           const body = await res.json();
@@ -339,7 +334,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       cancelled = true;
       intervals.forEach((id) => clearInterval(id));
     };
-  }, [licenses, token]);
+  }, [licenses]);
 
   const formatDate = (value) => {
     if (!value) return '-';
@@ -390,15 +385,16 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       const possibleProductId = (typeof window !== 'undefined' && window?.config?.PRODUCT_ID) || cfg?.PRODUCT_ID || localStorage.getItem('PRODUCT_ID');
 
       const headers = {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
       };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
       if (possibleProductId) headers['x-product-id'] = `${possibleProductId}`;
 
+      const fetchOpts = { headers, credentials: 'include' };
+
       const [licensesResult, platformResult, utilizationResult] = await Promise.allSettled([
-        fetch(licensesUrl, { headers }),
-        fetch(platformUrl, { headers }),
-        fetch(utilizationUrl, { headers }),
+        fetchWithCredentials(licensesUrl, fetchOpts),
+        fetchWithCredentials(platformUrl, fetchOpts),
+        fetchWithCredentials(utilizationUrl, fetchOpts),
       ]);
       const res = licensesResult.status === 'fulfilled' ? licensesResult.value : null;
       const platformRes = platformResult.status === 'fulfilled' ? platformResult.value : null;

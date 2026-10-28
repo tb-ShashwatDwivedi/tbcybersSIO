@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios from 'axios';
 import { getBackendAPI } from "../config/getBackendAPI";
 
 export const fetchUserRoles = async () => {

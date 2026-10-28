@@ -18,6 +18,9 @@ import {
   mfaFetchEnrollment,
   mfaVerifyEnrollment,
   mfaVerifyLogin,
+  getCyberSioLandingPathFromProfile,
+  readStoredUserProfile,
+  fetchWithCredentials,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
  
@@ -98,7 +101,7 @@ function Login(props) {
     setResetError("");
     setResetErrorCode("");
     try {
-      const res = await fetch(`${base}/api/auth/password-reset/request`, {
+      const res = await fetchWithCredentials(`${base}/api/auth/password-reset/request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: resetIdentifier.trim() }),
@@ -128,7 +131,7 @@ function Login(props) {
     setResetError("");
     setResetErrorCode("");
     try {
-      const res = await fetch(`${base}/api/auth/password-reset/confirm`, {
+      const res = await fetchWithCredentials(`${base}/api/auth/password-reset/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -482,7 +485,10 @@ function Login(props) {
       setCybersioMfaToken("");
       setCybersioMfaOtp("");
       setIsLoginLoading(false);
-      // navigate("/siem/dashboard");
+      navigate(
+        getCyberSioLandingPathFromProfile(readStoredUserProfile()),
+        { replace: true }
+      );
     } catch (error) {
       const errorCode = error?.response?.data?.code;
       const errorMessage =

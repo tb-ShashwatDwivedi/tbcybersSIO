@@ -6,7 +6,10 @@ import {
     isBackendConnectionError,
     replaceUrlOrigin,
 } from '../config/resolveHaUrl';
-import { waitUntilSessionHydrated } from './sessionHydrationGate';
+import {
+    isSessionHydrating,
+    waitUntilSessionHydrated,
+} from './sessionHydrationGate';
 
 // Create axios instance with default configuration
 const isPam = localStorage.getItem("isPam");
@@ -91,7 +94,9 @@ const forceLogoutRedirect = () => {
     window.dispatchEvent(new Event('tb:force-logout'));
     if (logoutRedirectInProgress) return;
     logoutRedirectInProgress = true;
-    window.location.assign('/login');
+    if (window.location.pathname !== '/login') {
+        window.location.assign('/login');
+    }
 };
 
 const refreshToken = async () => {
@@ -119,7 +124,7 @@ const refreshToken = async () => {
         } catch (_) { }
         return newToken;
     }
-    if (res?.data?.user || res?.data?.message) {
+    if (res?.data?.user || typeof res?.data?.message === 'string') {
         return null;
     }
     throw new Error('Invalid refresh response');
@@ -193,8 +198,6 @@ const handleApiError = (error) => {
     else if (error.response?.status === 401) {
         errorTitle = 'Authentication Error';
         errorMessage = 'Your session has expired. Please log in again.';
-        // Redirect to login page
-        forceLogoutRedirect();
     }
     else if (error.response?.status === 403) {
         errorTitle = 'Access Denied';
@@ -299,11 +302,11 @@ api.interceptors.request.use(
         // Add request timestamp for tracking
         config.metadata = { startTime: new Date() };
 
-        // Add authorization token if available
-        const token = getToken() || getAccessTokenLocal();
-        // console.log("token " , token);
+        config.withCredentials = true;
 
+        const token = getToken() || getAccessTokenLocal();
         if (token) {
+            config.headers = config.headers || {};
             config.headers.Authorization = `Bearer ${token}`;
         }
         // Add pam_token header if present
@@ -348,43 +351,52 @@ api.interceptors.response.use(
         }
 
         // 401 handling with single refresh + queued retries
-        if (error.response?.status === 401 && !originalRequest._retry) {
-            if (getPamTokenLocal()) {
-                processQueue(error, null);
-                isRefreshing = false;
-                forceLogoutRedirect();
-                return Promise.reject(error);
-            }
+        // if (error.response?.status === 401 && !originalRequest._retry) {
+        //     if (getPamTokenLocal()) {
+        //         processQueue(error, null);
+        //         isRefreshing = false;
+        //         forceLogoutRedirect();
+        //         return Promise.reject(error);
+        //     }
 
-            if (isRefreshing) {``
-                return new Promise((resolve, reject) => {
-                    failedQueue.push({ resolve, reject });
-                }).then((newToken) => {
-                    originalRequest.headers = originalRequest.headers || {};
-                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
-                    return api(originalRequest);
-                }).catch((err) => Promise.reject(err));
-            }
+        //     if (isRefreshing) {
+        //         return new Promise((resolve, reject) => {
+        //             failedQueue.push({ resolve, reject });
+        //         }).then((newToken) => {
+        //             originalRequest.headers = originalRequest.headers || {};
+        //             if (newToken) {
+        //                 originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        //             } else {
+        //                 delete originalRequest.headers.Authorization;
+        //             }
+        //             originalRequest.withCredentials = true;
+        //             return api(originalRequest);
+        //         }).catch((err) => Promise.reject(err));
+        //     }
 
-            originalRequest._retry = true;
-            isRefreshing = true;
-            try {
-                const newToken = await refreshToken();
-                processQueue(null, newToken);
-                originalRequest.headers = originalRequest.headers || {};
-                if (newToken) {
-                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
-                }
-                originalRequest.withCredentials = true;
-                return api(originalRequest);
-            } catch (refreshError) {
-                processQueue(refreshError, null);
-                forceLogoutRedirect();
-                return Promise.reject(refreshError);
-            } finally {
-                isRefreshing = false;
-            }
-        }
+        //     originalRequest._retry = true;
+        //     isRefreshing = true;
+        //     try {
+        //         const newToken = await refreshToken();
+        //         processQueue(null, newToken);
+        //         originalRequest.headers = originalRequest.headers || {};
+        //         if (newToken) {
+        //             originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        //         } else {
+        //             delete originalRequest.headers.Authorization;
+        //         }
+        //         originalRequest.withCredentials = true;
+        //         return api(originalRequest);
+        //     } catch (refreshError) {
+        //         processQueue(refreshError, null);
+        //         if (!isSessionHydrating()) {
+        //             forceLogoutRedirect();
+        //         }
+        //         return Promise.reject(refreshError);
+        //     } finally {
+        //         isRefreshing = false;
+        //     }
+        // }
 
         if (
             isBackendConnectionError(error) &&

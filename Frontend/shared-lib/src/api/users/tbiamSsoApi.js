@@ -323,7 +323,7 @@ function normalizeRealmList(body) {
 
 export async function getTbiamRealms() {
   const base = await requireSsoBase();
-  const res = await axios.get(`${base}/api/auth/sso/tbiam/realms`);
+  const res = await axios.get(`${base}/api/auth/sso/tbiam/realms`, { withCredentials: true });
   return normalizeRealmList(res.data);
 }
 
@@ -363,6 +363,7 @@ export async function getTbiamLogoutUrl(postLogoutRedirectUri, idTokenHint, real
   if (realm) params.realm = realm;
   const res = await axios.get(`${base}/api/auth/sso/tbiam/logout-url`, {
     params,
+    withCredentials: true,
   });
   const data = res.data;
   return data?.logoutUrl || data?.url || data?.logout_url || null;

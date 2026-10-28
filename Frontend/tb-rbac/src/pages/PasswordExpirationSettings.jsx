@@ -1,15 +1,14 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
-import { Loader } from "@tb/cybersio-platform-shared";
-import { API_BASE } from "../services/api";
+import { Loader, fetchWithCredentials, getAuthHeaders } from "@tb/cybersio-platform-shared";
+import api, { API_BASE } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
 
 const fieldClass =
   "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-function getAuthHeaders() {
-  const token = localStorage.getItem("access_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+function authFetchHeaders() {
+  return { "Content-Type": "application/json", ...getAuthHeaders() };
 }
 
 export default function PasswordExpirationSettings() {
@@ -18,21 +17,34 @@ export default function PasswordExpirationSettings() {
   const [policy, setPolicy] = useState(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/auth/security/password-expiration`, {
-      headers: { ...getAuthHeaders() },
-    })
-      .then((res) => res.json())
-      .then((data) => setPolicy(data.policy || null))
-      .catch(() => Swal.fire("Error", "Failed to load password expiration policy.", "error"))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await api.get(
+          `${API_BASE}/api/auth/security/password-expiration`
+        );
+        if (!cancelled) {
+          setPolicy(response.data?.policy ?? null);
+        }
+      } catch {
+        if (!cancelled) {
+          Swal.fire("Error", "Failed to load password expiration policy.", "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/security/password-expiration`, {
+      const res = await fetchWithCredentials(`${API_BASE}/api/auth/security/password-expiration`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: authFetchHeaders(),
         body: JSON.stringify(policy),
       });
       const data = await res.json().catch(() => ({}));

@@ -815,7 +815,6 @@ import {
   userLogin,
   userSignup,
   userROPC,
-  getCurrentUser,
 } from "../../../api/users/usersApi";
 import { getTbiamLogoutUrl } from "../../../api/users/tbiamSsoApi";
 import { resolveSsoBackendUrl } from "../../../api/users/authIntegration";
@@ -824,6 +823,18 @@ import { TOAST_ERROR_CONFIG } from "../../../config/Config";
 import { fetchConfig, parseConfiguration } from "../../../config";
 import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
 import { resolvePamTokenFromLogin } from "../../../helper/pamLoginToken";
+import {
+  beginSessionHydration,
+  endSessionHydration,
+} from "../../../helper/sessionHydrationGate";
+import {
+  hasStoredUserSession,
+  readStoredJson,
+} from "../../../helper/authSessionStorage";
+import {
+  getCyberSioLandingPathFromProfile,
+  readStoredUserProfile,
+} from "../../../utils/aiSocAccess";
 
 const UserContext = createContext();
 
@@ -841,8 +852,8 @@ export const UserProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [licenseAlerts, setLicenseAlerts] = useState([])
   const [siemEps, setSiemEps] = useState(null)
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    !!localStorage.getItem("user_info")
+  const [isAuthenticated, setIsAuthenticated] = useState(() =>
+    hasStoredUserSession()
   );
   const [isAdmin, setIsAdmin] = useState(
     localStorage.getItem("isAdmin") === "true" || false
@@ -917,7 +928,10 @@ export const UserProvider = ({ children }) => {
     if (pamToken) {
       localStorage.setItem('pam_token', pamToken);
     }
-    localStorage.setItem('isAdmin', data.user.roles?.includes('admin'));
+    localStorage.setItem(
+      'isAdmin',
+      String(!!data.user.roles?.includes('admin'))
+    );
     localStorage.setItem('user_info', JSON.stringify(data.user));
     localStorage.setItem(
       'user_profile',
@@ -987,57 +1001,39 @@ export const UserProvider = ({ children }) => {
 
 
   useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const storedUserInfo = localStorage.getItem("user_info");
-        const storedUserProfileRaw = localStorage.getItem('user_profile');
-        const storedUserProfile = storedUserProfileRaw
-          ? JSON.parse(storedUserProfileRaw)
-          : null;
-        const hasUserInfo = !!storedUserInfo;
-
-        if (hasUserInfo) {
-          const parsed = JSON.parse(storedUserInfo);
-          setUser(parsed);
-          setUserInfo(parsed);
-          setIsAuthenticated(true);
-          setUserProfile(storedUserProfile);
-        } else {
-          const ssoPending = new URLSearchParams(window.location.search).get(
-            "sso_pending"
-          );
-          if (ssoPending) {
-            return;
-          }
-          try {
-            const res = await getCurrentUser();
-            const body = res?.data;
-            const user = body?.user || body?.data;
-            if (user) {
-              applyCyberSioLoginSession({
-                user,
-                rbacCatalogExternalUserProfile: body?.rbacCatalogExternalUserProfile,
-                user_profiles: body?.user_profiles,
-              });
-            }
-          } catch (_) {
-            /* no cookie session */
-          }
-        }
-      } catch (error) {
-        console.error("Authentication check failed:", error);
-
-        // Invalid JSON or corrupted storage
-        localStorage.clear();
-        sessionStorage.clear();
-
-        clearInMemoryAuthState();
-      } finally {
-        setLoading(false);
+    beginSessionHydration();
+    try {
+      const ssoPending = new URLSearchParams(window.location.search).get(
+        "sso_pending"
+      );
+      if (ssoPending) {
+        return;
       }
-    };
 
-    checkAuth();
+      if (!hasStoredUserSession()) {
+        setIsAuthenticated(false);
+        return;
+      }
+
+      const parsed = readStoredJson("user_info");
+      if (!parsed || typeof parsed !== "object") {
+        clearPersistedAuthState();
+        clearInMemoryAuthState();
+        return;
+      }
+
+      setUser(parsed);
+      setUserInfo(parsed);
+      setIsAuthenticated(true);
+      setIsAdmin(localStorage.getItem("isAdmin") === "true");
+      setUserProfile(readStoredJson("user_profile", null));
+      setUserMappedProfile(readStoredJson("mapped_profile", null));
+    } catch (error) {
+      console.error("Authentication check failed:", error);
+    } finally {
+      endSessionHydration();
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -1380,7 +1376,15 @@ export const UserProvider = ({ children }) => {
       applyCyberSioLoginSession(data);
       setIsLoading(false);
 
-      // redirectByTbiamRoles(data.user);
+      const landingPath = getCyberSioLandingPathFromProfile(
+        readStoredUserProfile()
+      );
+      if (typeof history === "function") {
+        history(landingPath, { replace: true });
+      } else if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", landingPath);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
 
     } catch (error) {
       if (error?.message === 'MFA_REQUIRED' && error?.mfa) {
@@ -1455,7 +1459,12 @@ export const UserProvider = ({ children }) => {
           setError(null);
           setIsLoading(false);
 
-          // redirectByTbiamRoles(data?.user);
+          const landingPath = getCyberSioLandingPathFromProfile(
+            readStoredUserProfile()
+          );
+          if (typeof history === "function") {
+            history(landingPath, { replace: true });
+          }
         }
 
         if (data.code === -1) {
@@ -1601,6 +1610,7 @@ export const UserProvider = ({ children }) => {
             event_type: "logout",
           },
           {
+            withCredentials: true,
             timeout: 8000,
           }
         );

@@ -1,5 +1,5 @@
 import Swal from "sweetalert2";
-import axios from "axios";
+import axios from 'axios';
 import { getBackendAPI } from "../config/getBackendAPI";
 
 const handleCSVDownload = async (search, setIsDownloading, isDownloading, baseUrl) => {

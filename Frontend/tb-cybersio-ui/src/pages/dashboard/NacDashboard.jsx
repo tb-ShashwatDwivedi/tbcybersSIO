@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { API } from '../../components/api/main'
 import { getData, buildBackendSseUrl } from '../../components/api/fetchApi'
+import { openCredentialedSse } from '@tb/cybersio-platform-shared'
 import { AreaChartComp, DoughnutChart } from '@tb/cybersio-platform-shared'
 import { COLORS } from '../../components/constant/colors'
 import { useNavigate } from 'react-router-dom'
@@ -66,7 +67,11 @@ const NacDashboard = ({ interval }) => {
             try {
                 const url = await buildBackendSseUrl(API.NAC_CHART_DATA)
                 if (cancelled) return
-                eventSource = new EventSource(url)
+                eventSource = openCredentialedSse(url, {
+                    onError: (event) => {
+                        console.error('Error:', event)
+                    },
+                })
             } catch (error) {
                 console.error('NAC chart SSE URL error:', error)
                 return
@@ -80,10 +85,6 @@ const NacDashboard = ({ interval }) => {
                 const data = JSON.parse(event.data)
                 setSystemIOUsageData(data?.data)
             })
-
-            eventSource.onerror = (event) => {
-                console.error('Error:', event)
-            }
         })()
         return () => {
             cancelled = true
