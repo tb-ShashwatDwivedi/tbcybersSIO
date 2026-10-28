@@ -1102,12 +1102,14 @@ function Login(props) {
             </p>
             {resetStep === "request" ? (
               <>
-                <label className="block text-sm font-medium mb-1">Email or username</label>
+                <label className="block text-sm font-medium mb-1">Email</label>
                 <input
+                  type="email"
                   className="w-full border rounded px-3 py-2 mb-3"
                   value={resetIdentifier}
                   onChange={(e) => setResetIdentifier(e.target.value)}
                   placeholder="you@company.com"
+                  autoComplete="email"
                 />
                 {resetError && (
                   <p className={resetErrorClassName} role="alert">{resetError}</p>

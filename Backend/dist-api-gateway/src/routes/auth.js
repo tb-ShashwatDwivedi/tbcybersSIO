@@ -216,29 +216,24 @@ router.put('/security/password-expiration',
 );
 
 router.post('/password-reset/request',
-  loginRateLimiter,
-  [body('email').optional().isString(), body('username').optional().isString()],
+  [body('email').isEmail().withMessage('Valid email is required')],
   validateRequest,
   asyncHandler(async (req, res) => {
-    const identifier = req.body.email || req.body.username;
-    const result = await authIntegration.requestPasswordResetOtp(identifier);
+    const result = await authIntegration.requestPasswordResetOtp(req.body.email);
     res.json(result);
   })
 );
 
 router.post('/password-reset/confirm',
-  loginRateLimiter,
   [
-    body('email').optional().isString(),
-    body('username').optional().isString(),
+    body('email').isEmail().withMessage('Valid email is required'),
     body('otp').isString().isLength({ min: 6, max: 6 }),
     expressPasswordComplexity('newPassword'),
   ],
   validateRequest,
   asyncHandler(async (req, res) => {
-    const identifier = req.body.email || req.body.username;
     const result = await authIntegration.confirmPasswordResetOtp(
-      identifier,
+      req.body.email,
       req.body.otp,
       req.body.newPassword
     );

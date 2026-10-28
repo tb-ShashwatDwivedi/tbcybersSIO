@@ -126,6 +126,7 @@ const isPermanentLockRow = (row) => {
 };
 
 const isLockedRow = (row) => {
+  if (row?.account_lock_type === LOCK_TYPE_PERMANENT) return true;
   if (!row?.locked_until) return false;
   if (isPermanentLockRow(row)) return true;
   const untilMs = new Date(row.locked_until).getTime();
@@ -369,6 +370,9 @@ const recordFailedPasswordAttempt = async (userId, username, auditMeta = {}) => 
     } else if (policy.permanentEnabled) {
       lockedUntil = 'infinity';
       lockType = LOCK_TYPE_PERMANENT;
+    } else {
+      lockedUntil = new Date(Date.now() + policy.lockDurationMinutes * 60 * 1000).toISOString();
+      lockType = LOCK_TYPE_TEMPORARY;
     }
   }
 

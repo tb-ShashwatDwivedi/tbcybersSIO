@@ -15,9 +15,16 @@ export function parsePolicyNumber(raw) {
   return parseNumericInput(raw);
 }
 
-export function isValidPolicyNumber(value, min = POLICY_NUMBER_MIN) {
+export function isValidPolicyNumber(value, min = POLICY_NUMBER_MIN, max = Number.POSITIVE_INFINITY) {
   const n = Number(value);
-  return Number.isFinite(n) && n >= min;
+  return Number.isFinite(n) && n >= min && n <= max;
+}
+
+export function policyNumberOutOfRangeHint(min, max) {
+  if (Number.isFinite(max)) {
+    return `Enter a whole number from ${min} to ${max}.`;
+  }
+  return POLICY_NUMBER_INVALID_HINT;
 }
 
 export function policyNumberInputProps({ value, onChange, fieldClass }) {

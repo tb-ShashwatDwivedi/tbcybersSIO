@@ -12,12 +12,8 @@ const { sendPasswordResetOtpEmail } = require('../utils/notification');
 
 const OTP_TTL_MS = 15 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
-const REQUEST_COOLDOWN_MS = 60 * 1000;
-const REQUEST_HOURLY_MAX = 5;
 
-const recentRequests = new Map();
-
-const normalizeIdentifier = (value) => String(value || '').trim().toLowerCase();
+const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 
 const genericSuccess = () => ({
   success: true,
@@ -25,18 +21,18 @@ const genericSuccess = () => ({
     'If an account exists for that email, a one-time password has been sent.',
 });
 
-const findLocalUserByIdentifier = async (identifier) => {
-  const id = normalizeIdentifier(identifier);
-  if (!id) return null;
+const findLocalUserByEmail = async (email) => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
 
   const result = await query(
     `SELECT user_id, user_name, user_email, password, user_active_status, is_deleted,
             password_changed_at, created_at, ldap_provider_id, ldap_dn
      FROM users
      WHERE is_deleted = false
-       AND (LOWER(user_email) = $1 OR LOWER(user_name) = $1)
+       AND LOWER(user_email) = $1
      LIMIT 1`,
-    [id]
+    [normalized]
   );
   return result.rows[0] || null;
 };
@@ -57,41 +53,15 @@ const assertForgotPasswordAllowedForLockState = async (user) => {
   throw err;
 };
 
-const rateLimitRequest = (key) => {
-  const now = Date.now();
-  const entry = recentRequests.get(key) || { windowStart: now, count: 0, lastAt: 0 };
-  if (now - entry.lastAt < REQUEST_COOLDOWN_MS) {
-    const err = new Error('Please wait before requesting another code');
-    err.status = 429;
-    err.code = 'OTP_RATE_LIMITED';
-    throw err;
-  }
-  if (now - entry.windowStart > 60 * 60 * 1000) {
-    entry.windowStart = now;
-    entry.count = 0;
-  }
-  entry.count += 1;
-  entry.lastAt = now;
-  recentRequests.set(key, entry);
-  if (entry.count > REQUEST_HOURLY_MAX) {
-    const err = new Error('Too many reset requests. Try again later.');
-    err.status = 429;
-    err.code = 'OTP_RATE_LIMITED';
-    throw err;
-  }
-};
-
-const requestPasswordResetOtp = async (identifier) => {
-  const key = normalizeIdentifier(identifier);
+const requestPasswordResetOtp = async (email) => {
+  const key = normalizeEmail(email);
   if (!key) {
-    const err = new Error('Email or username is required');
+    const err = new Error('Email is required');
     err.status = 400;
     throw err;
   }
 
-  rateLimitRequest(key);
-
-  const user = await findLocalUserByIdentifier(key);
+  const user = await findLocalUserByEmail(key);
   if (!user || !user.user_active_status) {
     return genericSuccess();
   }
@@ -145,7 +115,7 @@ const confirmPasswordResetOtp = async ({
   hashPasswordFn,
   validatePasswordFn,
 }) => {
-  const user = await findLocalUserByIdentifier(identifier);
+  const user = await findLocalUserByEmail(identifier);
   if (!user) {
     const err = new Error('Invalid or expired reset code');
     err.status = 400;

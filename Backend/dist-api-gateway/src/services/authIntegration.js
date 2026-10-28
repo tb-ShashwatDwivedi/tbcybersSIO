@@ -2798,6 +2798,19 @@ const fetchTbpamLoginBundle = async (credentials) => {
   return resolveTbpamLoginBundle(tbpamresponse);
 };
 
+const rejectInactiveUserLogin = () => {
+  const err = new Error('User account is inactive');
+  err.status = 403;
+  err.code = 'ACCOUNT_INACTIVE';
+  throw err;
+};
+
+const assertUserActiveForLogin = (user) => {
+  if (!user?.user_active_status) {
+    rejectInactiveUserLogin();
+  }
+};
+
 /**
  * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
  */
@@ -2815,6 +2828,8 @@ const loginLdapUser = async (credentials) => {
     ldapProviderId: credentials.ldapProviderId,
     email: credentials.email
   });
+
+  assertUserActiveForLogin(user);
 
   const { tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials);
 
@@ -2844,6 +2859,15 @@ const loginUser = async (credentials) => {
     {
       ({ tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials));
 
+      const loginKey = String(username || credentials.email || '')
+        .trim()
+        .toLowerCase();
+      if (!loginKey) {
+        const err = new Error('Invalid username or password');
+        err.status = 404;
+        throw err;
+      }
+
       const userResult = await query(
         `SELECT 
             u.user_id, 
@@ -2866,9 +2890,10 @@ const loginUser = async (credentials) => {
          LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
          LEFT JOIN user_roles ur ON u.user_id = ur.user_id
          LEFT JOIN roles r ON ur.role_id = r.role_id
-         WHERE u.user_name = $1 AND u.is_deleted = false
+         WHERE u.is_deleted = false
+           AND (LOWER(u.user_name) = $1 OR LOWER(u.user_email) = $1)
          GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm`,
-        [username]
+        [loginKey]
       );
 
       user = userResult.rows[0];
@@ -2877,6 +2902,8 @@ const loginUser = async (credentials) => {
         err.status = 404;
         throw err;
       }
+
+      assertUserActiveForLogin(user);
 
       await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
         ipAddress: credentials.ipAddress || null,
@@ -2920,12 +2947,6 @@ const loginUser = async (credentials) => {
             attemptsRemaining: attemptResult.attemptsRemaining,
           };
         }
-        throw err;
-      }
-
-      if (!user.user_active_status) {
-        const err = new Error('User account is inactive');
-        err.status = 403;
         throw err;
       }
 

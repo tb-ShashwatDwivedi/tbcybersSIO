@@ -10,7 +10,7 @@ import {
   mfaAdminReset,
   encrypt_Password,
 } from "@tb/cybersio-platform-shared";
-import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, Lock, LockOpen } from "lucide-react";
+import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, LockOpen } from "lucide-react";
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
 import { getAPIBase, rbacAPI } from "../services/api";
@@ -604,6 +604,14 @@ export default function UserManagement() {
   }
 
   function handleToggleStatus(user) {
+    if (isSelfUser(user) && user.loginstatus === "True") {
+      Swal.fire({
+        title: "Not allowed",
+        text: "You cannot deactivate your own account.",
+        icon: "warning",
+      });
+      return;
+    }
     const actionText = user.loginstatus === "True" ? "deactivate" : "activate";
     Swal.fire({
       title: "Are you sure?",
@@ -1159,7 +1167,7 @@ export default function UserManagement() {
               {isAdmin &&
                 user.account_type !== "sso" &&
                 !user.account_lockout?.ldapManaged &&
-                (user.account_lockout?.locked ? (
+                user.account_lockout?.locked && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1174,18 +1182,7 @@ export default function UserManagement() {
                   >
                     <LockOpen className="h-4 w-4 shrink-0" />
                   </button>
-                ) : (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleLockAccount(user);
-                    }}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-red-600 hover:text-red-800 transition-colors"
-                    title="Lock account"
-                  >
-                    <Lock className="h-4 w-4 shrink-0" />
-                  </button>
-                ))}
+                )}
               {user.account_type !== "sso" && user.mfa_status === "off" && (
                 <button
                   onClick={(e) => {
@@ -1222,32 +1219,34 @@ export default function UserManagement() {
                   </button>
                 </>
               )}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggleStatus(user);
-                }}
-                disabled={togglingUsers.has(user.id)}
-                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
-                  ? "text-gray-400 cursor-not-allowed"
-                  : user.loginstatus === "True"
-                    ? "text-orange-600 hover:text-orange-800"
-                    : "text-green-600 hover:text-green-800"
-                  }`}
-                title={
-                  user.loginstatus === "True"
-                    ? "Deactivate user"
-                    : "Activate user"
-                }
-              >
-                {togglingUsers.has(user.id) ? (
-                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                ) : user.loginstatus === "True" ? (
-                  <UserX className="h-4 w-4 shrink-0" />
-                ) : (
-                  <UserCheck className="h-4 w-4 shrink-0" />
-                )}
-              </button>
+              {!(isSelfUser(user) && user.loginstatus === "True") && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleStatus(user);
+                  }}
+                  disabled={togglingUsers.has(user.id)}
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
+                    ? "text-gray-400 cursor-not-allowed"
+                    : user.loginstatus === "True"
+                      ? "text-orange-600 hover:text-orange-800"
+                      : "text-green-600 hover:text-green-800"
+                    }`}
+                  title={
+                    user.loginstatus === "True"
+                      ? "Deactivate user"
+                      : "Activate user"
+                  }
+                >
+                  {togglingUsers.has(user.id) ? (
+                    <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
+                  ) : user.loginstatus === "True" ? (
+                    <UserX className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <UserCheck className="h-4 w-4 shrink-0" />
+                  )}
+                </button>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation();

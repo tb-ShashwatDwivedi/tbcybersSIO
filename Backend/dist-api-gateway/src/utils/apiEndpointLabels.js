@@ -195,6 +195,11 @@ const ENDPOINT_LABELS = {
 "GET /tbsiem/ootbReports/monthly_mitre_landscape/download/pdf": "Download Monthly MITRE Landscape PDF",
 "GET /tbsiem/ootbReports/monthly_compliance/download/pdf": "Download Monthly Compliance PDF",
 
+
+"PUT /tbsiem/alerts/notifications": "Update Alert Notifications",
+"POST /api/auth/users/:userId/unlock ": "Unlock User Account",
+"POST /api/auth/users/:userId/lock": "Lock User Account",
+
 }
 module.exports = {
   ENDPOINT_LABELS
