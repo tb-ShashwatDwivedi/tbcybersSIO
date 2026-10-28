@@ -199,6 +199,9 @@ const ENDPOINT_LABELS = {
 "PUT /tbsiem/alerts/notifications": "Update Alert Notifications",
 "POST /api/auth/users/:userId/unlock ": "Unlock User Account",
 "POST /api/auth/users/:userId/lock": "Lock User Account",
+"POST /api/notifications/recipients": "Add Notification Recipient",
+"PUT /api/notifications/recipients/:recipientId": "Update Notification Recipient",
+"DELETE /api/notifications/recipients": "Delete Notification Recipient",
 
 }
 module.exports = {
