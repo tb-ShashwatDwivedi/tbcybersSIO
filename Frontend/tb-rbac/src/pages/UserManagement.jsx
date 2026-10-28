@@ -14,6 +14,7 @@ import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, Loc
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
 import { API_BASE, rbacAPI } from "../services/api";
+import { formatValidationDetails } from "../utils/validationErrorMessage";
 
 function getAuthHeaders() {
   const token = localStorage.getItem("access_token");
@@ -23,7 +24,6 @@ function getAuthHeaders() {
 export function getBackendErrorMessage(error) {
   if (!error) return "Unknown error";
 
-  // Axios error format
   const response = error.response;
   if (response) {
     const data = response.data;
@@ -31,13 +31,17 @@ export function getBackendErrorMessage(error) {
       if (typeof data === "string") {
         try {
           const parsed = JSON.parse(data);
-          if (parsed?.error?.message) return parsed.error.message;
-          if (parsed?.message) return parsed.message;
+          return getBackendErrorMessage({ response: { data: parsed } });
         } catch (e) {
-          // ignore parse error
+          return data;
         }
       }
+      if (Array.isArray(data.details) && data.details.length > 0) {
+        const formatted = formatValidationDetails(data.details);
+        if (formatted) return formatted;
+      }
       if (data?.error?.message) return data.error.message;
+      if (typeof data?.error === "string" && data.error) return data.error;
       if (data?.message) return data.message;
     }
     if (response.statusText) return `${response.statusText} (${response.status})`;

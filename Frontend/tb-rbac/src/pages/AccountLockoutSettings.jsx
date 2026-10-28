@@ -3,6 +3,8 @@ import Swal from "sweetalert2";
 import { Loader } from "@tb/cybersio-platform-shared";
 import { API_BASE } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
+import { isValidPolicyNumber } from "../utils/parseNumericInput";
+import PolicyNumberField from "../components/PolicyNumberField";
 
 const fieldClass =
   "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -59,9 +61,9 @@ export default function AccountLockoutSettings() {
         enabled: Boolean(policy.enabled),
         lockoutType,
         ...typeFlags,
-        maxFailedAttempts: Number(policy.maxFailedAttempts) || 5,
-        lockDurationMinutes: Number(policy.lockDurationMinutes) || 15,
-        attemptWindowMinutes: Number(policy.attemptWindowMinutes) || 15,
+        maxFailedAttempts: Number(policy.maxFailedAttempts),
+        lockDurationMinutes: Number(policy.lockDurationMinutes),
+        attemptWindowMinutes: Number(policy.attemptWindowMinutes),
         permanentEscalationAttempts: policy.permanentEscalationAttempts ?? 10,
         permanentEscalationWindowMinutes: policy.permanentEscalationWindowMinutes ?? 60,
       };
@@ -93,6 +95,14 @@ export default function AccountLockoutSettings() {
 
   const lockoutType = normalizeLockoutType(policy.lockoutType);
   const showTemporaryFields = lockoutType === "temporary";
+
+  const saveDisabled =
+    saving ||
+    (policy.enabled &&
+      (!isValidPolicyNumber(policy.maxFailedAttempts) ||
+        !isValidPolicyNumber(policy.attemptWindowMinutes) ||
+        (showTemporaryFields &&
+          !isValidPolicyNumber(policy.lockDurationMinutes))));
 
   return (
     <div className="space-y-6 max-w-2xl">
@@ -142,13 +152,11 @@ export default function AccountLockoutSettings() {
                   ? "Max failed attempts before permanent lock"
                   : "Max failed attempts before temporary lock"}
               </label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                className={fieldClass}
-                value={policy.maxFailedAttempts ?? 5}
-                onChange={(e) => updateField("maxFailedAttempts", Number(e.target.value))}
+              <PolicyNumberField
+                fieldClass={fieldClass}
+                placeholder="5"
+                value={policy.maxFailedAttempts}
+                onChange={(n) => updateField("maxFailedAttempts", n)}
               />
             </div>
 
@@ -157,13 +165,11 @@ export default function AccountLockoutSettings() {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Temporary lock duration (minutes)
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={1440}
-                  className={fieldClass}
-                  value={policy.lockDurationMinutes ?? 15}
-                  onChange={(e) => updateField("lockDurationMinutes", Number(e.target.value))}
+                <PolicyNumberField
+                  fieldClass={fieldClass}
+                  placeholder="15"
+                  value={policy.lockDurationMinutes}
+                  onChange={(n) => updateField("lockDurationMinutes", n)}
                 />
               </div>
             )}
@@ -172,13 +178,11 @@ export default function AccountLockoutSettings() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Failed-attempt counting window (minutes)
               </label>
-              <input
-                type="number"
-                min={1}
-                max={1440}
-                className={fieldClass}
-                value={policy.attemptWindowMinutes ?? 15}
-                onChange={(e) => updateField("attemptWindowMinutes", Number(e.target.value))}
+              <PolicyNumberField
+                fieldClass={fieldClass}
+                placeholder="15"
+                value={policy.attemptWindowMinutes}
+                onChange={(n) => updateField("attemptWindowMinutes", n)}
               />
             </div>
           </>
@@ -187,7 +191,7 @@ export default function AccountLockoutSettings() {
 
       <button
         type="button"
-        disabled={saving}
+        disabled={saveDisabled}
         onClick={handleSave}
         className="px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
       >
