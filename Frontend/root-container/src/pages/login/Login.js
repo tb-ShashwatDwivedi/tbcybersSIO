@@ -435,7 +435,7 @@ function Login(props) {
     if (name === "username") {
       setLoginValue(value);
     } else if (name === "password") {
-      setPasswordValue(value);
+      setPasswordValue(value?.trim());
     } else if (name === "captchaInput") {
       setInputCaptcha(value);
     }
