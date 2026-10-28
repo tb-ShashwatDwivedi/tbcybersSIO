@@ -88,6 +88,18 @@ function Login(props) {
     return fallback;
   };
 
+  const closePasswordResetModal = () => {
+    setPasswordResetOpen(false);
+    setResetStep("request");
+    setResetIdentifier("");
+    setResetOtp("");
+    setResetNewPassword("");
+    setResetBusy(false);
+    setResetError("");
+    setResetErrorCode("");
+    setShowResetNewPassword(false);
+  };
+
   const requestPasswordReset = async () => {
     const base = getBackendUrl();
     if (!base) {
@@ -143,13 +155,7 @@ function Login(props) {
         err.code = data?.error?.code || "";
         throw err;
       }
-      setPasswordResetOpen(false);
-      setResetStep("request");
-      setResetIdentifier("");
-      setResetOtp("");
-      setResetNewPassword("");
-      setShowResetNewPassword(false);
-      setResetError("");
+      closePasswordResetModal();
       setError(null);
       setLoginSuccessMessage(
         "Your password was reset successfully. Sign in with your new password."
@@ -1110,11 +1116,7 @@ function Login(props) {
                   <button
                     type="button"
                     className="flex-1 bg-gray-200 py-2 rounded"
-                    onClick={() => {
-                      setPasswordResetOpen(false);
-                      setResetError("");
-                      setResetErrorCode("");
-                    }}
+                    onClick={closePasswordResetModal}
                   >
                     Cancel
                   </button>
