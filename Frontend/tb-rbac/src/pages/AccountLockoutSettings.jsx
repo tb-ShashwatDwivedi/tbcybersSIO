@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { Loader } from "@tb/cybersio-platform-shared";
-import { API_BASE } from "../services/api";
+import { getAPIBase } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
 import { isValidPolicyNumber } from "../utils/parseNumericInput";
 import PolicyNumberField from "../components/PolicyNumberField";
@@ -31,21 +31,30 @@ export default function AccountLockoutSettings() {
   const [policy, setPolicy] = useState(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/auth/security/account-lockout`, {
-      headers: { ...getAuthHeaders() },
-    })
-      .then((res) => res.json())
-      .then((data) => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const base = await getAPIBase();
+        const res = await fetch(`${base}/api/auth/security/account-lockout`, {
+          headers: { ...getAuthHeaders() },
+        });
+        const data = await res.json();
         const loaded = data.policy || null;
         if (loaded) {
           loaded.lockoutType = normalizeLockoutType(loaded.lockoutType);
         }
-        setPolicy(loaded);
-      })
-      .catch(() => {
-        Swal.fire("Error", "Failed to load lockout policy.", "error");
-      })
-      .finally(() => setLoading(false));
+        if (!cancelled) setPolicy(loaded);
+      } catch {
+        if (!cancelled) {
+          Swal.fire("Error", "Failed to load lockout policy.", "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const updateField = (key, value) => {
@@ -68,7 +77,8 @@ export default function AccountLockoutSettings() {
         permanentEscalationWindowMinutes: policy.permanentEscalationWindowMinutes ?? 60,
       };
 
-      const res = await fetch(`${API_BASE}/api/auth/security/account-lockout`, {
+      const base = await getAPIBase();
+      const res = await fetch(`${base}/api/auth/security/account-lockout`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",

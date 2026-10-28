@@ -13,7 +13,7 @@ import {
 import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, Lock, LockOpen } from "lucide-react";
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
-import { API_BASE, rbacAPI } from "../services/api";
+import { getAPIBase, rbacAPI } from "../services/api";
 import { formatValidationDetails } from "../utils/validationErrorMessage";
 
 function getAuthHeaders() {
@@ -154,7 +154,8 @@ async function fetchWithAuthRetry(url, options = {}) {
   };
 }
 
-function fetchUsers() {
+async function fetchUsers() {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/users`, {
     headers: { ...getAuthHeaders() },
   })
@@ -222,7 +223,8 @@ function fetchUsers() {
     });
 }
 
-function fetchDropdownRoles() {
+async function fetchDropdownRoles() {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/v1/rbac/roles`, {
     headers: { ...getAuthHeaders() },
   })
@@ -255,7 +257,8 @@ function fetchDropdownRoles() {
     });
 }
 
-function createUser(data) {
+async function createUser(data) {
+  const API_BASE = await getAPIBase();
   const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/register`, {
     method: "POST",
@@ -292,7 +295,8 @@ function createUser(data) {
     });
 }
 
-function updateUser(id, data) {
+async function updateUser(id, data) {
+  const API_BASE = await getAPIBase();
   const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "PUT",
@@ -329,7 +333,8 @@ function updateUser(id, data) {
     });
 }
 
-function deleteUser(id, roles , userName) {
+async function deleteUser(id, roles , userName) {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
@@ -348,7 +353,8 @@ function deleteUser(id, roles , userName) {
     });
 }
 
-function toggleUserStatus(id, currentStatus) {
+async function toggleUserStatus(id, currentStatus) {
+  const API_BASE = await getAPIBase();
   const newStatus = currentStatus === "True" ? 0 : 1;
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}/status`, {
     method: "PATCH",
@@ -387,6 +393,7 @@ function formatMfaStatus(status) {
 }
 
 async function lockUserAccount(userId, { reason } = {}) {
+  const API_BASE = await getAPIBase();
   const res = await fetch(`${API_BASE}/api/auth/users/${userId}/lock`, {
     method: "POST",
     headers: {
@@ -405,6 +412,7 @@ async function lockUserAccount(userId, { reason } = {}) {
 }
 
 async function unlockUserAccount(userId, { reason } = {}) {
+  const API_BASE = await getAPIBase();
   const res = await fetch(`${API_BASE}/api/auth/users/${userId}/unlock`, {
     method: "POST",
     headers: {
