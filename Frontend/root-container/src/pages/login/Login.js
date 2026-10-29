@@ -19,13 +19,10 @@ import {
   mfaFetchEnrollment,
   mfaVerifyEnrollment,
   mfaVerifyLogin,
-  useLegacyRBACContext,
-  Loader,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
  
 function Login(props) {
-  const { useLegacyRBAC, useLegacyRBACLoading } = useLegacyRBACContext();
   const { login, requestEmailOtp, loginWithEmailOtp, applyCyberSioLoginSession } =
     useSharedUser();
   const navigate = useNavigate();
@@ -470,7 +467,7 @@ function Login(props) {
       setError("Select an Active Directory provider to continue.");
       return;
     }
-    if (!useLegacyRBAC && authMode === "otp") {
+    if (authMode === "otp") {
       if (!otpSent) {
         await handleSendEmailOtp();
         return;
@@ -599,16 +596,7 @@ function Login(props) {
   const isFormDisabled = isLoginLoading || isSsoLoading;
   const disabledFieldClass =
     "disabled:cursor-not-allowed disabled:bg-gray-800/40 disabled:text-gray-500 disabled:border-gray-700";
-  const showPasswordCaptchaFlow =
-    useLegacyRBAC || authMode === "password" || useLdap;
-
-  if (useLegacyRBACLoading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader size="" />
-      </div>
-    );
-  }
+  const showPasswordCaptchaFlow = authMode === "password" || useLdap;
 
   return (
     <>
@@ -643,7 +631,7 @@ function Login(props) {
             {/* Form */}
             <div className="px-7 py-4">
               <form
-                className={useLegacyRBAC ? "space-y-4" : "space-y-3"}
+                className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleLogin();
@@ -676,7 +664,7 @@ function Login(props) {
                   </button>
                 </div>
 
-                {!useLegacyRBAC && !useLdap && (
+                {!useLdap && (
                   <div className="relative flex rounded-lg border border-gray-700 bg-gray-800/50 p-1">
                     <button
                       type="button"
@@ -756,55 +744,29 @@ function Login(props) {
                 )}
 
                 {/* Email / username */}
-                {useLegacyRBAC ? (
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="login-username"
-                      className="block text-sm font-medium text-gray-200 dark:text-gray-300"
-                    >
-                      Username
-                      <span className="text-red-400 ml-1">*</span>
-                    </label>
-                    <FormInput
-                      id="login-username"
-                      name="username"
-                      type="text"
-                      placeholder="Enter your username"
-                      value={loginValue}
-                      onChange={handleInputChange}
-                      required
-                      icon={PersonIcon}
-                      size="sm"
-                      autoComplete="username"
-                      disabled={isFormDisabled}
-                      className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="login-email"
-                      className="block text-sm font-medium text-gray-200 dark:text-gray-300"
-                    >
-                      {useLdap ? "Username" : "Email"}
-                      <span className="text-red-400 ml-1">*</span>
-                    </label>
-                    <FormInput
-                      id="login-email"
-                      name={useLdap ? "username" : "email"}
-                      type={useLdap ? "text" : "email"}
-                      placeholder={useLdap ? "Enter your username" : "Enter your email"}
-                      value={loginValue}
-                      onChange={handleInputChange}
-                      required
-                      icon={useLdap ? PersonIcon : EnvelopeClosedIcon}
-                      size="sm"
-                      autoComplete={useLdap ? "username" : "email"}
-                      disabled={isFormDisabled}
-                      className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                )}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="login-email"
+                    className="block text-sm font-medium text-gray-200 dark:text-gray-300"
+                  >
+                    {useLdap ? "Username" : "Email"}
+                    <span className="text-red-400 ml-1">*</span>
+                  </label>
+                  <FormInput
+                    id="login-email"
+                    name={useLdap ? "username" : "email"}
+                    type={useLdap ? "text" : "email"}
+                    placeholder={useLdap ? "Enter your username" : "Enter your email"}
+                    value={loginValue}
+                    onChange={handleInputChange}
+                    required
+                    icon={useLdap ? PersonIcon : EnvelopeClosedIcon}
+                    size="sm"
+                    autoComplete={useLdap ? "username" : "email"}
+                    disabled={isFormDisabled}
+                    className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
+                  />
+                </div>
 
                 {showPasswordCaptchaFlow && (
                   <div className="space-y-2">
@@ -831,7 +793,7 @@ function Login(props) {
                       disabled={isFormDisabled}
                       className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                     />
-                    {!useLdap && !useLegacyRBAC ? (
+                    {!useLdap ? (
                       <p className="text-right text-xs">
                         <Link to="/forgot-password" className="text-sky-400 hover:underline">
                           Forgot password?
@@ -841,7 +803,7 @@ function Login(props) {
                   </div>
                 )}
 
-                {!useLegacyRBAC && authMode === "otp" && !useLdap && (
+                {authMode === "otp" && !useLdap && (
                   <div className="space-y-2">
                     {otpSent ? (
                       <>
@@ -981,8 +943,7 @@ function Login(props) {
                     (useLdap && !selectedLdapProvider) ||
                     (showPasswordCaptchaFlow &&
                       (inputCaptcha.length === 0 || passwordValue.length === 0)) ||
-                    (!useLegacyRBAC &&
-                      authMode === "otp" &&
+                    (authMode === "otp" &&
                       !useLdap &&
                       otpSent &&
                       emailOtpValue.length < 6)
@@ -994,9 +955,9 @@ function Login(props) {
                       <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
                       Signing in...
                     </div>
-                  ) : !useLegacyRBAC && authMode === "otp" && !useLdap && !otpSent ? (
+                  ) : authMode === "otp" && !useLdap && !otpSent ? (
                     "Send OTP"
-                  ) : !useLegacyRBAC && authMode === "otp" && !useLdap ? (
+                  ) : authMode === "otp" && !useLdap ? (
                     "Verify & sign in"
                   ) : (
                     "Sign In"
