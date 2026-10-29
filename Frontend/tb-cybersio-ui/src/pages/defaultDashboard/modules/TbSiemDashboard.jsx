@@ -29,6 +29,7 @@ import {
   DashboardDonutLegend,
 } from '../shared/DashboardPrimitives';
 import { useDashboard } from '../../../hooks/useDashboard';
+import { useOpenSearchEps } from '../../../hooks/useOpenSearchEps';
 
 const FIM_PIE_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#8b5cf6'];
 
@@ -128,6 +129,7 @@ function AlertLevelTooltip({ active, payload, label }) {
 
 function TbSiemDashboard() {
   const { siemEps } = useSharedUser();
+  const { eps, epsStatus, peakEps } = useOpenSearchEps();
   const { threatHuntingDashboardData, data, errors, loading } = useDashboard();
 
   const threatResult =
@@ -211,12 +213,32 @@ function TbSiemDashboard() {
     return [{ name: 'No agents', value: 1, fill: '#e2e8f0' }];
   }, [agentsSummary]);
 
-  const epsLive = siemEps?.currentEPS != null ? Number(siemEps.currentEPS) : null;
+  const epsLive =
+    epsStatus === 'live' && eps != null
+      ? Number(eps)
+      : siemEps?.currentEPS != null
+        ? Number(siemEps.currentEPS)
+        : null;
   const licenseMaxEps = parseFloat(siemEps?.licenseMaxEPS || 0);
   const breach =
     !!siemEps?.isBreach ||
     (licenseMaxEps > 0 && epsLive != null && epsLive > licenseMaxEps);
-  const epsDisplay = epsLive != null ? String(Math.round(epsLive)) : '—';
+  const epsDisplay =
+    epsStatus === 'connecting'
+      ? '…'
+      : epsLive != null
+        ? Math.round(epsLive).toLocaleString('en-IN')
+        : '—';
+  const epsLiveBadge =
+    epsStatus === 'live'
+      ? 'Live'
+      : epsStatus === 'error'
+        ? 'EPS unavailable'
+        : siemEps == null
+          ? 'EPS connecting'
+          : breach
+            ? 'Threshold breach'
+            : 'Within threshold';
 
   const apiErrors = [
     errors.threatHunting && { label: 'Threat hunting', message: errors.threatHunting },
@@ -227,18 +249,23 @@ function TbSiemDashboard() {
 
   return (
     <div className="space-y-2 theme-text-primary">
-      <div className="flex justify-end">
-        {siemEps == null ? (
-          <span className="text-[10px] px-1.5 py-0.5 rounded theme-bg-secondary theme-text-secondary border theme-border-primary">
-            EPS unavailable
+      <div className="flex justify-end items-center gap-2">
+        {peakEps != null && peakEps > 0 ? (
+          <span className="text-[10px] theme-text-secondary">
+            Peak {Math.round(peakEps).toLocaleString('en-IN')}
           </span>
-        ) : breach ? (
+        ) : null}
+        {epsLiveBadge === 'Live' || epsLiveBadge === 'Within threshold' ? (
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+            {epsLiveBadge}
+          </span>
+        ) : epsLiveBadge === 'Threshold breach' ? (
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/40">
             Threshold breach
           </span>
         ) : (
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
-            Within threshold
+          <span className="text-[10px] px-1.5 py-0.5 rounded theme-bg-secondary theme-text-secondary border theme-border-primary">
+            {epsLiveBadge}
           </span>
         )}
       </div>

@@ -80,6 +80,7 @@ export default function RuleBasedSearchBar({
   const [editingFilterIndex, setEditingFilterIndex] = useState(null);
   const searchButtonRef = useRef(null);
   const hydratedRef = useRef(false);
+  const appliedPresetRef = useRef(null);
   const savePayloadRef = useRef({});
 
   const { settings, hydrated } = useModulePreferences(moduleKey);
@@ -90,27 +91,25 @@ export default function RuleBasedSearchBar({
   }, [committedSearch]);
 
   useEffect(() => {
-    if (defaultRelativeTime) {
+    if (defaultRelativeTime && appliedPresetRef.current !== defaultRelativeTime) {
+      appliedPresetRef.current = defaultRelativeTime;
       setRelativeTime(defaultRelativeTime);
-      onRelativeTimeChange?.(defaultRelativeTime);
+      if (!lockTimeRange) onRelativeTimeChange?.(defaultRelativeTime);
+    }
+    if (!lockTimeRange) {
+      if (!defaultRelativeTime && (defaultStartDate || defaultEndDate)) {
+        setStartDate(defaultStartDate || null);
+        setEndDate(defaultEndDate || null);
+        onStartDateChange?.(defaultStartDate);
+        onEndDateChange?.(defaultEndDate);
+      }
       return;
     }
-    if (!defaultStartDate && !defaultEndDate) return;
-    setStartDate(defaultStartDate || null);
-    setEndDate(defaultEndDate || null);
-    if (lockTimeRange) {
-      onStartDateChange?.(defaultStartDate);
-      onEndDateChange?.(defaultEndDate);
-    }
-  }, [
-    defaultRelativeTime,
-    defaultStartDate,
-    defaultEndDate,
-    lockTimeRange,
-    onStartDateChange,
-    onEndDateChange,
-    onRelativeTimeChange,
-  ]);
+    if (defaultStartDate) setStartDate(defaultStartDate);
+    if (defaultEndDate) setEndDate(defaultEndDate);
+    // Parent already owns dates when lockTimeRange — do not call on*Change here (avoids render loop).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultRelativeTime, defaultStartDate, defaultEndDate, lockTimeRange]);
 
   useEffect(() => {
     hydratedRef.current = false;
@@ -157,7 +156,7 @@ export default function RuleBasedSearchBar({
     if (
       settings.search != null ||
       settings.filters?.length ||
-      (!lockTimeRange && tr?.startDate)
+      (!lockTimeRange && !skipSavedTimeRange && tr?.startDate)
     ) {
       onRefreshTimerChange?.();
     }
@@ -242,9 +241,10 @@ export default function RuleBasedSearchBar({
         <div className="flex-1 min-w-0">
           <SearchByTime
             key={defaultRelativeTime || (lockTimeRange ? `${startDate}|${endDate}` : 'time-range')}
-            startDate={defaultRelativeTime ? undefined : startDate}
-            endDate={defaultRelativeTime ? undefined : endDate}
+            startDate={defaultRelativeTime ? (defaultStartDate ?? startDate) : startDate}
+            endDate={defaultRelativeTime ? (defaultEndDate ?? endDate) : endDate}
             timeRangeType={defaultRelativeTime ? PRESET_TO_TIME_RANGE_TYPE[defaultRelativeTime] : undefined}
+            lockTimeRange={lockTimeRange}
             onStartDateChange={(date) => {
               setStartDate(date);
               onStartDateChange?.(date);

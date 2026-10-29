@@ -1,29 +1,19 @@
-import React from 'react';
-import {
-  useSharedUser as useUser,
-  Loader,
-  NotFound,
-  normalizeRoleNames,
-  hasAnyPermission,
-  getEffectivePermissions,
-} from '@tb/cybersio-platform-shared';
+import React from 'react'
+import { useSharedUser as useUser , Loader  , NotFound } from '@tb/cybersio-platform-shared';
 
-function ProtectedRoutes({ allowedRoles = [], allowedPermissions = [], children }) {
-  const { user_info, user, loading } = useUser();
-  const userRoles = normalizeRoleNames(user_info?.roles || user?.roles || []);
-  const userPermissions = getEffectivePermissions(user || user_info);
-
-  const hasRoleAccess = allowedRoles.some((role) => userRoles.includes(role));
-  const hasPermissionAccess = allowedPermissions.length
-    ? hasAnyPermission(userPermissions, allowedPermissions)
-    : false;
-  const hasAccess = hasRoleAccess || hasPermissionAccess;
+function ProtectedRoutes({ allowedRoles, children }) {
+  const { user_info, loading, isAuthenticated } = useUser();
+  const userRoles = user_info?.roles || [];
+  const hasAccess = allowedRoles.some((role) => userRoles.includes(role));
 
   if (loading) {
     return <Loader />;
   }
-
-  return hasAccess ? children : <NotFound />;
+  return (
+    <div>
+        {hasAccess ? children : <NotFound />}
+    </div>
+  )
 }
 
-export default ProtectedRoutes;
+export default ProtectedRoutes

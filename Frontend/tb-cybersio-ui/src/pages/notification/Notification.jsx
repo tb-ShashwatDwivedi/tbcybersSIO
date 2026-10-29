@@ -111,9 +111,17 @@ function validateEmailSetup(setup) {
 
 function validateSmsSetup(setup) {
   const errors = []
-  if (!setup.account_sid?.trim()) errors.push('Account SID is required')
-  if (setup.sender_id?.trim() && !E164_RE.test(setup.sender_id.trim())) {
-    errors.push('Sender number must be E.164 format, e.g. +918273273321')
+  const accountSid = setup.account_sid?.trim() ?? ''
+  if (accountSid.length < 8) {
+    errors.push('Account SID must be at least 8 characters long')
+  }
+  const authToken = setup.auth_token?.trim() ?? ''
+  if (authToken && authToken.length < 8) {
+    errors.push('Auth token must be at least 8 characters long')
+  }
+  const senderId = setup.sender_id?.trim() ?? ''
+  if (!senderId || !E164_RE.test(senderId)) {
+    errors.push('Phone number must be in E.164 format (e.g. +919876543210)')
   }
   return errors
 }
@@ -187,7 +195,7 @@ export default function Notification() {
       const raw = await getNotificationData(API.NOTIFICATION_EMAIL_SETUP)
       if (raw) setEmailSetup(mapEmailSetup(raw))
     } catch (e) {
-      toast.error(e?.response?.data?.message || e?.message || 'Failed to load email setup')
+      console.error(e?.response?.data?.message || e?.message || 'Failed to load email setup')
     } finally {
       setLoadingSetup((s) => ({ ...s, email: false }))
     }
@@ -199,7 +207,7 @@ export default function Notification() {
       const raw = await getNotificationData(API.NOTIFICATION_SMS_SETUP)
       if (raw) setSmsSetup(mapSmsSetup(raw))
     } catch (e) {
-      toast.error(e?.response?.data?.message || e?.message || 'Failed to load SMS setup')
+      console.error(e?.response?.data?.message || e?.message || 'Failed to load SMS setup')
     } finally {
       setLoadingSetup((s) => ({ ...s, sms: false }))
     }
@@ -296,7 +304,7 @@ export default function Notification() {
       if (emailSetup.password.trim()) {
         email.password = emailSetup.password
       }
-      await postNotificationData(API.NOTIFICATION_EMAIL_SETUP, { email })
+      await postNotificationData(API.NOTIFICATION_EMAIL_SETUP, email)
       toast.success('Email setup saved')
       loadEmailSetup()
     } catch (e) {

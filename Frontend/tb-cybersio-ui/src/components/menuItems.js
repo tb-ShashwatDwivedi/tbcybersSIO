@@ -16,48 +16,66 @@ export const menuItems = [
         name: 'Dashboard',
         href: '/cybersio',
         icon: LayoutDashboard,
-        permissions: ['cybersio.dashboard.read'],
+        roles: ['admin', 'user'],
     },
+    // {
+    //     id: 5,
+    //     name: 'AI SOC Dashboard',
+    //     href: '/cybersio/ai-soc',
+    //     icon: Brain,
+    //     roles: ['admin', 'user'],
+    // },
     {
         id: 7,
         name: 'AI SOC Dashboard ',
         href: '/cybersio/ai-soc',
         icon: Brain,
-        permissions: ['cybersio.ai_soc.read'],
+        roles: ['admin', 'user' ,'ai-soc-user'],
     },
     {
         id: 2,
         name: 'Audit Logs',
         href: '/cybersio/auditlogs',
         icon: Logs,
-        permissions: ['cybersio.audit_log.read'],
+        roles: ['admin', 'user'],
     },
     {
         id: 6,
         name: 'Generate Report',
         href: '/cybersio/reports',
         icon: FileBarChart,
-        permissions: ['cybersio.report.read', 'cybersio.report.create'],
+        roles: ['admin', 'user'],
+        requiresSiemLicense: true,
     },
     {
         id: 7,
         name: 'Scheduled Reports',
         href: '/cybersio/reports/scheduled',
         icon: CalendarClock,
-        permissions: ['cybersio.schedule_report.read'],
+        roles: ['admin', 'user'],
+        requiresSiemLicense: true,
     },
     {
         id: 8,
         name: 'Report History',
         href: '/cybersio/reports/history',
         icon: FileClock,
-        permissions: ['cybersio.report_history.read'],
+        roles: ['admin', 'user'],
+        requiresSiemLicense: true,
     },
     {
         id: 3,
         name: 'Assets',
         href: '/cybersio/assets',
         icon: HardDrive,
+        roles: ['admin', 'user'],
+    },
+    {
+        id: 3,
+        name: 'Notifications',
+        href: '/cybersio/notifications',
+        icon: Bell,
+        roles: ['admin'],
     },
     {
         id: 4,
@@ -67,3 +85,44 @@ export const menuItems = [
         roles: ['super_admin'],
     },
 ];
+// import { Brain, HardDrive, LayoutDashboard, Logs, Settings } from "lucide-react";
+
+// export const menuItems = [
+//     {
+//         id: 1,
+//         name: 'Dashboard',
+//         href: '/cybersio',
+//         icon: LayoutDashboard,
+//         roles: ['admin', 'user'],
+
+//     },
+//     {
+//         id: 5,
+//         name: 'AI SOC Dashboard',
+//         href: '/cybersio/ai-soc',
+//         icon: Brain,
+//         roles: ['admin', 'user'],
+//     },
+//     {
+//         id: 2,
+//         name: 'Audit Logs',
+//         href: '/cybersio/auditlogs',
+//         icon: Logs,
+//         roles: ['admin', 'user'],
+
+//     },
+//     {
+//         id: 3,
+//         name: 'Assets',
+//         href: '/cybersio/assets',
+//         icon: HardDrive,
+//         roles: ['admin', 'user'],
+//     },
+//     {
+//         id: 4,
+//         name: 'Platform Administration',
+//         href: '/cybersio/platformAdministration',
+//         icon: Settings,
+//         roles: ['super_admin'],
+//     },
+// ];

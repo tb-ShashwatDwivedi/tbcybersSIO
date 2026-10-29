@@ -97,6 +97,19 @@ function isMultiDayWindow(data) {
   return range === "7d" || range === "30d";
 }
 
+/** Exact OpenSearch histogram bucket for trend chart drill-down. */
+export function alertTrendBucketWindow(buckets, index, windowEnd) {
+  const startMs = Number(buckets?.[index]?.t);
+  if (!Number.isFinite(startMs)) return null;
+  const nextMs = Number(buckets?.[index + 1]?.t);
+  const endMs = Number.isFinite(nextMs) ? nextMs - 1 : Date.parse(windowEnd);
+  if (!Number.isFinite(endMs) || endMs < startMs) return null;
+  return {
+    date_from: new Date(startMs).toISOString(),
+    date_to: new Date(endMs).toISOString(),
+  };
+}
+
 function formatTrendLabel(range, ms, multiDay) {
   const d = new Date(ms);
   if (multiDay || range === "7d" || range === "30d") {
@@ -122,9 +135,14 @@ function buildAlertTrend(data) {
   if (Array.isArray(chart) && chart.length >= 2) {
     const alertTrendData = chart.map((p) => Number(p.count) || 0);
     const alertTrendLabels = chart.map((p) => formatTrendLabel(range, p.t, multiDay));
+    const alertTrendBuckets = chart.map((p) => ({
+      t: Number(p.t),
+      count: Number(p.count) || 0,
+    }));
     return {
       alertTrendData,
       alertTrendLabels,
+      alertTrendBuckets,
       alertTrendMax: Math.max(...alertTrendData, 1),
     };
   }
@@ -143,9 +161,14 @@ function buildAlertTrend(data) {
   const alertTrendLabels = alertTrendData.map((_, i) =>
     formatTrendLabel(range, end - (alertTrendData.length - 1 - i) * step, multiDay)
   );
+  const alertTrendBuckets = alertTrendData.map((count, i) => ({
+    t: end - (alertTrendData.length - 1 - i) * step,
+    count: Number(count) || 0,
+  }));
   return {
     alertTrendData,
     alertTrendLabels,
+    alertTrendBuckets,
     alertTrendMax: Math.max(...alertTrendData, 1),
   };
 }
@@ -487,7 +510,7 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
   if (!data?.panels) return null;
   const liveList = liveAlerts.length ? liveAlertsAsList(liveAlerts) : alerts;
   const sevOs = data.panels.severityBreakdown;
-  const { alertTrendData, alertTrendLabels, alertTrendMax } = buildAlertTrend(data);
+  const { alertTrendData, alertTrendLabels, alertTrendBuckets, alertTrendMax } = buildAlertTrend(data);
   const pgOutliers = peerGroups?.outliers ?? 0;
   const pgMembers = peerGroups?.members ?? 0;
   const mapRareRow = (row) => ({
@@ -543,6 +566,7 @@ export function buildPanelData(data, alerts, peerGroups, liveAlerts = []) {
       : severityDistribution(alerts),
     alertTrendData,
     alertTrendLabels,
+    alertTrendBuckets,
     alertTrendMax,
     openIncidentPct: openIncidentPct(data),
     openIncidents: data.header.activeIncidents || 0,
