@@ -135,7 +135,18 @@ const evaluatePasswordExpiration = async (user) => {
     return { applies: false, expired: false, policy };
   }
 
-  const expiresAt = getPasswordExpiryDate(user, policy);
+  let userForExpiry = user;
+  if (!user.password_changed_at && !user.created_at) {
+    const rowResult = await query(
+      `SELECT password_changed_at, created_at FROM users WHERE user_id = $1 LIMIT 1`,
+      [user.user_id]
+    );
+    if (rowResult.rows[0]) {
+      userForExpiry = { ...user, ...rowResult.rows[0] };
+    }
+  }
+
+  const expiresAt = getPasswordExpiryDate(userForExpiry, policy);
   const now = Date.now();
   const expired = now >= expiresAt.getTime();
   const daysUntilExpiry = Math.ceil((expiresAt.getTime() - now) / MS_PER_DAY);

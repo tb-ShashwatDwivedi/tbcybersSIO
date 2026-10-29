@@ -2877,6 +2877,8 @@ const loginUser = async (credentials) => {
             u.user_active_status,
             u.admin_id,
             u.realm,
+            u.password_changed_at,
+            u.created_at,
             COALESCE(
               array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
               '{}'::text[]
@@ -2892,7 +2894,7 @@ const loginUser = async (credentials) => {
          LEFT JOIN roles r ON ur.role_id = r.role_id
          WHERE u.is_deleted = false
            AND (LOWER(u.user_name) = $1 OR LOWER(u.user_email) = $1)
-         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm`,
+         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm, u.password_changed_at, u.created_at`,
         [loginKey]
       );
 

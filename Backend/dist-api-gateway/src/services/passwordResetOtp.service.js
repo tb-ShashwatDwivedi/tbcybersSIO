@@ -62,7 +62,13 @@ const requestPasswordResetOtp = async (email) => {
   }
 
   const user = await findLocalUserByEmail(key);
-  if (!user || !user.user_active_status) {
+  if (!user) {
+    const err = new Error('No account is registered with this email address.');
+    err.status = 404;
+    err.code = 'ACCOUNT_NOT_FOUND';
+    throw err;
+  }
+  if (!user.user_active_status) {
     return genericSuccess();
   }
 
