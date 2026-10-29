@@ -343,45 +343,45 @@ api.interceptors.response.use(
         }
 
         // 401 handling with single refresh + queued retries
-        if (error.response?.status === 401 && !originalRequest._retry) {
-            // v2 IAM tokens use a different refresh flow — don't run legacy refresh/logout
-            if (localStorage.getItem('auth_scheme') === 'v2') {
-                return Promise.reject(error);
-            }
+        // if (error.response?.status === 401 && !originalRequest._retry) {
+        //     // v2 IAM tokens use a different refresh flow — don't run legacy refresh/logout
+        //     if (localStorage.getItem('auth_scheme') === 'v2') {
+        //         return Promise.reject(error);
+        //     }
 
-            if (getPamTokenLocal()) {
-                processQueue(error, null);
-                isRefreshing = false;
-                forceLogoutRedirect();
-                return Promise.reject(error);
-            }
+        //     if (getPamTokenLocal()) {
+        //         processQueue(error, null);
+        //         isRefreshing = false;
+        //         forceLogoutRedirect();
+        //         return Promise.reject(error);
+        //     }
 
-            if (isRefreshing) {``
-                return new Promise((resolve, reject) => {
-                    failedQueue.push({ resolve, reject });
-                }).then((newToken) => {
-                    originalRequest.headers = originalRequest.headers || {};
-                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
-                    return api(originalRequest);
-                }).catch((err) => Promise.reject(err));
-            }
+        //     if (isRefreshing) {``
+        //         return new Promise((resolve, reject) => {
+        //             failedQueue.push({ resolve, reject });
+        //         }).then((newToken) => {
+        //             originalRequest.headers = originalRequest.headers || {};
+        //             originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        //             return api(originalRequest);
+        //         }).catch((err) => Promise.reject(err));
+        //     }
 
-            originalRequest._retry = true;
-            isRefreshing = true;
-            try {
-                const newToken = await refreshToken();
-                processQueue(null, newToken);
-                originalRequest.headers = originalRequest.headers || {};
-                originalRequest.headers.Authorization = `Bearer ${newToken}`;
-                return api(originalRequest);
-            } catch (refreshError) {
-                processQueue(refreshError, null);
-                forceLogoutRedirect();
-                return Promise.reject(refreshError);
-            } finally {
-                isRefreshing = false;
-            }
-        }
+        //     originalRequest._retry = true;
+        //     isRefreshing = true;
+        //     try {
+        //         const newToken = await refreshToken();
+        //         processQueue(null, newToken);
+        //         originalRequest.headers = originalRequest.headers || {};
+        //         originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        //         return api(originalRequest);
+        //     } catch (refreshError) {
+        //         processQueue(refreshError, null);
+        //         forceLogoutRedirect();
+        //         return Promise.reject(refreshError);
+        //     } finally {
+        //         isRefreshing = false;
+        //     }
+        // }
 
         if (
             isBackendConnectionError(error) &&

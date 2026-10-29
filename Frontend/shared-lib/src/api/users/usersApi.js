@@ -213,6 +213,7 @@ const getCurrentUser = async (accessToken) => {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
+    skipSessionHydration: true,
   });
 };
 

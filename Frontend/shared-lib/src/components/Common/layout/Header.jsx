@@ -34,6 +34,7 @@ const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
 
 export default function Header({ onLogout, onNavigate, config, productName, onMenuClick, isMobileNavOpen = false, headerSlot = null }) {
   const { user, user_info, logout, userProfile } = useUser();
+  console.log("user", user);
   const sessionUser = user || user_info;
   const logoutInProgressRef = useRef(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);

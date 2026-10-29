@@ -819,6 +819,7 @@ import {
   userSignup,
   userROPC,
   getAuthMe,
+  getCurrentUser,
   v2AuthLogout,
 } from "../../../api/users/usersApi";
 import { getTbiamLogoutUrl } from "../../../api/users/tbiamSsoApi";
@@ -1058,6 +1059,68 @@ export const UserProvider = ({ children }) => {
     return userData;
   };
 
+  const restoreLegacySessionFromStorage = () => {
+    const storedUserInfo = localStorage.getItem("user_info");
+    if (!storedUserInfo) {
+      throw new Error("User details unavailable");
+    }
+    const parsed = JSON.parse(storedUserInfo);
+    const admin =
+      parsed?.roles?.includes?.("admin") ||
+      parsed?.roles?.includes?.("super_admin") ||
+      localStorage.getItem("isAdmin") === "true";
+    setIsAuthenticated(true);
+    setIsAdmin(Boolean(admin));
+    setUserInfo(parsed);
+    setUser(parsed);
+    try {
+      const profileRaw = localStorage.getItem("user_profile");
+      if (profileRaw) setUserProfile(JSON.parse(profileRaw));
+      const mappedRaw = localStorage.getItem("mapped_profile");
+      if (mappedRaw) setUserMappedProfile(JSON.parse(mappedRaw));
+    } catch {
+      /* ignore corrupt profile JSON */
+    }
+  };
+
+  const hydrateLegacySessionFromToken = async (accessToken) => {
+    try {
+      const res = await getCurrentUser(accessToken);
+      const user = res.data?.user || res.data?.data;
+      if (res.status === 200 && user) {
+        let rbacCatalogExternalUserProfile = null;
+        let user_profiles = null;
+        try {
+          rbacCatalogExternalUserProfile = JSON.parse(
+            localStorage.getItem("user_profile") || "null"
+          );
+          user_profiles = JSON.parse(
+            localStorage.getItem("mapped_profile") || "null"
+          );
+        } catch {
+          /* ignore */
+        }
+        applyCyberSioLoginSession({
+          user,
+          token: accessToken,
+          refreshToken: localStorage.getItem("refresh_token") || "",
+          rbacCatalogExternalUserProfile,
+          user_profiles,
+        });
+        return user;
+      }
+    } catch (error) {
+      const status = error?.response?.status;
+      if (status === 401 || status === 403) {
+        throw error;
+      }
+      console.error("Legacy current-user hydration failed:", error);
+    }
+
+    restoreLegacySessionFromStorage();
+    return JSON.parse(localStorage.getItem("user_info"));
+  };
+
   useEffect(() => {
     const hydrateSession = async () => {
       const token = localStorage.getItem("access_token");
@@ -1074,9 +1137,21 @@ export const UserProvider = ({ children }) => {
         return;
       }
 
+      let useLegacyRBAC = false;
+      try {
+        const configuration = await fetchConfig();
+        useLegacyRBAC = configuration?.USE_LEGACY_RBAC === true;
+      } catch (error) {
+        console.error("Failed to read legacy RBAC config:", error);
+      }
+
       beginSessionHydration();
       try {
-        await hydrateUserFromToken(token);
+        if (useLegacyRBAC) {
+          await hydrateLegacySessionFromToken(token);
+        } else {
+          await hydrateUserFromToken(token);
+        }
       } catch (error) {
         console.error("Session hydration failed:", error);
         if (error?.response?.status === 401 || error?.response?.status === 403) {

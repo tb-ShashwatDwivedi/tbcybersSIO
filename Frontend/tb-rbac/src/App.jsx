@@ -11,6 +11,8 @@ import {
   filterNavigation,
   isSuperAdminUser,
   normalizeRoleNames,
+  UseLegacyRBACProvider,
+  useLegacyRBACContext,
 } from "@tb/cybersio-platform-shared";
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import {
@@ -29,6 +31,7 @@ import {
   Building2,
   Network,
   ScrollText,
+  ShieldAlert,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import "./index.css";
@@ -50,8 +53,19 @@ import LdapProviders from "./pages/v2/ldap/LdapProviders";
 import Licenses from "./pages/v2/licenses/Licenses";
 import { RbacTenantProvider } from "./context/RbacTenantContext";
 import TenantNavbarControl from "./components/TenantNavbarControl";
+import Settings from "./pages/Settings";
 
-/** Matches /root/tb-CyberSIO/project Layout.tsx navSections — permission-gated sidebar. */
+const LEGACY_SETTINGS_NAV = [
+  {
+    id: 1,
+    name: "Settings",
+    href: "/settings",
+    icon: ShieldAlert,
+    roles: ["admin", "super_admin"],
+  },
+];
+
+const SETTINGS_ACCESS_ROLES = ["admin", "super_admin"];
 const navigation = [
   {
     id: "dashboard",
@@ -149,6 +163,20 @@ const getEffectiveRoles = (userProfile, user_info, user) => {
   return [...new Set([...catalogRoles, ...sessionRoles])];
 };
 
+const getLegacyEffectiveRoles = (userProfile, user_info) => {
+  const catalogRoles =
+    userProfile?.catalog_permissions
+      ?.map((itm) => itm?.permission_name?.replace(/^cyb\./, ""))
+      .filter(Boolean) ?? [];
+  const legacyRoles = Array.isArray(user_info?.roles) ? user_info.roles : [];
+  return [...new Set([...catalogRoles, ...legacyRoles])];
+};
+
+const hasLegacySettingsAccess = (userProfile, user_info) =>
+  getLegacyEffectiveRoles(userProfile, user_info).some((role) =>
+    SETTINGS_ACCESS_ROLES.includes(role)
+  );
+
 /** Tenants UI is SUPER_ADMIN-only — not cybersio.tenant.* permissions. */
 function navigationForUser(sessionUser, roles, userPermissions) {
   const stripSuperAdminSections = (nav) =>
@@ -196,6 +224,25 @@ function LayoutWithContext({ children }) {
   );
 }
 
+function LegacyLayoutWithContext({ children }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user_info, userProfile } = useUser();
+  const roles = getLegacyEffectiveRoles(userProfile, user_info);
+
+  return (
+    <CommonLayout
+      toolName="Settings"
+      navigation={LEGACY_SETTINGS_NAV}
+      onNavigate={(path) => navigate(path)}
+      currentPath={location.pathname}
+      userRole={roles}
+    >
+      {children}
+    </CommonLayout>
+  );
+}
+
 function getFirstAllowedSettingsPath(sessionUser) {
   return (
     Object.keys(ROUTE_PERMISSIONS).find((path) =>
@@ -237,7 +284,38 @@ function Guard({ children }) {
   return children;
 }
 
-function AppRoutes() {
+function LegacyAppRoutes() {
+  const { user_info, userProfile } = useUser();
+  const isAdminUser = hasLegacySettingsAccess(userProfile, user_info);
+
+  return (
+    <LegacyLayoutWithContext>
+      <Suspense
+        fallback={
+          <div className="flex items-center justify-center min-h-screen">
+            <Loader />
+          </div>
+        }
+      >
+        <Routes>
+          <Route
+            path="/settings"
+            element={
+              isAdminUser ? (
+                <Settings />
+              ) : (
+                <Navigate to="/cybersio" replace />
+              )
+            }
+          />
+          <Route path="*" element={<Navigate to="/settings" replace />} />
+        </Routes>
+      </Suspense>
+    </LegacyLayoutWithContext>
+  );
+}
+
+function V2AppRoutes() {
   return (
     <LayoutWithContext>
       <Suspense
@@ -280,17 +358,38 @@ function AppRoutes() {
   );
 }
 
+function AppRoutesSwitcher() {
+  const { useLegacyRBAC, useLegacyRBACLoading } = useLegacyRBACContext();
+
+  if (useLegacyRBACLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader />
+      </div>
+    );
+  }
+
+  if (useLegacyRBAC) {
+    return <LegacyAppRoutes />;
+  }
+
+  return (
+    <RbacTenantProvider>
+      <V2AppRoutes />
+    </RbacTenantProvider>
+  );
+}
+
 function App() {
   return (
     <SharedThemeProvider>
       <SharedUserProvider>
-        <SharedConfigProvider>
-          <RbacMockProvider>
-            <BrowserRouter>
-              <RbacTenantProvider>
-                <AppRoutes />
-              </RbacTenantProvider>
-            </BrowserRouter>
+        <UseLegacyRBACProvider>
+          <SharedConfigProvider>
+            <RbacMockProvider>
+              <BrowserRouter>
+                <AppRoutesSwitcher />
+              </BrowserRouter>
             <Toaster
               position="top-right"
               toastOptions={{
@@ -300,8 +399,9 @@ function App() {
                   "bg-white text-slate-900 dark:bg-slate-900 dark:text-white shadow-lg rounded-lg",
               }}
             />
-          </RbacMockProvider>
-        </SharedConfigProvider>
+            </RbacMockProvider>
+          </SharedConfigProvider>
+        </UseLegacyRBACProvider>
       </SharedUserProvider>
     </SharedThemeProvider>
   );
