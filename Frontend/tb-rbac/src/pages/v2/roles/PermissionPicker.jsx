@@ -81,6 +81,7 @@ export default function PermissionPicker({
   disabled = false,
   error = "",
   required = false,
+  productCodeFilter = "",
 }) {
   const [permissions, setPermissions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -118,7 +119,15 @@ export default function PermissionPicker({
     };
   }, [tenantRevision]);
 
-  const grouped = useMemo(() => groupPermissions(permissions), [permissions]);
+  const catalogPermissions = useMemo(() => {
+    const filter = String(productCodeFilter || "").trim().toLowerCase();
+    if (!filter) return permissions;
+    return permissions.filter(
+      (p) => String(p.product_code || "").trim().toLowerCase() === filter
+    );
+  }, [permissions, productCodeFilter]);
+
+  const grouped = useMemo(() => groupPermissions(catalogPermissions), [catalogPermissions]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -202,6 +211,11 @@ export default function PermissionPicker({
         </label>
         <span className="text-xs text-slate-500">{selectedIds.size} selected</span>
       </div>
+      {productCodeFilter ? (
+        <p className="text-xs text-slate-500">
+          Only {productCodeFilter} permissions can be assigned from IAM. Other products are managed in each tool.
+        </p>
+      ) : null}
 
       <input
         type="text"

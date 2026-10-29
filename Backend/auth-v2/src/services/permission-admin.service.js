@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '../lib/app-error.js';
+import { assertProductCatalogAdmin } from '../lib/product-catalog-admin.js';
 import * as permissionRepo from '../repositories/permission.repository.js';
 import { recordAudit } from './audit.service.js';
 
@@ -53,6 +54,8 @@ export async function createPermission(body, req) {
     throw new ValidationError(`Unknown product: ${productCode}`);
   }
 
+  await assertProductCatalogAdmin(req, product.code, 'permission', 'create');
+
   const permissionKey = `${productCode}.${resourceCode}.${actionCode}`;
   const existing = await permissionRepo.findByKey(permissionKey);
   if (existing) {
@@ -84,6 +87,8 @@ export async function updatePermission(permissionId, body, req) {
   const existing = await permissionRepo.findById(permissionId);
   if (!existing) throw new NotFoundError('Permission not found');
 
+  await assertProductCatalogAdmin(req, existing.product_code, 'permission', 'update');
+
   const description =
     body?.description !== undefined ? String(body.description).trim() : undefined;
   const isEnabled =
@@ -108,6 +113,8 @@ export async function updatePermission(permissionId, body, req) {
 export async function deletePermission(permissionId, req) {
   const existing = await permissionRepo.findById(permissionId);
   if (!existing) throw new NotFoundError('Permission not found');
+
+  await assertProductCatalogAdmin(req, existing.product_code, 'permission', 'delete');
 
   await permissionRepo.deletePermission(permissionId);
 

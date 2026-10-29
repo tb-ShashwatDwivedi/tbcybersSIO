@@ -6,6 +6,7 @@ import {
   Modal,
   Table,
   SearchInput,
+  useSharedUser as useUser,
 } from "@tb/cybersio-platform-shared";
 import { IdCard, Plus } from "lucide-react";
 import PageHeader from "../common/PageHeader";
@@ -15,6 +16,7 @@ import ProfileDetails from "./ProfileDetails";
 import { deleteData, getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { canMutateIamCatalog, isIamCatalogProduct } from "../../../utils/productCatalogAccess";
 
 const formatDateTime = (value) => {
   if (!value) return "—";
@@ -39,6 +41,15 @@ function ProductCell({ row }) {
 
 export default function Profiles() {
   const { tenantRevision } = useRbacTenant();
+  const { user_info, user } = useUser();
+  const sessionUser = user || user_info;
+  const canCreate = canMutateIamCatalog(sessionUser, "profile", "create");
+
+  const canMutateProfile = (row) =>
+    isIamCatalogProduct(row) && canMutateIamCatalog(sessionUser, "profile", "update");
+  const canDeleteProfile = (row) =>
+    isIamCatalogProduct(row) && canMutateIamCatalog(sessionUser, "profile", "delete");
+
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [productFilter, setProductFilter] = useState("");
@@ -56,7 +67,9 @@ export default function Profiles() {
       try {
         const body = await getData(Endpoints.PERMISSION_PRODUCTS);
         const items = body?.data?.items ?? body?.data ?? body?.items ?? body ?? [];
-        if (!cancelled && Array.isArray(items)) setProducts(items);
+        if (!cancelled && Array.isArray(items)) {
+          setProducts(items);
+        }
       } catch {
         /* ignore */
       }
@@ -155,16 +168,18 @@ export default function Profiles() {
 
       <PageHeader
         title="Profiles"
-        description="Product-scoped role kits you assign to users."
+        description="View all profile kits. Create or change CyberSIO IAM profiles here; other products manage profiles in-tool."
         action={
-          <button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
-          >
-            <Plus size={17} />
-            Create profile
-          </button>
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
+            >
+              <Plus size={17} />
+              Create profile
+            </button>
+          ) : null
         }
       />
 
@@ -245,14 +260,22 @@ export default function Profiles() {
           <ProfileDetails
             profileId={selected.id}
             summary={selected}
-            onEdit={() => {
-              setEditTarget(selected);
-              setSelected(null);
-            }}
-            onDelete={() => {
-              setDeleteTarget(selected);
-              setSelected(null);
-            }}
+            onEdit={
+              canMutateProfile(selected)
+                ? () => {
+                    setEditTarget(selected);
+                    setSelected(null);
+                  }
+                : undefined
+            }
+            onDelete={
+              canDeleteProfile(selected)
+                ? () => {
+                    setDeleteTarget(selected);
+                    setSelected(null);
+                  }
+                : undefined
+            }
           />
         </DetailsDrawer>
       )}
@@ -280,7 +303,7 @@ export default function Profiles() {
         onConfirm={confirmDelete}
       />
 
-      {isCreateOpen && (
+      {isCreateOpen && canCreate && (
         <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create profile" size="lg">
           <CreateProfile onClose={() => setIsCreateOpen(false)} onSave={bumpTable} />
         </Modal>

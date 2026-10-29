@@ -27,6 +27,10 @@ jest.unstable_mockModule('../services/audit.service.js', () => ({
   recordAudit,
 }));
 
+jest.unstable_mockModule('../lib/product-catalog-admin.js', () => ({
+  assertProductCatalogAdmin: jest.fn().mockResolvedValue(undefined),
+}));
+
 const { createPermission: createPermissionService, updatePermission: updatePermissionService, deletePermission: deletePermissionService } =
   await import('../services/permission-admin.service.js');
 const { ConflictError, ValidationError } = await import('../lib/app-error.js');
@@ -87,14 +91,15 @@ describe('permission-admin.service', () => {
     );
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventType: 'PERMISSION_CREATED',
-        permissionKey: 'cybersio.custom.read',
+        eventType: 'USER_UPDATED',
+        resourceCode: 'permission',
+        actionCode: 'create',
       }),
       req
     );
   });
 
-  test('updatePermission records PERMISSION_UPDATED audit', async () => {
+  test('updatePermission records audit', async () => {
     findById.mockResolvedValue({ id: 'perm-1', permission_key: 'cybersio.user.read' });
     updatePermission.mockResolvedValue({ id: 'perm-1' });
 
@@ -102,14 +107,15 @@ describe('permission-admin.service', () => {
 
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventType: 'PERMISSION_UPDATED',
-        permissionKey: 'cybersio.user.read',
+        eventType: 'USER_UPDATED',
+        resourceCode: 'permission',
+        actionCode: 'update',
       }),
       req
     );
   });
 
-  test('deletePermission records PERMISSION_DELETED audit', async () => {
+  test('deletePermission records audit', async () => {
     findById.mockResolvedValue({ id: 'perm-1', permission_key: 'cybersio.user.read' });
     deletePermission.mockResolvedValue({ id: 'perm-1' });
 
@@ -118,8 +124,9 @@ describe('permission-admin.service', () => {
     expect(deletePermission).toHaveBeenCalledWith('perm-1');
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventType: 'PERMISSION_DELETED',
-        permissionKey: 'cybersio.user.read',
+        eventType: 'USER_UPDATED',
+        resourceCode: 'permission',
+        actionCode: 'delete',
       }),
       req
     );

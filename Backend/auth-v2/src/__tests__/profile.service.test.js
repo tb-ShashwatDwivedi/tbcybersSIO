@@ -35,6 +35,10 @@ jest.unstable_mockModule('../repositories/permission.repository.js', () => ({
   listProducts,
 }));
 
+jest.unstable_mockModule('../lib/product-catalog-admin.js', () => ({
+  assertProductCatalogAdmin: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.unstable_mockModule('../database/pool.js', () => ({
   query: jest.fn(),
 }));

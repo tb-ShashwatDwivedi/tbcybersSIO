@@ -4,6 +4,7 @@ import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-pl
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editProfileSchema, validateForm } from "../../../validation";
+import { buildProfileProductOptions } from "../../../utils/profileProductOptions";
 
 function getApiErrorMessage(err, fallback) {
   const data = err?.response?.data;
@@ -25,9 +26,9 @@ function mapEntities(list, labelKey = "name") {
     .filter(Boolean);
 }
 
-export default function EditProfile({ profileId, onClose, onSave }) {
+export default function EditProfile({ profileId, onClose, onSave, productCode }) {
   const [form, setForm] = useState({ name: "", description: "", productId: "" });
-  const [productOptions, setProductOptions] = useState([{ value: "", label: "Platform-wide (all products)" }]);
+  const [productOptions, setProductOptions] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [errors, setErrors] = useState({});
@@ -46,13 +47,7 @@ export default function EditProfile({ profileId, onClose, onSave }) {
 
         const products = productsBody?.data?.items ?? productsBody?.data ?? productsBody?.items ?? [];
         if (Array.isArray(products)) {
-          setProductOptions([
-            { value: "", label: "Platform-wide (all products)" },
-            ...products.map((p) => ({
-              value: p.id,
-              label: p.name ? `${p.name} (${p.code})` : p.code,
-            })),
-          ]);
+          setProductOptions(buildProfileProductOptions(products, { productCode }));
         }
 
         const profile = profileBody?.data ?? profileBody;
@@ -72,7 +67,7 @@ export default function EditProfile({ profileId, onClose, onSave }) {
     return () => {
       cancelled = true;
     };
-  }, [profileId]);
+  }, [profileId, productCode]);
 
   const update = (key) => (event) => {
     clearFieldError(setErrors, key);
@@ -127,13 +122,25 @@ export default function EditProfile({ profileId, onClose, onSave }) {
             onChange={update("name")}
             error={errors.name}
           />
-          <FormSelect
-            size="sm"
-            label="Product"
-            value={form.productId}
-            options={productOptions}
-            onChange={update("productId")}
-          />
+          {productOptions.length > 1 ? (
+            <FormSelect
+              size="sm"
+              label="Product"
+              value={form.productId}
+              options={productOptions}
+              onChange={update("productId")}
+            />
+          ) : productOptions.length === 1 ? (
+            <FormInput size="sm" label="Product" value={productOptions[0].label} disabled />
+          ) : (
+            <FormSelect
+              size="sm"
+              label="Product"
+              value={form.productId}
+              options={productOptions}
+              onChange={update("productId")}
+            />
+          )}
         </div>
         <FormInput
           size="sm"

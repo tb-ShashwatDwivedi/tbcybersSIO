@@ -90,22 +90,26 @@ export default function ProfileDetails({ profileId, summary, onEdit, onDelete })
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
-        >
-          <Pencil size={15} />
-          Edit profile
-        </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          className="flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
-        >
-          <Trash2 size={15} />
-          Delete
-        </button>
+        {onEdit ? (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
+          >
+            <Pencil size={15} />
+            Edit profile
+          </button>
+        ) : null}
+        {onDelete ? (
+          <button
+            type="button"
+            onClick={onDelete}
+            className="flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
+          >
+            <Trash2 size={15} />
+            Delete
+          </button>
+        ) : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

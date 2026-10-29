@@ -11,7 +11,7 @@ const LICENSE_PRODUCTS = [
   { code: 'tbueba', name: 'tbUEBA', legacy_product_id: 3 },
   { code: 'tbsoar', name: 'tbSOAR', legacy_product_id: 4 },
   { code: 'tbva', name: 'tbVA', legacy_product_id: 5 },
-  { code: 'cybersio', name: 'CyberSIO IAM', legacy_product_id: 6 },
+  { code: 'cybersio', name: 'CyberSIO', legacy_product_id: 6 },
   { code: 'tbnac', name: 'tbNAC', legacy_product_id: 7 },
   { code: 'tbpatch', name: 'tbPatch', legacy_product_id: 8 },
   { code: 'tbpam', name: 'tbPAM', legacy_product_id: 9 },

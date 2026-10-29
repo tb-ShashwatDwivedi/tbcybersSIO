@@ -54,7 +54,7 @@ async function start() {
     const localUrl = `${protocol}://127.0.0.1:${env.port}`;
     const lanUrls = getLanUrls(env.port);
 
-    logger.info('CyberSIO IAM API started', {
+    logger.info('CyberSIO Auth API started', {
       host,
       port: env.port,
       serverType: env.serverType,

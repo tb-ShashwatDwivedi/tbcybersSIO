@@ -6,16 +6,16 @@ import {
   Table,
   SearchInput,
   useSharedUser as useUser,
-  hasAnyCybersioPermission,
 } from "@tb/cybersio-platform-shared";
 import { KeyRound, Plus } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
-import ListStatusFilter from "../../../components/ListStatusFilter";
+import { canMutateIamCatalog, isIamCatalogProduct } from "../../../utils/productCatalogAccess";
 import CreatePermission from "./CreatePermission";
 import EditPermission from "./EditPermission";
 import { deleteData } from "../../../utils/api/apiHelper";
+import ListStatusFilter from "../../../components/ListStatusFilter";
 
 const Product = ({ name, code }) => (
   <span className="inline-flex flex-col gap-0.5">
@@ -55,9 +55,12 @@ export default function Permissions() {
   const { user_info, user } = useUser();
   const sessionUser = user || user_info;
 
-  const canCreate = hasAnyCybersioPermission(sessionUser, ["cybersio.permission.create"]);
-  const canUpdate = hasAnyCybersioPermission(sessionUser, ["cybersio.permission.update"]);
-  const canDelete = hasAnyCybersioPermission(sessionUser, ["cybersio.permission.delete"]);
+  const canCreate = canMutateIamCatalog(sessionUser, "permission", "create");
+
+  const canEditPermission = (row) =>
+    isIamCatalogProduct(row) && canMutateIamCatalog(sessionUser, "permission", "update");
+  const canDeletePermission = (row) =>
+    isIamCatalogProduct(row) && canMutateIamCatalog(sessionUser, "permission", "delete");
 
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -154,7 +157,7 @@ export default function Permissions() {
     <div className="min-h-full text-slate-700 dark:text-slate-300">
       <PageHeader
         title="Permissions"
-        description="Define granular product, resource, and action rights used to compose access roles."
+        description="View the full permission catalog. Add or change CyberSIO IAM entries here; other products manage catalog entries in-tool."
         action={
           canCreate ? (
             <button
@@ -195,7 +198,9 @@ export default function Permissions() {
         searchQuery={searchQuery}
         extraParams={tableFilters}
         refreshTrigger={`${tenantRevision}-${refreshTable}`}
-        onRowClick={canUpdate ? (row) => setEditTarget(row) : undefined}
+        onRowClick={(row) => {
+          if (canEditPermission(row)) setEditTarget(row);
+        }}
       />
 
       {isCreateOpen && canCreate && (
@@ -204,7 +209,7 @@ export default function Permissions() {
         </Modal>
       )}
 
-      {editTarget && canUpdate && (
+      {editTarget && canEditPermission(editTarget) && (
         <Modal
           isOpen
           onClose={() => setEditTarget(null)}
@@ -215,7 +220,7 @@ export default function Permissions() {
             permissionId={editTarget.id}
             onClose={() => setEditTarget(null)}
             onSave={savePermission}
-            canDelete={canDelete}
+            canDelete={canDeletePermission(editTarget)}
             onDelete={() => {
               setDeleteTarget(editTarget);
               setEditTarget(null);

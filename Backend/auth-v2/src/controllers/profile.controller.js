@@ -34,6 +34,6 @@ export async function update(req, res) {
 }
 
 export async function remove(req, res) {
-  await profileService.deleteProfile(getScopedTenantId(req), req.params.id);
+  await profileService.deleteProfile(getScopedTenantId(req), req.params.id, req);
   return sendSuccess(res, { deleted: true });
 }

@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { FormInput, FormSelect, Loader } from "@tb/cybersio-platform-shared";
 import { getData, postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 
 function getApiErrorMessage(err) {
   const data = err?.response?.data;
@@ -10,13 +11,13 @@ function getApiErrorMessage(err) {
   return err?.message || "Failed to create permission.";
 }
 
-export default function CreatePermission({ onClose, onSave }) {
-  const [products, setProducts] = useState([]);
+export default function CreatePermission({ onClose, onSave, productCode = IAM_PRODUCT_CODE }) {
+  const lockedProduct = String(productCode || IAM_PRODUCT_CODE).trim().toLowerCase();
+  const [productLabel, setProductLabel] = useState(lockedProduct);
   const [actions, setActions] = useState([]);
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
-    productCode: "",
     resourceCode: "",
     actionCode: "",
     description: "",
@@ -34,11 +35,11 @@ export default function CreatePermission({ onClose, onSave }) {
         if (cancelled) return;
         const productItems = productsRes?.data?.items ?? productsRes?.items ?? [];
         const actionItems = actionsRes?.data?.items ?? actionsRes?.items ?? [];
-        setProducts(productItems);
-        setActions(actionItems);
-        if (productItems[0]?.code) {
-          setForm((f) => ({ ...f, productCode: productItems[0].code }));
+        const match = productItems.find((p) => String(p.code).toLowerCase() === lockedProduct);
+        if (match?.name) {
+          setProductLabel(`${match.name} (${match.code})`);
         }
+        setActions(actionItems);
       } catch (err) {
         if (!cancelled) toast.error(getApiErrorMessage(err));
       } finally {
@@ -48,7 +49,7 @@ export default function CreatePermission({ onClose, onSave }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [lockedProduct]);
 
   const update = (key) => (event) => {
     setErrors((e) => ({ ...e, [key]: undefined }));
@@ -57,7 +58,6 @@ export default function CreatePermission({ onClose, onSave }) {
 
   const submit = async () => {
     const nextErrors = {};
-    if (!form.productCode) nextErrors.productCode = "Product is required.";
     if (!form.resourceCode.trim()) nextErrors.resourceCode = "Resource is required.";
     if (!form.actionCode) nextErrors.actionCode = "Action is required.";
     if (Object.keys(nextErrors).length) {
@@ -68,7 +68,7 @@ export default function CreatePermission({ onClose, onSave }) {
     setSubmitting(true);
     try {
       await postData(Endpoints.PERMISSIONS, {
-        productCode: form.productCode,
+        productCode: lockedProduct,
         resourceCode: form.resourceCode.trim(),
         actionCode: form.actionCode,
         description: form.description.trim() || undefined,
@@ -91,23 +91,16 @@ export default function CreatePermission({ onClose, onSave }) {
     );
   }
 
-  const productOptions = products.map((p) => ({
-    value: p.code,
-    label: p.name ? `${p.name} (${p.code})` : p.code,
-  }));
   const actionOptions = actions.map((a) => ({ value: a.code, label: a.code }));
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <FormSelect
+        <FormInput
           size="sm"
-          label="Product (tool)"
-          required
-          value={form.productCode}
-          onChange={update("productCode")}
-          options={productOptions}
-          error={errors.productCode}
+          label="Product"
+          value={productLabel}
+          disabled
           className="sm:col-span-2"
         />
         <FormInput

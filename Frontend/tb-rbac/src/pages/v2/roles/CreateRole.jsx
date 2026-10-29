@@ -5,6 +5,7 @@ import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createRoleSchema, validateForm } from "../../../validation";
 import PermissionPicker from "./PermissionPicker";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 
 function getApiErrorMessage(err) {
   const data = err?.response?.data;
@@ -104,6 +105,7 @@ export default function CreateRole({ onClose, onSave }) {
 
         <PermissionPicker
           required
+          productCodeFilter={IAM_PRODUCT_CODE}
           value={selectedPermissionIds}
           onChange={(ids) => {
             clearFieldError(setErrors, "permissionIds");

@@ -15,3 +15,6 @@ const lifecycles = singleSpaReact({
 });
 
 export const { bootstrap, mount, unmount } = lifecycles;
+
+export { default as ProductPermissionsAdmin } from "./pages/product-admin/ProductPermissionsAdmin.jsx";
+export { default as ProductProfilesAdmin } from "./pages/product-admin/ProductProfilesAdmin.jsx";

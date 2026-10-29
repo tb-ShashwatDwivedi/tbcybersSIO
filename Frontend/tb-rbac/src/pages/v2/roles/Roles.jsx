@@ -160,7 +160,7 @@ export default function Roles() {
     <div className="min-h-full text-slate-700 dark:text-slate-300">
       <PageHeader
         title="Roles"
-        description="Define reusable access roles by combining permissions for users, groups, and scopes."
+        description="View all roles. When creating or editing, assign CyberSIO permissions only from IAM; other product permissions stay on roles but are managed per tool."
         action={
           <button
             type="button"

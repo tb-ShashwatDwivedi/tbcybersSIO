@@ -5,6 +5,7 @@ import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editRoleSchema, validateForm } from "../../../validation";
 import PermissionPicker from "./PermissionPicker";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 
 function getApiErrorMessage(err, fallback) {
   const data = err?.response?.data;
@@ -22,17 +23,27 @@ const statusOptions = [
   { value: "inactive", label: "Inactive" },
 ];
 
-function mapPermissionIds(role) {
+function mapPermissionEntries(role) {
   const raw = role?.permissions ?? role?.permission_ids ?? role?.permissionIds ?? [];
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item) => (typeof item === "object" ? item?.id ?? item?.permission_id : item))
-    .filter(Boolean);
+  if (!Array.isArray(raw)) return { allIds: [], otherProductIds: [] };
+  const allIds = [];
+  const otherProductIds = [];
+  raw.forEach((item) => {
+    const id = typeof item === "object" ? item?.id ?? item?.permission_id : item;
+    if (!id) return;
+    allIds.push(id);
+    const code = String(item?.product_code || "").trim().toLowerCase();
+    if (code && code !== IAM_PRODUCT_CODE) {
+      otherProductIds.push(id);
+    }
+  });
+  return { allIds, otherProductIds };
 }
 
 export default function EditRole({ roleId, onClose, onSave }) {
   const [form, setForm] = useState({ name: "", description: "", status: "active" });
   const [selectedPermissionIds, setSelectedPermissionIds] = useState([]);
+  const [otherProductPermissionIds, setOtherProductPermissionIds] = useState([]);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -50,7 +61,10 @@ export default function EditRole({ roleId, onClose, onSave }) {
           description: role.description || "",
           status: role.status || "active",
         });
-        setSelectedPermissionIds(mapPermissionIds(role));
+        const { allIds, otherProductIds } = mapPermissionEntries(role);
+        setOtherProductPermissionIds(otherProductIds);
+        const cybersioIds = allIds.filter((id) => !otherProductIds.includes(id));
+        setSelectedPermissionIds(cybersioIds);
       } catch (err) {
         if (!cancelled) {
           toast.error(getApiErrorMessage(err, "Failed to load role."));
@@ -83,7 +97,7 @@ export default function EditRole({ roleId, onClose, onSave }) {
       name: form.name.trim(),
       description: form.description.trim(),
       status: form.status,
-      permissionIds: [...selectedPermissionIds],
+      permissionIds: [...new Set([...otherProductPermissionIds, ...selectedPermissionIds])],
     };
 
     setSubmitting(true);
@@ -135,6 +149,7 @@ export default function EditRole({ roleId, onClose, onSave }) {
 
         <PermissionPicker
           required
+          productCodeFilter={IAM_PRODUCT_CODE}
           value={selectedPermissionIds}
           onChange={(ids) => {
             clearFieldError(setErrors, "permissionIds");

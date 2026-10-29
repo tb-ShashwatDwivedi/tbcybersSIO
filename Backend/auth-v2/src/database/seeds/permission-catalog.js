@@ -119,6 +119,9 @@ const CATALOG = [
       { name: 'visualization', permissions: ['CRUD'] },
       { name: 'generate_reports', permissions: ['Export', 'Delete'] },
       { name: 'schedule_reports', permissions: ['CRUD', 'Toggle Status'] },
+      { name: 'role', permissions: ['CRUD'] },
+      { name: 'permission', permissions: ['CRUD'] },
+      { name: 'profile', permissions: ['CRUD'] },
     ],
   },
   {
@@ -130,6 +133,9 @@ const CATALOG = [
       { name: 'playbook', permissions: ['Create Playbook', 'Open in Designer'] },
       { name: 'report', permissions: ['Generate Reports', 'Schedule Reports', 'Configure Reports', 'Toggle Schedule', 'Update Schedule', 'Delete Schedule'] },
       { name: 'audit_log', permissions: ['Read'] },
+      { name: 'role', permissions: ['CRUD'] },
+      { name: 'permission', permissions: ['CRUD'] },
+      { name: 'profile', permissions: ['CRUD'] },
     ],
   },
   {

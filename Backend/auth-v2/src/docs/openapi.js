@@ -175,7 +175,7 @@ function crudPaths({
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
-    title: 'CyberSIO IAM API',
+    title: 'CyberSIO API',
     version: '1.0.0',
     description:
       'Identity and access management API for CyberSIO. All successful responses use `{ success: true, data }`. Errors use `{ success: false, message, code }`.',
@@ -887,6 +887,62 @@ export const openApiSpec = {
           },
         ],
       },
+      CreatePermissionRequest: {
+        type: 'object',
+        required: ['productCode', 'resourceCode', 'actionCode'],
+        properties: {
+          productCode: {
+            type: 'string',
+            example: 'cybersio',
+            description:
+              'Product code (`cybersio` from IAM console; `tbsiem`, `tbsoar`, etc. from tool admin). Requires matching `{product}.permission.create`.',
+          },
+          resourceCode: { type: 'string', example: 'custom_report' },
+          resource: { type: 'string', description: 'Alias for resourceCode' },
+          resourceName: { type: 'string', description: 'Display name; defaults to resourceCode' },
+          actionCode: { type: 'string', example: 'read' },
+          description: { type: 'string' },
+        },
+      },
+      UpdatePermissionRequest: {
+        type: 'object',
+        properties: {
+          description: { type: 'string' },
+          isEnabled: { type: 'boolean' },
+        },
+        description: 'Catalog key (product.resource.action) is immutable after create.',
+      },
+      PermissionMetaProducts: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', format: 'uuid' },
+                code: { type: 'string', example: 'tbsiem' },
+                name: { type: 'string', example: 'tbSIEM' },
+              },
+            },
+          },
+        },
+      },
+      PermissionMetaActions: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                code: { type: 'string', example: 'read' },
+                description: { type: 'string', nullable: true },
+              },
+            },
+          },
+        },
+      },
       Group: {
         type: 'object',
         properties: {
@@ -1429,20 +1485,119 @@ export const openApiSpec = {
       updateBodySchema: '#/components/schemas/UpdateRoleRequest',
       tenantScoped: true,
     }),
+    [`${API_PREFIX}/permissions/meta/actions`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'List catalog action codes',
+        description: 'Requires `cybersio.permission.read`.',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/PermissionMetaActions'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permissions/meta/products`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'List products for permission catalog',
+        description: 'Requires `cybersio.permission.read`.',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/PermissionMetaProducts'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
     [`${API_PREFIX}/permissions`]: {
       get: {
         tags: ['Permissions'],
         summary: 'List permissions',
+        description:
+          'Global permission catalog (not tenant-scoped). Filter by product code. Requires `cybersio.permission.read`.',
         security: bearerSecurity,
         parameters: [
           ...paginationQuery,
-          { name: 'product', in: 'query', schema: { type: 'string' } },
+          { name: 'product', in: 'query', schema: { type: 'string' }, description: 'Product code, e.g. cybersio, tbsiem' },
           { name: 'search', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['enabled', 'disabled', 'all'] },
+            description: 'Omit for enabled only; `all` includes disabled; `disabled` only disabled.',
+          },
+          {
+            name: 'all',
+            in: 'query',
+            schema: { type: 'string', enum: ['true'] },
+            description: 'If true, returns up to 10000 rows (role permission pickers).',
+          },
         ],
         responses: {
           200: successResponse('#/components/schemas/PermissionList'),
           401: errorResponse(401, 'Unauthorized'),
           403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Permissions'],
+        summary: 'Create permission catalog entry',
+        description:
+          'Creates `{productCode}.{resource}.{action}`. Requires `cybersio.permission.create` for `cybersio`, or `{product}.permission.create` for that product.',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreatePermissionRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/Permission'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permissions/{id}`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'Get permission by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/Permission'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Permissions'],
+        summary: 'Update permission',
+        description:
+          'Update description and enabled flag only. Requires product-scoped `permission.update` for the permission’s product.',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdatePermissionRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Permission'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['Permissions'],
+        summary: 'Delete permission',
+        description:
+          'Removes catalog entry and role links. Requires product-scoped `permission.delete`.',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
         },
       },
     },

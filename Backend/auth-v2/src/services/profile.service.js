@@ -2,6 +2,8 @@ import * as profileRepo from '../repositories/profile.repository.js';
 import * as roleRepo from '../repositories/role.repository.js';
 import * as permissionRepo from '../repositories/permission.repository.js';
 import { NotFoundError, ValidationError } from '../lib/app-error.js';
+import { IAM_PRODUCT_CODE } from '../config/constants.js';
+import { assertProductCatalogAdmin } from '../lib/product-catalog-admin.js';
 import { assertNotOpenApiPlaceholder } from '../lib/openapi-placeholder.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { query } from '../database/pool.js';
@@ -9,12 +11,23 @@ import { env } from '../config/env.js';
 
 const SCHEMA = env.pgSchema;
 
-async function assertValidProductId(productId) {
+async function resolveProductById(productId) {
   if (productId == null || productId === '') return null;
   const products = await permissionRepo.listProducts();
   const found = products.find((p) => p.id === productId);
   if (!found) throw new ValidationError('productId is invalid');
-  return productId;
+  return found;
+}
+
+async function assertValidProductId(productId) {
+  const found = await resolveProductById(productId);
+  return found?.id ?? null;
+}
+
+async function assertProfileProductAdmin(req, productId, action = 'create') {
+  const product = await resolveProductById(productId);
+  const productCode = product?.code ?? IAM_PRODUCT_CODE;
+  await assertProductCatalogAdmin(req, productCode, 'profile', action);
 }
 
 async function assertValidRoleIds(tenantId, roleIds) {
@@ -59,6 +72,7 @@ export async function createProfile(tenantId, data, req) {
   if (data.description != null) assertNotOpenApiPlaceholder('description', data.description);
 
   const productId = await assertValidProductId(data.productId);
+  await assertProfileProductAdmin(req, data.productId);
   const roleIds = data.roleIds ? await assertValidRoleIds(tenantId, data.roleIds) : null;
   const userIds = data.userIds ? await assertValidUserIds(tenantId, data.userIds) : null;
 
@@ -86,6 +100,9 @@ export async function updateProfile(tenantId, profileId, data, req) {
 
   if (data.productId !== undefined) {
     await assertValidProductId(data.productId);
+    await assertProfileProductAdmin(req, data.productId, 'update');
+  } else {
+    await assertProfileProductAdmin(req, existing.product_id, 'update');
   }
 
   const profile = await profileRepo.updateProfile(tenantId, profileId, data);
@@ -103,7 +120,10 @@ export async function updateProfile(tenantId, profileId, data, req) {
   return getProfile(tenantId, profileId);
 }
 
-export async function deleteProfile(tenantId, profileId) {
+export async function deleteProfile(tenantId, profileId, req) {
+  const existing = await profileRepo.findById(tenantId, profileId);
+  if (!existing) throw new NotFoundError('Profile not found');
+  await assertProductCatalogAdmin(req, existing.product_code ?? IAM_PRODUCT_CODE, 'profile', 'delete');
   const deleted = await profileRepo.deleteProfile(tenantId, profileId);
   if (!deleted) throw new NotFoundError('Profile not found');
 }

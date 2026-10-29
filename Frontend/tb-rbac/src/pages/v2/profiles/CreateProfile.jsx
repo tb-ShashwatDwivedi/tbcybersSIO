@@ -4,6 +4,7 @@ import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-pl
 import { getData, postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createProfileSchema, validateForm } from "../../../validation";
+import { buildProfileProductOptions } from "../../../utils/profileProductOptions";
 
 function getApiErrorMessage(err) {
   const data = err?.response?.data;
@@ -18,9 +19,9 @@ const emptyForm = () => ({
   productId: "",
 });
 
-export default function CreateProfile({ onClose, onSave }) {
+export default function CreateProfile({ onClose, onSave, productCode }) {
   const [form, setForm] = useState(emptyForm);
-  const [productOptions, setProductOptions] = useState([{ value: "", label: "Platform-wide (all products)" }]);
+  const [productOptions, setProductOptions] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [errors, setErrors] = useState({});
@@ -33,13 +34,11 @@ export default function CreateProfile({ onClose, onSave }) {
         const body = await getData(Endpoints.PERMISSION_PRODUCTS);
         const items = body?.data?.items ?? body?.data ?? body?.items ?? body ?? [];
         if (cancelled || !Array.isArray(items)) return;
-        setProductOptions([
-          { value: "", label: "Platform-wide (all products)" },
-          ...items.map((p) => ({
-            value: p.id,
-            label: p.name ? `${p.name} (${p.code})` : p.code,
-          })),
-        ]);
+        const options = buildProfileProductOptions(items, { productCode });
+        setProductOptions(options);
+        if (options.length === 1) {
+          setForm((f) => ({ ...f, productId: options[0].value }));
+        }
       } catch {
         /* optional meta */
       }
@@ -47,7 +46,7 @@ export default function CreateProfile({ onClose, onSave }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [productCode]);
 
   const update = (key) => (event) => {
     clearFieldError(setErrors, key);
@@ -94,23 +93,27 @@ export default function CreateProfile({ onClose, onSave }) {
             size="sm"
             label="Name"
             required
-            placeholder="tbSIEM analyst kit"
+            placeholder="CyberSIO admin kit"
             value={form.name}
             onChange={update("name")}
             error={errors.name}
           />
-          <FormSelect
-            size="sm"
-            label="Product"
-            value={form.productId}
-            options={productOptions}
-            onChange={update("productId")}
-          />
+          {productOptions.length > 1 ? (
+            <FormSelect
+              size="sm"
+              label="Product"
+              value={form.productId}
+              options={productOptions}
+              onChange={update("productId")}
+            />
+          ) : productOptions.length === 1 ? (
+            <FormInput size="sm" label="Product" value={productOptions[0].label} disabled />
+          ) : null}
         </div>
         <FormInput
           size="sm"
           label="Description"
-          placeholder="Role bundle for SOC analysts using tbSIEM"
+          placeholder="Role bundle for CyberSIO IAM users"
           value={form.description}
           onChange={update("description")}
         />
