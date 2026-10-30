@@ -224,29 +224,37 @@ const getAuthMe = async (accessToken) => {
     throw new Error('BACKEND_URL is not configured');
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
-  const token = accessToken || localStorage.getItem('access_token');
+  const token =
+    accessToken != null && String(accessToken).trim() !== ''
+      ? accessToken
+      : localStorage.getItem('access_token');
   return axios.get(`${backendUrl}/v2/api/auth/me`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
+    withCredentials: true,
     skipSessionHydration: true,
   });
 };
 
-/** Same contract as POST /v2/api/auth/logout — Bearer access token, empty body. */
+/** POST /v2/api/auth/logout — Bearer and/or HttpOnly auth cookies. */
 const v2AuthLogout = async (accessToken) => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
   if (!backendUrl) {
     throw new Error('BACKEND_URL is not configured');
   }
-  const token = accessToken || localStorage.getItem('access_token');
-  if (!token) {
+  const token =
+    accessToken != null && String(accessToken).trim() !== ''
+      ? accessToken
+      : localStorage.getItem('access_token');
+  const cookieAuth = localStorage.getItem('auth_scheme') === 'v2-cookie';
+  if (!token && !cookieAuth) {
     return null;
   }
   return axios.post(
     `${backendUrl}/v2/api/auth/logout`,
     {},
     {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
       withCredentials: true,
       skipSessionHydration: true,
     }

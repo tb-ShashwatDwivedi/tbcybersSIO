@@ -14,6 +14,7 @@ const api = axios.create({
     // Note: baseURL should be a string; callers typically pass absolute URLs using getBackendAPI
     // Generous default for slow LAN / Keycloak-adjacent APIs (avoids premature ECONNABORTED)
     timeout: 120000,
+    withCredentials: true,
     headers: isPam ? {
         // 'tbpam_token': localStorage.getItem('access_token') || '',
         'Content-Type': 'application/json',

@@ -830,6 +830,11 @@ import { fetchConfig, parseConfiguration } from "../../../config";
 import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
 import { resolvePamTokenFromLogin } from "../../../helper/pamLoginToken";
 import {
+  hasStoredAuthSession,
+  isV2CookieAuthScheme,
+  shouldAttemptSessionHydration,
+} from "../../../helper/authSessionStorage";
+import {
   beginSessionHydration,
   endSessionHydration,
 } from "../../../helper/sessionHydrationGate";
@@ -850,8 +855,8 @@ export const UserProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [licenseAlerts, setLicenseAlerts] = useState([])
   const [siemEps, setSiemEps] = useState(null)
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    !!localStorage.getItem("access_token")
+  const [isAuthenticated, setIsAuthenticated] = useState(() =>
+    hasStoredAuthSession()
   );
   const [isAdmin, setIsAdmin] = useState(false);
   const [user_info, setUserInfo] = useState(null);
@@ -883,7 +888,9 @@ export const UserProvider = ({ children }) => {
   };
 
   const shouldCallV2Logout = (accessToken) => {
-    if (localStorage.getItem("auth_scheme") === "v2") return true;
+    const scheme = localStorage.getItem("auth_scheme");
+    if (scheme === "v2-cookie") return true;
+    if (scheme === "v2") return true;
     if (!accessToken || typeof accessToken !== "string") return false;
     try {
       const base64 = accessToken.split(".")[1];
@@ -1029,6 +1036,23 @@ export const UserProvider = ({ children }) => {
     }
   };
 
+  const storeV2CookieSession = (sessionData) => {
+    if (!sessionData) {
+      throw new Error("Session unavailable");
+    }
+    localStorage.setItem("auth_scheme", "v2-cookie");
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+    if (sessionData.sessionId) {
+      localStorage.setItem("session_id", String(sessionData.sessionId));
+    }
+    if (sessionData.expiresIn != null) {
+      localStorage.setItem("token_expires_in", String(sessionData.expiresIn));
+    }
+  };
+
+  const hasV2CookieSession = () => isV2CookieAuthScheme();
+
   const extractMeUser = (res) => {
     const body = res?.data;
     if (!body) return null;
@@ -1047,6 +1071,7 @@ export const UserProvider = ({ children }) => {
     setIsAdmin(admin);
     setUserInfo(userData);
     setUser(userData);
+    setLoading(false);
   };
 
   const hydrateUserFromToken = async (accessToken) => {
@@ -1123,11 +1148,13 @@ export const UserProvider = ({ children }) => {
 
   useEffect(() => {
     const hydrateSession = async () => {
-      const token = localStorage.getItem("access_token");
-      if (!token) {
+      if (!shouldAttemptSessionHydration()) {
         setLoading(false);
         return;
       }
+
+      const token = localStorage.getItem("access_token");
+      const cookieV2Session = hasV2CookieSession();
 
       const ssoPending = new URLSearchParams(window.location.search).get(
         "sso_pending"
@@ -1147,10 +1174,12 @@ export const UserProvider = ({ children }) => {
 
       beginSessionHydration();
       try {
-        if (useLegacyRBAC) {
+        if (useLegacyRBAC && !cookieV2Session && token) {
           await hydrateLegacySessionFromToken(token);
+        } else if (token || cookieV2Session) {
+          await hydrateUserFromToken(token || null);
         } else {
-          await hydrateUserFromToken(token);
+          setLoading(false);
         }
       } catch (error) {
         console.error("Session hydration failed:", error);
@@ -1609,21 +1638,38 @@ export const UserProvider = ({ children }) => {
       throw mfaErr;
     }
 
-    if (!body?.success || !body?.data?.accessToken) {
+    if (!body?.success || !body?.data) {
       const error = new Error(body?.message || "Login failed");
       error.response = res;
       throw error;
     }
 
-    storeV2AuthTokens(body.data);
+    const payload = body.data;
+    const hasAccessToken = Boolean(payload.accessToken);
+    const hasCookieSession =
+      !hasAccessToken &&
+      (payload.sessionId != null || payload.expiresIn != null);
+
+    if (!hasAccessToken && !hasCookieSession) {
+      const error = new Error(body?.message || "Login failed");
+      error.response = res;
+      throw error;
+    }
+
+    if (hasAccessToken) {
+      storeV2AuthTokens(payload);
+    } else {
+      storeV2CookieSession(payload);
+    }
     beginSessionHydration();
     try {
-      await hydrateUserFromToken(body.data.accessToken);
+      await hydrateUserFromToken(hasAccessToken ? payload.accessToken : null);
     } finally {
       endSessionHydration();
     }
     setError(null);
     setIsLoading(false);
+    setLoading(false);
   };
 
   const finishLegacyAuthLogin = async (
@@ -2122,15 +2168,17 @@ export const UserProvider = ({ children }) => {
         }
       }
 
-      if (accessToken && backendUrl) {
-        if (!useLegacyRBAC && shouldCallV2Logout(accessToken)) {
-          try {
-            await v2AuthLogout(accessToken);
-          } catch (error) {
-            console.error("v2/api/auth/logout failed:", error);
-          }
-        }
+      const cookieV2Session = hasV2CookieSession();
 
+      if ((!useLegacyRBAC && (shouldCallV2Logout(accessToken) || cookieV2Session)) && backendUrl) {
+        try {
+          await v2AuthLogout(accessToken);
+        } catch (error) {
+          console.error("v2/api/auth/logout failed:", error);
+        }
+      }
+
+      if (accessToken && backendUrl) {
         try {
           await axios.post(
             `${backendUrl}/api/auth/logout`,
