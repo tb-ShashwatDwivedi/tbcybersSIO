@@ -154,7 +154,7 @@ export default function CreateUser({ onClose, onSave }) {
                     />
                 </div>
 
-                <MultiSelectWithApiSearch
+                {/* <MultiSelectWithApiSearch
                     label="Roles"
                     required
                     size="sm"
@@ -168,7 +168,7 @@ export default function CreateUser({ onClose, onSave }) {
                     }}
                     placeholder="Search roles…"
                     error={errors.roleIds}
-                />
+                /> */}
 
                 <MultiSelectWithApiSearch
                     label="Profiles"
