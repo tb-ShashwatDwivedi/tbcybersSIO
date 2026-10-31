@@ -27,7 +27,7 @@ import {
   getProductsFromEffectivePermissions,
   hasUserSettingsAccess,
   isSuperAdminUser,
-  normalizeRoleNames,
+  mergeSessionRoleNames,
 } from "../../../helper/effectivePermissions";
 
 const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
@@ -501,17 +501,17 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
       (itm) => itm.permission_name === "super_admin"
     );
 
-  const roleNames = normalizeRoleNames(sessionUser?.roles || []);
+  const roleNames = mergeSessionRoleNames(user, user_info, userProfile);
   const isSuperAdmin =
     isSuperAdminUser(sessionUser) ||
     hasCatalogPermission ||
-    roleNames.includes("super_admin");
-  const canOpenUserSettings = hasUserSettingsAccess(sessionUser, userProfile);
+    roleNames.some(
+      (r) => String(r).toLowerCase().replace(/-/g, "_") === "super_admin",
+    );
+  const canOpenUserSettings = hasUserSettingsAccess(user, userProfile, user_info);
 
   const hasProducts = categoryOptions.length > 0;
   const showProductSelection = hasProducts;
-
-  console.log("isSuperAdmin", isSuperAdmin, userProfile?.catalog_permissions, user, user?.roles?.includes("super_admin"));
 
   const renderProductButtons = () =>
     (products?.[selectedCategory] || []).map((product, index) => {
