@@ -40,6 +40,7 @@ const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
 const { isTbpamPeerConfigured, tbpamInternalRequest, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
 const { validatePasswordComplexity } = require('../utils/passwordPolicy');
+const { assertUsernameAllowed } = require('../utils/usernamePolicy');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -52,20 +53,7 @@ const isBcryptHash = (value) =>
 
 const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 
-const normalizeUsername = (username) => {
-  const value = String(username ?? '').trim();
-  if (!value) {
-    const err = new Error('Username is required');
-    err.status = 400;
-    throw err;
-  }
-  if (/\s/.test(value)) {
-    const err = new Error('Username must not contain spaces');
-    err.status = 400;
-    throw err;
-  }
-  return value;
-};
+const normalizeUsername = (username) => assertUsernameAllowed(username, 'Username');
 
 const verifyStoredPassword = async (plain, stored) => {
   if (plain == null || stored == null) return false;
@@ -2798,6 +2786,19 @@ const fetchTbpamLoginBundle = async (credentials) => {
   return resolveTbpamLoginBundle(tbpamresponse);
 };
 
+const rejectInactiveUserLogin = () => {
+  const err = new Error('User account is inactive');
+  err.status = 403;
+  err.code = 'ACCOUNT_INACTIVE';
+  throw err;
+};
+
+const assertUserActiveForLogin = (user) => {
+  if (!user?.user_active_status) {
+    rejectInactiveUserLogin();
+  }
+};
+
 /**
  * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
  */
@@ -2815,6 +2816,8 @@ const loginLdapUser = async (credentials) => {
     ldapProviderId: credentials.ldapProviderId,
     email: credentials.email
   });
+
+  assertUserActiveForLogin(user);
 
   const { tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials);
 
@@ -2844,6 +2847,15 @@ const loginUser = async (credentials) => {
     {
       ({ tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials));
 
+      const loginKey = String(username || credentials.email || '')
+        .trim()
+        .toLowerCase();
+      if (!loginKey) {
+        const err = new Error('Invalid username or password');
+        err.status = 404;
+        throw err;
+      }
+
       const userResult = await query(
         `SELECT 
             u.user_id, 
@@ -2853,6 +2865,8 @@ const loginUser = async (credentials) => {
             u.user_active_status,
             u.admin_id,
             u.realm,
+            u.password_changed_at,
+            u.created_at,
             COALESCE(
               array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
               '{}'::text[]
@@ -2866,9 +2880,10 @@ const loginUser = async (credentials) => {
          LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
          LEFT JOIN user_roles ur ON u.user_id = ur.user_id
          LEFT JOIN roles r ON ur.role_id = r.role_id
-         WHERE u.user_name = $1 AND u.is_deleted = false
-         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm`,
-        [username]
+         WHERE u.is_deleted = false
+           AND (LOWER(u.user_name) = $1 OR LOWER(u.user_email) = $1)
+         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm, u.password_changed_at, u.created_at`,
+        [loginKey]
       );
 
       user = userResult.rows[0];
@@ -2877,6 +2892,8 @@ const loginUser = async (credentials) => {
         err.status = 404;
         throw err;
       }
+
+      assertUserActiveForLogin(user);
 
       await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
         ipAddress: credentials.ipAddress || null,
@@ -2920,12 +2937,6 @@ const loginUser = async (credentials) => {
             attemptsRemaining: attemptResult.attemptsRemaining,
           };
         }
-        throw err;
-      }
-
-      if (!user.user_active_status) {
-        const err = new Error('User account is inactive');
-        err.status = 403;
         throw err;
       }
 

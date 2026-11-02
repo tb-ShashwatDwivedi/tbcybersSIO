@@ -11,11 +11,13 @@ import {
   encrypt_Password,
   fetchWithCredentials,
   getAuthHeaders as getCookieAuthHeaders,
+  getUsernameValidationError,
 } from "@tb/cybersio-platform-shared";
-import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, Lock, LockOpen } from "lucide-react";
+import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, LockOpen } from "lucide-react";
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
-import { API_BASE, rbacAPI } from "../services/api";
+import { getAPIBase, rbacAPI } from "../services/api";
+import { formatValidationDetails } from "../utils/validationErrorMessage";
 
 function getAuthHeaders() {
   return {
@@ -27,7 +29,6 @@ function getAuthHeaders() {
 export function getBackendErrorMessage(error) {
   if (!error) return "Unknown error";
 
-  // Axios error format
   const response = error.response;
   if (response) {
     const data = response.data;
@@ -35,13 +36,17 @@ export function getBackendErrorMessage(error) {
       if (typeof data === "string") {
         try {
           const parsed = JSON.parse(data);
-          if (parsed?.error?.message) return parsed.error.message;
-          if (parsed?.message) return parsed.message;
+          return getBackendErrorMessage({ response: { data: parsed } });
         } catch (e) {
-          // ignore parse error
+          return data;
         }
       }
+      if (Array.isArray(data.details) && data.details.length > 0) {
+        const formatted = formatValidationDetails(data.details);
+        if (formatted) return formatted;
+      }
       if (data?.error?.message) return data.error.message;
+      if (typeof data?.error === "string" && data.error) return data.error;
       if (data?.message) return data.message;
     }
     if (response.statusText) return `${response.statusText} (${response.status})`;
@@ -154,7 +159,8 @@ async function fetchWithAuthRetry(url, options = {}) {
   };
 }
 
-function fetchUsers() {
+async function fetchUsers() {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/users`, {
     headers: { ...getAuthHeaders() },
   })
@@ -222,7 +228,8 @@ function fetchUsers() {
     });
 }
 
-function fetchDropdownRoles() {
+async function fetchDropdownRoles() {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/v1/rbac/roles`, {
     headers: { ...getAuthHeaders() },
   })
@@ -255,7 +262,8 @@ function fetchDropdownRoles() {
     });
 }
 
-function createUser(data) {
+async function createUser(data) {
+  const API_BASE = await getAPIBase();
   const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/register`, {
     method: "POST",
@@ -292,7 +300,8 @@ function createUser(data) {
     });
 }
 
-function updateUser(id, data) {
+async function updateUser(id, data) {
+  const API_BASE = await getAPIBase();
   const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "PUT",
@@ -329,7 +338,8 @@ function updateUser(id, data) {
     });
 }
 
-function deleteUser(id, roles , userName) {
+async function deleteUser(id, roles , userName) {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
@@ -348,7 +358,8 @@ function deleteUser(id, roles , userName) {
     });
 }
 
-function toggleUserStatus(id, currentStatus) {
+async function toggleUserStatus(id, currentStatus) {
+  const API_BASE = await getAPIBase();
   const newStatus = currentStatus === "True" ? 0 : 1;
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}/status`, {
     method: "PATCH",
@@ -590,6 +601,14 @@ export default function UserManagement() {
   }
 
   function handleToggleStatus(user) {
+    if (isSelfUser(user) && user.loginstatus === "True") {
+      Swal.fire({
+        title: "Not allowed",
+        text: "You cannot deactivate your own account.",
+        icon: "warning",
+      });
+      return;
+    }
     const actionText = user.loginstatus === "True" ? "deactivate" : "activate";
     Swal.fire({
       title: "Are you sure?",
@@ -696,6 +715,18 @@ export default function UserManagement() {
       );
       const trimmedUsername = String(formData.username ?? "").trim();
       const payload = { ...formData, username: trimmedUsername, name: trimmedUsername, roles: roleIds };
+
+      if (editUser?.account_type !== "sso") {
+        const usernameChanged =
+          !editUser || trimmedUsername !== String(editUser.name ?? "").trim();
+        if (usernameChanged) {
+          const usernameError = getUsernameValidationError(trimmedUsername);
+          if (usernameError) {
+            Swal.fire("Invalid username", usernameError, "error");
+            return;
+          }
+        }
+      }
 
       if (editUser?.account_type === "sso") {
         await rbacAPI.syncSsoUserCatalogRoles({
@@ -1145,7 +1176,7 @@ export default function UserManagement() {
               {isAdmin &&
                 user.account_type !== "sso" &&
                 !user.account_lockout?.ldapManaged &&
-                (user.account_lockout?.locked ? (
+                user.account_lockout?.locked && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1160,18 +1191,7 @@ export default function UserManagement() {
                   >
                     <LockOpen className="h-4 w-4 shrink-0" />
                   </button>
-                ) : (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleLockAccount(user);
-                    }}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-red-600 hover:text-red-800 transition-colors"
-                    title="Lock account"
-                  >
-                    <Lock className="h-4 w-4 shrink-0" />
-                  </button>
-                ))}
+                )}
               {user.account_type !== "sso" && user.mfa_status === "off" && (
                 <button
                   onClick={(e) => {
@@ -1208,32 +1228,34 @@ export default function UserManagement() {
                   </button>
                 </>
               )}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggleStatus(user);
-                }}
-                disabled={togglingUsers.has(user.id)}
-                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
-                  ? "text-gray-400 cursor-not-allowed"
-                  : user.loginstatus === "True"
-                    ? "text-orange-600 hover:text-orange-800"
-                    : "text-green-600 hover:text-green-800"
-                  }`}
-                title={
-                  user.loginstatus === "True"
-                    ? "Deactivate user"
-                    : "Activate user"
-                }
-              >
-                {togglingUsers.has(user.id) ? (
-                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                ) : user.loginstatus === "True" ? (
-                  <UserX className="h-4 w-4 shrink-0" />
-                ) : (
-                  <UserCheck className="h-4 w-4 shrink-0" />
-                )}
-              </button>
+              {!(isSelfUser(user) && user.loginstatus === "True") && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleStatus(user);
+                  }}
+                  disabled={togglingUsers.has(user.id)}
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
+                    ? "text-gray-400 cursor-not-allowed"
+                    : user.loginstatus === "True"
+                      ? "text-orange-600 hover:text-orange-800"
+                      : "text-green-600 hover:text-green-800"
+                    }`}
+                  title={
+                    user.loginstatus === "True"
+                      ? "Deactivate user"
+                      : "Activate user"
+                  }
+                >
+                  {togglingUsers.has(user.id) ? (
+                    <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
+                  ) : user.loginstatus === "True" ? (
+                    <UserX className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <UserCheck className="h-4 w-4 shrink-0" />
+                  )}
+                </button>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation();

@@ -1,8 +1,16 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { Loader, fetchWithCredentials, getAuthHeaders } from "@tb/cybersio-platform-shared";
-import { API_BASE } from "../services/api";
+import { getAPIBase } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
+import { isValidPolicyNumber } from "../utils/parseNumericInput";
+import PolicyNumberField from "../components/PolicyNumberField";
+import {
+  LOCKOUT_ATTEMPT_WINDOW_MINUTES,
+  LOCKOUT_DURATION_MINUTES,
+  LOCKOUT_MAX_FAILED_ATTEMPTS,
+  policyRangeLabel,
+} from "../utils/accountLockoutPolicyLimits";
 
 const fieldClass =
   "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -31,21 +39,30 @@ export default function AccountLockoutSettings() {
   const [policy, setPolicy] = useState(null);
 
   useEffect(() => {
-    fetchWithCredentials(`${API_BASE}/api/auth/security/account-lockout`, {
-      headers: authFetchHeaders(),
-    })
-      .then((res) => res.json())
-      .then((data) => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const base = await getAPIBase();
+        const res = await fetch(`${base}/api/auth/security/account-lockout`, {
+          headers: { ...getAuthHeaders() },
+        });
+        const data = await res.json();
         const loaded = data.policy || null;
         if (loaded) {
           loaded.lockoutType = normalizeLockoutType(loaded.lockoutType);
         }
-        setPolicy(loaded);
-      })
-      .catch(() => {
-        Swal.fire("Error", "Failed to load lockout policy.", "error");
-      })
-      .finally(() => setLoading(false));
+        if (!cancelled) setPolicy(loaded);
+      } catch {
+        if (!cancelled) {
+          Swal.fire("Error", "Failed to load lockout policy.", "error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const updateField = (key, value) => {
@@ -61,14 +78,15 @@ export default function AccountLockoutSettings() {
         enabled: Boolean(policy.enabled),
         lockoutType,
         ...typeFlags,
-        maxFailedAttempts: Number(policy.maxFailedAttempts) || 5,
-        lockDurationMinutes: Number(policy.lockDurationMinutes) || 15,
-        attemptWindowMinutes: Number(policy.attemptWindowMinutes) || 15,
+        maxFailedAttempts: Number(policy.maxFailedAttempts),
+        lockDurationMinutes: Number(policy.lockDurationMinutes),
+        attemptWindowMinutes: Number(policy.attemptWindowMinutes),
         permanentEscalationAttempts: policy.permanentEscalationAttempts ?? 10,
         permanentEscalationWindowMinutes: policy.permanentEscalationWindowMinutes ?? 60,
       };
 
-      const res = await fetchWithCredentials(`${API_BASE}/api/auth/security/account-lockout`, {
+      const base = await getAPIBase();
+      const res = await fetch(`${base}/api/auth/security/account-lockout`, {
         method: "PUT",
         headers: authFetchHeaders(),
         body: JSON.stringify(payload),
@@ -92,6 +110,14 @@ export default function AccountLockoutSettings() {
 
   const lockoutType = normalizeLockoutType(policy.lockoutType);
   const showTemporaryFields = lockoutType === "temporary";
+
+  const saveDisabled =
+    saving ||
+    (policy.enabled &&
+      (!isValidPolicyNumber(policy.maxFailedAttempts) ||
+        !isValidPolicyNumber(policy.attemptWindowMinutes) ||
+        (showTemporaryFields &&
+          !isValidPolicyNumber(policy.lockDurationMinutes))));
 
   return (
     <div className="space-y-6 max-w-2xl">
@@ -141,13 +167,11 @@ export default function AccountLockoutSettings() {
                   ? "Max failed attempts before permanent lock"
                   : "Max failed attempts before temporary lock"}
               </label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                className={fieldClass}
-                value={policy.maxFailedAttempts ?? 5}
-                onChange={(e) => updateField("maxFailedAttempts", Number(e.target.value))}
+              <PolicyNumberField
+                fieldClass={fieldClass}
+                placeholder="5"
+                value={policy.maxFailedAttempts}
+                onChange={(n) => updateField("maxFailedAttempts", n)}
               />
             </div>
 
@@ -156,13 +180,14 @@ export default function AccountLockoutSettings() {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Temporary lock duration (minutes)
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={1440}
-                  className={fieldClass}
-                  value={policy.lockDurationMinutes ?? 15}
-                  onChange={(e) => updateField("lockDurationMinutes", Number(e.target.value))}
+                <PolicyNumberField
+                  fieldClass={fieldClass}
+                  placeholder="15"
+                  value={policy.lockDurationMinutes}
+                min={LOCKOUT_MAX_FAILED_ATTEMPTS.min}
+                max={LOCKOUT_MAX_FAILED_ATTEMPTS.max}
+                rangeHint={policyRangeLabel(LOCKOUT_MAX_FAILED_ATTEMPTS, "attempts")}
+                  onChange={(n) => updateField("lockDurationMinutes", n)}
                 />
               </div>
             )}
@@ -171,13 +196,17 @@ export default function AccountLockoutSettings() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Failed-attempt counting window (minutes)
               </label>
-              <input
-                type="number"
-                min={1}
-                max={1440}
-                className={fieldClass}
-                value={policy.attemptWindowMinutes ?? 15}
-                onChange={(e) => updateField("attemptWindowMinutes", Number(e.target.value))}
+              <PolicyNumberField
+                fieldClass={fieldClass}
+                placeholder="15"
+                value={policy.attemptWindowMinutes}
+                  min={LOCKOUT_DURATION_MINUTES.min}
+                  max={LOCKOUT_DURATION_MINUTES.max}
+                  rangeHint={policyRangeLabel(
+                    LOCKOUT_DURATION_MINUTES,
+                    "minutes (max 24 hours)",
+                  )}
+                onChange={(n) => updateField("attemptWindowMinutes", n)}
               />
             </div>
           </>
@@ -186,10 +215,16 @@ export default function AccountLockoutSettings() {
 
       <button
         type="button"
-        disabled={saving}
+        disabled={saveDisabled}
         onClick={handleSave}
         className="px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
       >
+                min={LOCKOUT_ATTEMPT_WINDOW_MINUTES.min}
+                max={LOCKOUT_ATTEMPT_WINDOW_MINUTES.max}
+                rangeHint={policyRangeLabel(
+                  LOCKOUT_ATTEMPT_WINDOW_MINUTES,
+                  "minutes (max 24 hours)",
+                )}
         {saving ? "Saving…" : "Save policy"}
       </button>
     </div>

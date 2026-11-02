@@ -170,7 +170,7 @@ const createTableQueries = [
     user_id UUID,
     user_name VARCHAR(100),
     channel VARCHAR(100) NOT NULL,
-    address TEXT NOT NULL,
+    address TEXT UNIQUE NOT NULL,
     display_name TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -184,6 +184,7 @@ const createTableQueries = [
 
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
+  `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS address TEXT UNIQUE NOT NULL;`,
 
   // LDAP integration columns
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,

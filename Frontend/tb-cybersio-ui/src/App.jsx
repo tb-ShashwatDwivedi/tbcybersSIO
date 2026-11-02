@@ -23,6 +23,7 @@ import { getData } from './components/api/fetchApi';
 import { API } from './components/api/main';
 import ProtectedRoutes from './components/ProtectedRoutes';
 import { useAiSocAccess } from './hooks/useAiSocAccess';
+import { useSiemLicense } from './hooks/useSiemLicense';
 import RuleBasedAlerts from './pages/aiSoc/v3/RuleBasedAlerts';
 const Notification = lazy(() => import('./pages/notification/Notification'));
 const Administrations = lazy(() => import('./pages/platformAdministration/Administrations'));
@@ -122,19 +123,21 @@ function LayoutWithContext({ children, version, navigation }) {
 
 function AppRoutes({ version }) {
   const { aiSocOnlyMode, hasAiSoc, loading } = useAiSocAccess();
+  const { hasSiemLicense, loading: siemLicenseLoading } = useSiemLicense();
 
   const navigation = useMemo(() => {
-    if (loading) return [];
+    if (loading || siemLicenseLoading) return [];
     if (aiSocOnlyMode) {
       return menuItems.filter(
         (item) => item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2',
       );
     }
     return menuItems.filter((item) => {
+      if (item.requiresSiemLicense && !hasSiemLicense) return false;
       if (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') return hasAiSoc;
       return true;
     });
-  }, [aiSocOnlyMode, hasAiSoc, loading]);
+  }, [aiSocOnlyMode, hasAiSoc, hasSiemLicense, loading, siemLicenseLoading]);
 
   return (
     <LayoutWithContext version={version} navigation={navigation}>

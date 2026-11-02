@@ -129,7 +129,9 @@ export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_PATTERN,
   PASSWORD_COMPLEXITY_MESSAGE,
+  PASSWORD_INVALID_CHAR_MESSAGE,
   isPasswordComplexityValid,
+  validatePasswordCharacters,
   checkPasswordComplexity,
   getPasswordValidationError,
 } from "./utils/passwordPolicy";
@@ -181,6 +183,12 @@ export {
   closeModal,
 } from "./helper/swalModal";
 export { getLocalTheme, setLocalTheme } from "./helper/themeHelper";
+export {
+  getUsernameValidationError,
+  assertUsernameAllowed,
+  USERNAME_ALLOWED_HINT,
+  USERNAME_MAX_LENGTH,
+} from "./utils/usernamePolicy";
 
 // services exports
 export {

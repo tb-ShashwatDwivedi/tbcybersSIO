@@ -45,6 +45,7 @@ export const menuItems = [
         href: '/cybersio/reports',
         icon: FileBarChart,
         roles: ['admin', 'user'],
+        requiresSiemLicense: true,
     },
     {
         id: 7,
@@ -52,6 +53,7 @@ export const menuItems = [
         href: '/cybersio/reports/scheduled',
         icon: CalendarClock,
         roles: ['admin', 'user'],
+        requiresSiemLicense: true,
     },
     {
         id: 8,
@@ -59,6 +61,7 @@ export const menuItems = [
         href: '/cybersio/reports/history',
         icon: FileClock,
         roles: ['admin', 'user'],
+        requiresSiemLicense: true,
     },
     {
         id: 3,

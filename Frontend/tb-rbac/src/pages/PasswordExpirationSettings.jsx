@@ -3,6 +3,8 @@ import Swal from "sweetalert2";
 import { Loader, fetchWithCredentials, getAuthHeaders } from "@tb/cybersio-platform-shared";
 import api, { API_BASE } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
+import { isValidPolicyNumber } from "../utils/parseNumericInput";
+import PolicyNumberField from "../components/PolicyNumberField";
 
 const fieldClass =
   "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -60,6 +62,9 @@ export default function PasswordExpirationSettings() {
 
   if (loading || !policy) return <Loader />;
 
+  const saveDisabled =
+    saving || (policy.enabled && !isValidPolicyNumber(policy.validityDays));
+
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
@@ -93,15 +98,11 @@ export default function PasswordExpirationSettings() {
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Password validity (days)
             </label>
-            <input
-              type="number"
-              min={1}
-              max={3650}
-              className={fieldClass}
-              value={policy.validityDays ?? 90}
-              onChange={(e) =>
-                setPolicy((p) => ({ ...p, validityDays: Number(e.target.value) }))
-              }
+            <PolicyNumberField
+              fieldClass={fieldClass}
+              placeholder="90"
+              value={policy.validityDays}
+              onChange={(n) => setPolicy((p) => ({ ...p, validityDays: n }))}
             />
           </div>
         )}
@@ -109,7 +110,7 @@ export default function PasswordExpirationSettings() {
 
       <button
         type="button"
-        disabled={saving}
+        disabled={saveDisabled}
         onClick={handleSave}
         className="px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
       >

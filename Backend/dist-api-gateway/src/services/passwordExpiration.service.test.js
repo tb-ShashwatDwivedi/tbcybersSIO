@@ -60,4 +60,60 @@ describe('passwordExpiration.service', () => {
     const expiresAt = getPasswordExpiryDate(user, policy);
     expect(expiresAt.getTime()).toBe(changedAt.getTime() + 90 * 24 * 60 * 60 * 1000);
   });
+
+  test('local user past validity is expired when policy enabled', async () => {
+    query.mockImplementation(async (sql) => {
+      if (String(sql).includes('super_admin')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (String(sql).includes('security_settings')) {
+        return {
+          rows: [
+            { setting_name: 'password_expiration_enabled', setting_value: 'true' },
+            { setting_name: 'password_validity_days', setting_value: '30' },
+          ],
+        };
+      }
+      if (String(sql).includes('ldap_provider_id')) {
+        return { rows: [{ ldap_provider_id: '', ldap_dn: '' }] };
+      }
+      return { rows: [] };
+    });
+
+    const result = await evaluatePasswordExpiration({
+      user_id: 'u-local',
+      created_at: new Date('2020-01-01'),
+    });
+    expect(result.applies).toBe(true);
+    expect(result.expired).toBe(true);
+  });
+
+  test('loads password dates from DB when missing on user (login safety)', async () => {
+    query.mockImplementation(async (sql) => {
+      if (String(sql).includes('super_admin')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (String(sql).includes('security_settings')) {
+        return {
+          rows: [
+            { setting_name: 'password_expiration_enabled', setting_value: 'true' },
+            { setting_name: 'password_validity_days', setting_value: '30' },
+          ],
+        };
+      }
+      if (String(sql).includes('ldap_provider_id')) {
+        return { rows: [{ ldap_provider_id: '', ldap_dn: '' }] };
+      }
+      if (String(sql).includes('password_changed_at, created_at')) {
+        return {
+          rows: [{ password_changed_at: null, created_at: new Date('2020-01-01') }],
+        };
+      }
+      return { rows: [] };
+    });
+
+    const result = await evaluatePasswordExpiration({ user_id: 'u-local' });
+    expect(result.applies).toBe(true);
+    expect(result.expired).toBe(true);
+  });
 });

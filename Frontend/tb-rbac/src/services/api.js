@@ -1,31 +1,52 @@
-import { api as sharedApi } from "@tb/cybersio-platform-shared";
-
-// Get base URL from localStorage BACKEND_URL, then window.config, else fallback
-// const getBaseURL = () => {
-//   try {
-//     const fromLocalStorage = localStorage.getItem('BACKEND_URL');
-//     if (fromLocalStorage && typeof fromLocalStorage === 'string') {
-//       return fromLocalStorage.replace(/\/$/, '');
-//     }
-//   } catch (_) {
-//     // ignore storage access errors
-//   }
-//   if (window.config && window.config.rbacServiceUrl) {
-//     return window.config.rbacServiceUrl;
-//   }
-//   return 'http://192.168.0.19:8081';
-// };
+import { api as sharedApi, getBackendAPI } from "@tb/cybersio-platform-shared";
 
 // Use shared axios instance
 const api = sharedApi;
 
-// Resolve API base from localStorage BACKEND_URL, falling back to existing URL
+const FALLBACK_API_BASE = "https://192.168.0.19:8080";
+
+let cachedAPIBase = null;
+let apiBaseInflight = null;
+
+/** Shared getBackendAPI first, then localStorage, then fallback. */
+export async function getAPIBase() {
+  if (cachedAPIBase) return cachedAPIBase;
+  if (!apiBaseInflight) {
+    apiBaseInflight = (async () => {
+      try {
+        const fromShared = await getBackendAPI();
+        if (fromShared) {
+          cachedAPIBase = String(fromShared).replace(/\/$/, "");
+          return cachedAPIBase;
+        }
+      } catch (_) {
+        /* ignore */
+      }
+      try {
+        const fromLocalStorage = localStorage.getItem("BACKEND_URL");
+        if (fromLocalStorage) {
+          cachedAPIBase = String(fromLocalStorage).replace(/\/$/, "");
+          return cachedAPIBase;
+        }
+      } catch (_) {
+        /* ignore */
+      }
+      cachedAPIBase = FALLBACK_API_BASE;
+      return cachedAPIBase;
+    })();
+  }
+  return apiBaseInflight;
+}
+
+/** @deprecated Use await getAPIBase() */
 export const API_BASE = (() => {
   try {
     const fromLocalStorage = localStorage.getItem("BACKEND_URL");
-    return fromLocalStorage;
-  } catch (_) { }
-  return "https://192.168.0.19:8080";
+    if (fromLocalStorage) return String(fromLocalStorage).replace(/\/$/, "");
+  } catch (_) {
+    /* ignore */
+  }
+  return FALLBACK_API_BASE;
 })();
 
 function normalizeProductName(productName) {
@@ -59,7 +80,7 @@ export const rbacAPI = {
   getLicensedProducts: async (isAdmin = true) => {
     try {
       const endpoint = isAdmin ? "/api/v1/license/" : "/api/v1/license/my/licenses";
-      const response = await api.get(`${API_BASE}${endpoint}`);
+      const response = await api.get(`${await getAPIBase()}${endpoint}`);
       const licenses = response?.data?.licenses ?? [];
       return mapLicensesToProductOptions(licenses);
     } catch (error) {
@@ -72,7 +93,7 @@ export const rbacAPI = {
   // Dropdown roles for selects
   getDropdownRoles: async () => {
     try {
-      const response = await api.get(`${API_BASE}/api/v1/rbac/dropdown-roles`);
+      const response = await api.get(`${await getAPIBase()}/api/v1/rbac/dropdown-roles`);
       const roles = response?.data?.data?.roles || [];
       const options = Array.isArray(roles)
         ? roles.map((r) => ({
@@ -91,7 +112,7 @@ export const rbacAPI = {
   getCatalogPermissions: async () => {
     try {
       const response = await api.get(
-        `${API_BASE}/api/v1/rbac/catalog/permissions`
+        `${await getAPIBase()}/api/v1/rbac/catalog/permissions`
       );
       const perms =
         response?.data?.data?.permissions ??
@@ -109,7 +130,7 @@ export const rbacAPI = {
   // Role management
   getRoles: async () => {
     try {
-      const response = await api.get(`${API_BASE}/api/v1/rbac/roles`);
+      const response = await api.get(`${await getAPIBase()}/api/v1/rbac/roles`);
       const roles = response?.data?.data?.roles || [];
 
       // Normalize roles to UI shape
@@ -143,7 +164,7 @@ export const rbacAPI = {
   createRole: async (roleData) => {
     try {
       const response = await api.post(
-        `${API_BASE}/api/v1/rbac/roles`,
+        `${await getAPIBase()}/api/v1/rbac/roles`,
         roleData
       );
       return response.data;
@@ -156,7 +177,7 @@ export const rbacAPI = {
   updateRole: async (roleName, updates) => {
     try {
       const response = await api.put(
-        `${API_BASE}/api/v1/rbac/roles/${encodeURIComponent(roleName)}`,
+        `${await getAPIBase()}/api/v1/rbac/roles/${encodeURIComponent(roleName)}`,
         updates
       );
       return response.data;
@@ -168,7 +189,7 @@ export const rbacAPI = {
   activateRole: async (roleName) => {
     try {
       const response = await api.patch(
-        `${API_BASE}/api/v1/rbac/roles/${encodeURIComponent(roleName)}/activate`
+        `${await getAPIBase()}/api/v1/rbac/roles/${encodeURIComponent(roleName)}/activate`
       );
       return response.data;
     } catch (error) {
@@ -179,7 +200,7 @@ export const rbacAPI = {
   deactivateRole: async (roleName) => {
     try {
       const response = await api.patch(
-        `${API_BASE}/api/v1/rbac/roles/${encodeURIComponent(
+        `${await getAPIBase()}/api/v1/rbac/roles/${encodeURIComponent(
           roleName
         )}/deactivate`
       );
@@ -192,7 +213,7 @@ export const rbacAPI = {
   deleteRole: async (roleName) => {
     try {
       const response = await api.delete(
-        `${API_BASE}/api/v1/rbac/roles/${roleName}`
+        `${await getAPIBase()}/api/v1/rbac/roles/${roleName}`
       );
       return response.data;
     } catch (error) {
@@ -204,7 +225,7 @@ export const rbacAPI = {
   getUserRoles: async (userId) => {
     try {
       const response = await api.get(
-        `${API_BASE}/api/v1/rbac/users/${userId}/roles`
+        `${await getAPIBase()}/api/v1/rbac/users/${userId}/roles`
       );
       return response.data;
     } catch (error) {
@@ -215,7 +236,7 @@ export const rbacAPI = {
   assignUserRole: async (userId, role) => {
     try {
       const response = await api.post(
-        `${API_BASE}/api/v1/rbac/users/${userId}/roles`,
+        `${await getAPIBase()}/api/v1/rbac/users/${userId}/roles`,
         { role }
       );
       return response.data;
@@ -227,7 +248,7 @@ export const rbacAPI = {
   removeUserRole: async (userId, role) => {
     try {
       const response = await api.delete(
-        `${API_BASE}/api/v1/rbac/users/${userId}/roles/${role}`
+        `${await getAPIBase()}/api/v1/rbac/users/${userId}/roles/${role}`
       );
       return response.data;
     } catch (error) {
@@ -239,7 +260,7 @@ export const rbacAPI = {
   getRolePermissions: async (role) => {
     try {
       const response = await api.get(
-        `${API_BASE}/api/v1/rbac/roles/${role}/permissions`
+        `${await getAPIBase()}/api/v1/rbac/roles/${role}/permissions`
       );
       return response.data;
     } catch (error) {
@@ -250,7 +271,7 @@ export const rbacAPI = {
   addPermission: async (permissionData) => {
     try {
       const response = await api.post(
-        `${API_BASE}/api/v1/rbac/permissions`,
+        `${await getAPIBase()}/api/v1/rbac/permissions`,
         permissionData
       );
       return response.data;
@@ -261,7 +282,7 @@ export const rbacAPI = {
 
   removePermission: async (permissionData) => {
     try {
-      const response = await api.delete(`${API_BASE}/api/v1/rbac/permissions`, {
+      const response = await api.delete(`${await getAPIBase()}/api/v1/rbac/permissions`, {
         data: permissionData,
       });
       return response.data;
@@ -273,7 +294,7 @@ export const rbacAPI = {
   // Policy management
   getPolicies: async () => {
     try {
-      const response = await api.get(`${API_BASE}/api/v1/rbac/policies`);
+      const response = await api.get(`${await getAPIBase()}/api/v1/rbac/policies`);
       return response.data;
     } catch (error) {
       throw new Error("Failed to fetch policies");
@@ -283,7 +304,7 @@ export const rbacAPI = {
   // Health check
   healthCheck: async () => {
     try {
-      const response = await api.get(`${API_BASE}/health`);
+      const response = await api.get(`${await getAPIBase()}/health`);
       return response.data;
     } catch (error) {
       throw new Error("Service health check failed");
@@ -292,7 +313,7 @@ export const rbacAPI = {
   externalRoleMapping :async (mappingData)=>{
     try {
       const response = await api.post(
-        `${API_BASE}/api/v1/rbac/catalog/external-user-role-mappings`,
+        `${await getAPIBase()}/api/v1/rbac/catalog/external-user-role-mappings`,
         mappingData
       );
       return response.data;
@@ -305,7 +326,7 @@ export const rbacAPI = {
   updateExternalRoleMapping : async(roleID , updates)=>{
     try {
       const response = await api.patch(
-        `${API_BASE}/api/v1/rbac/catalog/external-user-role-mappings/role/${roleID}`,
+        `${await getAPIBase()}/api/v1/rbac/catalog/external-user-role-mappings/role/${roleID}`,
         updates
       );
       return response.data;
@@ -319,7 +340,7 @@ export const rbacAPI = {
   syncSsoUserCatalogRoles: async (payload) => {
     try {
       const response = await api.post(
-        `${API_BASE}/api/v1/rbac/catalog/sso-user-role-mappings/sync`,
+        `${await getAPIBase()}/api/v1/rbac/catalog/sso-user-role-mappings/sync`,
         payload
       );
       return response.data;
@@ -335,7 +356,7 @@ export const rbacAPI = {
   deleteExternalRoleMapping: async (externalUserId, roleId) => {
     try {
       const response = await api.delete(
-        `${API_BASE}/api/v1/rbac/catalog/external-user-role-mappings`,
+        `${await getAPIBase()}/api/v1/rbac/catalog/external-user-role-mappings`,
         {
           params: {
             external_user_id: externalUserId,

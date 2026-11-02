@@ -91,6 +91,18 @@ function Login(props) {
     return fallback;
   };
 
+  const closePasswordResetModal = () => {
+    setPasswordResetOpen(false);
+    setResetStep("request");
+    setResetIdentifier("");
+    setResetOtp("");
+    setResetNewPassword("");
+    setResetBusy(false);
+    setResetError("");
+    setResetErrorCode("");
+    setShowResetNewPassword(false);
+  };
+
   const requestPasswordReset = async () => {
     const base = getBackendUrl();
     if (!base) {
@@ -146,13 +158,7 @@ function Login(props) {
         err.code = data?.error?.code || "";
         throw err;
       }
-      setPasswordResetOpen(false);
-      setResetStep("request");
-      setResetIdentifier("");
-      setResetOtp("");
-      setResetNewPassword("");
-      setShowResetNewPassword(false);
-      setResetError("");
+      closePasswordResetModal();
       setError(null);
       setLoginSuccessMessage(
         "Your password was reset successfully. Sign in with your new password."
@@ -432,7 +438,7 @@ function Login(props) {
     if (name === "username") {
       setLoginValue(value);
     } else if (name === "password") {
-      setPasswordValue(value);
+      setPasswordValue(value?.trim());
     } else if (name === "captchaInput") {
       setInputCaptcha(value);
     }
@@ -1102,12 +1108,14 @@ function Login(props) {
             </p>
             {resetStep === "request" ? (
               <>
-                <label className="block text-sm font-medium mb-1">Email or username</label>
+                <label className="block text-sm font-medium mb-1">Email</label>
                 <input
+                  type="email"
                   className="w-full border rounded px-3 py-2 mb-3"
                   value={resetIdentifier}
                   onChange={(e) => setResetIdentifier(e.target.value)}
                   placeholder="you@company.com"
+                  autoComplete="email"
                 />
                 {resetError && (
                   <p className={resetErrorClassName} role="alert">{resetError}</p>
@@ -1116,11 +1124,7 @@ function Login(props) {
                   <button
                     type="button"
                     className="flex-1 bg-gray-200 py-2 rounded"
-                    onClick={() => {
-                      setPasswordResetOpen(false);
-                      setResetError("");
-                      setResetErrorCode("");
-                    }}
+                    onClick={closePasswordResetModal}
                   >
                     Cancel
                   </button>

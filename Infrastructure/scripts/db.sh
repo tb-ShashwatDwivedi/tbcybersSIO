@@ -8,6 +8,11 @@ BATCH_MODE=false
 REMOTE_HOST=""
 REMOTE_ROOT_PW=""
 REMOTE_SSH_SECRET_DIR=""
+DOCKER_COMPOSE_FILE="$CURRENT_DIR/docker-compose.yaml"
+
+# Passwords for the cybersio internal DB users - generated once, then written to docker-compose.yaml
+RBACDB_PASSWORD=""
+APIDB_PASSWORD=""
 
 # product_key:db_name — user name equals product_key
 declare -A PRODUCT_DB_MAP=(
@@ -332,7 +337,7 @@ configure_postgres_access() {
 
   # Configure PostgreSQL to listen on all interfaces
   sed -i "s/^[#[:space:]]*listen_addresses.*/listen_addresses = '*'/" "$config_file"
-  
+
   # Update password encryption to scram-sha-256 for better security
   if ! grep -q "^[#[:space:]]*password_encryption" "$config_file"; then
     echo "password_encryption = scram-sha-256" >> "$config_file"
@@ -344,7 +349,7 @@ configure_postgres_access() {
   cat > "$pg_hba" <<'EOF'
 # PostgreSQL Client Authentication Configuration File
 # ===================================================
-# This file controls: which hosts are allowed to connect, 
+# This file controls: which hosts are allowed to connect,
 # how clients are authenticated, and which database users can access which databases.
 
 # TYPE  DATABASE        USER            ADDRESS                 METHOD
@@ -391,12 +396,12 @@ EOF
     echo "Enter network ranges (CIDR format) one at a time."
     echo "Examples: 192.168.1.0/24, 10.0.0.0/8, 172.16.0.0/16"
     echo "Or enter 'done' when finished:"
-    
+
     while true; do
       read -r -p "Add network (or 'done' to finish): " network
       [[ "$network" == "done" ]] && break
       [[ -z "$network" ]] && continue
-      
+
       # Validate CIDR format (simple check)
       if [[ "$network" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/[0-9]{1,2}$ ]]; then
         echo "host    all             all             ${network}               scram-sha-256" >> "$pg_hba"
@@ -431,7 +436,7 @@ EOF
       die "PostgreSQL failed to start with new configuration. Check logs: journalctl -u postgresql"
     fi
   }
-  
+
   sleep 3
 
   # Verify the configuration
@@ -502,23 +507,79 @@ EOF
   log "Configured database '${db_name}' with user '${db_user}' using scram-sha-256 authentication."
 }
 
+generate_db_password() {
+  openssl rand -base64 32 2>/dev/null || echo "Pw$(date +%s)$(hostname)Pw"
+}
+
+# Generate the rbacdb/apidb passwords once (batch mode reuses the ones sent by the caller)
+ensure_cybersio_db_passwords() {
+  if [[ -z "$RBACDB_PASSWORD" ]]; then
+    RBACDB_PASSWORD="$(read_password_from_config rbacdb)" || RBACDB_PASSWORD="$(generate_db_password)"
+  fi
+  if [[ -z "$APIDB_PASSWORD" ]]; then
+    APIDB_PASSWORD="$(read_password_from_config apidb)" || APIDB_PASSWORD="$(generate_db_password)"
+  fi
+}
+
+# Set "- KEY=value" only inside one service block of docker-compose.yaml; fails if the key is not there
+set_service_env() {
+  local service="$1"
+  local key="$2"
+  local value
+  value=$(printf '%s' "$3" | sed -e 's/[\\|&]/\\&/g')
+
+  awk -v svc="  ${service}:" -v key="$key" '
+    $0 == svc { in_svc = 1; next }
+    in_svc && /^  [^ #]/ { in_svc = 0 }
+    in_svc && $0 ~ "^[[:space:]]*- " key "=" { found = 1 }
+    END { exit found ? 0 : 1 }
+  ' "$DOCKER_COMPOSE_FILE" || return 1
+
+  sed -i "/^  ${service}:\$/,/^  [^ #]/ s|^\([[:space:]]*- ${key}=\).*|\1${value}|" "$DOCKER_COMPOSE_FILE"
+}
+
+# Write the generated passwords into tb-rbac-backend (DB_PASSWORD) and dist-api-gateway (PGPASSWORD)
+update_compose_db_passwords() {
+  local backup
+
+  if [[ ! -f "$DOCKER_COMPOSE_FILE" ]]; then
+    log "WARNING: ${DOCKER_COMPOSE_FILE} not found - update the passwords manually:"
+    log "  tb-rbac-backend   DB_PASSWORD=${RBACDB_PASSWORD}"
+    log "  dist-api-gateway  PGPASSWORD=${APIDB_PASSWORD}"
+    return 0
+  fi
+
+  backup="${DOCKER_COMPOSE_FILE}.old.$(date +%Y%m%d%H%M%S)"
+  cp "$DOCKER_COMPOSE_FILE" "$backup"
+  log "Backup created: ${backup}"
+
+  if set_service_env "tb-rbac-backend" "DB_PASSWORD" "$RBACDB_PASSWORD"; then
+    log "Updated tb-rbac-backend DB_PASSWORD in docker-compose.yaml"
+  else
+    log "WARNING: tb-rbac-backend DB_PASSWORD not found in docker-compose.yaml - set it manually to: ${RBACDB_PASSWORD}"
+  fi
+
+  if set_service_env "dist-api-gateway" "PGPASSWORD" "$APIDB_PASSWORD"; then
+    log "Updated dist-api-gateway PGPASSWORD in docker-compose.yaml"
+  else
+    log "WARNING: dist-api-gateway PGPASSWORD not found in docker-compose.yaml - set it manually to: ${APIDB_PASSWORD}"
+  fi
+}
+
 # SECURITY FIX: Generates strong passwords for internal databases instead of using hardcoded '1234'
 setup_cybersio_apidb_rbacdb() {
   local rb_pw au_pw
   local rb_pw_esc au_pw_esc
-  
-  # Generate strong passwords
-  rb_pw="$(openssl rand -base64 32 2>/dev/null || echo "Rb$(date +%s)$(hostname)Rb")"
-  au_pw="$(openssl rand -base64 32 2>/dev/null || echo "Au$(date +%s)$(hostname)Au")"
-  
+
+  ensure_cybersio_db_passwords
+  rb_pw="$RBACDB_PASSWORD"
+  au_pw="$APIDB_PASSWORD"
+
   # Escape single quotes for SQL
   rb_pw_esc=${rb_pw//\'/\'\'}
   au_pw_esc=${au_pw//\'/\'\'}
 
-  log "Generated secure passwords for rbacdb and apidb users"
-  log "RBACDB Password: ${rb_pw}"
-  log "APIDB Password: ${au_pw}"
-  log "IMPORTANT: Save these passwords securely!"
+  log "Using secure generated passwords for rbacdb and apidb users"
 
   sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
   sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres -c "SET password_encryption = 'scram-sha-256';" || true
@@ -723,6 +784,7 @@ print_product_menu() {
     db_name="${PRODUCT_DB_MAP[$key]}"
     echo "  ${num}. ${key} (database: ${db_name}, user: ${key})"
   done
+  echo "Press Enter to skip - no product databases or users will be created."
   echo "Note: cybersio apidb/rbacdb is always configured."
 }
 
@@ -732,11 +794,15 @@ print_setup_summary() {
   echo "================================================="
   echo "Target: ${target_label}"
   echo "Cybersio: apidb, rbacdb (rbacdb, apidb)"
-  echo "Product databases (if selected):"
-  for product_key in tbsiem tbueba tbsoar tbiam tbpam tbnac tbva tbpatchmanager; do
-    product_was_selected "$product_key" || continue
-    echo " - ${product_key} -> ${PRODUCT_DB_MAP[$product_key]}"
-  done
+  if any_product_selected; then
+    echo "Product databases:"
+    for product_key in tbsiem tbueba tbsoar tbiam tbpam tbnac tbva tbpatchmanager; do
+      product_was_selected "$product_key" || continue
+      echo " - ${product_key} -> ${PRODUCT_DB_MAP[$product_key]}"
+    done
+  else
+    echo "Product databases: none (skipped)"
+  fi
   echo "================================================="
   echo "=== SECURITY NOTICE ==="
   echo "✓ scram-sha-256 authentication enabled"
@@ -814,28 +880,28 @@ restart_postgresql() {
 verify_secure_configuration() {
   local pg_hba
   pg_hba="$(ls /etc/postgresql/*/main/pg_hba.conf 2>/dev/null | sort -V | tail -n1 || true)"
-  
+
   log "=== SECURITY VERIFICATION ==="
-  
+
   # Check for insecure trust entries
   if grep -q "^host[[:space:]]\+all[[:space:]]\+all[[:space:]]\+0\.0\.0\.0/0[[:space:]]\+trust" "$pg_hba" 2>/dev/null; then
     die "SECURITY ERROR: Insecure 'trust' entry found for 0.0.0.0/0!"
   fi
-  
+
   if grep -q "^host[[:space:]]\+all[[:space:]]\+all[[:space:]]\+0\.0\.0\.0/0[[:space:]]\+password" "$pg_hba" 2>/dev/null; then
     log "WARNING: Found password authentication for 0.0.0.0/0. Consider restricting networks."
   fi
-  
+
   # Check if scram-sha-256 is enabled
   if sudo -u postgres psql -d postgres -tAc "SHOW password_encryption" 2>/dev/null | grep -q "scram-sha-256"; then
     log "✓ Password encryption is set to scram-sha-256"
   else
     log "WARNING: Password encryption is not set to scram-sha-256"
   fi
-  
+
   # Check if any user has weak passwords (simplified)
   log "Checking for users with weak passwords..."
-  
+
   # Count the number of allowed networks
   local allowed_networks
   allowed_networks=$(grep -c "^host[[:space:]]\+all[[:space:]]\+all[[:space:]]\+[0-9]" "$pg_hba" 2>/dev/null || echo "0")
@@ -844,7 +910,7 @@ verify_secure_configuration() {
   else
     log "WARNING: No remote network entries found. Remote access may not work."
   fi
-  
+
   log "=== SECURITY VERIFICATION COMPLETE ==="
 }
 
@@ -866,10 +932,10 @@ execute_db_setup() {
 
   # Restart PostgreSQL to apply all changes
   restart_postgresql
-  
+
   # Verify security configuration
   verify_secure_configuration
-  
+
   log "=== POSTGRESQL SECURITY NOTICE ==="
   log "1. All remote connections use scram-sha-256 authentication"
   log "2. No 'trust' entries exist for remote connections"
@@ -908,9 +974,12 @@ run_remote_db_setup() {
   collect_remote_credentials
 
   print_product_menu
-  read -r -p "Enter choices (example: 1,4,6 or product names tbsiem,tbiam): " service_choice
+  read -r -p "Enter choices (example: 1,4,6 or product names tbsiem,tbiam), or press Enter to skip: " service_choice
 
   build_product_selection_map "$service_choice"
+  if ! any_product_selected; then
+    log "No product databases selected - only cybersio apidb/rbacdb will be configured."
+  fi
 
   batch_config="$(mktemp)"
   chmod 600 "$batch_config"
@@ -919,6 +988,11 @@ run_remote_db_setup() {
   if any_product_selected; then
     collect_product_passwords_to_config "$batch_config"
   fi
+
+  # Generate the cybersio passwords here so the local docker-compose.yaml can be updated after the remote run
+  ensure_cybersio_db_passwords
+  write_password_to_config "$batch_config" rbacdb "$RBACDB_PASSWORD"
+  write_password_to_config "$batch_config" apidb "$APIDB_PASSWORD"
 
   remote_dir="/tmp/cybersio-db-setup-$(date +%s)"
   log "Deploying setup files to ${REMOTE_HOST}:${remote_dir}..."
@@ -940,6 +1014,7 @@ run_remote_db_setup() {
   remote_ssh "rm -rf ${remote_dir}" >/dev/null 2>&1 || true
   rm -f "$batch_config"
 
+  update_compose_db_passwords
   print_setup_summary "${REMOTE_HOST}"
   log "Remote setup complete on ${REMOTE_HOST}."
 }
@@ -988,9 +1063,10 @@ run_interactive_mode() {
   require_root
 
   print_product_menu
-  read -r -p "Enter choices (example: 1,4,6 or product names tbsiem,tbiam): " service_choice
+  read -r -p "Enter choices (example: 1,4,6 or product names tbsiem,tbiam), or press Enter to skip: " service_choice
 
   execute_db_setup "$service_choice"
+  update_compose_db_passwords
   print_setup_summary "this machine"
   log "Setup complete."
 }

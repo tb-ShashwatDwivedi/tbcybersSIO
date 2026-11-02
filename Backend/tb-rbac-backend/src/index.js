@@ -29,12 +29,9 @@ app.use(createHelmetMiddleware(helmet));
 //   process.env.ALLOWED_ORIGINS.split(',') : 
 //   ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002', 'http://192.168.0.26:9000'];
 
-// app.use(cors({
-//   origin: allowedOrigins,
-//   credentials: true,
-//   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS' , 'PATCH'],
-//   allowedHeaders: ['Content-Type', 'Authorization']
-// }));
+app.use(cors({
+  origin: true
+}));
 
 // Rate limiting
 const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 900000; // 15 minutes
