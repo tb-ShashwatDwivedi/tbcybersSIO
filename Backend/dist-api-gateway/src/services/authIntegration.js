@@ -40,6 +40,7 @@ const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
 const { isTbpamPeerConfigured, tbpamInternalRequest, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
 const { validatePasswordComplexity } = require('../utils/passwordPolicy');
+const { assertUsernameAllowed } = require('../utils/usernamePolicy');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -52,20 +53,7 @@ const isBcryptHash = (value) =>
 
 const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 
-const normalizeUsername = (username) => {
-  const value = String(username ?? '').trim();
-  if (!value) {
-    const err = new Error('Username is required');
-    err.status = 400;
-    throw err;
-  }
-  if (/\s/.test(value)) {
-    const err = new Error('Username must not contain spaces');
-    err.status = 400;
-    throw err;
-  }
-  return value;
-};
+const normalizeUsername = (username) => assertUsernameAllowed(username, 'Username');
 
 const verifyStoredPassword = async (plain, stored) => {
   if (plain == null || stored == null) return false;

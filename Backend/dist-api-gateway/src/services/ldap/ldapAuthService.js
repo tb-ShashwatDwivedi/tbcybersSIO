@@ -38,22 +38,9 @@ const mapEntryForLogin = (entry, loginUsername, providerId) => {
   return mapLdapEntryToUser(entry, { loginUsername, emailDomain });
 };
 
-const USERNAME_PATTERN = /^[a-zA-Z0-9._@+-]{1,64}$/;
+const { assertUsernameAllowed } = require('../../utils/usernamePolicy');
 
-const validateUsername = (username) => {
-  if (!username || typeof username !== 'string') {
-    const err = new Error('Username is required');
-    err.status = 400;
-    throw err;
-  }
-  const trimmed = username.trim();
-  if (!USERNAME_PATTERN.test(trimmed)) {
-    const err = new Error('Username contains invalid characters');
-    err.status = 400;
-    throw err;
-  }
-  return trimmed;
-};
+const validateUsername = (username) => assertUsernameAllowed(username, 'Username');
 
 const validatePassword = (password) => {
   if (!password || typeof password !== 'string' || !password.length) {

@@ -9,6 +9,7 @@ import {
   mfaAdminDisable,
   mfaAdminReset,
   encrypt_Password,
+  getUsernameValidationError,
 } from "@tb/cybersio-platform-shared";
 import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, LockOpen } from "lucide-react";
 import Swal from "sweetalert2";
@@ -718,6 +719,18 @@ export default function UserManagement() {
       );
       const trimmedUsername = String(formData.username ?? "").trim();
       const payload = { ...formData, username: trimmedUsername, name: trimmedUsername, roles: roleIds };
+
+      if (editUser?.account_type !== "sso") {
+        const usernameChanged =
+          !editUser || trimmedUsername !== String(editUser.name ?? "").trim();
+        if (usernameChanged) {
+          const usernameError = getUsernameValidationError(trimmedUsername);
+          if (usernameError) {
+            Swal.fire("Invalid username", usernameError, "error");
+            return;
+          }
+        }
+      }
 
       if (editUser?.account_type === "sso") {
         await rbacAPI.syncSsoUserCatalogRoles({
