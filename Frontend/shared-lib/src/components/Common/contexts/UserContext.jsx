@@ -819,7 +819,6 @@ import {
   userSignup,
   userROPC,
   getAuthMe,
-  getCurrentUser,
   v2AuthLogout,
 } from "../../../api/users/usersApi";
 import { getTbiamLogoutUrl } from "../../../api/users/tbiamSsoApi";
@@ -1108,44 +1107,6 @@ export const UserProvider = ({ children }) => {
     }
   };
 
-  const hydrateLegacySessionFromToken = async (accessToken) => {
-    try {
-      const res = await getCurrentUser(accessToken);
-      const user = res.data?.user || res.data?.data;
-      if (res.status === 200 && user) {
-        let rbacCatalogExternalUserProfile = null;
-        let user_profiles = null;
-        try {
-          rbacCatalogExternalUserProfile = JSON.parse(
-            localStorage.getItem("user_profile") || "null"
-          );
-          user_profiles = JSON.parse(
-            localStorage.getItem("mapped_profile") || "null"
-          );
-        } catch {
-          /* ignore */
-        }
-        applyCyberSioLoginSession({
-          user,
-          token: accessToken,
-          refreshToken: localStorage.getItem("refresh_token") || "",
-          rbacCatalogExternalUserProfile,
-          user_profiles,
-        });
-        return user;
-      }
-    } catch (error) {
-      const status = error?.response?.status;
-      if (status === 401 || status === 403) {
-        throw error;
-      }
-      console.error("Legacy current-user hydration failed:", error);
-    }
-
-    restoreLegacySessionFromStorage();
-    return JSON.parse(localStorage.getItem("user_info"));
-  };
-
   useEffect(() => {
     const hydrateSession = async () => {
       if (!shouldAttemptSessionHydration()) {
@@ -1175,7 +1136,7 @@ export const UserProvider = ({ children }) => {
       beginSessionHydration();
       try {
         if (useLegacyRBAC && !cookieV2Session && token) {
-          await hydrateLegacySessionFromToken(token);
+          restoreLegacySessionFromStorage();
         } else if (token || cookieV2Session) {
           await hydrateUserFromToken(token || null);
         } else {
