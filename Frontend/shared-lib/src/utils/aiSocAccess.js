@@ -55,6 +55,11 @@ export function userProfileHasAiSoc(userProfile) {
   return collectProfileProductKeys(userProfile).has('aisoc');
 }
 
+/** True when login profile includes tbSIEM (reports nav). */
+export function userProfileHasTbsiem(userProfile) {
+  return collectProfileProductKeys(userProfile).has('tbsiem');
+}
+
 /** True when AI SOC is the only module product (cybersio platform entry is ignored). */
 export function userProfileHasOnlyAiSoc(userProfile) {
   const keys = collectModuleProductKeys(userProfile);

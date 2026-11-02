@@ -19,6 +19,11 @@ export const useFetchData = (url, deps) => {
     const [error, setError] = useState(null);
 
     useEffect(() => {
+        if (!url) {
+            setLoading(false);
+            return;
+        }
+
         const fetchData = async () => {
             try {
                 setLoading(true);

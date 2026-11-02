@@ -221,6 +221,7 @@ export {
   collectModuleProductKeys,
   userProfileHasAiSoc,
   userProfileHasOnlyAiSoc,
+  userProfileHasTbsiem,
   getCyberSioLandingPath,
   getCyberSioLandingPathFromProfile,
 } from "./utils/aiSocAccess";

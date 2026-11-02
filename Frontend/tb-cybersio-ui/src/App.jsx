@@ -123,10 +123,10 @@ function LayoutWithContext({ children, version, navigation }) {
 
 function AppRoutes({ version }) {
   const { aiSocOnlyMode, hasAiSoc, loading } = useAiSocAccess();
-  const { hasSiemLicense, loading: siemLicenseLoading } = useSiemLicense();
+  const { hasSiemLicense } = useSiemLicense();
 
   const navigation = useMemo(() => {
-    if (loading || siemLicenseLoading) return [];
+    if (loading) return [];
     if (aiSocOnlyMode) {
       return menuItems.filter(
         (item) => item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2',
@@ -137,7 +137,7 @@ function AppRoutes({ version }) {
       if (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') return hasAiSoc;
       return true;
     });
-  }, [aiSocOnlyMode, hasAiSoc, hasSiemLicense, loading, siemLicenseLoading]);
+  }, [aiSocOnlyMode, hasAiSoc, hasSiemLicense, loading]);
 
   return (
     <LayoutWithContext version={version} navigation={navigation}>
