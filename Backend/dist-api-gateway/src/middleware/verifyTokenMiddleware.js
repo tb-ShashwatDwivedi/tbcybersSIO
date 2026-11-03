@@ -140,6 +140,10 @@ const verifyToken = async (req, res, next) => {
     });
 
     attachUserToRequest(decoded, { accountType, userId, sessionId, jwtId });
+    req.accessToken = token;
+    if (!req.headers.authorization || !req.headers.authorization.startsWith("Bearer ")) {
+      req.headers.authorization = `Bearer ${token}`;
+    }
 
     logger.debug("Token verified successfully", {
       userId: req.user.userId,

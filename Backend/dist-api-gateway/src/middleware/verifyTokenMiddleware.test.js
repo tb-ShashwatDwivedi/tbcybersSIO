@@ -12,6 +12,9 @@ jest.mock("../utils/authCookies", () => ({
   getAccessTokenFromReq: jest.fn(() => null),
 }));
 
+const { getAccessTokenFromReq } = require("../utils/authCookies");
+
+
 jest.mock("jsonwebtoken", () => ({
   verify: jest.fn(),
 }));
@@ -69,6 +72,31 @@ describe("verifyToken middleware", () => {
       decoded.jwt_id,
       "local",
     );
+    expect(req.accessToken).toBe("access-token");
+  });
+
+  it("sets Authorization from HttpOnly cookie when header is absent", async () => {
+    const decoded = {
+      user_id: "6a1638d9-4152-47b4-97b3-c9ceafa089e5",
+      session_id: "6628c25c-7ac2-4d7c-8966-8192ea86e8e4",
+      jwt_id: "5fbd8ff1-58bc-41bb-83c8-d6871ab35104",
+      roles: ["admin"],
+      groups: [],
+    };
+    jwt.verify.mockReturnValue(decoded);
+    isAccessTokenSessionValid.mockResolvedValue(true);
+    touchUserSession.mockResolvedValue();
+    getAccessTokenFromReq.mockReturnValue("cookie-access-token");
+
+    const req = { headers: {}, query: {} };
+    const res = buildRes();
+    const next = jest.fn();
+
+    await verifyToken(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.accessToken).toBe("cookie-access-token");
+    expect(req.headers.authorization).toBe("Bearer cookie-access-token");
   });
 
   it("accepts expired signed token when session is still active", async () => {

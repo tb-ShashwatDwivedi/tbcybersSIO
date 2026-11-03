@@ -25,7 +25,8 @@ const baseCookieOptions = (req, maxAge) => {
   const opts = {
     httpOnly: true,
     secure: isSecureCookie(req),
-    sameSite: process.env.AUTH_COOKIE_SAMESITE || 'lax',
+    // Default none supports cross-origin UI→API; pair with crossOriginCookieGuard on the gateway.
+    sameSite: process.env.AUTH_COOKIE_SAMESITE || 'none',
     path: process.env.AUTH_COOKIE_PATH || '/',
     maxAge,
   };

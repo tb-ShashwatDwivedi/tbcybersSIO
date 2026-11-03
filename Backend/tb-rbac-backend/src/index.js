@@ -24,14 +24,28 @@ app.disable("x-powered-by");
 
 app.use(createHelmetMiddleware(helmet));
 
-// CORS configuration
-// const allowedOrigins = process.env.ALLOWED_ORIGINS ? 
-//   process.env.ALLOWED_ORIGINS.split(',') : 
-//   ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002', 'http://192.168.0.26:9000'];
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+  : ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'];
 
-app.use(cors({
-  origin: true
-}));
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      logger.warn('CORS blocked origin', { origin });
+      callback(null, false);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD'],
+  })
+);
 
 // Rate limiting
 const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 900000; // 15 minutes
