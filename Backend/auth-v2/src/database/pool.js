@@ -356,6 +356,7 @@ const tables = [
   `CREATE TABLE IF NOT EXISTS cybersio."roles" (
   "id" uuid PRIMARY KEY DEFAULT (gen_random_uuid()),
   "tenant_id" uuid NOT NULL,
+  "product_id" uuid,
   "name" varchar(255) NOT NULL,
   "description" text,
   "status" cybersio.role_status NOT NULL DEFAULT 'active',
@@ -584,7 +585,7 @@ const tables = [
   'CREATE UNIQUE INDEX IF NOT EXISTS "permissions_permission_key_uniq_idx" ON cybersio."permissions" ("permission_key")',
   'CREATE INDEX IF NOT EXISTS "permissions_product_id_idx" ON cybersio."permissions" ("product_id")',
   'CREATE INDEX IF NOT EXISTS "permissions_resource_id_idx" ON cybersio."permissions" ("resource_id")',
-  `CREATE UNIQUE INDEX IF NOT EXISTS "roles_tenant_name_active_unique" ON cybersio."roles" ("tenant_id", "name") WHERE "deleted_at" IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "roles_tenant_product_name_active_unique" ON cybersio."roles" ("tenant_id", "product_id", "name") WHERE "deleted_at" IS NULL`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "roles_tenant_id_id_unique" ON cybersio."roles" ("tenant_id", "id")',
   'CREATE INDEX IF NOT EXISTS "roles_tenant_id_idx" ON cybersio."roles" ("tenant_id")',
   'CREATE INDEX IF NOT EXISTS "roles_status_idx" ON cybersio."roles" ("status")',
@@ -681,6 +682,7 @@ const tables = [
   `DO \$\$ BEGIN ALTER TABLE cybersio."permissions" ADD FOREIGN KEY ("product_id") REFERENCES cybersio."products" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;`,
   `DO \$\$ BEGIN ALTER TABLE cybersio."permissions" ADD FOREIGN KEY ("resource_id") REFERENCES cybersio."resources" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;`,
   `DO \$\$ BEGIN ALTER TABLE cybersio."permissions" ADD FOREIGN KEY ("action_id") REFERENCES cybersio."actions" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;`,
+  `DO \$\$ BEGIN ALTER TABLE cybersio."roles" ADD FOREIGN KEY ("product_id") REFERENCES cybersio."products" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;`,
   `DO \$\$ BEGIN ALTER TABLE cybersio."roles" ADD FOREIGN KEY ("tenant_id") REFERENCES cybersio."tenants" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;`,
   `DO \$\$ BEGIN ALTER TABLE cybersio."role_permissions" ADD FOREIGN KEY ("role_id") REFERENCES cybersio."roles" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;`,
   `DO \$\$ BEGIN ALTER TABLE cybersio."role_permissions" ADD FOREIGN KEY ("permission_id") REFERENCES cybersio."permissions" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;`,
@@ -864,6 +866,14 @@ const migrations = [
   `ALTER TABLE cybersio."products" ADD COLUMN IF NOT EXISTS "legacy_product_id" int`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "products_legacy_product_id_uniq_idx" ON cybersio."products" ("legacy_product_id") WHERE "legacy_product_id" IS NOT NULL`,
   `ALTER TABLE cybersio."permissions" ADD COLUMN IF NOT EXISTS "license_bucket" varchar(20)`,
+  `ALTER TABLE cybersio."roles" ADD COLUMN IF NOT EXISTS "product_id" uuid`,
+  `UPDATE cybersio."roles" r
+   SET product_id = p.id
+   FROM cybersio."products" p
+   WHERE r.product_id IS NULL AND p.code = 'cybersio'`,
+  `DROP INDEX IF EXISTS cybersio."roles_tenant_name_active_unique"`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "roles_tenant_product_name_active_unique" ON cybersio."roles" ("tenant_id", "product_id", "name") WHERE "deleted_at" IS NULL`,
+  `DO $$ BEGIN ALTER TABLE cybersio."roles" ADD FOREIGN KEY ("product_id") REFERENCES cybersio."products" ("id") DEFERRABLE INITIALLY IMMEDIATE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
   `CREATE INDEX IF NOT EXISTS "platform_licenses_tenant_id_idx" ON cybersio."platform_licenses" ("tenant_id")`,
   `CREATE INDEX IF NOT EXISTS "platform_licenses_tenant_status_idx" ON cybersio."platform_licenses" ("tenant_id", "status")`,
   `CREATE INDEX IF NOT EXISTS "product_licenses_tenant_id_idx" ON cybersio."product_licenses" ("tenant_id")`,

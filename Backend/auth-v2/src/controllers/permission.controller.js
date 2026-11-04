@@ -1,6 +1,7 @@
 import * as permissionService from '../services/permission.service.js';
 import * as permissionAdminService from '../services/permission-admin.service.js';
 import { sendPaginatedSuccess, sendSuccess, parsePagination } from '../lib/http-response.js';
+import { readListProductId } from '../lib/resolve-product-id.js';
 
 function parsePermissionsListLimit(query) {
   if (query.all === 'true') return 10000;
@@ -16,7 +17,8 @@ export async function list(req, res) {
     req.query.all === 'true' ? 0 : req.query.offset != null ? Math.max(parseInt(req.query.offset, 10) || 0, 0) : page * limit;
 
   const { items, total } = await permissionService.listPermissions({
-    productCode: req.query.product,
+    productId: readListProductId(req.query),
+    productCode: req.query.product ?? req.query.productCode,
     search: req.query.search,
     limit,
     offset,

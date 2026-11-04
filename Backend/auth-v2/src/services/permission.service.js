@@ -45,7 +45,7 @@ export async function resolveUserPermissions(userId, tenantId) {
   return new Set(result.rows.map((row) => row.permission_key));
 }
 
-export async function listPermissions({ productCode, search, limit, offset, includeDisabled }) {
+export async function listPermissions({ productId, productCode, search, limit, offset, includeDisabled }) {
   const params = [];
   const conditions = [];
   if (includeDisabled === 'all') {
@@ -56,7 +56,10 @@ export async function listPermissions({ productCode, search, limit, offset, incl
     conditions.push('p.is_enabled = true');
   }
 
-  if (productCode) {
+  if (productId && productId !== 'null') {
+    params.push(productId);
+    conditions.push(`p.product_id = $${params.length}`);
+  } else if (productCode) {
     params.push(productCode);
     conditions.push(`prod.code = $${params.length}`);
   }

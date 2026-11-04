@@ -3,27 +3,41 @@ import { env } from '../config/env.js';
 
 const SCHEMA = env.pgSchema;
 
-export async function listRoles(tenantId, { search, status, limit, offset }) {
+const roleSelect = `
+  SELECT r.id, r.tenant_id, r.product_id, r.name, r.description, r.status, r.is_system,
+         r.created_at, r.updated_at,
+         prod.code AS product_code,
+         prod.name AS product_name`;
+
+const roleFrom = `
+  FROM ${SCHEMA}.roles r
+  LEFT JOIN ${SCHEMA}.products prod ON prod.id = r.product_id`;
+
+export async function listRoles(tenantId, { search, status, productId, limit, offset }) {
   const params = [tenantId];
-  let where = 'tenant_id = $1 AND deleted_at IS NULL';
+  let where = 'r.tenant_id = $1 AND r.deleted_at IS NULL';
 
   if (search) {
     params.push(`%${search}%`);
-    where += ` AND (name ILIKE $${params.length} OR description ILIKE $${params.length})`;
+    where += ` AND (r.name ILIKE $${params.length} OR r.description ILIKE $${params.length})`;
   }
   if (status) {
     params.push(status);
-    where += ` AND status = $${params.length}`;
+    where += ` AND r.status = $${params.length}`;
+  }
+  if (productId) {
+    params.push(productId);
+    where += ` AND r.product_id = $${params.length}`;
   }
 
   params.push(limit, offset);
 
   const result = await query(
-    `SELECT id, tenant_id, name, description, status, is_system, created_at, updated_at,
+    `${roleSelect},
             COUNT(*) OVER()::int AS total_count
-     FROM ${SCHEMA}.roles
+     ${roleFrom}
      WHERE ${where}
-     ORDER BY name ASC
+     ORDER BY COALESCE(prod.code, ''), r.name ASC
      LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
   );
@@ -32,33 +46,36 @@ export async function listRoles(tenantId, { search, status, limit, offset }) {
 
 export async function findById(tenantId, roleId) {
   const result = await query(
-    `SELECT id, tenant_id, name, description, status, is_system, created_at, updated_at
-     FROM ${SCHEMA}.roles
-     WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+    `${roleSelect}
+     ${roleFrom}
+     WHERE r.id = $1 AND r.tenant_id = $2 AND r.deleted_at IS NULL`,
     [roleId, tenantId]
   );
   return result.rows[0] || null;
 }
 
-export async function findByName(tenantId, name) {
-  const result = await query(
-    `SELECT id, tenant_id, name, description, status, is_system
-     FROM ${SCHEMA}.roles
-     WHERE tenant_id = $1 AND name = $2 AND deleted_at IS NULL`,
-    [tenantId, name]
-  );
+export async function findByName(tenantId, name, productId) {
+  const params = [tenantId, name];
+  let sql = `${roleSelect}
+     ${roleFrom}
+     WHERE r.tenant_id = $1 AND r.name = $2 AND r.deleted_at IS NULL`;
+  if (productId) {
+    params.push(productId);
+    sql += ` AND r.product_id = $${params.length}`;
+  }
+  const result = await query(sql, params);
   return result.rows[0] || null;
 }
 
 export async function createRole(tenantId, data) {
   const result = await query(
-    `INSERT INTO ${SCHEMA}.roles (tenant_id, name, description, status, is_system)
-     VALUES ($1, $2, $3, $4, false)
-     RETURNING id, tenant_id, name, description, status, is_system, created_at`,
-    [tenantId, data.name, data.description || null, data.status || 'active'],
+    `INSERT INTO ${SCHEMA}.roles (tenant_id, product_id, name, description, status, is_system)
+     VALUES ($1, $2, $3, $4, $5, false)
+     RETURNING id, tenant_id, product_id, name, description, status, is_system, created_at`,
+    [tenantId, data.productId, data.name, data.description || null, data.status || 'active'],
     { isWrite: true }
   );
-  return result.rows[0];
+  return findById(tenantId, result.rows[0].id);
 }
 
 export async function updateRole(tenantId, roleId, data) {
@@ -67,13 +84,23 @@ export async function updateRole(tenantId, roleId, data) {
      SET name = COALESCE($3, name),
          description = COALESCE($4, description),
          status = COALESCE($5, status),
+         product_id = CASE WHEN $6::boolean THEN $7 ELSE product_id END,
          updated_at = now()
      WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND is_system = false
-     RETURNING id, tenant_id, name, description, status, is_system, updated_at`,
-    [roleId, tenantId, data.name, data.description, data.status],
+     RETURNING id`,
+    [
+      roleId,
+      tenantId,
+      data.name,
+      data.description,
+      data.status,
+      data.productId !== undefined,
+      data.productId ?? null,
+    ],
     { isWrite: true }
   );
-  return result.rows[0] || null;
+  if (!result.rows[0]) return null;
+  return findById(tenantId, roleId);
 }
 
 /** Metadata update allowed for system roles (description only; use service-layer guards). */
@@ -82,11 +109,12 @@ export async function updateRoleDescription(tenantId, roleId, description) {
     `UPDATE ${SCHEMA}.roles
      SET description = $3, updated_at = now()
      WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
-     RETURNING id, tenant_id, name, description, status, is_system, updated_at`,
+     RETURNING id`,
     [roleId, tenantId, description],
     { isWrite: true }
   );
-  return result.rows[0] || null;
+  if (!result.rows[0]) return null;
+  return findById(tenantId, roleId);
 }
 
 export async function softDeleteRole(tenantId, roleId) {
@@ -117,7 +145,7 @@ export async function findRolesByIds(tenantId, roleIds, client = null) {
   if (!roleIds?.length) return [];
   const q = client ? client.query.bind(client) : query;
   const result = await q(
-    `SELECT id FROM ${SCHEMA}.roles
+    `SELECT id, product_id FROM ${SCHEMA}.roles
      WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
     [tenantId, roleIds]
   );
@@ -130,6 +158,16 @@ export async function findPermissionIds(permissionIds) {
     `SELECT id FROM ${SCHEMA}.permissions
      WHERE id = ANY($1::uuid[]) AND is_enabled = true`,
     [permissionIds]
+  );
+  return result.rows.map((row) => row.id);
+}
+
+export async function findPermissionIdsForProduct(permissionIds, productId) {
+  if (!permissionIds?.length) return [];
+  const result = await query(
+    `SELECT id FROM ${SCHEMA}.permissions
+     WHERE id = ANY($1::uuid[]) AND is_enabled = true AND product_id = $2`,
+    [permissionIds, productId]
   );
   return result.rows.map((row) => row.id);
 }

@@ -1,41 +1,36 @@
 import * as profileRepo from '../repositories/profile.repository.js';
 import * as roleRepo from '../repositories/role.repository.js';
-import * as permissionRepo from '../repositories/permission.repository.js';
 import { NotFoundError, ValidationError } from '../lib/app-error.js';
 import { IAM_PRODUCT_CODE } from '../config/constants.js';
 import { assertProductCatalogAdmin } from '../lib/product-catalog-admin.js';
 import { assertNotOpenApiPlaceholder } from '../lib/openapi-placeholder.js';
+import { resolveProductId } from '../lib/resolve-product-id.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
+import * as permissionRepo from '../repositories/permission.repository.js';
 
 const SCHEMA = env.pgSchema;
 
-async function resolveProductById(productId) {
-  if (productId == null || productId === '') return null;
-  const products = await permissionRepo.listProducts();
-  const found = products.find((p) => p.id === productId);
-  if (!found) throw new ValidationError('productId is invalid');
-  return found;
-}
-
-async function assertValidProductId(productId) {
-  const found = await resolveProductById(productId);
-  return found?.id ?? null;
-}
-
 async function assertProfileProductAdmin(req, productId, action = 'create') {
-  const product = await resolveProductById(productId);
+  const products = await permissionRepo.listProducts();
+  const product = products.find((p) => p.id === productId);
   const productCode = product?.code ?? IAM_PRODUCT_CODE;
   await assertProductCatalogAdmin(req, productCode, 'profile', action);
 }
 
-async function assertValidRoleIds(tenantId, roleIds) {
+async function assertValidRoleIds(tenantId, roleIds, profileProductId) {
   if (!roleIds?.length) return [];
   const unique = [...new Set(roleIds)];
   const roles = await roleRepo.findRolesByIds(tenantId, unique);
   if (roles.length !== unique.length) {
     throw new ValidationError('One or more roleIds are invalid');
+  }
+  if (profileProductId) {
+    const mismatch = roles.find((r) => r.product_id !== profileProductId);
+    if (mismatch) {
+      throw new ValidationError('roleIds must belong to the same productId as the profile');
+    }
   }
   return unique;
 }
@@ -71,9 +66,9 @@ export async function createProfile(tenantId, data, req) {
   assertNotOpenApiPlaceholder('name', data.name);
   if (data.description != null) assertNotOpenApiPlaceholder('description', data.description);
 
-  const productId = await assertValidProductId(data.productId);
-  await assertProfileProductAdmin(req, data.productId);
-  const roleIds = data.roleIds ? await assertValidRoleIds(tenantId, data.roleIds) : null;
+  const productId = await resolveProductId(data, { required: true });
+  await assertProfileProductAdmin(req, productId);
+  const roleIds = data.roleIds ? await assertValidRoleIds(tenantId, data.roleIds, productId) : null;
   const userIds = data.userIds ? await assertValidUserIds(tenantId, data.userIds) : null;
 
   const profile = await profileRepo.createProfile(tenantId, {
@@ -98,9 +93,10 @@ export async function updateProfile(tenantId, profileId, data, req) {
   const existing = await profileRepo.findById(tenantId, profileId);
   if (!existing) throw new NotFoundError('Profile not found');
 
-  if (data.productId !== undefined) {
-    await assertValidProductId(data.productId);
-    await assertProfileProductAdmin(req, data.productId, 'update');
+  if (data.productId !== undefined || data.product_id !== undefined) {
+    const productId = await resolveProductId(data, { required: true });
+    await assertProfileProductAdmin(req, productId, 'update');
+    data.productId = productId;
   } else {
     await assertProfileProductAdmin(req, existing.product_id, 'update');
   }
@@ -109,7 +105,9 @@ export async function updateProfile(tenantId, profileId, data, req) {
   if (!profile) throw new NotFoundError('Profile not found');
 
   if (data.roleIds !== undefined) {
-    const roleIds = await assertValidRoleIds(tenantId, data.roleIds);
+    const profileProductId =
+      data.productId !== undefined ? data.productId : existing.product_id;
+    const roleIds = await assertValidRoleIds(tenantId, data.roleIds, profileProductId);
     await profileRepo.setProfileRoles(tenantId, profileId, roleIds, req.user?.id);
   }
   if (data.userIds !== undefined) {

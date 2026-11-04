@@ -1,7 +1,7 @@
 import { env } from '../config/env.js';
 
-export const ACCESS_COOKIE = 'cybersio_access';
-export const REFRESH_COOKIE = 'cybersio_refresh';
+export const ACCESS_COOKIE = 'cybersio_access_token';
+export const REFRESH_COOKIE = 'cybersio_refresh_token';
 
 export function parseCookies(header) {
   const out = {};
@@ -101,4 +101,14 @@ export function setAuthCookiesIfPresent(res, data) {
   if (data?.accessToken && data?.refreshToken) {
     setAuthCookies(res, data);
   }
+}
+
+/** Sets auth cookies; strips token fields from JSON unless AUTH_RETURN_TOKENS_IN_BODY=true. */
+export function sendAuthPayload(res, data) {
+  setAuthCookiesIfPresent(res, data);
+  if (env.authReturnTokensInBody || !data) {
+    return data;
+  }
+  const { accessToken, refreshToken, ...rest } = data;
+  return rest;
 }

@@ -1,6 +1,7 @@
 import * as roleService from '../services/role.service.js';
 import { sendSuccess, sendPaginatedSuccess, parsePagination } from '../lib/http-response.js';
 import { getScopedTenantId } from '../lib/tenant-scope.js';
+import { readListProductId } from '../lib/resolve-product-id.js';
 
 const tenantIdFrom = (req) => getScopedTenantId(req);
 
@@ -10,6 +11,7 @@ export async function list(req, res) {
     ...pagination,
     search: req.query.search,
     status: req.query.status,
+    productId: readListProductId(req.query),
   });
   return sendPaginatedSuccess(res, {
     items,

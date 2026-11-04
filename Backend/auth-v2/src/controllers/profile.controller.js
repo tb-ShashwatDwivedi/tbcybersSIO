@@ -1,13 +1,14 @@
 import * as profileService from '../services/profile.service.js';
 import { sendSuccess, sendPaginatedSuccess, parsePagination } from '../lib/http-response.js';
 import { getScopedTenantId } from '../lib/tenant-scope.js';
+import { readListProductId } from '../lib/resolve-product-id.js';
 
 export async function list(req, res) {
   const pagination = parsePagination(req.query);
   const { items, total } = await profileService.listProfiles(getScopedTenantId(req), {
     ...pagination,
     search: req.query.search,
-    productId: req.query.productId || req.query.product_id || null,
+    productId: readListProductId(req.query),
   });
   return sendPaginatedSuccess(res, {
     items,

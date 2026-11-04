@@ -11,6 +11,8 @@ import * as userRepo from '../../repositories/user.repository.js';
 import * as externalIdentityRepo from '../../repositories/external-identity.repository.js';
 import * as authProviderRepo from '../../repositories/auth-provider.repository.js';
 import * as roleRepo from '../../repositories/role.repository.js';
+import * as permissionRepo from '../../repositories/permission.repository.js';
+import { IAM_PRODUCT_CODE } from '../../config/constants.js';
 import * as sessionRepo from '../../repositories/session.repository.js';
 import { recordAudit } from '../audit.service.js';
 import { issueAuthTokens } from './session-issue.js';
@@ -95,7 +97,8 @@ async function ensureDefaultRole(tenantId, userId, roleName, req) {
     logger.warn('Refusing LDAP default role with elevated name', { roleName });
     return;
   }
-  const role = await roleRepo.findByName(tenantId, roleName);
+  const iamProduct = await permissionRepo.findProductByCode(IAM_PRODUCT_CODE);
+  const role = await roleRepo.findByName(tenantId, roleName, iamProduct?.id);
   if (!role || role.status !== 'active') {
     logger.warn('LDAP default role not found', { tenantId, roleName });
     return;
