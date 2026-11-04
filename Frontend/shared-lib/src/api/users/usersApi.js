@@ -155,19 +155,6 @@ const userLoginWithOtp = async (payload) => {
   });
 };
 
-// const fetchCaptcha = async () => {
-//   const configuration = await fetchConfiguration();
-//   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
-//   if (!backendUrl) {
-//     throw new Error('BACKEND_URL is not configured');
-//   }
-//   const res = await axios.get(`${backendUrl}/api/captcha`, {
-//     withCredentials: true,
-//   });
-//   const captchaId = res.headers['x-captcha-id'] || '';
-//   const question = res.data?.question || '';
-//   return { question, captchaId };
-// };
 const fetchCaptcha = async () => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
@@ -178,8 +165,6 @@ const fetchCaptcha = async () => {
     withCredentials: true,
   });
   const captchaId = res.headers['x-captcha-id'] || '';
-  const imagePng = res.data?.imagePng || '';
-  return { imagePng, captchaId };
   const imagePng = res.data?.imagePng || '';
   return { imagePng, captchaId };
 };

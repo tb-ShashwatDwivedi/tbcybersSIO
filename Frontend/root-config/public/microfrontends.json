@@ -1,15 +1,15 @@
 {
-  "TB_CYBERSIO_PLATFORM_SHARED_URL": "https://192.168.0.20:8080/tb-shared.js",
-  "TB_ROOT_CONTAINER_CYBERSIO_URL": "https://192.168.0.20:8081/tb-root-container-cybersio.js",
-  "TB_ROOT_CONFIG_URL": "https://192.168.0.20:9000/tb-root-config.js",
-  "TB_CYBERSIO_UI_URL": "https://192.168.0.20:8090/tb-cybersio-ui.js",
+  "TB_CYBERSIO_PLATFORM_SHARED_URL": "https://192.168.0.23:8080/tb-shared.js",
+  "TB_ROOT_CONTAINER_CYBERSIO_URL": "https://192.168.0.23:8081/tb-root-container-cybersio.js",
+  "TB_ROOT_CONFIG_URL": "https://192.168.0.23:9000/tb-root-config.js",
+  "TB_CYBERSIO_UI_URL": "https://192.168.0.23:8090/tb-cybersio-ui.js",
   "TB_CHATBOT_UI_URL": "https://192.168.0.23:8091/tb-chatBot-ui.js",
   "IAM_POST_LOGIN_REDIRECT": "https://192.168.0.23:9000/sso-callback",
 
   "BACKEND_URL": "https://192.168.0.23:5002",
   "BACKEND_URLS": [
-    "https://192.168.0.19:5002",
-    "https://192.168.0.19:5002"
+    "https://192.168.0.20:5002",
+    "https://192.168.0.20:5002"
   ],
   "SSO_BACKEND_URL": "https://192.168.0.23:9007",
   "SSO_BACKEND_URLS": [
@@ -19,21 +19,20 @@
   "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.23:9007/api/auth/sso/tbiam/callback",
   "SSO_POST_LOGOUT_REDIRECT_URI": "https://192.168.0.23:9000/login",
 
-  "TB_SIEM_UI_URL": "https://192.168.0.20:8082/tb-siem-ui.js",
+  "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
   "TB_SIEM_UI_URLS": [
-    "https://192.168.0.20:8082/tb-siem-ui.js"
+    "https://192.168.0.23:8082/tb-siem-ui.js"
   ],
-  "TB_PAM_UI_URL": "https://192.168.0.54:8083/tb-pam-ui.js",
+
   "TB_PAM_UI_URL": "https://192.168.0.54:8083/tb-pam-ui.js",
   "TB_PAM_UI_URLS": [
     "https://192.168.0.54:8083/tb-pam-ui.js",
     "https://192.168.0.54:8083/tb-pam-ui.js"
-    "https://192.168.0.54:8083/tb-pam-ui.js"
   ],
-  "TB_RBAC_URL": "https://192.168.0.20:8084/tb-rbac.js",
+  "TB_RBAC_URL": "https://192.168.0.23:8084/tb-rbac.js",
   "TB_RBAC_URLS": [
-    "https://192.168.0.20:8084/tb-rbac.js",
-    "https://192.168.0.20:8084/tb-rbac.js"
+    "https://192.168.0.23:8084/tb-rbac.js",
+    "https://192.168.0.23:8084/tb-rbac.js"
   ],
   "TB_VA_UI_URL": "https://192.168.0.23:8088/tb-va-ui.js",
   "TB_VA_UI_URLS": [
@@ -77,10 +76,7 @@
     "https://192.168.0.23:8071/tb-thirdParty-ui.js"
   ],
   "TB_PATCHMANAGER_UI_URL": "https://192.168.0.54:8092/tb-patchmanager-ui.js",
-  "TB_PATCHMANAGER_UI_URL": "https://192.168.0.54:8092/tb-patchmanager-ui.js",
   "TB_PATCHMANAGER_UI_URLS": [
-    "https://192.168.0.54:8092/tb-patchmanager-ui.js",
-    "https://192.168.0.54:8092/tb-patchmanager-ui.js"
     "https://192.168.0.54:8092/tb-patchmanager-ui.js",
     "https://192.168.0.54:8092/tb-patchmanager-ui.js"
   ],
@@ -88,7 +84,6 @@
   "TB_IAMUSER_UI_URLS": [
     "https://192.168.0.54:8093/tb-iamuser-ui.js",
     "https://192.168.0.54:8093/tb-iamuser-ui.js"
-    "https://192.168.0.54:8093/tb-iamuser-ui.js",
-    "https://192.168.0.54:8093/tb-iamuser-ui.js"
+  
   ]
 }

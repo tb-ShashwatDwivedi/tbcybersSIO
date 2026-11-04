@@ -1,4 +1,4 @@
-import { api as sharedApi, getBackendAPI, getBackendAPI } from "@tb/cybersio-platform-shared";
+import { api as sharedApi, getBackendAPI } from "@tb/cybersio-platform-shared";
 import { appendTenantIdToUrl, getActiveTenantId } from "../utils/tenantQuery";
 
 // Use shared axios instance
