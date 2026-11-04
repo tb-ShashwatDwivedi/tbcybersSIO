@@ -18,6 +18,10 @@ import {
   buildToolLiveRestUrl,
   LIVE_UTILIZATION_REST_POLL_MS,
 } from './licenseLiveMetrics';
+import {
+  appendSseTokenQuery,
+  openCredentialedEventSource,
+} from '../../../helper/credentialedSse';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -123,7 +127,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     return null;
   };
   const startEpsStream = (url, { syncSiemEpsToContext = false } = {}) => {
-    const eventSource = new EventSource(url);
+    const eventSource = openCredentialedEventSource(url);
     eventSource.addEventListener("monitor", (event) => {
       try {
         const parsed = JSON.parse(event.data);
@@ -165,12 +169,15 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     const init = async () => {
       const baseUrl = localStorage.getItem("BACKEND_URL");
       const streamToken = localStorage.getItem("access_token");
-      if (!products || products.length === 0) return;
+      if (!baseUrl || !products || products.length === 0) return;
 
       // If SIEM exists
       if (products.includes("dashboard")) {
         const siemStream = startEpsStream(
-          baseUrl + `/tbsiem/eps/Monitoring?token=${streamToken}`,
+          appendSseTokenQuery(
+            `${baseUrl.replace(/\/$/, "")}/tbsiem/eps/Monitoring`,
+            streamToken
+          ),
           { syncSiemEpsToContext: true }
         );
         streams.push(siemStream);
@@ -179,7 +186,10 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       // If SYSLOGNG exists
       if (products.includes("syslog")) {
         const syslogStream = startEpsStream(
-          baseUrl + `/syslog/monitor?token=${streamToken}`
+          appendSseTokenQuery(
+            `${baseUrl.replace(/\/$/, "")}/syslog/monitor`,
+            streamToken
+          )
         );
         streams.push(syslogStream);
       }
@@ -210,10 +220,13 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         return;
       }
 
-      if (!baseUrl || !streamToken) return;
+      if (!baseUrl) return;
 
-      const streamUrl = `${baseUrl.replace(/\/$/, '')}${config.ssePath}?token=${encodeURIComponent(streamToken)}`;
-      const liveStream = new EventSource(streamUrl);
+      const streamUrl = appendSseTokenQuery(
+        `${baseUrl.replace(/\/$/, '')}${config.ssePath}`,
+        streamToken
+      );
+      const liveStream = openCredentialedEventSource(streamUrl);
       liveStream.onmessage = (event) => {
         try {
           const parsed = JSON.parse(event.data);
