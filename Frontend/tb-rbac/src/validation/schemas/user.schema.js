@@ -42,5 +42,5 @@ export const editUserSchema = z
   .superRefine((data, ctx) => passwordRules(data, ctx, { requireLocalPassword: false }));
 
 export const manageUserAccessSchema = z.object({
-  roleIds: z.array(z.union([z.string(), z.number()])).min(1, "Select at least one role."),
+  roleIds: z.array(z.union([z.string(), z.number()])),
 });

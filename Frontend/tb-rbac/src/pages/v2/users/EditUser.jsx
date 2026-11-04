@@ -214,7 +214,6 @@ export default function EditUser({ userId, onClose, onSave }) {
 
                 <MultiSelectWithApiSearch
                     label="Roles"
-                    required
                     size="sm"
                     apiUrl={Endpoints.ROLES}
                     optionLabel="name"

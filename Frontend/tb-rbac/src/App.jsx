@@ -11,6 +11,9 @@ import {
   filterNavigation,
   isSuperAdminUser,
   normalizeRoleNames,
+  hasLegacySettingsRoleAccess,
+  mergeSessionRoleNames,
+  readStoredUserInfo,
   UseLegacyRBACProvider,
   useLegacyRBACContext,
 } from "@tb/cybersio-platform-shared";
@@ -65,7 +68,6 @@ const LEGACY_SETTINGS_NAV = [
   },
 ];
 
-const SETTINGS_ACCESS_ROLES = ["admin", "super_admin"];
 const navigation = [
   {
     id: "dashboard",
@@ -154,28 +156,11 @@ const ROUTE_PERMISSIONS = {
   "/settings/audit": ["cybersio.audit_log.read"],
 };
 
-const getEffectiveRoles = (userProfile, user_info, user) => {
-  const catalogRoles =
-    userProfile?.catalog_permissions
-      ?.map((itm) => itm?.permission_name?.replace(/^cyb\./, ""))
-      .filter(Boolean) ?? [];
-  const sessionRoles = normalizeRoleNames(user?.roles || user_info?.roles || []);
-  return [...new Set([...catalogRoles, ...sessionRoles])];
-};
+const getEffectiveRoles = (userProfile, user_info, user) =>
+  mergeSessionRoleNames(user, user_info, userProfile);
 
-const getLegacyEffectiveRoles = (userProfile, user_info) => {
-  const catalogRoles =
-    userProfile?.catalog_permissions
-      ?.map((itm) => itm?.permission_name?.replace(/^cyb\./, ""))
-      .filter(Boolean) ?? [];
-  const legacyRoles = Array.isArray(user_info?.roles) ? user_info.roles : [];
-  return [...new Set([...catalogRoles, ...legacyRoles])];
-};
-
-const hasLegacySettingsAccess = (userProfile, user_info) =>
-  getLegacyEffectiveRoles(userProfile, user_info).some((role) =>
-    SETTINGS_ACCESS_ROLES.includes(role)
-  );
+const getLegacyEffectiveRoles = (userProfile, user_info, user) =>
+  mergeSessionRoleNames(user, user_info, userProfile);
 
 /** Tenants UI is SUPER_ADMIN-only — not cybersio.tenant.* permissions. */
 function navigationForUser(sessionUser, roles, userPermissions) {
@@ -227,8 +212,9 @@ function LayoutWithContext({ children }) {
 function LegacyLayoutWithContext({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user_info, userProfile } = useUser();
-  const roles = getLegacyEffectiveRoles(userProfile, user_info);
+  const { user_info, userProfile, user } = useUser();
+  const storedInfo = readStoredUserInfo();
+  const roles = getLegacyEffectiveRoles(userProfile, user_info || storedInfo, user);
 
   return (
     <CommonLayout
@@ -285,8 +271,22 @@ function Guard({ children }) {
 }
 
 function LegacyAppRoutes() {
-  const { user_info, userProfile } = useUser();
-  const isAdminUser = hasLegacySettingsAccess(userProfile, user_info);
+  const { user_info, userProfile, user, loading } = useUser();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader />
+      </div>
+    );
+  }
+
+  const storedInfo = readStoredUserInfo();
+  const isAdminUser = hasLegacySettingsRoleAccess(
+    user,
+    user_info || storedInfo,
+    userProfile,
+  );
 
   return (
     <LegacyLayoutWithContext>

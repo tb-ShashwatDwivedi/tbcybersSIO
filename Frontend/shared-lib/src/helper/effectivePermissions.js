@@ -1,3 +1,5 @@
+import { readStoredUserInfo } from "../api/users/tbiamSsoApi";
+
 const PRODUCT_DEFS = [
   { code: "tbsiem", category: "Threat", label: "tbSIEM" },
   { code: "tbueba", category: "Threat", label: "tbUEBA" },
@@ -57,11 +59,16 @@ export function normalizeRoleNames(roles) {
   return roles.map(normalizeRoleName).filter(Boolean);
 }
 
-/** v2 /auth/me: roles[].name === "SUPER_ADMIN" */
+/** v2 SUPER_ADMIN or legacy super_admin on roles. */
 export function isSuperAdminUser(user) {
-  return normalizeRoleNames(user?.roles).some(
-    (name) => String(name).toUpperCase() === "SUPER_ADMIN"
-  );
+  return normalizeRoleNames(collectSessionRoleArrays(user, user)).some((name) => {
+    const n = String(name).toLowerCase().replace(/-/g, "_");
+    return (
+      String(name).toUpperCase() === "SUPER_ADMIN" ||
+      n === "super_admin" ||
+      n === "superadmin"
+    );
+  });
 }
 
 export function hasCybersioPlatformPermission(userPermissions) {
@@ -82,7 +89,14 @@ export function canAccessNavItem(item, userRole = [], userPermissions = []) {
     ? item.roles.some((role) => {
         const want = String(role).toLowerCase().replace(/-/g, "_");
         if (want === "super_admin" || want === "superadmin") {
-          return roleNames.some((r) => String(r).toUpperCase() === "SUPER_ADMIN");
+          return roleNames.some((r) => {
+            const n = String(r).toLowerCase().replace(/-/g, "_");
+            return (
+              String(r).toUpperCase() === "SUPER_ADMIN" ||
+              n === "super_admin" ||
+              n === "superadmin"
+            );
+          });
         }
         return roleNames.some(
           (r) => String(r).toLowerCase().replace(/-/g, "_") === want
@@ -104,6 +118,33 @@ function isSettingsAdminRole(roleName) {
   return normalized === "admin" || normalized === "superadmin";
 }
 
+/** Role strings from session (roles only — user + user_info). */
+export function collectSessionRoleArrays(user, userInfo) {
+  const out = [];
+  for (const src of [user, userInfo]) {
+    if (!src || typeof src !== "object") continue;
+    if (Array.isArray(src.roles)) out.push(...src.roles);
+  }
+  return out;
+}
+
+/** Legacy admin / super_admin from session roles + catalog (user vs user_info may differ). */
+export function mergeSessionRoleNames(user, userInfo, userProfile) {
+  const fromSession = normalizeRoleNames(collectSessionRoleArrays(user, userInfo));
+  const fromCatalog =
+    userProfile?.catalog_permissions
+      ?.map((itm) => itm?.permission_name?.replace(/^cyb\./, ""))
+      .filter(Boolean) ?? [];
+  return [...new Set([...fromSession, ...fromCatalog])];
+}
+
+export function hasLegacySettingsRoleAccess(user, userInfo, userProfile) {
+  return mergeSessionRoleNames(user, userInfo, userProfile).some((name) => {
+    const n = String(name).toLowerCase().replace(/-/g, "_");
+    return n === "admin" || n === "super_admin" || n === "superadmin";
+  });
+}
+
 export function hasUserRelatedPermission(userPermissions) {
   const prefix = "cybersio.user.";
   return userPermissions.some((perm) =>
@@ -111,14 +152,19 @@ export function hasUserRelatedPermission(userPermissions) {
   );
 }
 
-export function hasUserSettingsAccess(user, userProfile) {
-  if (isSuperAdminUser(user)) return true;
+export { readStoredUserInfo };
 
-  const userPermissions = getEffectivePermissions(user);
+export function hasUserSettingsAccess(user, userProfile, userInfo) {
+  const info = userInfo || readStoredUserInfo();
+  const session = user || info;
+  if (isSuperAdminUser(session) || isSuperAdminUser(user)) return true;
+  if (hasLegacySettingsRoleAccess(user, info, userProfile)) return true;
+
+  const userPermissions = getEffectivePermissions(session);
   if (hasCybersioPlatformPermission(userPermissions)) return true;
   if (hasUserRelatedPermission(userPermissions)) return true;
 
-  const roleNames = normalizeRoleNames(user?.roles);
+  const roleNames = mergeSessionRoleNames(user, info, userProfile);
   if (roleNames.some(isSettingsAdminRole)) return true;
 
   const catalogRoles = ["cyb.admin", "cyb.super_admin", "admin", "super_admin", "superadmin"];

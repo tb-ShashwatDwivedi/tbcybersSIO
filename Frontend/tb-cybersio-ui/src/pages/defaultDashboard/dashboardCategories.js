@@ -6,6 +6,7 @@ import TbPamDashboard from './modules/TbPamDashboard';
 import TbNacDashboard from './modules/TbNacDashboard';
 import TbVaDashboard from './modules/TbVaDashboard';
 import TbPatchManagerDashboard from './modules/TbPatchManagerDashboard';
+import { getEffectivePermissions, hasProductPermission } from '@tb/cybersio-platform-shared';
 
 /** Aligns with shared-lib Header.jsx categoryOptions */
 export const CATEGORY_LABELS = {
@@ -82,6 +83,39 @@ export function collectUserProductKeys(userProfile) {
   return keys;
 }
 
+function moduleVisibleForUser(id, allowedProductKeys, userPermissions) {
+  const productKey = DASHBOARD_MODULE_PRODUCT[id];
+  if (!productKey) return false;
+  const acceptedKeys = DASHBOARD_MODULE_ACCEPTED_KEYS[id] ?? [productKey];
+  if (acceptedKeys.some((key) => allowedProductKeys.has(key))) return true;
+  return acceptedKeys.some((key) => hasProductPermission(userPermissions, key));
+}
+
+/**
+ * @param {object|null|undefined} userProfile
+ * @param {object|null|undefined} [sessionUser] — v2 effectivePermissions (e.g. tbsiem.*)
+ * @returns {Record<string, Array<{ id: string, Component: import('react').ComponentType }>>}
+ */
+export function filterDashboardModulesByUserProfile(userProfile, sessionUser) {
+  const allowed = collectUserProductKeys(userProfile);
+  const userPermissions = getEffectivePermissions(sessionUser);
+  const filtered = {};
+
+  CATEGORY_ORDER.forEach((category) => {
+    const modules = DASHBOARD_MODULES_BY_CATEGORY[category] ?? [];
+
+    const visible = modules.filter(({ id }) =>
+      moduleVisibleForUser(id, allowed, userPermissions),
+    );
+
+    if (visible.length > 0) {
+      filtered[category] = visible;
+    }
+  });
+
+  return filtered;
+}
+
 export const DASHBOARD_MODULES_BY_CATEGORY = {
   Threat: [
     { id: 'siem', Component: TbSiemDashboard },
@@ -98,29 +132,3 @@ export const DASHBOARD_MODULES_BY_CATEGORY = {
     { id: 'patchmanager', Component: TbPatchManagerDashboard },
   ],
 };
-  
-/**
- * @param {object|null|undefined} userProfile
- * @returns {Record<string, Array<{ id: string, Component: import('react').ComponentType }>>}
- */
-export function filterDashboardModulesByUserProfile(userProfile) {
-  const allowed = collectUserProductKeys(userProfile);
-  const filtered = {};
-
-  CATEGORY_ORDER.forEach((category) => {
-    const modules = DASHBOARD_MODULES_BY_CATEGORY[category] ?? [];
-    
-    const visible = modules.filter(({ id }) => {
-      const productKey = DASHBOARD_MODULE_PRODUCT[id];
-      if (!productKey) return false;
-      const acceptedKeys = DASHBOARD_MODULE_ACCEPTED_KEYS[id] ?? [productKey];
-      return acceptedKeys.some((key) => allowed.has(key));
-    });
-   
-    if (visible.length > 0) {
-      filtered[category] = visible;
-    }
-  });
-
-  return filtered;
-}

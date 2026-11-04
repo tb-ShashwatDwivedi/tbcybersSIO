@@ -112,6 +112,11 @@ export { getBackendAPI, getBackendAPIDemo } from "./config/getBackendAPI";
 
 // Context exports
 export { RealmProvider, useRealm } from "./context/RealmContext";
+export {
+  hasStoredAuthSession,
+  isV2CookieAuthScheme,
+  shouldAttemptSessionHydration,
+} from "./helper/authSessionStorage";
 
 // errorHandler exports
 export { errorMessages } from "./errorHandler/messages/errorMessages";
@@ -167,6 +172,9 @@ export {
   canAccessNavItem,
   filterNavigation,
   hasUserSettingsAccess,
+  mergeSessionRoleNames,
+  hasLegacySettingsRoleAccess,
+  collectSessionRoleArrays,
   hasUserRelatedPermission,
   normalizeRoleNames,
   isSuperAdminUser,

@@ -46,3 +46,4 @@ Backend/tb-rbac-backend/logs/error.log
 /Backend/dist-api-gateway/dist*
 /Backend/tb-rbac-backend/dist*
 /docs
+compose.backend.yaml
