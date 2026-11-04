@@ -26,6 +26,7 @@ export default function PasswordExpirationSettings() {
         const base = await getAPIBase();
         const res = await fetch(`${base}/api/auth/security/password-expiration`, {
           headers: { ...getAuthHeaders() },
+          credentials: "include",
         });
         const data = await res.json();
         if (!cancelled) setPolicy(data.policy || null);
@@ -49,6 +50,7 @@ export default function PasswordExpirationSettings() {
       const res = await fetch(`${base}/api/auth/security/password-expiration`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        credentials: "include",
         body: JSON.stringify(policy),
       });
       const data = await res.json().catch(() => ({}));

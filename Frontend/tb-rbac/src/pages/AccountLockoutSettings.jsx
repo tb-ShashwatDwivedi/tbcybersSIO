@@ -43,6 +43,7 @@ export default function AccountLockoutSettings() {
         const base = await getAPIBase();
         const res = await fetch(`${base}/api/auth/security/account-lockout`, {
           headers: { ...getAuthHeaders() },
+          credentials: "include",
         });
         const data = await res.json();
         const loaded = data.policy || null;
@@ -90,6 +91,7 @@ export default function AccountLockoutSettings() {
           "Content-Type": "application/json",
           ...getAuthHeaders(),
         },
+        credentials: "include",
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));

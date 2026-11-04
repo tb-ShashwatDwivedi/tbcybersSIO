@@ -2124,7 +2124,7 @@ export const UserProvider = ({ children }) => {
               user_id: userId,
               event_type: "logout",
             },
-            { timeout: 8000 }
+            { timeout: 8000, withCredentials: true }
           );
         } catch (error) {
           console.error("Error logging user activity:", error);
@@ -2148,6 +2148,7 @@ export const UserProvider = ({ children }) => {
             {},
             {
               headers: { Authorization: `Bearer ${accessToken}` },
+              withCredentials: true,
               timeout: 8000,
             }
           );

@@ -254,7 +254,10 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
     const pollUtilization = async (productId) => {
       try {
-        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), { headers });
+        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), {
+          headers,
+          credentials: 'include',
+        });
         if (!res.ok || cancelled) return;
 
         const data = await res.json();
@@ -315,7 +318,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         if (!url) return;
 
         try {
-          const res = await fetch(url, { headers });
+          const res = await fetch(url, { headers, credentials: 'include' });
           if (!res.ok || cancelled) return;
 
           const body = await res.json();
@@ -395,10 +398,11 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       if (token) headers['Authorization'] = `Bearer ${token}`;
       if (possibleProductId) headers['x-product-id'] = `${possibleProductId}`;
 
+      const fetchOpts = { headers, credentials: 'include' };
       const [licensesResult, platformResult, utilizationResult] = await Promise.allSettled([
-        fetch(licensesUrl, { headers }),
-        fetch(platformUrl, { headers }),
-        fetch(utilizationUrl, { headers }),
+        fetch(licensesUrl, fetchOpts),
+        fetch(platformUrl, fetchOpts),
+        fetch(utilizationUrl, fetchOpts),
       ]);
       const res = licensesResult.status === 'fulfilled' ? licensesResult.value : null;
       const platformRes = platformResult.status === 'fulfilled' ? platformResult.value : null;

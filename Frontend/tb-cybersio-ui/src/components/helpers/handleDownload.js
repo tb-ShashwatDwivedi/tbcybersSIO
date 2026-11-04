@@ -6,7 +6,8 @@ export const handleDownload = async (search) => {
       localStorage.getItem("BACKEND_URL") + "/api/auditlogs/download",
       {
         params: { search: search },
-        responseType: "blob", 
+        responseType: "blob",
+        withCredentials: true,
         headers: {
           Authorization: `Bearer ${localStorage.getItem("access_token")}`,
         },

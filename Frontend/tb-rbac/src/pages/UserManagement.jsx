@@ -401,6 +401,7 @@ async function lockUserAccount(userId, { reason } = {}) {
       "Content-Type": "application/json",
       ...getAuthHeaders(),
     },
+    credentials: "include",
     body: JSON.stringify({ reason }),
   });
   const data = await res.json().catch(() => ({}));
@@ -420,6 +421,7 @@ async function unlockUserAccount(userId, { reason } = {}) {
       "Content-Type": "application/json",
       ...getAuthHeaders(),
     },
+    credentials: "include",
     body: JSON.stringify({ reason }),
   });
   const data = await res.json().catch(() => ({}));
