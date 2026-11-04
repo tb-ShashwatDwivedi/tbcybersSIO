@@ -13,7 +13,7 @@ const userFields = {
   password: z.string(),
   status: statusEnum,
   identitySource: z.string(),
-  roleIds: z.array(z.union([z.string(), z.number()])).min(1, "Select at least one role."),
+  roleIds: z.array(z.union([z.string(), z.number()])).optional().default([]),
 };
 
 function passwordRules(data, ctx, { requireLocalPassword }) {
