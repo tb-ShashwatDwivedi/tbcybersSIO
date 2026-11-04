@@ -28,6 +28,7 @@ function Login(props) {
   const navigate = useNavigate();
   const location = useLocation();
   const [captchaImagePng, setCaptchaImagePng] = useState("");
+  const [captchaImagePng, setCaptchaImagePng] = useState("");
   const [captchaId, setCaptchaId] = useState("");
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [inputCaptcha, setInputCaptcha] = useState("");
@@ -225,7 +226,9 @@ function Login(props) {
     try {
       setCaptchaLoading(true);
       const { imagePng, captchaId: id } = await fetchCaptcha();
+      const { imagePng, captchaId: id } = await fetchCaptcha();
       setCaptchaId(id || "");
+      setCaptchaImagePng(imagePng || "");
       setCaptchaImagePng(imagePng || "");
       setInputCaptcha("");
     } catch (err) {
@@ -325,7 +328,7 @@ function Login(props) {
     if (name === "email" || name === "username") {
       setLoginValue(value);
     } else if (name === "password") {
-      setPasswordValue(value);
+      setPasswordValue(value?.trim());
     } else if (name === "captchaInput") {
       setInputCaptcha(value);
     }
@@ -863,8 +866,10 @@ function Login(props) {
                   <div className="flex items-center gap-2 mb-2">
                     <div
                       className={`flex-1 rounded-md border overflow-hidden h-10 flex items-center justify-center bg-black px-2 ${
+                      className={`flex-1 rounded-md border overflow-hidden h-10 flex items-center justify-center bg-black px-2 ${
                         isFormDisabled
                           ? "border-gray-700 opacity-60"
+                          : "border-gray-600"
                           : "border-gray-600"
                       }`}
                     >
@@ -878,7 +883,17 @@ function Login(props) {
                           className="h-8 w-full object-contain select-none"
                           draggable={false}
                         />
+                        <span className="text-xs text-gray-400">Loading…</span>
+                      ) : captchaImagePng ? (
+                        <img
+                          key={captchaId || captchaImagePng.slice(0, 32)}
+                          src={`data:image/png;base64,${captchaImagePng}`}
+                          alt="Captcha"
+                          className="h-8 w-full object-contain select-none"
+                          draggable={false}
+                        />
                       ) : (
+                        <span className="text-xs text-gray-400">Captcha unavailable</span>
                         <span className="text-xs text-gray-400">Captcha unavailable</span>
                       )}
                     </div>
@@ -897,10 +912,14 @@ function Login(props) {
                     name="captchaInput"
                     type="text"
                     placeholder="Enter the characters shown"
+                    placeholder="Enter the characters shown"
                     value={inputCaptcha}
                     onChange={handleInputChange}
                     required
                     size="sm"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
                     autoCapitalize="off"
                     autoCorrect="off"
                     spellCheck={false}
@@ -962,6 +981,20 @@ function Login(props) {
                   ) : (
                     "Sign In"
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordResetOpen(true);
+                    setResetError("");
+                    setResetErrorCode("");
+                    setLoginSuccessMessage("");
+                    setShowResetNewPassword(false);
+                  }}
+                  className="w-full text-sm text-blue-400 hover:text-blue-300 mt-2"
+                >
+                  Forgot password?
                 </button>
  
                 {/* {!isPam && */}
@@ -1134,6 +1167,114 @@ function Login(props) {
           </div>
         </div>
       )}
+      {passwordResetOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md text-gray-900">
+            <h3 className="text-lg font-semibold mb-2">Reset password</h3>
+            <p className="text-sm text-gray-600 mb-4">
+              You will receive a one-time code to your registered address.
+            </p>
+            {resetStep === "request" ? (
+              <>
+                <label className="block text-sm font-medium mb-1">Email</label>
+                <input
+                  type="email"
+                  className="w-full border rounded px-3 py-2 mb-3"
+                  value={resetIdentifier}
+                  onChange={(e) => setResetIdentifier(e.target.value)}
+                  placeholder="you@company.com"
+                  autoComplete="email"
+                />
+                {resetError && (
+                  <p className={resetErrorClassName} role="alert">{resetError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 bg-gray-200 py-2 rounded"
+                    onClick={closePasswordResetModal}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
+                    disabled={resetBusy || !resetIdentifier.trim()}
+                    onClick={requestPasswordReset}
+                  >
+                    {resetBusy ? "Sending…" : "Send code"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <label className="block text-sm font-medium mb-1">6-digit code</label>
+                <input
+                  className="w-full border rounded px-3 py-2 mb-3"
+                  value={resetOtp}
+                  onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                />
+                <label className="block text-sm font-medium mb-1">New password</label>
+                <div className="relative mb-3">
+                  <input
+                    type={showResetNewPassword ? "text" : "password"}
+                    name="resetNewPassword"
+                    placeholder="Enter new password"
+                    autoComplete="new-password"
+                    className="w-full border border-gray-300 rounded px-3 py-2 pr-10 bg-white text-gray-900 placeholder:text-gray-400"
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700"
+                    onClick={() => setShowResetNewPassword(!showResetNewPassword)}
+                    aria-label={showResetNewPassword ? "Hide password" : "Show password"}
+                  >
+                    {showResetNewPassword ? (
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    ) : (
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                {resetError && (
+                  <p className={resetErrorClassName} role="alert">{resetError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 bg-gray-200 py-2 rounded"
+                    onClick={() => {
+                      setResetStep("request");
+                      setResetError("");
+                      setResetErrorCode("");
+                    }}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
+                    disabled={resetBusy || resetOtp.length !== 6 || !resetNewPassword}
+                    onClick={confirmPasswordReset}
+                  >
+                    {resetBusy ? "Saving…" : "Reset password"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {cybersioMfaMode && (
         <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-[400px] text-center">

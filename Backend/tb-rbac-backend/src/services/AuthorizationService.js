@@ -9,8 +9,6 @@ const fs = require('fs');
 // Load environment variables directly from .env
 require('dotenv').config();
 
-const TBIAM_PRODUCT = { label: 'tbiam', value: 'tbiam' };
-
 const roleProductsIncludeTbiam = (role) =>
   (Array.isArray(role?.product) ? role.product : []).some((entry) => {
     const value = String(entry?.value ?? entry?.label ?? entry ?? '')
@@ -49,36 +47,16 @@ const collectProductKeysFromProfile = (profile) => {
       keys.add(String(entry.value).trim().toLowerCase());
     });
   });
-  keys.add('tbiam');
   return [...keys].sort();
 };
 
+/** Derive profile.products from assigned roles only (no implicit tbiam grant). */
 const ensureTbiamProductAccess = (profile) => {
   if (!profile || typeof profile !== 'object') return profile;
 
-  const assignments = Array.isArray(profile.role_assignments)
+  const role_assignments = Array.isArray(profile.role_assignments)
     ? profile.role_assignments
     : [];
-  const hasTbiam = assignments.some((assignment) =>
-    roleProductsIncludeTbiam(assignment?.role)
-  );
-
-  let role_assignments = assignments;
-  if (!hasTbiam) {
-    if (assignments.length > 0) {
-      role_assignments = assignments.map((assignment, index) =>
-        index === 0
-          ? {
-              ...assignment,
-              role: {
-                ...assignment.role,
-                product: mergeRoleProducts(assignment.role?.product, [TBIAM_PRODUCT])
-              }
-            }
-          : assignment
-      );
-    }
-  }
 
   return {
     ...profile,
@@ -615,24 +593,13 @@ class AuthorizationService {
   }
 
   async ensureTbiamBaselineRoleIds(roleIds = []) {
-    const merged = [...new Set((Array.isArray(roleIds) ? roleIds : []).map((id) => Number(id)).filter((id) => !Number.isNaN(id) && id > 0))];
-    let hasTbiam = false;
-
-    for (const roleId of merged) {
-      const role = await database.getRoleById(roleId);
-      if (this.roleGrantsTbiamProduct(role)) {
-        hasTbiam = true;
-        break;
-      }
-    }
-
-    if (hasTbiam) return merged;
-
-    const userRoleId = await this.resolveCatalogRoleId('user');
-    if (userRoleId != null && !merged.includes(userRoleId)) {
-      merged.push(userRoleId);
-    }
-    return merged;
+    return [
+      ...new Set(
+        (Array.isArray(roleIds) ? roleIds : [])
+          .map((id) => Number(id))
+          .filter((id) => !Number.isNaN(id) && id > 0)
+      )
+    ];
   }
 
   async ensureTbiamBaselineForSsoUser({ sso_user_id, realm, keycloak_id, username }) {
@@ -981,7 +948,7 @@ class AuthorizationService {
 
     const resolvedRoleIds = [];
     for (const roleName of normalizedNames) {
-      const roleId = await this.resolveCatalogRoleId(roleName);
+      const roleId = await this.resolveOrProvisionSsoCatalogRoleId(roleName);
       if (roleId != null) resolvedRoleIds.push(roleId);
     }
     const desiredRoleIds = await this.ensureTbiamBaselineRoleIds(resolvedRoleIds);
@@ -1012,6 +979,44 @@ class AuthorizationService {
   }
 
   /**
+   * SSO sync: map IdP role name to catalog id; create catalog role with tbiam product if missing.
+   */
+  async resolveOrProvisionSsoCatalogRoleId(roleIdOrName) {
+    const existingId = await this.resolveCatalogRoleId(roleIdOrName);
+    if (existingId != null) return existingId;
+
+    const raw = String(roleIdOrName || '').trim();
+    if (!raw || /^\d+$/.test(raw)) return null;
+
+    const catalogName = raw.toLowerCase().replace(/_/g, '-');
+    let role = await database.getRole(catalogName);
+    if (!role) {
+      role = await database.getRoleByNameInsensitive(catalogName);
+    }
+    if (role) return role.id;
+
+    try {
+      const created = await database.createRole(
+        catalogName,
+        [{ label: 'tbiam', value: 'tbiam' }],
+        'active',
+        `SSO IdP role (${catalogName})`
+      );
+      logger.info('Provisioned RBAC catalog role from SSO IdP', {
+        role_name: catalogName,
+        role_id: created.id
+      });
+      return created.id;
+    } catch (error) {
+      if (error.code === '23505') {
+        role = await database.getRoleByNameInsensitive(catalogName);
+        return role ? role.id : null;
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Accept numeric catalog role id or role name (e.g. "Admin" -> admin).
    * Auto-provisions legacy CyberSIO platform roles used by the user-management UI.
    */
@@ -1038,10 +1043,7 @@ class AuthorizationService {
       if (!role) {
         const created = await database.createRole(
           normalized,
-          [
-            { label: 'cybersio', value: 'cybersio' },
-            { label: 'tbiam', value: 'tbiam' }
-          ],
+          [{ label: 'cybersio', value: 'cybersio' }],
           'active',
           `CyberSIO platform ${normalized} role`
         );

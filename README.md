@@ -1,7 +1,6 @@
 # CyberSIO Knowledge Transfer (KT)
 
 Monorepo overview for CyberSIO backend services and frontend microfrontends.
-
 ## Repository layout
 
 ```text

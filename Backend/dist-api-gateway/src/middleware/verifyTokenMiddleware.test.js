@@ -103,6 +103,23 @@ describe("verifyToken middleware", () => {
     );
   });
 
+  it("skips gateway checks when bypass is true", async () => {
+    jwt.verify.mockReturnValue({
+      bypass: true,
+      jti: "8eefc07f-a021-4be1-8078-79a0d5ce00de",
+    });
+
+    const req = buildReq();
+    const res = buildRes();
+    const next = jest.fn();
+
+    await verifyToken(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(isAccessTokenSessionValid).not.toHaveBeenCalled();
+    expect(req.user).toBeUndefined();
+  });
+
   it("rejects expired token when active session no longer exists", async () => {
     const decoded = {
       user_id: "6a1638d9-4152-47b4-97b3-c9ceafa089e5",

@@ -15,6 +15,7 @@ const MFA_STATUS = {
 const MFA_PURPOSE = {
   LOGIN: 'login',
   ENROLL: 'enroll',
+  ADMIN_STEP_UP: 'admin_step_up',
 };
 
 module.exports = {

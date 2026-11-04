@@ -32,11 +32,15 @@ const { isLdapAuthConfigured } = require('../ldap/config');
 const { log } = require('console');
 const { ApiError } = require('../middleware/errorHandler');
 const mfaService = require('../modules/mfa/mfa.service');
+const accountLockout = require('./accountLockout.service');
+const passwordExpiration = require('./passwordExpiration.service');
+const passwordResetOtp = require('./passwordResetOtp.service');
 const tbiamIntegration = require('./tbiamIntegration');
 const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
 const { isTbpamPeerConfigured, tbpamInternalRequest, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
 const { validatePasswordComplexity } = require('../utils/passwordPolicy');
+const { assertUsernameAllowed } = require('../utils/usernamePolicy');
 
 // Local helpers for tokens, formatting, and password policy
 const BCRYPT_ROUNDS = Math.min(
@@ -49,20 +53,7 @@ const isBcryptHash = (value) =>
 
 const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 
-const normalizeUsername = (username) => {
-  const value = String(username ?? '').trim();
-  if (!value) {
-    const err = new Error('Username is required');
-    err.status = 400;
-    throw err;
-  }
-  if (/\s/.test(value)) {
-    const err = new Error('Username must not contain spaces');
-    err.status = 400;
-    throw err;
-  }
-  return value;
-};
+const normalizeUsername = (username) => assertUsernameAllowed(username, 'Username');
 
 const verifyStoredPassword = async (plain, stored) => {
   if (plain == null || stored == null) return false;
@@ -2172,6 +2163,8 @@ const registerUser = async (userData) => {
 
       await client.query('COMMIT');
 
+      await passwordExpiration.markPasswordChanged(userId);
+
       if (!skipTbpamSync) {
         await createTbpamUserSafe({
           username,
@@ -2639,6 +2632,11 @@ const revokeAllUserSessions = async (userId) => {
  * After password validation, gate CyberSIO MFA (local/LDAP only).
  */
 const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
+  await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
+    ipAddress: credentials.ipAddress || null,
+    userAgent: credentials.deviceInfo || null,
+  });
+
   const mfaUser = await mfaService.getUserForMfaGate(user.user_id);
   if (!mfaUser) {
     return null;
@@ -2679,6 +2677,8 @@ const gateMfaIfRequired = async (user, credentials, loginOptions = {}) => {
  */
 const finalizeUserLogin = async (user, credentials, options = {}) => {
   const { useLdap = false, tbpamToken = null, tbpamresponse = null } = options;
+
+  await accountLockout.resetFailedLogins(user.user_id);
 
   const sessionMeta = {
     deviceInfo: credentials.deviceInfo || null,
@@ -2786,6 +2786,19 @@ const fetchTbpamLoginBundle = async (credentials) => {
   return resolveTbpamLoginBundle(tbpamresponse);
 };
 
+const rejectInactiveUserLogin = () => {
+  const err = new Error('User account is inactive');
+  err.status = 403;
+  err.code = 'ACCOUNT_INACTIVE';
+  throw err;
+};
+
+const assertUserActiveForLogin = (user) => {
+  if (!user?.user_active_status) {
+    rejectInactiveUserLogin();
+  }
+};
+
 /**
  * LDAP-only login entry point (also used when useLdap=true on /api/auth/login).
  */
@@ -2803,6 +2816,8 @@ const loginLdapUser = async (credentials) => {
     ldapProviderId: credentials.ldapProviderId,
     email: credentials.email
   });
+
+  assertUserActiveForLogin(user);
 
   const { tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials);
 
@@ -2832,6 +2847,15 @@ const loginUser = async (credentials) => {
     {
       ({ tbpamToken, tbpamresponse } = await fetchTbpamLoginBundle(credentials));
 
+      const loginKey = String(username || credentials.email || '')
+        .trim()
+        .toLowerCase();
+      if (!loginKey) {
+        const err = new Error('Invalid username or password');
+        err.status = 404;
+        throw err;
+      }
+
       const userResult = await query(
         `SELECT 
             u.user_id, 
@@ -2841,6 +2865,8 @@ const loginUser = async (credentials) => {
             u.user_active_status,
             u.admin_id,
             u.realm,
+            u.password_changed_at,
+            u.created_at,
             COALESCE(
               array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
               '{}'::text[]
@@ -2854,9 +2880,10 @@ const loginUser = async (credentials) => {
          LEFT JOIN role_groups rg ON urg.group_id = rg.group_id
          LEFT JOIN user_roles ur ON u.user_id = ur.user_id
          LEFT JOIN roles r ON ur.role_id = r.role_id
-         WHERE u.user_name = $1 AND u.is_deleted = false
-         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm`,
-        [username]
+         WHERE u.is_deleted = false
+           AND (LOWER(u.user_name) = $1 OR LOWER(u.user_email) = $1)
+         GROUP BY u.user_id, u.user_name, u.user_email, u.password, u.user_active_status, u.admin_id, u.realm, u.password_changed_at, u.created_at`,
+        [loginKey]
       );
 
       user = userResult.rows[0];
@@ -2866,17 +2893,65 @@ const loginUser = async (credentials) => {
         throw err;
       }
 
+      assertUserActiveForLogin(user);
+
+      await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
+        ipAddress: credentials.ipAddress || null,
+        userAgent: credentials.deviceInfo || null,
+      });
+
       const passwordOk = await verifyStoredPassword(password, user.password);
       if (!passwordOk) {
+        const attemptResult = await accountLockout.recordFailedPasswordAttempt(
+          user.user_id,
+          user.user_name,
+          {
+            ipAddress: credentials.ipAddress || null,
+            userAgent: credentials.deviceInfo || null,
+          }
+        );
+        if (attemptResult.locked) {
+          const lockErr = new Error(
+            attemptResult.lockType === accountLockout.LOCK_TYPE_PERMANENT
+              ? 'Account is permanently locked due to too many failed sign-in attempts. Contact an administrator.'
+              : 'Account is temporarily locked due to too many failed sign-in attempts. Try again later or contact an administrator.'
+          );
+          lockErr.status = 403;
+          lockErr.code =
+            attemptResult.lockType === accountLockout.LOCK_TYPE_PERMANENT
+              ? 'ACCOUNT_PERMANENTLY_LOCKED'
+              : 'ACCOUNT_LOCKED';
+          lockErr.lockout = {
+            failedAttempts: attemptResult.failedAttempts,
+            maxFailedAttempts: attemptResult.maxFailedAttempts,
+            attemptsRemaining: 0,
+          };
+          throw lockErr;
+        }
         const err = new Error('Invalid username or password');
         err.status = 400;
+        if (attemptResult.attemptsRemaining != null) {
+          err.lockout = {
+            failedAttempts: attemptResult.failedAttempts,
+            maxFailedAttempts: attemptResult.maxFailedAttempts,
+            attemptsRemaining: attemptResult.attemptsRemaining,
+          };
+        }
         throw err;
       }
 
-      if (!user.user_active_status) {
-        const err = new Error('User account is inactive');
+      const expiryStatus = await passwordExpiration.evaluatePasswordExpiration(user);
+      if (expiryStatus.applies && expiryStatus.expired) {
+        await passwordExpiration.syncPasswordExpiredFlag(user.user_id, true);
+        const err = new Error(
+          'Your password has expired. Use Forgot password on the login page to reset it with a one-time code sent to your email.'
+        );
         err.status = 403;
+        err.code = 'PASSWORD_EXPIRED';
         throw err;
+      }
+      if (expiryStatus.applies) {
+        await passwordExpiration.syncPasswordExpiredFlag(user.user_id, false);
       }
 
       if (!isBcryptHash(user.password)) {
@@ -2987,6 +3062,13 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       const err = new Error('User account is inactive');
       err.status = 403;
       throw err;
+    }
+
+    if (accountType === 'local') {
+      await accountLockout.assertUserMayAuthenticate(user.user_id, user.user_name, {
+        ipAddress: null,
+        userAgent: null,
+      });
     }
 
     await touchUserSession(userId, sessionId, accountType);
@@ -3200,6 +3282,8 @@ const changePassword = async (token, oldPassword, newPassword) => {
       [userId],
       { isWrite: true }
     );
+
+    await passwordExpiration.markPasswordChanged(userId);
 
     logger.info('Password changed successfully', { userId });
 
@@ -3415,6 +3499,11 @@ const fetchLocalUsersForManagement = async () => {
            u.user_name,
            u.user_email,
            u.admin_id,
+           u.failed_login_attempts,
+           u.locked_until,
+           u.account_lock_type,
+           u.ldap_provider_id,
+           u.ldap_dn,
            COALESCE(
              array_agg(DISTINCT rg.group_name) FILTER (WHERE rg.group_name IS NOT NULL),
              '{}'::text[]
@@ -3449,14 +3538,18 @@ const fetchLocalUsersForManagement = async () => {
              u.user_contact, u.first_name, u.last_name,
              u.user_active_status, u.is_deleted,
              u.created_at, u.updated_at, u.admin_id,
-             u.totp_enabled, u.totp_verified_at
+             u.totp_enabled, u.totp_verified_at,
+             u.failed_login_attempts, u.locked_until, u.account_lock_type,
+             u.ldap_provider_id, u.ldap_dn
     ORDER BY u.created_at DESC;
   `;
   const result = await query(sql);
+  const lockoutPolicy = await accountLockout.getAccountLockoutPolicy();
   const userIds = (result.rows || []).map((row) => row.user_id);
   const profilesByUserId = await profileService.getProfilesSummaryByUserIds(userIds);
   let users = (result.rows || []).map((row) => ({
     ...mfaService.mapUserMfaStatusField(row),
+    ...accountLockout.mapUserLockoutFields(row, lockoutPolicy),
     account_type: 'local',
     user_profiles: profilesByUserId.get(row.user_id) || [],
   }));
@@ -4091,7 +4184,10 @@ const updateUser = async (userId, userData, token, options = {}) => {
 
     await query('COMMIT', [], { isWrite: true });
 
-   
+    if (password) {
+      await passwordExpiration.markPasswordChanged(userId);
+    }
+
     if (!options.skipTbpamSync && (password || email)) {
       await updateTbpamUserPasswordSafe({
         username: userResult.rows[0].user_name,
@@ -4334,10 +4430,24 @@ const getCurrentUser = async (authHeader) => {
   }
 };
 
+const requestPasswordResetOtp = (identifier) =>
+  passwordResetOtp.requestPasswordResetOtp(identifier);
+
+const confirmPasswordResetOtp = (identifier, otp, newPassword) =>
+  passwordResetOtp.confirmPasswordResetOtp({
+    identifier,
+    otp,
+    newPassword,
+    hashPasswordFn: hashPassword,
+    validatePasswordFn: validatePassword,
+  });
+
 module.exports = {
   getAuthServiceUrl,
   getAllRoles,
   registerUser,
+  requestPasswordResetOtp,
+  confirmPasswordResetOtp,
   getUserTypeFromRoles,
   loginUser,
   loginLdapUser,

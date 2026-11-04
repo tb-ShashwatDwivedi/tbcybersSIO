@@ -234,9 +234,14 @@ async function lookupBaselineTrainSchedule(src = {}) {
 }
 
 function parseNetworkPair(value) {
-  const m = String(value || "").match(/^(.+?)\s*->\s*(.+)$/);
-  if (!m) return null;
-  return { src: m[1].trim(), dst: m[2].trim() };
+  const raw = String(value || "").trim();
+  const arrow = raw.match(/^(.+?)\s*(?:->|→)\s*(.+)$/);
+  if (arrow) return { src: arrow[1].trim(), dst: arrow[2].trim() };
+  const pipe = raw.split("|").map((s) => s.trim()).filter(Boolean);
+  if (pipe.length === 2) return { src: pipe[0], dst: pipe[1] };
+  const parts = raw.split(/[|>,\s]+/).map((s) => s.trim()).filter(Boolean);
+  if (parts.length >= 2) return { src: parts[0], dst: parts[1] };
+  return null;
 }
 
 function parseProcessPair(value) {

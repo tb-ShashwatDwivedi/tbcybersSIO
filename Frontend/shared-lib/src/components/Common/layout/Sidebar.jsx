@@ -117,6 +117,7 @@ const SidebarItem = ({
                   onNavigate={onNavigate}
                   currentPath={currentPath}
                   activeHref={activeHref}
+                  activeHref={activeHref}
                   userRole={userRole}
                   userPermissions={userPermissions}
                 />
@@ -196,6 +197,7 @@ export default function Sidebar({
   const addTeamRef = useRef(null);
   const toggleSidebar = () => setIsCollapsed(!isCollapsed);
   const showBackButton = window.location.pathname !== "/cybersio";
+  const activeHref = resolveActiveHref(currentPath, collectHrefs(navigation));
 
   const handleNavigate = (href) => {
     onCloseMobileNav?.();

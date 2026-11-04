@@ -1,5 +1,5 @@
 const aisoc3Service = require('../Service/aisoc3');
-const { getAlertInvestigation } = require('../Service/aisoc3/alertInvestigation');
+const { getAlert } = require('../Service/aisoc3/alertInvestigation');
 const { windowFromQuery, datesFromQuery } = require('../Service/aisoc3/window');
 
 const aisoc3Controller = {}
@@ -86,10 +86,10 @@ aisoc3Controller.getModelBasedActiveAlert = async (req, res) => {
         }
     };
 
-aisoc3Controller.getAlertInvestigation = async (req, res) => {
+aisoc3Controller.getAlert = async (req, res) => {
     try {
         const window = windowFromQuery(req.query);
-        const data = await getAlertInvestigation(req.params.id, window);
+        const data = await getAlert(req.params.id, window);
         return res.status(200).json({
             success: true,
             message: 'Alert loaded',

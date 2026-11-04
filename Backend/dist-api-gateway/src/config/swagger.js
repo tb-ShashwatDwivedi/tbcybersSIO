@@ -29,6 +29,10 @@ const swaggerDefinition = {
     { name: 'Assets', description: 'Asset inventory' },
     { name: 'Audit Logs', description: 'Cybersio audit log queries' },
     { name: 'Third Party', description: 'Third-party URL registry' },
+    {
+      name: 'Notifications',
+      description: 'Notification recipient addresses (email, SMS) for alerting',
+    },
     { name: 'Proxies', description: 'Reverse-proxy routes to downstream microservices' },
   ],
   components: {
@@ -54,6 +58,93 @@ const swaggerDefinition = {
         properties: {
           success: { type: 'boolean' },
           message: { type: 'string' },
+        },
+      },
+      NotificationRecipientChannel: {
+        type: 'string',
+        enum: ['email', 'sms'],
+      },
+      NotificationRecipient: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          user_id: { type: 'string', format: 'uuid', nullable: true },
+          user_name: { type: 'string', maxLength: 100, nullable: true },
+          channel: { $ref: '#/components/schemas/NotificationRecipientChannel' },
+          address: { type: 'string' },
+          display_name: { type: 'string', nullable: true },
+          is_active: { type: 'boolean' },
+          sort_order: { type: 'integer', minimum: 0 },
+          metadata: { type: 'object', additionalProperties: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+          deleted_at: { type: 'string', format: 'date-time', nullable: true },
+          created_by: { type: 'string', format: 'uuid', nullable: true },
+          updated_by: { type: 'string', format: 'uuid', nullable: true },
+        },
+      },
+      NotificationRecipientCreateBody: {
+        type: 'object',
+        required: ['channel', 'address'],
+        properties: {
+          user_id: { type: 'string', format: 'uuid', nullable: true },
+          user_name: { type: 'string', maxLength: 100, nullable: true },
+          channel: { $ref: '#/components/schemas/NotificationRecipientChannel' },
+          address: { type: 'string' },
+          display_name: { type: 'string', nullable: true },
+          is_active: { type: 'boolean', default: true },
+          sort_order: { type: 'integer', minimum: 0, default: 0 },
+          metadata: { type: 'object', additionalProperties: true, default: {} },
+        },
+      },
+      NotificationRecipientPatchBody: {
+        type: 'object',
+        properties: {
+          user_id: { type: 'string', format: 'uuid', nullable: true },
+          user_name: { type: 'string', maxLength: 100, nullable: true },
+          channel: { $ref: '#/components/schemas/NotificationRecipientChannel' },
+          address: { type: 'string' },
+          display_name: { type: 'string', nullable: true },
+          is_active: { type: 'boolean' },
+          sort_order: { type: 'integer', minimum: 0 },
+          metadata: { type: 'object', additionalProperties: true },
+        },
+      },
+      NotificationRecipientListResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          count: { type: 'integer' },
+          data: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/NotificationRecipient' },
+          },
+        },
+      },
+      NotificationRecipientItemResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          data: { $ref: '#/components/schemas/NotificationRecipient' },
+        },
+      },
+      NotificationRecipientMutationResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string' },
+          data: { $ref: '#/components/schemas/NotificationRecipient' },
+        },
+      },
+      NotificationRecipientValidationError: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: false },
+          error: { type: 'string', example: 'Validation failed' },
+          details: {
+            type: 'array',
+            items: { type: 'object' },
+          },
         },
       },
     },

@@ -87,7 +87,7 @@ aisoc2Controller.openSearchIndexing = async (_req, res) => {
   try {
     const eps = await alertsPerSecond();
     const { peakEps, peakAt } = await noteEpsSample(eps);
-    sendOk(res, 'Alerts EPS (alerts indices, last 1s)', {
+    sendOk(res, 'Alerts EPS (alerts indices, 60s average ending 10s ago)', {
       eps,
       peakEps,
       peakAt,
@@ -105,7 +105,7 @@ aisoc2Controller.openSearchIndexing = async (_req, res) => {
   }
 };
 
-/** SSE: `event: eps` every 1s — `{ eps, at, peakEps, peakAt }` from alerts index pattern (last 1s doc count). */
+/** SSE: `event: eps` every 1s — `{ eps, at, peakEps, peakAt }`; eps = alerts/sec averaged over 60s ending 10s ago. */
 aisoc2Controller.heroCriticalAlerts = async (req, res) => {
   try {
     const range = dashboardRange(req);

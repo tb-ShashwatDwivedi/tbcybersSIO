@@ -22,7 +22,7 @@ function consumeCaptcha(id, answer) {
     return false;
   }
   store.del(id);
-  return String(answer).trim() === expected;
+  return String(answer).trim() === String(expected).trim();
 }
 
 module.exports = {

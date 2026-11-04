@@ -27,3 +27,11 @@ test('rejects passwords longer than 64 characters', () => {
   assert.equal(isPasswordComplexityValid(longPass), false);
   assert.equal(validatePasswordComplexity(longPass), 'Password must not exceed 64 characters');
 });
+
+test('rejects emoji and disallowed symbols in passwords', () => {
+  const { validatePasswordCharacters } = require('./passwordPolicy');
+  assert.match(validatePasswordCharacters('StrongPass123!😀'), /emoji/i);
+  assert.match(validatePasswordCharacters('StrongPass123='), /invalid characters/i);
+  assert.match(validatePasswordCharacters('Strong(Pass123!'), /invalid characters/i);
+  assert.equal(validatePasswordCharacters('StrongPass123!'), null);
+});

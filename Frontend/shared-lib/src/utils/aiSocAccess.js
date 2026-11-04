@@ -63,6 +63,11 @@ export function userHasAiSocAccess(user, userProfile) {
   return hasAnyPermission(getEffectivePermissions(user), 'cybersio.ai_soc.read');
 }
 
+/** True when login profile includes tbSIEM (reports nav). */
+export function userProfileHasTbsiem(userProfile) {
+  return collectProfileProductKeys(userProfile).has('tbsiem');
+}
+
 /** True when AI SOC is the only module product (cybersio platform entry is ignored). */
 export function userProfileHasOnlyAiSoc(userProfile) {
   const keys = collectModuleProductKeys(userProfile);

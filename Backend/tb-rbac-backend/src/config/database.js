@@ -283,11 +283,8 @@ class Database {
 
       logger.info('Default TB PAM catalog roles seeded (idempotent)');
 
-      // CyberSIO platform roles (Add User UI / dropdown-roles) — include tbiam for module access
-      const platformProduct = JSON.stringify([
-        { label: 'cybersio', value: 'cybersio' },
-        { label: 'tbiam', value: 'tbiam' }
-      ]);
+      // CyberSIO platform roles (Add User UI / dropdown-roles); tbiam only when assigned in RBAC UI
+      const platformProduct = JSON.stringify([{ label: 'cybersio', value: 'cybersio' }]);
       await client.query(`
         INSERT INTO rbac_roles (role_name, product, status, description)
         VALUES
@@ -299,8 +296,6 @@ class Database {
           status = EXCLUDED.status,
           updated_at = CURRENT_TIMESTAMP
       `, [platformProduct]);
-
-      await this.ensureTbiamProductOnPlatformRoles(client);
 
       client.release();
       logger.info('Database schema initialized successfully');
@@ -380,31 +375,6 @@ class Database {
   /**
    * Insert catalog role if missing. Default product is applied only when product is NULL/empty.
    */
-  /**
-   * Idempotent: ensure platform catalog roles include tbiam product access.
-   */
-  async ensureTbiamProductOnPlatformRoles(client = null) {
-    const ownedClient = !client;
-    const dbClient = client || (await this.primaryPool.connect());
-    try {
-      await dbClient.query(`
-        UPDATE rbac_roles
-        SET product = COALESCE(product, '[]'::jsonb) || '[{"label":"tbiam","value":"tbiam"}]'::jsonb,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE role_name IN ('admin', 'user', 'super_admin', 'super_user')
-          AND NOT EXISTS (
-            SELECT 1
-            FROM jsonb_array_elements(COALESCE(product, '[]'::jsonb)) elem
-            WHERE lower(elem->>'value') = 'tbiam'
-          )
-      `);
-    } finally {
-      if (ownedClient) {
-        dbClient.release();
-      }
-    }
-  }
-
   async seedCatalogRoleRow(client, { roleName, status, description, defaultProduct }) {
     await client.query(
       `

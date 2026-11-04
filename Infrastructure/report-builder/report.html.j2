@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ product }} DevSecOps Security Report - Build #{{ meta.build_number }}</title>
+<style>
+/* Palette: navy #0f2a47 | blue #2563eb | ink #1f2937 | muted #6b7280 | line #dde3ec | wash #f5f7fb
+   Only CSS that WeasyPrint renders reliably: tables and inline-blocks (no flex, no box-shadow). */
+
+@page {
+    size: A4;
+    margin: 20mm 14mm 18mm 14mm;
+    @top-left { content: "{{ product|replace('"', '') }} · DevSecOps Security Report"; font: 7.5pt 'Liberation Sans', Arial, 'DejaVu Sans', sans-serif; color: #6b7280; }
+    @top-right { content: "Build #{{ meta.build_number|replace('"', '') }}"; font: 7.5pt 'Liberation Sans', Arial, 'DejaVu Sans', sans-serif; color: #6b7280; }
+    @bottom-left { content: "Internal use only · contains vulnerability details"; font: 7.5pt 'Liberation Sans', Arial, 'DejaVu Sans', sans-serif; color: #6b7280; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt 'Liberation Sans', Arial, 'DejaVu Sans', sans-serif; color: #6b7280; }
+}
+@page :first {
+    margin-top: 14mm;
+    @top-left { content: none; }
+    @top-right { content: none; }
+}
+
+* { box-sizing: border-box; }
+body { font-family: 'Liberation Sans', Arial, 'DejaVu Sans', sans-serif; font-size: 9pt; line-height: 1.45; color: #1f2937; margin: 0; }
+p { margin: 0 0 2.5mm 0; }
+code { font-family: 'DejaVu Sans Mono', monospace; font-size: 6.9pt; color: #334155; }
+.muted { color: #6b7280; font-weight: normal; }
+.small { font-size: 7.5pt; }
+.nw { white-space: nowrap; }
+
+/* ------------------------------ Banner ------------------------------ */
+.banner { background: #0f2a47; background-image: linear-gradient(120deg, #0f2a47 0%, #1b4b82 100%); color: #ffffff; border-radius: 3mm; padding: 8mm 9mm 7mm 9mm; }
+table.bt { width: 100%; border-collapse: collapse; margin: 0; }
+table.bt td { border: none; padding: 0; vertical-align: middle; }
+.banner .eyebrow { font-size: 7.8pt; letter-spacing: 0.2em; text-transform: uppercase; color: #9cc0f5; }
+.banner h1 { font-size: 27pt; margin: 1.5mm 0 1mm 0; color: #ffffff; letter-spacing: 0.01em; }
+.banner .sub { font-size: 9pt; color: #cfe0f7; }
+.banner .right { text-align: right; width: 62mm; }
+.posture { display: inline-block; padding: 2.2mm 5mm; border-radius: 6mm; font-weight: bold; font-size: 9.5pt; color: #ffffff; }
+.posture-action { background: #dc2626; }
+.posture-review { background: #d97706; }
+.posture-clean { background: #16a34a; }
+.posture-na { background: #64748b; }
+.banner .note { font-size: 7.6pt; color: #cfe0f7; margin-top: 2mm; }
+
+table.strip { width: 100%; border-collapse: separate; border-spacing: 0; margin: 3.5mm 0 1.5mm 0; background: #f5f7fb; border: 0.3mm solid #dde3ec; border-radius: 2mm; table-layout: fixed; }
+table.strip td { padding: 2.4mm 3.2mm; border: none; border-right: 0.3mm solid #dde3ec; font-size: 8.2pt; vertical-align: top; }
+table.strip td:last-child { border-right: none; }
+.strip .k { display: block; color: #6b7280; font-size: 6.6pt; text-transform: uppercase; letter-spacing: 0.09em; margin-bottom: 0.4mm; }
+.strip .v { font-weight: bold; color: #0f2a47; }
+.link { font-size: 7.2pt; color: #6b7280; margin: 0 0 1mm 0; }
+
+/* ------------------------------ Headings ------------------------------ */
+h2 { font-size: 13pt; color: #0f2a47; margin: 8mm 0 3.5mm 0; padding-bottom: 2mm; border-bottom: 0.4mm solid #dde3ec; break-after: avoid; }
+h2 .num { display: inline-block; background: #2563eb; color: #ffffff; width: 6.6mm; height: 6.6mm; line-height: 6.6mm; text-align: center; border-radius: 1.6mm; font-size: 9.5pt; margin-right: 2.6mm; vertical-align: 0.2mm; }
+h2.first { margin-top: 5mm; }
+h2.pb { break-before: page; margin-top: 0; }
+h3 { font-size: 9.8pt; color: #0f2a47; margin: 5mm 0 1.8mm 0; break-after: avoid; }
+
+/* ------------------------------ Dashboard cards ------------------------------ */
+table.cards { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 2mm 0; }
+table.cards td { border: none; padding: 0; vertical-align: top; width: 33.33%; }
+.card { margin: 1.4mm; padding: 3mm 3.6mm 3mm 3.6mm; border: 0.3mm solid #dde3ec; border-top: 1.3mm solid #94a3b8; border-radius: 2mm; background: #ffffff; break-inside: avoid; }
+.card.c-action { border-top-color: #dc2626; }
+.card.c-review { border-top-color: #d97706; }
+.card.c-clean  { border-top-color: #16a34a; }
+.card .area { font-size: 6.9pt; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; }
+.card .metric { font-size: 21pt; font-weight: bold; color: #0f2a47; line-height: 1.1; margin: 1.2mm 0 0.3mm 0; }
+.card.c-action .metric { color: #b91c1c; }
+.card.c-review .metric { color: #b45309; }
+.card.c-clean .metric { color: #15803d; }
+.card.c-na .metric { color: #94a3b8; }
+.card .cap { font-size: 7.4pt; color: #6b7280; margin-bottom: 1.8mm; }
+
+/* ------------------------------ Stat tiles ------------------------------ */
+table.stats { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 1mm 0 3mm 0; }
+table.stats td { border: none; padding: 0; vertical-align: top; }
+.stat { margin: 0 1.2mm; padding: 2.3mm 3mm; background: #f5f7fb; border-radius: 2mm; border-left: 1.2mm solid #94a3b8; }
+.stat .n { font-size: 15pt; font-weight: bold; color: #0f2a47; line-height: 1.15; }
+.stat .l { font-size: 6.8pt; color: #6b7280; text-transform: uppercase; letter-spacing: 0.07em; }
+.stat.critical { border-left-color: #991b1b; }
+.stat.high { border-left-color: #ea580c; }
+.stat.medium { border-left-color: #ca8a04; }
+.stat.low { border-left-color: #2563eb; }
+.stat.good { border-left-color: #16a34a; }
+
+/* ------------------------------ Data tables ------------------------------ */
+table.data { width: 100%; border-collapse: collapse; margin: 1.5mm 0 4mm 0; font-size: 7.8pt; }
+table.data thead { display: table-header-group; }
+table.data th { background: #0f2a47; color: #ffffff; text-align: left; padding: 1.9mm 2.2mm; font-size: 6.9pt; text-transform: uppercase; letter-spacing: 0.06em; font-weight: bold; }
+table.data td { padding: 1.9mm 2.2mm; border-bottom: 0.25mm solid #e5eaf2; vertical-align: top; overflow-wrap: break-word; }
+table.data tbody tr:nth-child(even) td { background: #f8fafd; }
+table.data tr { break-inside: avoid; }
+table.data td.num, table.data th.num { text-align: right; white-space: nowrap; }
+td.nw { white-space: nowrap; }
+
+/* ------------------------------ Badges ------------------------------ */
+.badge { display: inline-block; padding: 0.5mm 2.4mm; border-radius: 2.4mm; font-size: 6.9pt; font-weight: bold; white-space: nowrap; color: #ffffff; }
+.lvl-action { background: #dc2626; }
+.lvl-review { background: #d97706; }
+.lvl-clean { background: #16a34a; }
+.lvl-na { background: #94a3b8; }
+.sev { display: inline-block; padding: 0.4mm 2mm; border-radius: 1.6mm; font-size: 6.6pt; font-weight: bold; color: #ffffff; white-space: nowrap; }
+.sev-critical, .sev-blocker { background: #991b1b; }
+.sev-high, .sev-major { background: #ea580c; }
+.sev-medium { background: #ca8a04; }
+.sev-low, .sev-minor { background: #2563eb; }
+.sev-info, .sev-informational { background: #64748b; }
+
+/* ------------------------------ Severity bar ------------------------------ */
+.bar { font-size: 0; white-space: nowrap; height: 3.6mm; background: #e5eaf2; border-radius: 1.8mm; overflow: hidden; margin: 1mm 0; }
+.seg { display: inline-block; height: 3.6mm; }
+.bg-critical { background: #991b1b; }
+.bg-high { background: #ea580c; }
+.bg-medium { background: #ca8a04; }
+.bg-low { background: #2563eb; }
+.bg-info { background: #64748b; }
+.legend { font-size: 7.4pt; margin-bottom: 3mm; color: #374151; }
+.legend span { margin-right: 4.5mm; white-space: nowrap; }
+.dot { display: inline-block; width: 2.3mm; height: 2.3mm; border-radius: 50%; margin-right: 1.1mm; }
+
+/* ------------------------------ Callouts ------------------------------ */
+.callout { border-left: 1.2mm solid #2563eb; background: #eff5ff; padding: 2.8mm 3.8mm; margin: 3mm 0; font-size: 8.2pt; border-radius: 0 2mm 2mm 0; }
+.callout.warn { border-left-color: #d97706; background: #fff7ea; }
+.callout.danger { border-left-color: #dc2626; background: #fff0f0; }
+.callout.ok { border-left-color: #16a34a; background: #effaf2; }
+.empty { color: #6b7280; font-style: italic; }
+p.lbl { font-weight: bold; margin: 0 0 1.5mm 0; break-after: avoid; }
+ul { margin: 1mm 0 3mm 0; padding-left: 5mm; }
+li { margin-bottom: 1.2mm; }
+.attn li::marker { color: #dc2626; }
+</style>
+</head>
+<body>
+
+{% macro badge(level) -%}
+<span class="badge lvl-{{ level }}">{{ {'action': 'Attention needed', 'review': 'Review', 'clean': 'Clean', 'na': 'Not run'}[level] }}</span>
+{%- endmacro %}
+
+{% macro sev(name) -%}
+<span class="sev sev-{{ name|lower }}">{{ name }}</span>
+{%- endmacro %}
+
+{% macro gate_badge(gate) -%}
+{% if gate == 'OK' %}<span class="badge lvl-clean">Gate passed</span>
+{% elif gate == 'ERROR' %}<span class="badge lvl-action">Gate failed</span>
+{% elif gate == 'WARN' %}<span class="badge lvl-review">Gate warning</span>
+{% else %}<span class="badge lvl-na">Gate {{ gate|lower }}</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro bar(segments) -%}
+{% set total = segments|sum(attribute='n') %}
+{% if total > 0 %}
+<div class="bar">{% for s in segments if s.n > 0 %}<span class="seg bg-{{ s.cls }}" style="width: {{ (s.n / total * 100)|round(2) }}%"></span>{% endfor %}</div>
+<div class="legend">{% for s in segments if s.n > 0 %}<span><i class="dot bg-{{ s.cls }}"></i>{{ s.label }}: {{ s.n }}</span>{% endfor %}</div>
+{% endif %}
+{%- endmacro %}
+
+{# Row of big-number tiles. items: [{n, l, cls}] #}
+{% macro stat_row(items) -%}
+<table class="stats"><tr>
+{% for i in items %}<td style="width: {{ (100 / (items|length))|round(2) }}%"><div class="stat {{ i.cls }}"><div class="n">{{ i.n }}</div><div class="l">{{ i.l }}</div></div></td>{% endfor %}
+</tr></table>
+{%- endmacro %}
+
+{% macro unavailable(section) -%}
+<p class="empty">{{ section.detail if section.status == 'error' else 'No report found. The stage did not run or produced no output.' }}</p>
+{%- endmacro %}
+
+<!-- ============================ Banner + summary ============================ -->
+<div class="banner">
+    <table class="bt"><tr>
+        <td>
+            <div class="eyebrow">DevSecOps Security Report</div>
+            <h1>{{ product }}</h1>
+            <div class="sub">Build #{{ meta.build_number }} · {{ meta.branch }} · {{ meta.commit }}</div>
+        </td>
+        <td class="right">
+            <span class="posture posture-{{ posture.level }}">{{ posture.label }}</span>
+            <div class="note">{{ posture.detail }}</div>
+        </td>
+    </tr></table>
+</div>
+
+<table class="strip"><tr>
+    <td><span class="k">Build</span><span class="v">#{{ meta.build_number }}</span></td>
+    <td><span class="k">Branch</span><span class="v">{{ meta.branch }}</span></td>
+    <td><span class="k">Commit</span><span class="v"><code>{{ meta.commit }}</code></span></td>
+    <td><span class="k">Pipeline result</span><span class="v">{{ meta.result }}</span></td>
+    <td><span class="k">Generated</span><span class="v">{{ meta.generated }}</span></td>
+</tr></table>
+{% if meta.build_url %}<div class="link">Jenkins: {{ meta.build_url }}</div>{% endif %}
+
+<h2 class="first"><span class="num">&#9679;</span>Executive summary</h2>
+
+{% if level_counts.get('na', 0) or meta.result not in ('SUCCESS', 'UNSTABLE') %}
+<div class="callout warn">
+    <strong>Partial report.</strong>
+    {% if meta.result not in ('SUCCESS', 'UNSTABLE') %}The pipeline finished as {{ meta.result }}. {% endif %}
+    Areas marked "Not run" produced no report in this build, so nothing can be said about them.
+</div>
+{% endif %}
+
+<table class="cards">
+{% for r in rows %}
+    {% if loop.index0 % 3 == 0 %}<tr>{% endif %}
+    <td>
+        <div class="card c-{{ r.level }}">
+            <div class="area">{{ r.short }} · {{ r.tool }}</div>
+            <div class="metric">{{ r.metric }}</div>
+            <div class="cap">{{ r.caption }}</div>
+            {{ badge(r.level) }}
+        </div>
+    </td>
+    {% if loop.index0 % 3 == 2 or loop.last %}</tr>{% endif %}
+{% endfor %}
+</table>
+
+<h3>Details</h3>
+<table class="data">
+    <thead><tr><th style="width: 28%">Area</th><th style="width: 15%">Result</th><th>Headline</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+        <tr><td><strong>{{ r.short }}</strong> <span class="muted">· {{ r.tool }}</span></td><td>{{ badge(r.level) }}</td><td>{{ r.headline }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<p class="small muted">Ratings are indicative and non-gating. Attention needed = Critical/High findings, a failed quality gate, exposed assets, detected secrets or failing tests. Review = Medium findings or a gate warning.</p>
+
+<!-- ================================ Trivy ================================ -->
+<h2 class="pb"><span class="num">1</span>Container image vulnerabilities (Trivy)</h2>
+{% if trivy.status != 'ok' %}
+{{ unavailable(trivy) }}
+{% else %}
+<p>Scope: HIGH and CRITICAL vulnerabilities in OS packages and application dependencies of every image in the compose file.</p>
+{{ stat_row([
+    {'n': trivy.unique_total, 'l': 'Unique findings', 'cls': ''},
+    {'n': trivy.totals.get('CRITICAL', 0), 'l': 'Critical', 'cls': 'critical'},
+    {'n': trivy.totals.get('HIGH', 0), 'l': 'High', 'cls': 'high'},
+    {'n': trivy.unique_fixable, 'l': 'Fix available', 'cls': 'good'}
+]) }}
+{{ bar(trivy.bar) }}
+{% if trivy.problems %}
+<div class="callout warn">Some reports could not be read: {{ trivy.problems|join('; ') }}</div>
+{% endif %}
+
+<h3>Per image</h3>
+<table class="data">
+    <thead><tr><th>Image</th><th>Base OS</th><th class="num">Critical</th><th class="num">High</th><th class="num">Fix available</th></tr></thead>
+    <tbody>
+    {% for i in trivy.images %}
+        <tr><td><code>{{ i.name|softwrap }}</code></td><td>{{ i.os }}</td><td class="num">{{ i.critical }}</td><td class="num">{{ i.high }}</td><td class="num">{{ i.fixable }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h3>Top findings <span class="muted">(Critical first, fixable first)</span></h3>
+{% if trivy.findings %}
+<table class="data">
+    <thead><tr><th style="width: 9%">Severity</th><th style="width: 27%">CVE</th><th style="width: 14%">Package</th><th style="width: 17%">Installed</th><th style="width: 17%">Fixed in</th><th style="width: 7%">Layer</th><th class="num" style="width: 9%">Images</th></tr></thead>
+    <tbody>
+    {% for f in trivy.findings %}
+        <tr>
+            <td>{{ sev(f.severity) }}</td>
+            <td><strong>{{ f.id }}</strong>{% if f.title %}<br><span class="small muted">{{ f.title }}</span>{% endif %}</td>
+            <td>{{ f.pkg|softwrap }}</td>
+            <td>{{ f.installed|softwrap }}</td>
+            <td>{{ (f.fixed|softwrap) if f.fixed else 'no fix yet' }}</td>
+            <td>{{ f.layer }}</td>
+            <td class="num">{{ f.image_count }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if trivy.hidden %}<p class="small muted">+ {{ trivy.hidden }} more finding(s) not listed. The full list is in the archived trivy-reports/*.json.</p>{% endif %}
+{% else %}
+<p class="empty">No HIGH or CRITICAL vulnerabilities found.</p>
+{% endif %}
+{% endif %}
+
+<!-- ================================= ZAP ================================= -->
+<h2><span class="num">2</span>API security scan (OWASP ZAP)</h2>
+{% if zap.status != 'ok' %}
+{{ unavailable(zap) }}
+{% else %}
+<p>
+    OpenAPI-driven scan of the backend.
+    {% if zap.targets %}Target: <code>{{ zap.targets|join(', ') }}</code>.{% endif %}
+    ZAP {{ zap.version }}, report generated {{ zap.generated }}.
+</p>
+{{ stat_row([
+    {'n': zap.alert_total, 'l': 'Alert types', 'cls': ''},
+    {'n': zap.by_risk.get('High', 0), 'l': 'High', 'cls': 'high'},
+    {'n': zap.by_risk.get('Medium', 0), 'l': 'Medium', 'cls': 'medium'},
+    {'n': zap.by_risk.get('Low', 0), 'l': 'Low', 'cls': 'low'}
+]) }}
+{{ bar(zap.bar) }}
+{% if zap.alerts %}
+<table class="data">
+    <thead><tr><th style="width: 12%">Risk</th><th style="width: 20%">Alert</th><th class="num" style="width: 6%">Hits</th><th style="width: 6%">CWE</th><th style="width: 26%">Example</th><th>Recommended fix</th></tr></thead>
+    <tbody>
+    {% for a in zap.alerts %}
+        <tr>
+            <td>{{ sev(a.risk) }}<br><span class="small muted">conf. {{ a.confidence }}</span></td>
+            <td><strong>{{ a.name }}</strong></td>
+            <td class="num">{{ a.count }}</td>
+            <td>{{ a.cwe }}</td>
+            <td><code>{{ a.example|softwrap }}</code></td>
+            <td>{{ a.solution }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if zap.hidden %}<p class="small muted">+ {{ zap.hidden }} more alert type(s) not listed. The full list is in the archived zap-reports/api-scan.json.</p>{% endif %}
+{% else %}
+<p class="empty">ZAP reported no alerts.</p>
+{% endif %}
+{% endif %}
+
+<!-- ============================ Frontend assets ============================ -->
+<h2><span class="num">3</span>Frontend asset exposure</h2>
+{% if frontend.status != 'ok' %}
+{{ unavailable(frontend) }}
+{% elif frontend.exposed %}
+<div class="callout danger"><strong>Source map exposed.</strong> At least one frontend bundle's source map was publicly served (HTTP {{ frontend.http_status }}), allowing the original source to be reconstructed. Disable source maps for production builds, or block <code>*.map</code> at the web server. The specific bundle is recorded in the archived <code>zap-reports/frontend-assets.json</code>.</div>
+<div class="callout ok"><strong>No source map exposed.</strong> The bundle's source map is not publicly accessible (HTTP {{ frontend.http_status }}).</div>
+{% endif %}
+
+<!-- =============================== SonarQube =============================== -->
+<h2><span class="num">4</span>Static code analysis (SonarQube)</h2>
+{% if sonar.status != 'ok' %}
+{{ unavailable(sonar) }}
+{% else %}
+{% for p in sonar.projects %}
+<h3>{{ p.label }} <span class="muted">({{ p.key }})</span> &nbsp;{% if p.status == 'ok' %}{{ gate_badge(p.gate) }}{% endif %}</h3>
+{% if p.status != 'ok' %}
+<p class="empty">No SonarQube export found for this project.</p>
+{% else %}
+<table class="stats"><tr>
+{% for m in p.metrics %}<td style="width: {{ (100 / (p.metrics|length))|round(2) }}%"><div class="stat"><div class="n">{{ m.value }}</div><div class="l">{{ m.label }}</div></div></td>{% endfor %}
+</tr></table>
+
+{% if p.conditions %}
+<p class="lbl">Failed quality gate conditions</p>
+<table class="data">
+    <thead><tr><th>Condition</th><th>Actual</th><th>Required</th></tr></thead>
+    <tbody>
+    {% for c in p.conditions %}<tr><td>{{ c.metric }}</td><td>{{ c.actual }}</td><td>{{ c.required }}</td></tr>{% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
+{% if p.issue_total is not none %}
+<p class="lbl"><strong>{{ p.issue_total }}</strong> open issues, split by severity:</p>
+{{ bar(p.bar) }}
+{% endif %}
+
+{% if p.top %}
+<p class="lbl">Top bugs and vulnerabilities <span class="muted">(Blocker, Critical and Major only)</span></p>
+<table class="data">
+    <thead><tr><th style="width: 10%">Severity</th><th style="width: 13%">Type</th><th style="width: 30%">Location</th><th>Issue</th></tr></thead>
+    <tbody>
+    {% for i in p.top %}
+        <tr>
+            <td>{{ sev(i.severity) }}</td>
+            <td class="nw">{{ i.type }}</td>
+            <td><code>{{ i.where|softwrap }}</code></td>
+            <td>{{ i.message }}<br><span class="small muted">{{ i.rule }}</span></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if p.hidden %}<p class="small muted">+ {{ p.hidden }} more Blocker/Critical/Major bug or vulnerability issue(s) not listed. See the SonarQube dashboard or the archived sonar-reports/*.json.</p>{% endif %}
+{% if p.low_omitted %}<p class="small muted">{{ p.low_omitted }} Minor/Info bug or vulnerability issue(s) omitted from this list.</p>{% endif %}
+{% elif p.issue_total is not none %}
+<p class="empty">No Blocker, Critical or Major bugs or vulnerabilities among the exported issues.</p>
+{% endif %}
+
+{% for note in p.notes %}<p class="small muted">{{ note }}</p>{% endfor %}
+{% endif %}
+{% endfor %}
+{% endif %}
+
+<!-- ============================ Secret detection ============================ -->
+<h2><span class="num">5</span>Secret detection (Gitleaks)</h2>
+{% if secrets.status != 'ok' %}
+{{ unavailable(secrets) }}
+{% elif secrets.total == 0 %}
+<div class="callout ok"><strong>No secrets detected.</strong> No hardcoded credentials were found in the scanned git history.</div>
+{% else %}
+<p>Potential hardcoded credentials, API keys, tokens or private keys in the git history. Secret values are redacted and never appear in this report.</p>
+{{ stat_row([
+    {'n': secrets.total, 'l': 'Findings', 'cls': 'critical'},
+    {'n': secrets.files, 'l': 'Files', 'cls': ''},
+    {'n': secrets.rule_total, 'l': 'Rule types', 'cls': ''}
+]) }}
+<div class="callout danger">
+    <strong>Rotate, do not just delete.</strong> A secret removed from the current code is still in git history
+    and must be treated as compromised: revoke and rotate it, then clean the history if required.
+</div>
+
+<h3>By rule</h3>
+<table class="data">
+    <thead><tr><th>Rule</th><th class="num" style="width: 15%">Findings</th></tr></thead>
+    <tbody>{% for r in secrets.rules %}<tr><td><code>{{ r.rule }}</code></td><td class="num">{{ r.count }}</td></tr>{% endfor %}</tbody>
+</table>
+
+<h3>Findings <span class="muted">(grouped by rule and file)</span></h3>
+<table class="data">
+    <thead><tr><th style="width: 22%">Rule</th><th>Location</th><th class="num" style="width: 9%">Commits</th><th style="width: 13%">Latest</th></tr></thead>
+    <tbody>
+    {% for f in secrets.findings %}
+        <tr>
+            <td><strong>{{ f.rule }}</strong><br><span class="small muted">{{ f.description }}</span></td>
+            <td><code>{{ f.where|softwrap }}</code></td>
+            <td class="num">{{ f.commits }}</td>
+            <td class="nw">{{ f.date }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if secrets.hidden %}<p class="small muted">+ {{ secrets.hidden }} more file/rule group(s) not listed. The full list is in the archived secret-reports/gitleaks.json.</p>{% endif %}
+{% endif %}
+
+<!-- ================================ Unit tests ================================ -->
+<h2><span class="num">6</span>Backend unit tests (Jest)</h2>
+{% if tests.status != 'ok' %}
+{{ unavailable(tests) }}
+{% else %}
+{{ stat_row([
+    {'n': tests.tests, 'l': 'Total', 'cls': ''},
+    {'n': tests.passed, 'l': 'Passed', 'cls': 'good'},
+    {'n': tests.failed, 'l': 'Failed', 'cls': 'critical' if tests.failed else ''},
+    {'n': tests.skipped, 'l': 'Skipped', 'cls': ''},
+    {'n': tests.seconds ~ 's', 'l': 'Duration', 'cls': ''}
+]) }}
+{% if tests.failed_cases %}
+<table class="data">
+    <thead><tr><th>Test</th><th>Suite</th><th>Failure</th></tr></thead>
+    <tbody>
+    {% for t in tests.failed_cases %}<tr><td>{{ t.name }}</td><td>{{ t.suite }}</td><td>{{ t.message }}</td></tr>{% endfor %}
+    </tbody>
+</table>
+{% if tests.hidden %}<p class="small muted">+ {{ tests.hidden }} more failing test(s) not listed.</p>{% endif %}
+{% endif %}
+{% endif %}
+
+<!-- ================================ Appendix ================================ -->
+<h2><span class="num">A</span>Appendix: scope and inputs</h2>
+<h3>Tools</h3>
+<table class="data">
+    <thead><tr><th>Tool</th><th>Version / image</th></tr></thead>
+    <tbody>{% for t in tools %}<tr><td>{{ t.name }}</td><td><code>{{ t.image }}</code></td></tr>{% endfor %}</tbody>
+</table>
+
+<h3>Report inputs found in this build</h3>
+<table class="data">
+    <thead><tr><th>Source</th><th>Pattern</th><th class="num">Files</th></tr></thead>
+    <tbody>
+    {% for i in inputs %}<tr><td>{{ i.label }}</td><td><code>{{ i.pattern }}</code></td><td class="num">{{ i.count if i.count else 'missing' }}</td></tr>{% endfor %}
+    </tbody>
+</table>
+
+<h3>Limitations</h3>
+<ul>
+    <li>Trivy scans HIGH and CRITICAL only; Medium and Low findings are not part of this report.</li>
+    <li>ZAP findings come from an automated OpenAPI scan against a test deployment and need triage; they are not confirmed exploits.</li>
+    <li>The SonarQube issue export is capped at 500 issues per project; totals above come from the server and are complete.</li>
+    <li>Gitleaks scans committed git history only (not uncommitted files) and can report false positives; allowlist them in .gitleaks.toml. Depth depends on how much history the pipeline fetched.</li>
+    <li>Tables list at most {{ top_n }} findings each. Complete data is in the archived JSON reports of this build.</li>
+</ul>
+
+</body>
+</html>

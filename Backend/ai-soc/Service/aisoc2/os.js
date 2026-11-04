@@ -141,11 +141,23 @@ function alertsEpsIndexPattern() {
   return '*alerts*';
 }
 
-/** Doc count in the last 1s on alerts index pattern, rounded to nearest integer. */
+// Alerts become searchable 3–16s after Wazuh writes them (plus 5s refresh), and traffic is
+// ~1–2 EPS in bursts, so a 1s window reads 0. Average a 60s window that ends 10s ago.
+const EPS_WINDOW_SEC = 60;
+const EPS_LAG_SEC = 10;
+
+/** Average alerts/sec over [now-70s, now-10s) on the alerts index pattern, nearest integer. */
 async function alertsPerSecond() {
-  const query = { range: { "@timestamp": { gte: "now-1s", lte: "now" } } };
+  const query = {
+    range: {
+      "@timestamp": {
+        gte: `now-${EPS_WINDOW_SEC + EPS_LAG_SEC}s`,
+        lt: `now-${EPS_LAG_SEC}s`,
+      },
+    },
+  };
   const resp = await count(alertsEpsIndexPattern(), { query });
-  return Math.round(Number(resp.count) || 0);
+  return Math.round((Number(resp.count) || 0) / EPS_WINDOW_SEC);
 }
 
 async function indexExists(name) {

@@ -17,9 +17,7 @@ const AISOC3_RISKY_MIN_SCORE =
 
 const RISKY_IP_ENTITY_TYPES = [
     'source_ip',
-    'destination_ip',
-    'ip',
-    'host_ip'
+    'destination_ip'
 ];
 
 const entityRiskIndex = () =>
@@ -47,7 +45,7 @@ function hitsTotal(body) {
     return Number(total.value) || 0;
 }
 
-/** `_id` tie-breaker: many detections share one @timestamp; without it pages overlap/skip. */
+/** Ingest time newest first; `_id` when many rows share one @timestamp. */
 function detectionDrilldownSort() {
     return [
         { '@timestamp': { order: 'desc' } },
@@ -314,6 +312,135 @@ function bucketKeys(agg, keyField = 'key') {
     }));
 }
 
+const IPV4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+function relatedIpsFromFeatureAggs(aggs) {
+    const totals = new Map();
+    const addBuckets = (agg) => {
+        for (const b of agg?.buckets || []) {
+            const ip = String(b.key || '').trim();
+            if (!IPV4_RE.test(ip)) continue;
+            totals.set(ip, (totals.get(ip) || 0) + bucketCount(b));
+        }
+    };
+    addBuckets(aggs?.source_ips);
+    addBuckets(aggs?.host_ips);
+    addBuckets(aggs?.dest_ips);
+    for (const hb of aggs?.hosts?.buckets || []) {
+        addBuckets(hb.host_ip);
+    }
+    return [...totals.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+        .map(([ip, count]) => ({ ip, count }));
+}
+
+function hostIpFromHostAggs(hostName, aggs) {
+    const name = String(hostName || '').trim();
+    if (!name) return null;
+    const bucket = (aggs?.hosts?.buckets || []).find(
+        (b) => String(b.key || '').trim() === name
+    );
+    for (const b of bucket?.host_ip?.buckets || []) {
+        const ip = String(b.key || '').trim();
+        if (IPV4_RE.test(ip)) return ip;
+    }
+    return null;
+}
+
+/** Primary IP for profile header: host → host.ip; user → busiest IP in window; ip entity → value. */
+function pickEntityPrimaryIp(entityType, entityValue, aggs, relatedIps) {
+    const et = String(entityType || '').trim().toLowerCase();
+    const ev = String(entityValue || '').trim();
+    if (!ev) return null;
+    if (et === 'ip' || et === 'source_ip' || et === 'destination_ip' || et === 'host_ip') {
+        return IPV4_RE.test(ev) ? ev : relatedIps[0]?.ip || null;
+    }
+    if (et === 'host') {
+        return hostIpFromHostAggs(ev, aggs) || relatedIps[0]?.ip || null;
+    }
+    if (et === 'user') {
+        return relatedIps[0]?.ip || null;
+    }
+    return relatedIps[0]?.ip || null;
+}
+
+function featureWindowFilter(date_from, date_to) {
+    return {
+        range: {
+            '@timestamp': {
+                gte: date_from,
+                lte: date_to,
+                format: 'strict_date_optional_time'
+            }
+        }
+    };
+}
+
+async function hostIpsByName(hostNames, date_from, date_to) {
+    const names = [...new Set(hostNames.map((n) => String(n || '').trim()).filter(Boolean))];
+    if (!names.length) return new Map();
+    const resp = await aiSocOpenSearchClient.search({
+        index: featuresIndex(),
+        body: osSearchBody({
+            size: 0,
+            query: {
+                bool: {
+                    filter: [featureWindowFilter(date_from, date_to), { terms: { 'host.name': names.slice(0, 50) } }]
+                }
+            },
+            aggs: {
+                hosts: {
+                    terms: { field: 'host.name', size: Math.min(names.length, 50) },
+                    aggs: { host_ip: { terms: { field: 'host.ip', size: 1 } } }
+                }
+            }
+        })
+    });
+    const map = new Map();
+    for (const b of resp?.body?.aggregations?.hosts?.buckets || []) {
+        const ip = b.host_ip?.buckets?.[0]?.key;
+        if (ip && IPV4_RE.test(String(ip))) map.set(String(b.key), String(ip));
+    }
+    return map;
+}
+
+async function userPrimaryIpsByName(userNames, date_from, date_to) {
+    const names = [...new Set(userNames.map((n) => String(n || '').trim()).filter(Boolean))];
+    if (!names.length) return new Map();
+    const resp = await aiSocOpenSearchClient.search({
+        index: featuresIndex(),
+        body: osSearchBody({
+            size: 0,
+            query: {
+                bool: {
+                    filter: [featureWindowFilter(date_from, date_to), { terms: { 'user.name': names.slice(0, 50) } }]
+                }
+            },
+            aggs: {
+                users: {
+                    terms: { field: 'user.name', size: Math.min(names.length, 50) },
+                    aggs: {
+                        host_ips: { terms: { field: 'host.ip', size: 1 } },
+                        source_ips: { terms: { field: 'source.ip', size: 1 } }
+                    }
+                }
+            }
+        })
+    });
+    const map = new Map();
+    for (const b of resp?.body?.aggregations?.users?.buckets || []) {
+        const hi = b.host_ips?.buckets?.[0]?.key;
+        const si = b.source_ips?.buckets?.[0]?.key;
+        const ip =
+            (hi && IPV4_RE.test(String(hi)) && String(hi)) ||
+            (si && IPV4_RE.test(String(si)) && String(si)) ||
+            null;
+        if (ip) map.set(String(b.key), ip);
+    }
+    return map;
+}
+
 function trendHistogramInterval(date_from, date_to) {
     const from = Date.parse(date_from);
     const to = Date.parse(date_to);
@@ -497,8 +624,10 @@ aisoc3Service.getRiskyEntityProfile = async ({
             return { entity: null, related: { hosts: [], ips: [], users: [] }, alerts: [] };
         }
 
+        const ipTypes = new Set(['ip', 'source_ip', 'destination_ip', 'host_ip']);
+        const riskEt = ipTypes.has(et) ? 'ip' : et;
         const riskFilter = [
-            ...riskyFilter(date_from, date_to, et),
+            ...riskyFilter(date_from, date_to, riskEt),
             { term: { entity_value: ev } }
         ];
 
@@ -522,12 +651,11 @@ aisoc3Service.getRiskyEntityProfile = async ({
             featureMust.push({ term: { 'user.name': ev } });
         } else if (et === 'host') {
             featureMust.push({ term: { 'host.name': ev } });
-        } else if (et === 'ip') {
+        } else if (ipTypes.has(et)) {
             featureMust.push({
                 bool: {
                     should: [
                         { term: { 'source.ip': ev } },
-                        { term: { 'host.ip': ev } },
                         { term: { 'destination.ip': ev } }
                     ],
                     minimum_should_match: 1
@@ -559,7 +687,7 @@ aisoc3Service.getRiskyEntityProfile = async ({
                 body: osSearchBody({
                     size: 25,
                     query: detectionQuery,
-                    sort: [{ '@timestamp': { order: 'desc' } }]
+                    sort: detectionDrilldownSort()
                 })
             }),
             aiSocOpenSearchClient
@@ -569,9 +697,14 @@ aisoc3Service.getRiskyEntityProfile = async ({
                         size: 0,
                         query: { bool: { filter: featureMust } },
                         aggs: {
-                            hosts: { terms: { field: 'host.name', size: 8 } },
+                            hosts: {
+                                terms: { field: 'host.name', size: 8 },
+                                aggs: { host_ip: { terms: { field: 'host.ip', size: 2 } } }
+                            },
                             users: { terms: { field: 'user.name', size: 8 } },
-                            ips: { terms: { field: 'source.ip', size: 8 } }
+                            source_ips: { terms: { field: 'source.ip', size: 8 } },
+                            host_ips: { terms: { field: 'host.ip', size: 8 } },
+                            dest_ips: { terms: { field: 'destination.ip', size: 8 } }
                         }
                     })
                 })
@@ -589,19 +722,64 @@ aisoc3Service.getRiskyEntityProfile = async ({
             modules: [],
             detectors_triggered: []
         };
+        const entityWithIp = { ...entity };
 
         const alerts = (detResp?.body?.hits?.hits || []).map(mapDetectionHitToAlert);
         const aggs = featResp?.body?.aggregations || {};
+        const hosts = bucketKeys(aggs.hosts);
+        let ips = relatedIpsFromFeatureAggs(aggs);
+        if (!ips.length && hosts.length) {
+            const hostNames = hosts.map((h) => h.name).filter(Boolean);
+            try {
+                const ipResp = await aiSocOpenSearchClient.search({
+                    index: featuresIndex(),
+                    body: osSearchBody({
+                        size: 0,
+                        query: {
+                            bool: {
+                                filter: [
+                                    {
+                                        range: {
+                                            '@timestamp': {
+                                                gte: date_from,
+                                                lte: date_to,
+                                                format: 'strict_date_optional_time'
+                                            }
+                                        }
+                                    },
+                                    { terms: { 'host.name': hostNames.slice(0, 8) } }
+                                ]
+                            }
+                        },
+                        aggs: {
+                            host_ips: { terms: { field: 'host.ip', size: 8 } },
+                            source_ips: { terms: { field: 'source.ip', size: 8 } },
+                            dest_ips: { terms: { field: 'destination.ip', size: 8 } }
+                        }
+                    })
+                });
+                ips = relatedIpsFromFeatureAggs(ipResp?.body?.aggregations || {});
+            } catch {
+                /* keep empty */
+            }
+        }
+
+        entityWithIp.ip = pickEntityPrimaryIp(et, ev, aggs, ips);
+
+        const liveScore = Math.max(0, ...(alerts || []).map((a) => Number(a.score) || 0));
+        if (!Number(entityWithIp.risk_score) && liveScore > 0) {
+            entityWithIp.score = entityWithIp.risk_score = Math.round(liveScore * 10) / 10;
+            if (!entityWithIp.level) {
+                entityWithIp.level = liveScore >= 70 ? 'high' : liveScore >= 50 ? 'medium' : 'low';
+            }
+        }
 
         return {
-            entity,
+            entity: entityWithIp,
             related: {
-                hosts: bucketKeys(aggs.hosts),
+                hosts,
                 users: bucketKeys(aggs.users),
-                ips: bucketKeys(aggs.ips).map((row) => ({
-                    ip: row.name,
-                    count: row.count
-                }))
+                ips
             },
             alertTotal: hitsTotal(detResp?.body),
             alerts
@@ -649,6 +827,22 @@ aisoc3Service.getRiskyUsersDrilldown = async ({
         const hits = result?.body?.hits?.hits ?? [];
         const total = hitsTotal(result?.body);
         const rows = hits.map(mapEntityRiskHit);
+        const rosterEt = String(entity_type || 'user').trim().toLowerCase();
+        if (rows.length && (rosterEt === 'host' || rosterEt === 'user')) {
+            try {
+                const names = rows.map((r) => r.name).filter(Boolean);
+                const ipMap =
+                    rosterEt === 'host'
+                        ? await hostIpsByName(names, date_from, date_to)
+                        : await userPrimaryIpsByName(names, date_from, date_to);
+                for (const row of rows) {
+                    const ip = ipMap.get(row.name);
+                    if (ip) row.ip = ip;
+                }
+            } catch {
+                /* roster still works without ip */
+            }
+        }
 
         return {
             data: rows,

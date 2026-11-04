@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
@@ -7,6 +8,7 @@ import {
   useNavigate,
   useLocation,
 } from 'react-router-dom';
+import { clearRuleAlertsHandoff, RULE_ALERTS_PATH } from './pages/aiSoc/ruleBased/navigate';
 import { clearRuleAlertsHandoff, RULE_ALERTS_PATH } from './pages/aiSoc/ruleBased/navigate';
 import {
   SharedThemeProvider as CustomThemeProvider,
@@ -111,6 +113,21 @@ function RuleAlertsHandoffCleanup() {
   return null;
 }
 
+function RuleAlertsHandoffCleanup() {
+  const { pathname } = useLocation();
+  const prevPathRef = useRef(null);
+
+  useEffect(() => {
+    const prev = prevPathRef.current;
+    if (prev === RULE_ALERTS_PATH && pathname !== RULE_ALERTS_PATH) {
+      clearRuleAlertsHandoff();
+    }
+    prevPathRef.current = pathname;
+  }, [pathname]);
+
+  return null;
+}
+
 function LayoutWithContext({ children, version, navigation }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -175,6 +192,7 @@ function AppRoutes({ version }) {
         hasAiSoc={hasAiSoc}
         loading={loading}
       >
+        <RuleAlertsHandoffCleanup />
         <RuleAlertsHandoffCleanup />
         <Suspense
           fallback={

@@ -28,9 +28,8 @@ const { asyncHandler } = require('../middleware/errorHandler');
 
 const { getActiveLicenseByProduct } = require('../services/licenseService');
 const { getProxyStats } = require('../middleware/proxy');
-const { applySecurityHttpHeadersToProxy } = require('../../../securityHttpHeaders');
+const { applySecurityHttpHeadersToProxy } = require('../../securityHttpHeaders');
 
-require('../config/loadEnv');
 
 const proxyAgent = new https.Agent({
   rejectUnauthorized: false
