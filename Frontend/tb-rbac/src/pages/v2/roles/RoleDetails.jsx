@@ -85,6 +85,15 @@ export default function RoleDetails({ role, onEdit, onDelete }) {
           <p className="mt-1 font-mono text-xs">{role.id || "—"}</p>
         </div>
         <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Product</p>
+          <p className="mt-1 text-sm">
+            {role.product_name || role.product_code || "—"}
+            {role.product_name && role.product_code ? (
+              <span className="ml-1 font-mono text-xs text-slate-500">({role.product_code})</span>
+            ) : null}
+          </p>
+        </div>
+        <div>
           <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Tenant ID</p>
           <p className="mt-1 font-mono text-xs">{role.tenant_id || "—"}</p>
         </div>

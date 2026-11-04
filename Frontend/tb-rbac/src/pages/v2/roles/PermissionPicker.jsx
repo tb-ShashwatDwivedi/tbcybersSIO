@@ -213,7 +213,7 @@ export default function PermissionPicker({
       </div>
       {productCodeFilter ? (
         <p className="text-xs text-slate-500">
-          Only {productCodeFilter} permissions can be assigned from IAM. Other products are managed in each tool.
+          Showing {productCodeFilter} permissions only.
         </p>
       ) : null}
 

@@ -152,6 +152,32 @@ export function hasUserRelatedPermission(userPermissions) {
   );
 }
 
+/**
+ * IAM / rbac-console perms only (tb-rbac route gates).
+ * Excludes product CyberSIO features that share the cybersio. prefix
+ * (e.g. cybersio.audit_log.* → Audit Logs page, not User Settings).
+ */
+const RBAC_SETTINGS_PERM_PREFIXES = [
+  "cybersio.user.",
+  "cybersio.ldap.",
+  "cybersio.group.",
+  "cybersio.profile.",
+  "cybersio.role.",
+  "cybersio.permission.",
+  "cybersio.scope.",
+  "cybersio.policy.",
+  "cybersio.authorization.",
+  "cybersio.tenant.",
+  "cybersio.license.",
+];
+
+export function hasRbacSettingsPermission(userPermissions) {
+  return (userPermissions || []).some((perm) => {
+    const p = String(perm).toLowerCase();
+    return RBAC_SETTINGS_PERM_PREFIXES.some((prefix) => p.startsWith(prefix));
+  });
+}
+
 export { readStoredUserInfo };
 
 export function hasUserSettingsAccess(user, userProfile, userInfo) {
@@ -161,8 +187,7 @@ export function hasUserSettingsAccess(user, userProfile, userInfo) {
   if (hasLegacySettingsRoleAccess(user, info, userProfile)) return true;
 
   const userPermissions = getEffectivePermissions(session);
-  if (hasCybersioPlatformPermission(userPermissions)) return true;
-  if (hasUserRelatedPermission(userPermissions)) return true;
+  if (hasRbacSettingsPermission(userPermissions)) return true;
 
   const roleNames = mergeSessionRoleNames(user, info, userProfile);
   if (roleNames.some(isSettingsAdminRole)) return true;
