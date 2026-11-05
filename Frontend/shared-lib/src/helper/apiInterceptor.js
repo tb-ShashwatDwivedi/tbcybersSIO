@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { getToken } from './getToken';
 import Swal from 'sweetalert2';
+import { fetchConfig } from '../config';
 import { getBackendAPI } from '../config/getBackendAPI';
 import {
     isBackendConnectionError,
@@ -70,6 +71,9 @@ const clearAuthStorage = () => {
         'access_token',
         'userJWT',
         'refresh_token',
+        'session_id',
+        'token_expires_in',
+        'auth_scheme',
         'pam_token',
         'BACKEND_URL',
         'PAM_LUNA_URL',
@@ -99,35 +103,93 @@ const forceLogoutRedirect = () => {
     }
 };
 
-const refreshToken = async () => {
+const isLegacyRbac = async () => {
+    try {
+        const configuration = await fetchConfig();
+        return configuration?.USE_LEGACY_RBAC === true;
+    } catch (_) {
+        return false;
+    }
+};
+
+const isAuthRefreshUrl = (url = '') => {
+    const path = String(url);
+    return (
+        path.includes('/v2/api/auth/refresh') ||
+        path.includes('/api/auth/refresh-token')
+    );
+};
+
+/** Legacy gateway refresh. */
+const refreshTokenLegacy = async () => {
     const currentToken = getAccessTokenLocal();
     const refreshTok = getRefreshTokenLocal();
 
     const backend = await getBackendAPI();
     const url = `${backend.replace(/\/$/, '')}/api/auth/refresh-token`;
-    const headers = { 'Content-Type': 'application/json' };
-    if (currentToken) {
-        headers.Authorization = `Bearer ${currentToken}`;
-    }
-    const body = refreshTok ? { token: refreshTok } : {};
-    const res = await axios.post(url, body, {
-        headers,
+    const res = await axios.post(url, { token: refreshTok }, {
+        headers: {
+            'Authorization': `Bearer ${currentToken}`,
+            'Content-Type': 'application/json',
+        },
         withCredentials: true,
     });
     const newToken = res?.data?.token;
-    if (newToken) {
-        try {
-            localStorage.setItem('access_token', newToken);
-            localStorage.setItem('userJWT', newToken);
-            const newRefresh = res?.data?.refreshToken;
-            if (newRefresh) localStorage.setItem('refresh_token', newRefresh);
-        } catch (_) { }
-        return newToken;
-    }
-    if (res?.data?.user || typeof res?.data?.message === 'string') {
+    const newRefresh = res?.data?.refreshToken;
+    if (!newToken || !newRefresh) throw new Error('Invalid refresh response');
+    try {
+        localStorage.setItem('access_token', newToken);
+        localStorage.setItem('userJWT', newToken);
+        localStorage.setItem('refresh_token', newRefresh);
+    } catch (_) { }
+    return newToken;
+};
+
+/**
+ * auth-v2: POST /v2/api/auth/refresh
+ * Body `{ refreshToken }` when localStorage has one; else cookie-only (withCredentials).
+ * Response: { success, data: { accessToken, refreshToken, expiresIn } }
+ */
+const refreshTokenV2 = async () => {
+    const refreshTok = getRefreshTokenLocal();
+    const backend = await getBackendAPI();
+    const url = `${backend.replace(/\/$/, '')}/v2/api/auth/refresh`;
+    const body = refreshTok ? { refreshToken: refreshTok } : {};
+    const res = await axios.post(url, body, {
+        headers: { 'Content-Type': 'application/json' },
+        withCredentials: true,
+        skipSessionHydration: true,
+    });
+
+    const data = res?.data?.data ?? res?.data ?? {};
+    const newToken = data?.accessToken;
+    const newRefresh = data?.refreshToken;
+
+    // Cookie-only session: tokens rotated via HttpOnly cookies, may be absent from body.
+    if (!refreshTok) {
+        if (data?.expiresIn != null) {
+            try {
+                localStorage.setItem('token_expires_in', String(data.expiresIn));
+            } catch (_) { }
+        }
         return null;
     }
-    throw new Error('Invalid refresh response');
+
+    if (!newToken || !newRefresh) throw new Error('Invalid refresh response');
+    try {
+        localStorage.setItem('access_token', newToken);
+        localStorage.setItem('userJWT', newToken);
+        localStorage.setItem('refresh_token', newRefresh);
+        if (data.expiresIn != null) {
+            localStorage.setItem('token_expires_in', String(data.expiresIn));
+        }
+    } catch (_) { }
+    return newToken;
+};
+
+const refreshAccessToken = async () => {
+    if (await isLegacyRbac()) return refreshTokenLegacy();
+    return refreshTokenV2();
 };
 
 const isKeycloakSessionExpiredResponse = (error) => {
@@ -350,53 +412,52 @@ api.interceptors.response.use(
             return Promise.reject(error);
         }
 
-        // 401 handling with single refresh + queued retries
-        // if (error.response?.status === 401 && !originalRequest._retry) {
-        //     if (getPamTokenLocal()) {
-        //         processQueue(error, null);
-        //         isRefreshing = false;
-        //         forceLogoutRedirect();
-        //         return Promise.reject(error);
-        //     }
+        // 401 handling with single refresh + queued retries (legacy + auth-v2)
+        if (error.response?.status === 401 && !originalRequest._retry) {
+            if (isAuthRefreshUrl(originalRequest.url)) {
+                processQueue(error, null);
+                isRefreshing = false;
+                forceLogoutRedirect();
+                return Promise.reject(error);
+            }
 
-        //     if (isRefreshing) {
-        //         return new Promise((resolve, reject) => {
-        //             failedQueue.push({ resolve, reject });
-        //         }).then((newToken) => {
-        //             originalRequest.headers = originalRequest.headers || {};
-        //             if (newToken) {
-        //                 originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        //             } else {
-        //                 delete originalRequest.headers.Authorization;
-        //             }
-        //             originalRequest.withCredentials = true;
-        //             return api(originalRequest);
-        //         }).catch((err) => Promise.reject(err));
-        //     }
+            if (getPamTokenLocal() && (await isLegacyRbac())) {
+                processQueue(error, null);
+                isRefreshing = false;
+                forceLogoutRedirect();
+                return Promise.reject(error);
+            }
 
-        //     originalRequest._retry = true;
-        //     isRefreshing = true;
-        //     try {
-        //         const newToken = await refreshToken();
-        //         processQueue(null, newToken);
-        //         originalRequest.headers = originalRequest.headers || {};
-        //         if (newToken) {
-        //             originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        //         } else {
-        //             delete originalRequest.headers.Authorization;
-        //         }
-        //         originalRequest.withCredentials = true;
-        //         return api(originalRequest);
-        //     } catch (refreshError) {
-        //         processQueue(refreshError, null);
-        //         if (!isSessionHydrating()) {
-        //             forceLogoutRedirect();
-        //         }
-        //         return Promise.reject(refreshError);
-        //     } finally {
-        //         isRefreshing = false;
-        //     }
-        // }
+            if (isRefreshing) {
+                return new Promise((resolve, reject) => {
+                    failedQueue.push({ resolve, reject });
+                }).then((newToken) => {
+                    originalRequest.headers = originalRequest.headers || {};
+                    if (newToken) {
+                        originalRequest.headers.Authorization = `Bearer ${newToken}`;
+                    }
+                    return api(originalRequest);
+                }).catch((err) => Promise.reject(err));
+            }
+
+            originalRequest._retry = true;
+            isRefreshing = true;
+            try {
+                const newToken = await refreshAccessToken();
+                processQueue(null, newToken);
+                originalRequest.headers = originalRequest.headers || {};
+                if (newToken) {
+                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
+                }
+                return api(originalRequest);
+            } catch (refreshError) {
+                processQueue(refreshError, null);
+                forceLogoutRedirect();
+                return Promise.reject(refreshError);
+            } finally {
+                isRefreshing = false;
+            }
+        }
 
         if (
             isBackendConnectionError(error) &&

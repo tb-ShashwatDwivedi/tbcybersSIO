@@ -22,12 +22,13 @@ export default function PasswordExpirationSettings() {
     let cancelled = false;
     (async () => {
       try {
-        const response = await api.get(
-          `${API_BASE}/api/auth/security/password-expiration`
-        );
-        if (!cancelled) {
-          setPolicy(response.data?.policy ?? null);
-        }
+        const base = await getAPIBase();
+        const res = await fetch(`${base}/api/auth/security/password-expiration`, {
+          headers: { ...getAuthHeaders() },
+          credentials: "include",
+        });
+        const data = await res.json();
+        if (!cancelled) setPolicy(data.policy || null);
       } catch {
         if (!cancelled) {
           Swal.fire("Error", "Failed to load password expiration policy.", "error");
@@ -46,7 +47,8 @@ export default function PasswordExpirationSettings() {
     try {
       const res = await fetchWithCredentials(`${API_BASE}/api/auth/security/password-expiration`, {
         method: "PUT",
-        headers: authFetchHeaders(),
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        credentials: "include",
         body: JSON.stringify(policy),
       });
       const data = await res.json().catch(() => ({}));

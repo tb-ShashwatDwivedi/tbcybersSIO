@@ -22,12 +22,20 @@ import { useUser } from "../contexts/UserContext";
 import FormSelect from "../FormSelect";
 import LicensePanel from "../license/LicensePanel";
 import { fetchConfig } from "../../../config";
-import { hasStoredUserSession } from "../../../helper/authSessionStorage";
+import {
+  getEffectivePermissions,
+  getProductsFromEffectivePermissions,
+  hasUserSettingsAccess,
+  isSuperAdminUser,
+  mergeSessionRoleNames,
+} from "../../../helper/effectivePermissions";
 
 const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
 
-export default function Header({ onLogout, onNavigate, config, productName, onMenuClick, isMobileNavOpen = false }) {
-  const { user, logout, userProfile } = useUser();
+export default function Header({ onLogout, onNavigate, config, productName, onMenuClick, isMobileNavOpen = false, headerSlot = null }) {
+  const { user, user_info, logout, userProfile } = useUser();
+  console.log("user", user);
+  const sessionUser = user || user_info;
   const logoutInProgressRef = useRef(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -129,6 +137,17 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
   //   }
   // };
   useEffect(() => {
+    const permissionProducts = getProductsFromEffectivePermissions(
+      getEffectivePermissions(sessionUser)
+    );
+    const hasPermissionProducts = Object.values(permissionProducts).some(
+      (items) => Array.isArray(items) && items.length > 0
+    );
+    if (hasPermissionProducts) {
+      setProducts(permissionProducts);
+      return;
+    }
+
     if (!userProfile?.role_assignments) return;
 
     const categorizedProducts = {
@@ -195,7 +214,7 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
     });
 
     setProducts(categorizedProducts);
-  }, [userProfile]);
+  }, [sessionUser, userProfile]);
   const categoryOptions = useMemo(() => {
     const labelMap = {
       Threat: "Threat Management",
@@ -463,49 +482,40 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
         await onLogout();
       } else {
         await logout();
-        await successModal("Success!", "Logged out successfully");
-
-        if (onNavigate) {
-          onNavigate("/login");
-        }
       }
     } catch (error) {
       console.error("Logout error:", error);
-
-      // Still try to navigate to login even if logout fails
-      if (onNavigate) {
-        onNavigate("/login");
+      try {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        localStorage.removeItem("auth_scheme");
+        localStorage.removeItem("user_info");
+      } catch {
+        /* ignore */
       }
+      window.location.replace(`${window.location.origin}/login`);
     } finally {
       logoutInProgressRef.current = false;
       setIsLoggingOut(false);
     }
   };
 
-  const isAdmin = ["cyb.admin", "cyb.super_admin", "admin", "super_admin"].some(
-    role =>
-      userProfile?.catalog_permissions?.some(
-        itm => itm.permission_name === role
-      )
-  );
-
-
-
-
   const hasCatalogPermission =
     userProfile?.catalog_permissions?.some(
       (itm) => itm.permission_name === "super_admin"
     );
 
-  const hasRole =
-    user?.roles?.includes("super_admin");
-
-  const isSuperAdmin = hasCatalogPermission || hasRole;
+  const roleNames = mergeSessionRoleNames(user, user_info, userProfile);
+  const isSuperAdmin =
+    isSuperAdminUser(sessionUser) ||
+    hasCatalogPermission ||
+    roleNames.some(
+      (r) => String(r).toLowerCase().replace(/-/g, "_") === "super_admin",
+    );
+  const canOpenUserSettings = hasUserSettingsAccess(user, userProfile, user_info);
 
   const hasProducts = categoryOptions.length > 0;
-  const showProductSelection = !isSuperAdmin && hasProducts;
-
-  console.log("isSuperAdmin", isSuperAdmin, userProfile?.catalog_permissions, user, user?.roles?.includes("super_admin"));
+  const showProductSelection = hasProducts;
 
   const renderProductButtons = () =>
     (products?.[selectedCategory] || []).map((product, index) => {
@@ -578,6 +588,7 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
           ) : null}
 
           <div className="flex items-center space-x-2 ml-auto shrink-0">
+            {headerSlot}
             <ThemeToggle />
 
             {/* Full search (desktop) */}
@@ -708,7 +719,7 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
               {isUserDropdownOpen && (
                 <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
                   <div className="py-2">
-                    {(isAdmin || isSuperAdmin) && (
+                    {canOpenUserSettings && (
                       <>
                         <button
                           onClick={() => {

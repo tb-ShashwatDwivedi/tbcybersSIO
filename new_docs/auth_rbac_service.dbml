@@ -1,0 +1,1201 @@
+// ==============================================================
+// CyberSIO Auth/RBAC Service — Database Schema
+// Version: 1.0
+// Date: 2026-09-12
+// Source of Truth: CyberSIO RBAC & Authorization FRS (2026-09-10)
+//
+// NOTE: "IAM" in any internal comment below refers to the generic
+// industry concept of Identity & Access Management and does NOT
+// refer to CyberSIO's separate tbIAM product.
+// ==============================================================
+
+Project cybersio_auth_rbac {
+  database_type: 'PostgreSQL'
+  Note: '''
+    Production-grade Auth/RBAC Service schema for CyberSIO SaaS.
+
+    Design principles:
+    - Single logical PostgreSQL database (HA via primary/standby).
+    - Shared-schema multi-tenancy: every tenant-scoped table carries tenant_id.
+    - No Casbin. Native relational RBAC + ABAC + policy engine.
+    - Permissions are global atomic triplets (product.resource.action).
+    - Roles are tenant-scoped and aggregate permissions.
+    - Scope is an independent authorization dimension.
+    - Policies encode ABAC conditions as structured JSONB (no executable code).
+    - API routes are first-class registered resources with permission bindings.
+    - Audit is append-only with no cascade deletes.
+    - Fail closed: missing context = DENY.
+  '''
+}
+
+// ==============================================================
+// ENUMS
+// ==============================================================
+
+Enum tenant_status {
+  active       [note: 'Normal operation']
+  inactive     [note: 'Disabled but data preserved']
+  suspended    [note: 'Suspended for billing or policy violation']
+}
+
+Enum user_status {
+  active
+  inactive     [note: 'Soft-disabled by admin']
+  locked       [note: 'Temporarily locked after failed login attempts']
+  suspended    [note: 'Suspended by tenant admin or platform admin']
+}
+
+Enum auth_provider_type {
+  local        [note: 'CyberSIO local database']
+  ldap         [note: 'Active Directory / OpenLDAP']
+  oidc         [note: 'OpenID Connect (Keycloak, Okta, Azure AD, etc.)']
+  saml         [note: 'SAML 2.0 IdP']
+}
+
+Enum identity_source {
+  local
+  ldap
+  oidc
+  saml
+  jit          [note: 'Just-in-time provisioned from external identity']
+}
+
+Enum session_status {
+  active
+  revoked      [note: 'Explicitly revoked (logout, admin action, reuse detection)']
+  expired      [note: 'Past expires_at; kept for audit reference']
+}
+
+Enum role_status {
+  active
+  inactive
+}
+
+Enum group_source {
+  local
+  ldap
+  oidc
+  saml
+}
+
+Enum scope_type {
+  TENANT       [note: 'Tenant-wide scope — broadest']
+  PRODUCT      [note: 'All resources within a product']
+  RESOURCE     [note: 'All objects of a resource type']
+  OBJECT       [note: 'A specific object/instance']
+  ASSET        [note: 'A specific physical or logical asset']
+}
+
+Enum policy_effect {
+  ALLOW
+  DENY
+  MFA          [note: 'Step-up MFA required before proceeding']
+  APPROVAL     [note: 'Human approval required before proceeding']
+}
+
+Enum authorization_decision {
+  ALLOW
+  DENY
+  MFA
+  APPROVAL
+}
+
+Enum audit_event_type {
+  // Authentication
+  AUTHENTICATION_SUCCESS
+  AUTHENTICATION_FAILURE
+  AUTHENTICATION_MFA_REQUIRED
+  AUTHENTICATION_MFA_SUCCESS
+  AUTHENTICATION_MFA_FAILURE
+
+  // Identity
+  IDENTITY_MAPPED
+  USER_JIT_PROVISIONED
+
+  // Session
+  SESSION_CREATED
+  SESSION_REVOKED
+  TOKEN_REFRESHED
+  TOKEN_REUSE_DETECTED     [note: 'Refresh token reuse — potential session hijack']
+
+  // User lifecycle
+  USER_CREATED
+  USER_UPDATED
+  USER_STATUS_CHANGED
+  USER_DELETED
+
+  // Role management
+  ROLE_CREATED
+  ROLE_UPDATED
+  ROLE_DELETED
+  ROLE_PERMISSION_ASSIGNED
+  ROLE_PERMISSION_REMOVED
+  USER_ROLE_ASSIGNED
+  USER_ROLE_REMOVED
+  GROUP_ROLE_ASSIGNED
+  GROUP_ROLE_REMOVED
+  PROFILE_ROLE_ASSIGNED
+  PROFILE_ROLE_REMOVED
+
+  // Permission management
+  PERMISSION_CREATED
+  PERMISSION_UPDATED
+  PERMISSION_DELETED
+
+  // Policy management
+  POLICY_CREATED
+  POLICY_UPDATED
+  POLICY_DELETED
+
+  // Scope management
+  SCOPE_CREATED
+  SCOPE_UPDATED
+
+  // Authorization decisions
+  AUTHORIZATION_ALLOWED
+  AUTHORIZATION_DENIED
+  AUTHORIZATION_MFA_REQUIRED
+  AUTHORIZATION_APPROVAL_REQUIRED
+  SCOPE_DENIED
+  TENANT_ACCESS_DENIED
+}
+
+// ==============================================================
+// TENANTS
+// Tenancy anchor. All tenant-scoped tables reference this.
+// ==============================================================
+
+Table tenants {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  name        varchar(255) [not null]
+  slug        varchar(100) [not null, unique, note: 'URL-safe lowercase identifier. E.g. acme-corp. Immutable after creation.']
+  status      tenant_status [not null, default: 'active']
+  settings    jsonb        [note: 'Tenant-level overrides: {"session_ttl_seconds":3600,"mfa_required":false,"allowed_auth_providers":["ldap","local"],"password_policy":{...}}']
+  created_at  timestamptz  [not null, default: `now()`]
+  updated_at  timestamptz  [not null, default: `now()`]
+  deleted_at  timestamptz
+
+  indexes {
+    slug [unique]
+    status
+  }
+
+  Note: 'Platform-level tenancy anchor. One row per customer/organisation. slug is the stable external identifier.'
+}
+
+// ==============================================================
+// AUTH PROVIDERS
+// Per-tenant configured authentication providers.
+// ==============================================================
+
+Table auth_providers {
+  id            uuid          [pk, default: `gen_random_uuid()`]
+  tenant_id     uuid          [not null]
+  name          varchar(255)  [not null]
+  provider_type auth_provider_type [not null]
+  config        jsonb         [not null, note: 'Stored encrypted at application layer. LDAP: {url, bind_dn, bind_password_enc, base_dn, user_filter, group_filter, attr_map:{uid,email,groups}}. OIDC: {discovery_url, client_id, client_secret_enc, scopes, claim_mappings}. SAML: {metadata_url, sp_entity_id, cert_enc, attr_mappings}.']
+  is_enabled    boolean       [not null, default: true]
+  priority      int           [not null, default: 0, note: 'Lower = tried first when multiple providers exist for a tenant.']
+  created_at    timestamptz   [not null, default: `now()`]
+  updated_at    timestamptz   [not null, default: `now()`]
+  deleted_at    timestamptz
+
+  indexes {
+    tenant_id
+    (tenant_id, provider_type)
+    (tenant_id, is_enabled)
+  }
+}
+
+Ref: auth_providers.tenant_id > tenants.id
+
+// ==============================================================
+// PROFILES
+// Authorization context bundles. A user may hold multiple profiles
+// (e.g. tbsoar L1 analyst + tbpam operator) via user_profiles.
+// ==============================================================
+
+Table profiles {
+  id          uuid          [pk, default: `gen_random_uuid()`]
+  tenant_id   uuid          [not null]
+  product_id  uuid          [note: 'FK → products.id. Optional product scope (matches gateway profile.product_name). NULL = tenant-wide profile.']
+  name        varchar(255)  [not null]
+  description text
+  attributes  jsonb         [note: 'Profile-level authorization metadata used by the policy engine. E.g. {"clearance_tier":"L3","department":"SOC","tier":"l1"}.']
+  created_at  timestamptz   [not null, default: `now()`]
+  updated_at  timestamptz   [not null, default: `now()`]
+
+  indexes {
+    (tenant_id, product_id, name) [unique, note: 'Same profile name allowed per product within a tenant. Partial unique on (tenant_id, name) WHERE product_id IS NULL.']
+    tenant_id
+    product_id
+  }
+
+  Note: 'A profile is a named authorization bundle (e.g. l1_user for tbsoar). Users hold zero or more profiles via user_profiles. Each profile grants roles via profile_roles. Aligns with gateway profile + profile_user_mapping.'
+}
+
+Ref: profiles.tenant_id > tenants.id
+Ref: profiles.product_id > products.id
+
+// ==============================================================
+// USERS
+// Internal CyberSIO identity after authentication + mapping.
+// ==============================================================
+
+Table users {
+  id              uuid          [pk, default: `gen_random_uuid()`]
+  tenant_id       uuid          [not null]
+  username        varchar(255)  [not null]
+  email           varchar(255)  [not null]
+  display_name    varchar(255)
+  status          user_status   [not null, default: 'active']
+  identity_source identity_source [not null, default: 'local']
+  last_login_at   timestamptz
+  created_at      timestamptz   [not null, default: `now()`]
+  updated_at      timestamptz   [not null, default: `now()`]
+  deleted_at      timestamptz   [note: 'Soft delete. Unique constraints on (tenant_id, username/email) should use partial indexes WHERE deleted_at IS NULL.']
+
+  indexes {
+    (tenant_id, username) [unique, note: 'Partial: WHERE deleted_at IS NULL — enforced at application/migration layer with a partial unique index.']
+    (tenant_id, email) [unique, note: 'Partial: WHERE deleted_at IS NULL.']
+    tenant_id
+    email
+    status
+    (tenant_id, status)
+  }
+
+  Note: 'Unified internal identity. Created after any authentication method succeeds and identity mapping completes. Profile assignments live in user_profiles (many-to-many). Never trust identity claims from client payloads — always derive from authenticated session.'
+}
+
+Ref: users.tenant_id > tenants.id
+
+// ==============================================================
+// USER CREDENTIALS
+// Local authentication only. One row per local user.
+// LDAP/OIDC/SAML users have NO row in this table.
+// ==============================================================
+
+Table user_credentials {
+  id                    uuid  [pk, default: `gen_random_uuid()`]
+  user_id               uuid  [not null, unique]
+  password_hash         text  [not null, note: 'Argon2id hash with per-user salt embedded. NEVER store plaintext, MD5, or SHA-1 hashes.']
+  password_changed_at   timestamptz [not null, default: `now()`]
+  must_change_password  boolean     [not null, default: false]
+  failed_login_attempts int         [not null, default: 0]
+  locked_until          timestamptz [note: 'Account locked until this timestamp after N consecutive failures. NULL = not locked.']
+  previous_hashes       jsonb       [note: 'Array of last N Argon2id hashes for password reuse prevention. Purge oldest when max depth is exceeded.']
+  created_at            timestamptz [not null, default: `now()`]
+  updated_at            timestamptz [not null, default: `now()`]
+
+  Note: 'Isolated from users table to allow credential operations without loading full user context. One row = one local user.'
+}
+
+Ref: user_credentials.user_id > users.id
+
+// ==============================================================
+// MFA SETTINGS
+// Per-user MFA enrollment state.
+// ==============================================================
+
+Table mfa_settings {
+  id               uuid        [pk, default: `gen_random_uuid()`]
+  user_id          uuid        [not null, unique]
+  totp_enabled     boolean     [not null, default: false]
+  totp_secret_enc  text        [note: 'AES-256-GCM encrypted TOTP secret (RFC 6238). NULL if not enrolled.']
+  backup_codes_enc text        [note: 'AES-256-GCM encrypted JSON array of hashed single-use backup codes.']
+  last_used_at     timestamptz
+  created_at       timestamptz [not null, default: `now()`]
+  updated_at       timestamptz [not null, default: `now()`]
+
+  Note: 'MFA is an authorization outcome trigger (§40 of FRS), not an authentication bypass. This table tracks enrollment state used when a policy decides MFA is required.'
+}
+
+Ref: mfa_settings.user_id > users.id
+
+// ==============================================================
+// MFA CHALLENGES
+// Short-lived in-flight MFA challenge records.
+// Purge expired rows via a periodic job.
+// ==============================================================
+
+Table mfa_challenges {
+  id                 uuid        [pk, default: `gen_random_uuid()`]
+  user_id            uuid        [not null]
+  pending_session_id uuid        [note: 'FK → user_sessions.id. The session awaiting MFA verification.']
+  challenge_type     varchar(50) [not null, note: 'totp | backup_code | email_otp']
+  otp_hash           varchar(255) [note: 'SHA-256 hash of OTP for non-TOTP challenges. NULL for TOTP (validated client-side via shared secret).']
+  attempt_count      int         [not null, default: 0, note: 'Prevent brute-force. Lock after N attempts.']
+  expires_at         timestamptz [not null]
+  consumed_at        timestamptz [note: 'Set when successfully consumed. Prevents replay.']
+  created_at         timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
+    (id, expires_at)
+    expires_at [note: 'For periodic cleanup of stale challenges.']
+  }
+
+  Note: 'Ephemeral. Created when a policy returns MFA. Consumed once OTP is verified. Unconsumed expired challenges are dead.'
+}
+
+Ref: mfa_challenges.user_id > users.id
+Ref: mfa_challenges.pending_session_id > user_sessions.id
+
+// ==============================================================
+// EXTERNAL IDENTITIES
+// Maps external IdP identities to CyberSIO users.
+// One user may have multiple external identities (e.g. LDAP + OIDC).
+// ==============================================================
+
+Table external_identities {
+  id                    uuid              [pk, default: `gen_random_uuid()`]
+  user_id               uuid              [not null]
+  provider_id           uuid              [not null]
+  provider_type         auth_provider_type [not null, note: 'Denormalized from auth_providers for fast lookup without join.']
+  external_subject      varchar(500)      [not null, note: 'Canonical external identifier: OIDC sub claim, LDAP DN (dn=...), SAML NameID.']
+  external_username     varchar(255)
+  external_email        varchar(255)
+  external_groups       jsonb             [note: 'Array of raw external group names from last login/sync. ["SOC-Analysts","Domain Users"]. Used for JIT group/role mapping.']
+  external_attributes   jsonb             [note: 'Raw claims from IdP at last login. Used as source for ABAC subject attribute seeding. PII-sensitive.']
+  last_synced_at        timestamptz       [note: 'Updated on every successful authentication or background LDAP sync.']
+  created_at            timestamptz       [not null, default: `now()`]
+  updated_at            timestamptz       [not null, default: `now()`]
+
+  indexes {
+    (provider_type, provider_id, external_subject) [unique, note: 'Prevents the same external identity mapping to multiple CyberSIO users.']
+    user_id
+    provider_id
+  }
+
+  Note: 'Bridge between external IdP identity and internal CyberSIO user. Created at first login (JIT) or on explicit admin mapping. The unique constraint on (provider_type, provider_id, external_subject) is the key integrity guard.'
+}
+
+Ref: external_identities.user_id > users.id
+Ref: external_identities.provider_id > auth_providers.id
+
+// ==============================================================
+// USER SESSIONS
+// Server-side session store. JWT validity is always
+// cross-checked here. Revoking session = revoking JWT.
+// ==============================================================
+
+Table user_sessions {
+  id                 uuid              [pk, default: `gen_random_uuid()`]
+  user_id            uuid              [not null]
+  tenant_id          uuid              [not null, note: 'Denormalized for fast tenant-scoped session queries.']
+  jwt_id             varchar(255)      [not null, unique, note: 'jti claim value. Used for O(1) JWT revocation lookup. Indexed.']
+  status             session_status    [not null, default: 'active']
+  auth_provider_type auth_provider_type [not null]
+  ip_address         inet
+  user_agent         text
+  device_fingerprint varchar(255)      [note: 'Optional browser/device fingerprint. Used for anomaly detection.']
+  mfa_verified       boolean           [not null, default: false, note: 'Set to true after MFA challenge is passed within this session.']
+  expires_at         timestamptz       [not null]
+  revoked_at         timestamptz
+  revoked_reason     varchar(255)      [note: 'logout | admin_revoke | reuse_detected | password_changed | tenant_suspended']
+  created_at         timestamptz       [not null, default: `now()`]
+  updated_at         timestamptz       [not null, default: `now()`]
+
+  indexes {
+    jwt_id [unique]
+    user_id
+    tenant_id
+    (user_id, status)
+    (tenant_id, status)
+    expires_at [note: 'TTL cleanup job target.']
+  }
+
+  Note: 'Each login creates one session row. JWT middleware validates jwt_id against this table on every request. Expired or revoked sessions → DENY immediately. Never allow short-circuit past this check.'
+}
+
+Ref: user_sessions.user_id > users.id
+Ref: user_sessions.tenant_id > tenants.id
+
+// ==============================================================
+// REFRESH TOKENS
+// Rotation-based refresh tokens. Reuse of a consumed token
+// triggers full session revocation (session hijack detection).
+// ==============================================================
+
+Table refresh_tokens {
+  id           uuid        [pk, default: `gen_random_uuid()`]
+  session_id   uuid        [not null]
+  user_id      uuid        [not null]
+  tenant_id    uuid        [not null]
+  token_hash   varchar(255) [not null, unique, note: 'SHA-256 hash of the actual token bytes. Never store the plaintext token.']
+  is_used      boolean     [not null, default: false, note: 'Token rotation: mark used on redemption; issue new token.']
+  replaced_by  uuid        [note: 'FK → refresh_tokens.id. Chains the token family for reuse detection. NULL = latest in family.']
+  expires_at   timestamptz [not null]
+  used_at      timestamptz
+  created_at   timestamptz [not null, default: `now()`]
+
+  indexes {
+    token_hash [unique]
+    session_id
+    (user_id, is_used)
+    expires_at [note: 'Cleanup expired tokens.']
+  }
+
+  Note: 'Implements RFC-style refresh token rotation. On reuse of a used token: revoke entire session family, emit TOKEN_REUSE_DETECTED audit event. This detects refresh token theft.'
+}
+
+Ref: refresh_tokens.session_id > user_sessions.id
+Ref: refresh_tokens.user_id > users.id
+Ref: refresh_tokens.tenant_id > tenants.id
+
+// Self-reference for token family chaining.
+Ref: refresh_tokens.replaced_by > refresh_tokens.id
+
+// ==============================================================
+// SERVICE ACCOUNTS
+// Machine-to-machine identities. Used by product microservices
+// calling the Auth/RBAC service and other protected APIs.
+// ==============================================================
+
+Table service_accounts {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  tenant_id   uuid        [not null]
+  name        varchar(255) [not null]
+  description text
+  is_enabled  boolean     [not null, default: true]
+  created_at  timestamptz [not null, default: `now()`]
+  updated_at  timestamptz [not null, default: `now()`]
+  deleted_at  timestamptz
+
+  indexes {
+    (tenant_id, name) [unique]
+    tenant_id
+  }
+
+  Note: 'Represents a non-human principal (microservice, CI runner, automation script). Assigned roles like a user. Authenticated via API key credentials, not JWT sessions.'
+}
+
+Ref: service_accounts.tenant_id > tenants.id
+
+// ==============================================================
+// SERVICE ACCOUNT CREDENTIALS
+// API key pairs for service accounts. Secret is hashed.
+// ==============================================================
+
+Table service_account_credentials {
+  id                  uuid        [pk, default: `gen_random_uuid()`]
+  service_account_id  uuid        [not null]
+  key_id              varchar(100) [not null, unique, note: 'Public identifier. Sent as the "username" in Authorization header. Never secret.']
+  secret_hash         varchar(255) [not null, note: 'Argon2id hash of the actual API secret. Never store plaintext.']
+  description         varchar(255) [note: 'Human-readable label for the key (e.g. "prod-deployment-key").']
+  last_used_at        timestamptz
+  expires_at          timestamptz  [note: 'NULL = non-expiring (discouraged for production).']
+  revoked_at          timestamptz
+  created_at          timestamptz  [not null, default: `now()`]
+
+  indexes {
+    key_id [unique]
+    service_account_id
+    (service_account_id, revoked_at)
+  }
+}
+
+Ref: service_account_credentials.service_account_id > service_accounts.id
+
+// ==============================================================
+// GROUPS
+// User groups. Can originate from local DB or external IdP.
+// Groups are mapped to roles, giving all members those roles.
+// ==============================================================
+
+Table groups {
+  id           uuid         [pk, default: `gen_random_uuid()`]
+  tenant_id    uuid         [not null]
+  name         varchar(255) [not null]
+  description  text
+  source       group_source [not null, default: 'local']
+  external_dn  varchar(500) [note: 'LDAP DN or external group identifier used for sync matching. NULL for local groups.']
+  provider_id  uuid         [note: 'FK → auth_providers.id. Populated for synced groups. NULL for local groups.']
+  is_enabled   boolean      [not null, default: true]
+  created_at   timestamptz  [not null, default: `now()`]
+  updated_at   timestamptz  [not null, default: `now()`]
+
+  indexes {
+    (tenant_id, name) [unique]
+    tenant_id
+    source
+    provider_id
+  }
+
+  Note: 'Groups aggregate users. Role assignments on a group propagate to all members. Synced groups refresh membership on every login and on background LDAP sync jobs.'
+}
+
+Ref: groups.tenant_id > tenants.id
+Ref: groups.provider_id > auth_providers.id
+
+// ==============================================================
+// USER GROUPS
+// Membership: user ∈ group.
+// ==============================================================
+
+Table user_groups {
+  user_id      uuid         [not null]
+  group_id     uuid         [not null]
+  source       group_source [not null, default: 'local', note: 'How the membership was established.']
+  assigned_at  timestamptz  [not null, default: `now()`]
+
+  indexes {
+    (user_id, group_id) [pk]
+    user_id
+    group_id
+  }
+}
+
+Ref: user_groups.user_id > users.id
+Ref: user_groups.group_id > groups.id
+
+// ==============================================================
+// USER PROFILES
+// Many-to-many: user ↔ profiles.
+// Matches gateway profile_user_mapping. A user may hold
+// different profiles per product (e.g. tbsoar l1_user + tbpam operator).
+// ==============================================================
+
+Table user_profiles {
+  user_id     uuid        [not null]
+  profile_id  uuid        [not null]
+  assigned_at timestamptz [not null, default: `now()`]
+  assigned_by uuid        [note: 'FK → users.id. Admin or JIT rule that created the assignment.']
+
+  indexes {
+    (user_id, profile_id) [pk]
+    user_id
+    profile_id
+  }
+
+  Note: 'Effective roles include union of profile_roles for ALL profiles assigned to the user. Replacing profiles for a product: delete old user_profiles rows for that product scope, insert new ones — same pattern as gateway mapUsersToProfile.'
+}
+
+Ref: user_profiles.user_id > users.id
+Ref: user_profiles.profile_id > profiles.id
+Ref: user_profiles.assigned_by > users.id
+
+// ==============================================================
+// USER ATTRIBUTES
+// ABAC subject attributes per user.
+// Resolved as "subject.<key>" in policy condition evaluation.
+// ==============================================================
+
+Table user_attributes {
+  id              uuid        [pk, default: `gen_random_uuid()`]
+  user_id         uuid        [not null]
+  tenant_id       uuid        [not null]
+  attribute_key   varchar(100) [not null, note: 'Normalized lowercase key. E.g. department, clearance, location, team']
+  attribute_value text        [not null]
+  source          varchar(50) [not null, default: 'local', note: 'local | ldap | oidc | saml | admin — tracks origin for trust level decisions']
+  created_at      timestamptz [not null, default: `now()`]
+  updated_at      timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, attribute_key) [unique, note: 'One value per attribute key per user. UPDATE on conflict.']
+    user_id
+    tenant_id
+  }
+
+  Note: 'Flat key-value store for ABAC subject attributes. Updated on login from external_identities.external_attributes per configured mappings. Policy engine resolves these as subject.* namespace.'
+}
+
+Ref: user_attributes.user_id > users.id
+Ref: user_attributes.tenant_id > tenants.id
+
+// ==============================================================
+// PRODUCTS
+// Global product registry. Not tenant-scoped.
+// Products register their resources and actions here.
+// ==============================================================
+
+Table products {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  code        varchar(50) [not null, unique, note: 'Canonical lowercase. E.g. tbsoar, tbsiem, tbpam, tbnac, tbsyslog, patch, tbva, tbiam. Immutable.']
+  name        varchar(255) [not null]
+  description text
+  is_enabled  boolean     [not null, default: true]
+  created_at  timestamptz [not null, default: `now()`]
+  updated_at  timestamptz [not null, default: `now()`]
+
+  indexes {
+    code [unique]
+  }
+
+  Note: 'Global product catalog. Not tenant-scoped. New products self-register by inserting here, then registering their resources and actions. No redesign of the core engine required.'
+}
+
+// ==============================================================
+// RESOURCES
+// Resource types per product. Global. Not tenant-scoped.
+// ==============================================================
+
+Table resources {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  product_id  uuid        [not null]
+  code        varchar(100) [not null, note: 'Canonical lowercase resource type. E.g. playbook, incident, connection, credential, endpoint, scan, patch']
+  name        varchar(255) [not null]
+  description text
+  created_at  timestamptz [not null, default: `now()`]
+  updated_at  timestamptz [not null, default: `now()`]
+
+  indexes {
+    (product_id, code) [unique]
+    product_id
+  }
+
+  Note: 'Resource type catalog per product. Global. Products register resource types here. resource.code is always lowercase.'
+}
+
+Ref: resources.product_id > products.id
+
+// ==============================================================
+// ACTIONS
+// Global action catalog. Shared across all products.
+// ==============================================================
+
+Table actions {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  code        varchar(100) [not null, unique, note: 'Canonical lowercase. E.g. read, create, update, delete, execute, approve, connect, rotate, deploy, rollback, isolate']
+  description text
+  created_at  timestamptz [not null, default: `now()`]
+
+  indexes {
+    code [unique]
+  }
+
+  Note: 'Global action vocabulary. Shared across all products. Products reuse existing actions where possible. New actions can be registered without schema changes.'
+}
+
+// ==============================================================
+// PERMISSIONS
+// Atomic authorization unit: product.resource.action triplet.
+// Global. Not tenant-scoped.
+// Tenants reference permissions via role_permissions.
+// ==============================================================
+
+Table permissions {
+  id             uuid        [pk, default: `gen_random_uuid()`]
+  product_id     uuid        [not null]
+  resource_id    uuid        [not null]
+  action_id      uuid        [not null]
+  permission_key varchar(300) [not null, unique, note: 'Computed canonical key: lower(product.code) || "." || lower(resource.code) || "." || lower(action.code). E.g. tbsoar.playbook.execute. Used for O(1) lookup in the permission resolver. Maintained at insert time.']
+  description    text
+  is_enabled     boolean     [not null, default: true]
+  created_at     timestamptz [not null, default: `now()`]
+  updated_at     timestamptz [not null, default: `now()`]
+
+  indexes {
+    (product_id, resource_id, action_id) [unique]
+    permission_key [unique]
+    product_id
+    resource_id
+  }
+
+  Note: 'Fundamental RBAC unit. One row = one atomic entitlement. Permissions are NEVER tenant-scoped. Roles (which ARE tenant-scoped) aggregate permissions. This allows tenants to compose roles from the global permission catalog without owning the catalog.'
+}
+
+Ref: permissions.product_id > products.id
+Ref: permissions.resource_id > resources.id
+Ref: permissions.action_id > actions.id
+
+// ==============================================================
+// ROLES
+// Tenant-scoped role definitions. Roles aggregate permissions.
+// ROLES ARE NOT PERMISSIONS. A role name (SOC_ANALYST) is not
+// a permission identifier.
+// ==============================================================
+
+Table roles {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  tenant_id   uuid        [not null]
+  name        varchar(255) [not null]
+  description text
+  status      role_status [not null, default: 'active']
+  is_system   boolean     [not null, default: false, note: 'System roles (SUPER_ADMIN, AUDITOR) cannot be deleted by tenant admins. Managed by platform only.']
+  created_at  timestamptz [not null, default: `now()`]
+  updated_at  timestamptz [not null, default: `now()`]
+  deleted_at  timestamptz
+
+  indexes {
+    (tenant_id, name) [unique, note: 'Role names unique within a tenant.']
+    tenant_id
+    status
+  }
+
+  Note: 'Tenant-configured role definitions. E.g. SOC_ANALYST, PAM_OPERATOR, AUDITOR per tenant. Roles aggregate permissions via role_permissions. The same role name in two tenants is independent — they can have different permission sets.'
+}
+
+Ref: roles.tenant_id > tenants.id
+
+// ==============================================================
+// ROLE PERMISSIONS
+// Core RBAC mapping: role → permissions.
+// ==============================================================
+
+Table role_permissions {
+  role_id       uuid        [not null]
+  permission_id uuid        [not null]
+  assigned_at   timestamptz [not null, default: `now()`]
+  assigned_by   uuid        [note: 'FK → users.id. Admin who assigned this permission to the role. NULL for seeded system data.']
+
+  indexes {
+    (role_id, permission_id) [pk]
+    role_id
+    permission_id
+  }
+
+  Note: 'Many-to-many: role has many permissions; one permission can be assigned to many roles. This is the primary RBAC relationship that permission resolvers traverse. Transactional: role permission changes must be atomic.'
+}
+
+Ref: role_permissions.role_id > roles.id
+Ref: role_permissions.permission_id > permissions.id
+Ref: role_permissions.assigned_by > users.id
+
+// ==============================================================
+// USER ROLES
+// Direct user-to-role assignments.
+// Users also inherit roles via group_roles and profile_roles.
+// ==============================================================
+
+Table user_roles {
+  user_id     uuid        [not null]
+  role_id     uuid        [not null]
+  assigned_at timestamptz [not null, default: `now()`]
+  assigned_by uuid        [note: 'FK → users.id. NULL for JIT-provisioned assignments.']
+  expires_at  timestamptz [note: 'Optional time-bound assignment. NULL = permanent. Authorization engine must check this.']
+
+  indexes {
+    (user_id, role_id) [pk]
+    user_id
+    role_id
+    expires_at [note: 'For expiry enforcement and cleanup queries.']
+  }
+
+  Note: 'Direct user-role assignment. Check expires_at on every authorization evaluation — do not rely only on cache TTL for time-bound roles.'
+}
+
+Ref: user_roles.user_id > users.id
+Ref: user_roles.role_id > roles.id
+Ref: user_roles.assigned_by > users.id
+
+// ==============================================================
+// GROUP ROLES
+// Group-to-role assignments.
+// All members of the group inherit these roles.
+// ==============================================================
+
+Table group_roles {
+  group_id    uuid        [not null]
+  role_id     uuid        [not null]
+  assigned_at timestamptz [not null, default: `now()`]
+  assigned_by uuid        [note: 'FK → users.id.']
+
+  indexes {
+    (group_id, role_id) [pk]
+    group_id
+    role_id
+  }
+
+  Note: 'Roles inherited by all members of a group. Effective roles of a user = union(user_roles, group_roles via user_groups, profile_roles via user_profiles).'
+}
+
+Ref: group_roles.group_id > groups.id
+Ref: group_roles.role_id > roles.id
+Ref: group_roles.assigned_by > users.id
+
+// ==============================================================
+// PROFILE ROLES
+// Profile-to-role assignments.
+// Users assigned to this profile inherit these roles.
+// ==============================================================
+
+Table profile_roles {
+  profile_id  uuid        [not null]
+  role_id     uuid        [not null]
+  assigned_at timestamptz [not null, default: `now()`]
+  assigned_by uuid        [note: 'FK → users.id.']
+
+  indexes {
+    (profile_id, role_id) [pk]
+    profile_id
+    role_id
+  }
+
+  Note: 'Roles inherited from the user profile. Changing a profile role instantly affects all users with that profile. Powerful — use with care.'
+}
+
+Ref: profile_roles.profile_id > profiles.id
+Ref: profile_roles.role_id > roles.id
+Ref: profile_roles.assigned_by > users.id
+
+// ==============================================================
+// SERVICE ACCOUNT ROLES
+// Roles assigned to M2M service accounts.
+// ==============================================================
+
+Table service_account_roles {
+  service_account_id uuid        [not null]
+  role_id            uuid        [not null]
+  assigned_at        timestamptz [not null, default: `now()`]
+  assigned_by        uuid        [note: 'FK → users.id.']
+
+  indexes {
+    (service_account_id, role_id) [pk]
+    service_account_id
+    role_id
+  }
+}
+
+Ref: service_account_roles.service_account_id > service_accounts.id
+Ref: service_account_roles.role_id > roles.id
+Ref: service_account_roles.assigned_by > users.id
+
+// ==============================================================
+// AUTHORIZATION SCOPES
+// Defines the "WHERE" dimension of authorization.
+// A valid permission does NOT automatically authorize access to
+// every resource instance — the scope must also match.
+// ==============================================================
+
+Table authorization_scopes {
+  id           uuid       [pk, default: `gen_random_uuid()`]
+  tenant_id    uuid       [not null]
+  name         varchar(255) [not null]
+  description  text
+  scope_type   scope_type [not null]
+  product_id   uuid       [note: 'FK → products.id. NULL = tenant-level scope applies to all products.']
+  resource_id  uuid       [note: 'FK → resources.id. NULL = applies to all resources within the product.']
+  object_type  varchar(100) [note: 'Type of object for OBJECT/ASSET scopes. E.g. server, playbook, incident.']
+  conditions   jsonb      [not null, note: 'Structured scope definition. Examples: {"asset_ids":["server-10","server-11"]} | {"tag_filter":{"environment":"prod"}} | {"all":true} for unrestricted within scope_type | {"none":true} for deny-all.']
+  created_at   timestamptz [not null, default: `now()`]
+  updated_at   timestamptz [not null, default: `now()`]
+
+  indexes {
+    tenant_id
+    (tenant_id, scope_type)
+    (tenant_id, product_id, resource_id)
+    product_id
+    resource_id
+  }
+
+  Note: 'Example: a PAM_OPERATOR role might have tbpam.connection.connect permission AND a scope restricting it to asset_ids=[server-10, server-11]. Accessing server-99 = DENY even with the permission. Scope type hierarchy: TENANT > PRODUCT > RESOURCE > OBJECT > ASSET.'
+}
+
+Ref: authorization_scopes.tenant_id > tenants.id
+Ref: authorization_scopes.product_id > products.id
+Ref: authorization_scopes.resource_id > resources.id
+
+// ==============================================================
+// ROLE SCOPES
+// Attaches scope constraints to a role within a tenant.
+// ==============================================================
+
+Table role_scopes {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  role_id     uuid        [not null]
+  scope_id    uuid        [not null]
+  assigned_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (role_id, scope_id) [unique]
+    role_id
+    scope_id
+  }
+
+  Note: 'Binds a scope constraint to a role. A user with this role can only operate within this scope for the relevant product/resource. Multiple scopes on a role = union (user can act within ANY of the attached scopes).'
+}
+
+Ref: role_scopes.role_id > roles.id
+Ref: role_scopes.scope_id > authorization_scopes.id
+
+// ==============================================================
+// USER SCOPE OVERRIDES
+// Direct per-user scope assignments. Can ALLOW or DENY
+// relative to the user's role-derived scopes.
+// ==============================================================
+
+Table user_scope_overrides {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  user_id     uuid        [not null]
+  scope_id    uuid        [not null]
+  effect      varchar(10) [not null, note: 'ALLOW = expand scope for this user beyond their role. DENY = restrict scope for this user below their role.']
+  assigned_at timestamptz [not null, default: `now()`]
+  assigned_by uuid        [note: 'FK → users.id.']
+
+  indexes {
+    (user_id, scope_id) [unique]
+    user_id
+    scope_id
+  }
+
+  Note: 'Explicit DENY overrides take precedence over role-derived ALLOW scopes. Use sparingly — proliferation of user-level overrides is an operational anti-pattern. Prefer adjusting group/profile role assignments.'
+}
+
+Ref: user_scope_overrides.user_id > users.id
+Ref: user_scope_overrides.scope_id > authorization_scopes.id
+Ref: user_scope_overrides.assigned_by > users.id
+
+// ==============================================================
+// RESOURCE TYPE ATTRIBUTES
+// Defines what ABAC attributes a resource type supports.
+// Used for validation and documentation in the policy engine.
+// ==============================================================
+
+Table resource_type_attributes {
+  id             uuid        [pk, default: `gen_random_uuid()`]
+  resource_id    uuid        [not null]
+  attribute_key  varchar(100) [not null, note: 'E.g. criticality, classification, environment, owner']
+  attribute_type varchar(50) [not null, note: 'string | number | boolean | enum']
+  allowed_values jsonb       [note: 'For enum type: ["HIGH","MEDIUM","LOW","CRITICAL"]. NULL for open-ended types.']
+  description    text
+  created_at     timestamptz [not null, default: `now()`]
+
+  indexes {
+    (resource_id, attribute_key) [unique]
+    resource_id
+  }
+
+  Note: 'Schema-level documentation of ABAC attributes for a resource type. Policy editors use this to discover what resource.* attributes are available when writing conditions.'
+}
+
+Ref: resource_type_attributes.resource_id > resources.id
+
+// ==============================================================
+// RESOURCE INSTANCE ATTRIBUTES
+// Runtime ABAC attribute values for specific resource instances.
+// Product APIs sync these when resource properties change.
+// ==============================================================
+
+Table resource_instance_attributes {
+  id                   uuid        [pk, default: `gen_random_uuid()`]
+  tenant_id            uuid        [not null]
+  product_id           uuid        [not null]
+  resource_id          uuid        [not null]
+  resource_instance_id varchar(255) [not null, note: 'The object ID as known to the product system. E.g. playbook ID "block-ip", incident ID "INC-1042".']
+  attributes           jsonb       [not null, note: 'E.g. {"criticality":"CRITICAL","classification":"CONFIDENTIAL","environment":"prod","owner":"soc-team","requires_approval":true}']
+  created_at           timestamptz [not null, default: `now()`]
+  updated_at           timestamptz [not null, default: `now()`]
+
+  indexes {
+    (tenant_id, product_id, resource_id, resource_instance_id) [unique]
+    tenant_id
+    (resource_id, resource_instance_id)
+    (tenant_id, resource_id)
+  }
+
+  Note: 'ABAC resource attributes at instance level. Product services sync these via an internal API endpoint when resource attributes change. The policy engine reads from this table to evaluate resource.* conditions. GIN index on attributes JSONB is warranted only if JSON key queries are frequent.'
+}
+
+Ref: resource_instance_attributes.tenant_id > tenants.id
+Ref: resource_instance_attributes.product_id > products.id
+Ref: resource_instance_attributes.resource_id > resources.id
+
+// ==============================================================
+// POLICIES
+// ABAC/business policies. Evaluated by the policy engine after
+// RBAC permission check. Conditions are structured JSONB —
+// never arbitrary executable code.
+// ==============================================================
+
+Table policies {
+  id          uuid        [pk, default: `gen_random_uuid()`]
+  tenant_id   uuid        [not null]
+  name        varchar(255) [not null]
+  description text
+  status      varchar(20) [not null, default: 'active', note: 'active | inactive']
+  priority    int         [not null, default: 100, note: 'Lower number = higher priority. Deterministic tie-breaking: same priority resolved by created_at ASC then id ASC. Documents the evaluation order unambiguously.']
+  effect      policy_effect [not null]
+  conditions  jsonb       [not null, note: 'Structured condition tree. Root: {"all":[...]} (AND) or {"any":[...]} (OR). Leaf node: {"attribute":"subject.department","operator":"equals","value":"SOC"}. Supported operators: equals, not_equals, in, not_in, greater_than, less_than, starts_with, contains. No eval(), no lambdas, no arbitrary code.']
+  applies_to  jsonb       [note: 'Optional filter: when to even consider this policy. E.g. {"products":["tbsoar"],"resources":["playbook"],"actions":["execute"]}. NULL = consider for all requests. Used as a pre-filter before full condition evaluation.']
+  created_at  timestamptz [not null, default: `now()`]
+  updated_at  timestamptz [not null, default: `now()`]
+  deleted_at  timestamptz
+
+  indexes {
+    tenant_id
+    (tenant_id, status)
+    (tenant_id, status, priority)
+    effect
+  }
+
+  Note: 'Policy precedence (FRS §39): DENY > MFA > APPROVAL > ALLOW. Lower priority number evaluated first. Policies are evaluated after RBAC succeeds. One matching DENY policy short-circuits — no further evaluation. Example: IF subject.clearance != HIGH AND resource.criticality = CRITICAL THEN DENY.'
+}
+
+Ref: policies.tenant_id > tenants.id
+
+// ==============================================================
+// API ROUTES
+// Registry of all protectable API routes across CyberSIO products.
+// Routes are registered by product teams. The authorization
+// middleware matches incoming requests to registered routes.
+// ==============================================================
+
+Table api_routes {
+  id            uuid        [pk, default: `gen_random_uuid()`]
+  product_id    uuid        [not null]
+  http_method   varchar(10) [not null, note: 'GET | POST | PUT | PATCH | DELETE | * (wildcard matches any method)']
+  path_pattern  varchar(500) [not null, note: 'Express-style path pattern. E.g. /tbsoar/playbooks/:id/execute. :param segments match any URL segment. Pattern matching is done at runtime — DB stores the registered pattern.']
+  description   text
+  is_enabled    boolean     [not null, default: true]
+  requires_auth boolean     [not null, default: true, note: 'false only for genuinely public endpoints like /health, /metrics. Default true.']
+  created_at    timestamptz [not null, default: `now()`]
+  updated_at    timestamptz [not null, default: `now()`]
+
+  indexes {
+    (product_id, http_method, path_pattern) [unique]
+    product_id
+    (http_method, path_pattern)
+    is_enabled
+  }
+
+  Note: 'API routes are first-class authorization targets. Registering a route here makes it available for permission binding and policy attachment. Unregistered routes with requires_auth=true must be treated as DENY by the middleware (fail-closed for unconfigured routes).'
+}
+
+Ref: api_routes.product_id > products.id
+
+// ==============================================================
+// API ROUTE PERMISSIONS
+// Required permissions for an API route.
+// Multiple rows per route = ALL must be present (AND semantics).
+// ==============================================================
+
+Table api_route_permissions {
+  route_id      uuid    [not null]
+  permission_id uuid    [not null]
+  is_required   boolean [not null, default: true, note: 'true = permission is mandatory. Multiple required permissions = AND. For OR semantics across entirely different endpoints, use separate route registrations.']
+
+  indexes {
+    (route_id, permission_id) [pk]
+    route_id
+    permission_id
+  }
+
+  Note: 'Declares what permission(s) a caller must have to access an API route. Evaluated before scope and ABAC checks. Example: POST /tbsoar/playbooks/:id/execute requires tbsoar.playbook.execute.'
+}
+
+Ref: api_route_permissions.route_id > api_routes.id
+Ref: api_route_permissions.permission_id > permissions.id
+
+// ==============================================================
+// API ROUTE POLICIES
+// Additional policies evaluated when this route is matched.
+// Evaluated after permission check passes.
+// ==============================================================
+
+Table api_route_policies {
+  route_id  uuid [not null]
+  policy_id uuid [not null]
+
+  indexes {
+    (route_id, policy_id) [pk]
+    route_id
+    policy_id
+  }
+
+  Note: 'Route-specific policy bindings. Policies here are always evaluated when this route matches, regardless of applies_to on the policy itself. Useful for route-specific MFA or approval requirements.'
+}
+
+Ref: api_route_policies.route_id > api_routes.id
+Ref: api_route_policies.policy_id > policies.id
+
+// ==============================================================
+// JIT PROVISIONING RULES
+// Rules evaluated when a new external user logs in for the
+// first time. Defines what roles/profile/group they receive.
+// New users get ONLY what these rules explicitly grant.
+// ==============================================================
+
+Table jit_provisioning_rules {
+  id               uuid        [pk, default: `gen_random_uuid()`]
+  tenant_id        uuid        [not null]
+  provider_id      uuid        [not null]
+  rule_type        varchar(50) [not null, note: 'group_match | attribute_match. group_match: check if external_groups contains match_key. attribute_match: check if external_attributes[match_key] == match_value.']
+  match_key        varchar(255) [not null, note: 'External group name for group_match. Attribute key for attribute_match. E.g. "SOC-Analysts" or "department".']
+  match_value      varchar(500) [note: 'Required for attribute_match. E.g. "SOC" when match_key="department". NULL for group_match.']
+  assign_role_id   uuid        [note: 'FK → roles.id. Role to assign if rule matches. NULL = no role assignment from this rule.']
+  assign_profile_id uuid       [note: 'FK → profiles.id. Profile to assign if rule matches. NULL = no profile assignment.']
+  assign_group_id  uuid        [note: 'FK → groups.id. Local group to add user to if rule matches. NULL = no group assignment.']
+  priority         int         [not null, default: 100, note: 'Lower = evaluated first. All matching rules are applied (not first-match).']
+  is_enabled       boolean     [not null, default: true]
+  created_at       timestamptz [not null, default: `now()`]
+  updated_at       timestamptz [not null, default: `now()`]
+
+  indexes {
+    tenant_id
+    (tenant_id, provider_id)
+    (tenant_id, is_enabled, priority)
+    provider_id
+    assign_role_id
+  }
+
+  Note: 'JIT provisioning is NOT implicit access grant. Without matching rules, a provisioned user gets no roles, no profile, and no group memberships. Fail-safe: unmatched users are created with status=active but zero entitlements. Admin must explicitly grant access if no JIT rule matches.'
+}
+
+Ref: jit_provisioning_rules.tenant_id > tenants.id
+Ref: jit_provisioning_rules.provider_id > auth_providers.id
+Ref: jit_provisioning_rules.assign_role_id > roles.id
+Ref: jit_provisioning_rules.assign_profile_id > profiles.id
+Ref: jit_provisioning_rules.assign_group_id > groups.id
+
+// ==============================================================
+// AUDIT LOGS
+// Append-only authorization and security audit trail.
+// Never update or delete rows.
+// Foreign keys are NO ACTION / RESTRICT — not CASCADE DELETE.
+// Consider declarative partitioning by occurred_at for scale.
+// ==============================================================
+
+Table audit_logs {
+  id                      uuid                   [pk, default: `gen_random_uuid()`]
+  tenant_id               uuid                   [not null]
+  event_type              audit_event_type       [not null]
+  actor_user_id           uuid                   [note: 'FK → users.id. NULL for system or service account events.']
+  actor_service_account_id uuid                  [note: 'FK → service_accounts.id. Populated for M2M events.']
+  actor_ip                inet
+  actor_user_agent        text
+  target_user_id          uuid                   [note: 'FK → users.id. Subject of admin operations (e.g. who received a role assignment).']
+  target_role_id          uuid                   [note: 'FK → roles.id. Role that was created/modified/assigned/removed.']
+  target_policy_id        uuid                   [note: 'FK → policies.id. Policy that was created/modified or triggered decision.']
+  product_code            varchar(50)            [note: 'Denormalized product code. E.g. tbsoar. Faster queries without join.']
+  resource_code           varchar(100)           [note: 'Denormalized resource code. E.g. playbook.']
+  resource_instance_id    varchar(255)           [note: 'Specific resource instance involved. E.g. block-ip.']
+  action_code             varchar(100)           [note: 'Denormalized action code. E.g. execute.']
+  permission_key          varchar(300)           [note: 'Denormalized permission key. E.g. tbsoar.playbook.execute.']
+  decision                authorization_decision [note: 'ALLOW | DENY | MFA | APPROVAL. NULL for non-authorization lifecycle events.']
+  policy_matched_id       uuid                   [note: 'FK → policies.id. Policy that determined the authorization outcome. NULL if no policy was the deciding factor.']
+  reason                  text                   [note: 'Human-readable decision reason. No secrets, tokens, or credentials.']
+  context_snapshot        jsonb                  [note: 'Non-secret request context at decision time: {source_ip, device_trust, mfa_status, session_id, scope_matched, tenant_id}. MUST NOT contain JWT, passwords, or credentials.']
+  occurred_at             timestamptz            [not null, default: `now()`]
+
+  indexes {
+    tenant_id
+    event_type
+    actor_user_id
+    occurred_at
+    (tenant_id, occurred_at)
+    (tenant_id, event_type, occurred_at)
+    (tenant_id, actor_user_id, occurred_at)
+    decision
+    (tenant_id, decision, occurred_at)
+  }
+
+  Note: 'APPEND ONLY. Never UPDATE or DELETE rows. FK references here use NO ACTION — audit records must survive even if referenced roles/users/policies are deleted (soft-delete the source, not the audit). For high-volume deployments: use PostgreSQL declarative table partitioning PARTITION BY RANGE (occurred_at) with monthly partitions. Index on (tenant_id, occurred_at) is the primary query path for compliance reporting.'
+}
+
+Ref: audit_logs.tenant_id > tenants.id
+Ref: audit_logs.actor_user_id > users.id
+Ref: audit_logs.actor_service_account_id > service_accounts.id
+Ref: audit_logs.target_user_id > users.id
+Ref: audit_logs.target_role_id > roles.id
+Ref: audit_logs.target_policy_id > policies.id
+Ref: audit_logs.policy_matched_id > policies.id
+
+// ==============================================================
+// END OF SCHEMA
+// Table count: 37
+// Global tables (no tenant_id): products, resources, actions,
+//   permissions, resource_type_attributes
+// Tenant-scoped tables: all others
+// User ↔ profiles: many-to-many via user_profiles (not users.profile_id)
+// ==============================================================

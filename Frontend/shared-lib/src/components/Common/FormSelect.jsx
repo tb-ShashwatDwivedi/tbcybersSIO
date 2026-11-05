@@ -32,15 +32,14 @@ const FormSelect = React.forwardRef(({
     w-full text-left rounded-lg border transition-all duration-200 ease-in-out appearance-none
     ${sizeClasses[size]}
     pr-12
-    ${error 
-      // ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20' 
-      // : 'border-gray-300 dark:border-white bg-white dark:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20'
-    }
+    ${error
+      ? 'border-red-500 dark:border-red-400 focus:border-red-500 focus:ring-red-500/20'
+      : 'border-gray-300 dark:border-white focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20'}
     ${disabled
       ? 'opacity-60 cursor-not-allowed bg-gray-100 dark:bg-gray-950'
       : 'hover:border-gray-400 dark:hover:border-gray-600 cursor-pointer'
     }
-    border-gray-300 dark:border-white bg-white dark:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20
+    bg-white dark:bg-gray-900
     text-gray-900 dark:text-white
     focus:outline-none focus:ring-2
     shadow-sm
@@ -164,20 +163,11 @@ const FormSelect = React.forwardRef(({
   return (
     <div className="space-y-2 w-full min-w-0" ref={containerRef}>
       
-      {(label || error) ? (
-      <div className="flex gap-2">
-        {label && (
-          <label htmlFor={selectId} className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            {label}
-            {(required || isRequired) && <span className="text-red-500 ml-1">*</span>}
-          </label>
-        )}
-        {error && (
-          <p className="text-sm font-medium text-red-500">
-            {error}
-          </p>
-        )}
-      </div>
+      {label ? (
+        <label htmlFor={selectId} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+          {label}
+          {(required || isRequired) && <span className="text-red-500 ml-1">*</span>}
+        </label>
       ) : null}
 
       {/* Multiple mode: keep native select for accessibility */}
@@ -269,9 +259,11 @@ const FormSelect = React.forwardRef(({
           )}
         </div>
       )}
-      
+
+      {error ? <p className="text-sm text-red-500">{error}</p> : null}
+
       {helpText && !error && (
-        <div className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+        <div className="text-sm text-gray-500 dark:text-gray-400">
           {helpText}
         </div>
       )}

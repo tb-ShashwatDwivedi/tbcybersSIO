@@ -5,6 +5,8 @@ import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import Login from "./pages/login/Login";
 import Signup from "./pages/login/Signup";
 import AuthCallback from "./pages/login/AuthCallback";
+import ForgotPassword from "./pages/login/ForgotPassword";
+import ResetPassword from "./pages/login/ResetPassword";
 
 // context
 import {
@@ -14,7 +16,28 @@ import {
   persistTbiamLoginResponse,
   getCyberSioLandingPathFromProfile,
   readStoredUserProfile,
+  useLegacyRBACContext,
+  Loader,
 } from "@tb/cybersio-platform-shared";
+import Loginv1 from "./pages/login/Loginv1";
+
+function LoginRoute({ isAuthenticated, redirectPath }) {
+  const { useLegacyRBAC, useLegacyRBACLoading } = useLegacyRBACContext();
+
+  if (isAuthenticated) {
+    return <Navigate to={redirectPath} replace />;
+  }
+
+  if (useLegacyRBACLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-slate-100">
+        <Loader size="" />
+      </div>
+    );
+  }
+
+  return useLegacyRBAC ? <Loginv1 /> : <Login />;
+}
 
 export default function App() {
   const { isAuthenticated, loading: authLoading } = useSharedUser();
@@ -127,11 +150,10 @@ export default function App() {
         <Route
           path="/login"
           element={
-            isAuthenticated ? (
-              <Navigate to={redirectPath} replace />
-            ) : (
-              <Login />
-            )
+            <LoginRoute
+              isAuthenticated={isAuthenticated}
+              redirectPath={redirectPath}
+            />
           }
         />
 
@@ -146,6 +168,9 @@ export default function App() {
             )
           }
         />
+
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         {/* Catch-all redirect to home */}
         <Route path="*" element={<Navigate to="/" replace />} />

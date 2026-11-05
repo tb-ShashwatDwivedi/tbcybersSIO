@@ -8,6 +8,9 @@ export const handleDownload = async (search) => {
         params: { search: search },
         responseType: "blob",
         withCredentials: true,
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("access_token")}`,
+        },
       }
     );
 

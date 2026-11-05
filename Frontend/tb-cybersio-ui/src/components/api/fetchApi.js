@@ -1,4 +1,9 @@
-import { getBackendAPI, api } from '@tb/cybersio-platform-shared';
+import {
+  getBackendAPI,
+  api,
+  appendSseTokenQuery,
+  openCredentialedEventSource,
+} from '@tb/cybersio-platform-shared';
 
 export const NAC_NODE_HTTPS_PORT = 9005;
 
@@ -19,7 +24,7 @@ export function getAuthToken() {
 export async function buildBackendSseUrl(apiPath) {
   const backend = (await getBackendAPI()).replace(/\/$/, '');
   if (!backend) throw new Error('BACKEND_URL is not configured');
-  return `${backend}${apiPath}`;
+  return appendSseTokenQuery(`${backend}${apiPath}`, getAuthToken());
 }
 
 /** SSE URL for a tbNAC node: https://{ip}:9005/v1/tbnac/... */
@@ -27,10 +32,12 @@ export function buildNacNodeSseUrl(ip, apiPath) {
   const host = String(ip ?? '').trim();
   if (!host) throw new Error('NAC cluster IP is required');
   const base = `https://${host}:${NAC_NODE_HTTPS_PORT}${apiPath}`;
-  const token = getAuthToken();
-  if (!token) return base;
-  const separator = base.includes('?') ? '&' : '?';
-  return `${base}${separator}token=${encodeURIComponent(token)}`;
+  return appendSseTokenQuery(base, getAuthToken());
+}
+
+/** EventSource with credentials (cookies + optional ?token=). */
+export function openBackendEventSource(url) {
+  return openCredentialedEventSource(url);
 }
 
 /** Call a tbNAC node directly: https://{ip}:9005/v1/tbnac/... */

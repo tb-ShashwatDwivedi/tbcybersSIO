@@ -400,7 +400,11 @@ function formatMfaStatus(status) {
 async function lockUserAccount(userId, { reason } = {}) {
   const res = await fetchWithCredentials(`${API_BASE}/api/auth/users/${userId}/lock`, {
     method: "POST",
-    headers: getAuthHeaders(),
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    credentials: "include",
     body: JSON.stringify({ reason }),
   });
   const data = await res.json().catch(() => ({}));
@@ -415,7 +419,11 @@ async function lockUserAccount(userId, { reason } = {}) {
 async function unlockUserAccount(userId, { reason } = {}) {
   const res = await fetchWithCredentials(`${API_BASE}/api/auth/users/${userId}/unlock`, {
     method: "POST",
-    headers: getAuthHeaders(),
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    credentials: "include",
     body: JSON.stringify({ reason }),
   });
   const data = await res.json().catch(() => ({}));

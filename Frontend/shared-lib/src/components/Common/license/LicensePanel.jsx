@@ -18,9 +18,10 @@ import {
   buildToolLiveRestUrl,
   LIVE_UTILIZATION_REST_POLL_MS,
 } from './licenseLiveMetrics';
-import { fetchWithCredentials } from '../../../helper/authFetch';
-import { openCredentialedSse } from '../../../helper/credentialedSse';
-import { hasStoredUserSession } from '../../../helper/authSessionStorage';
+import {
+  appendSseTokenQuery,
+  openCredentialedEventSource,
+} from '../../../helper/credentialedSse';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -125,15 +126,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     return null;
   };
   const startEpsStream = (url, { syncSiemEpsToContext = false } = {}) => {
-    let stream;
-    stream = openCredentialedSse(url, {
-      onEvent: {},
-      onError: (err) => {
-        console.error("SSE error", err);
-        stream?.close();
-      },
-    });
-    stream.addEventListener("monitor", (event) => {
+    const eventSource = openCredentialedEventSource(url);
+    eventSource.addEventListener("monitor", (event) => {
       try {
         const parsed = JSON.parse(event.data);
         const eps = parsed?.data;
@@ -169,13 +163,16 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
     const init = async () => {
       const baseUrl = localStorage.getItem("BACKEND_URL");
-      if (!baseUrl || !hasStoredUserSession()) return;
-      if (!products || products.length === 0) return;
+      const streamToken = localStorage.getItem("access_token");
+      if (!baseUrl || !products || products.length === 0) return;
 
       // If SIEM exists
       if (products.includes("dashboard")) {
         const siemStream = startEpsStream(
-          `${baseUrl.replace(/\/$/, '')}/tbsiem/eps/Monitoring`,
+          appendSseTokenQuery(
+            `${baseUrl.replace(/\/$/, "")}/tbsiem/eps/Monitoring`,
+            streamToken
+          ),
           { syncSiemEpsToContext: true }
         );
         streams.push(siemStream);
@@ -184,7 +181,10 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       // If SYSLOGNG exists
       if (products.includes("syslog")) {
         const syslogStream = startEpsStream(
-          `${baseUrl.replace(/\/$/, '')}/syslog/monitor`
+          appendSseTokenQuery(
+            `${baseUrl.replace(/\/$/, "")}/syslog/monitor`,
+            streamToken
+          )
         );
         streams.push(syslogStream);
       }
@@ -214,15 +214,13 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         return;
       }
 
-      if (!baseUrl || !hasStoredUserSession()) return;
+      if (!baseUrl) return;
 
-      const streamUrl = `${baseUrl.replace(/\/$/, '')}${config.ssePath}`;
-      const liveStream = openCredentialedSse(streamUrl, {
-        onError: (err) => {
-          console.error(`Live metrics SSE error (product ${productId})`, err);
-          liveStream.close();
-        },
-      });
+      const streamUrl = appendSseTokenQuery(
+        `${baseUrl.replace(/\/$/, '')}${config.ssePath}`,
+        streamToken
+      );
+      const liveStream = openCredentialedEventSource(streamUrl);
       liveStream.onmessage = (event) => {
         try {
           const parsed = JSON.parse(event.data);
@@ -254,7 +252,10 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
     const pollUtilization = async (productId) => {
       try {
-        const res = await fetchWithCredentials(buildUtilizationRestUrl(baseUrl, productId));
+        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), {
+          headers,
+          credentials: 'include',
+        });
         if (!res.ok || cancelled) return;
 
         const data = await res.json();
@@ -310,7 +311,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         if (!url) return;
 
         try {
-          const res = await fetchWithCredentials(url);
+          const res = await fetch(url, { headers, credentials: 'include' });
           if (!res.ok || cancelled) return;
 
           const body = await res.json();
@@ -390,11 +391,10 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       if (possibleProductId) headers['x-product-id'] = `${possibleProductId}`;
 
       const fetchOpts = { headers, credentials: 'include' };
-
       const [licensesResult, platformResult, utilizationResult] = await Promise.allSettled([
-        fetchWithCredentials(licensesUrl, fetchOpts),
-        fetchWithCredentials(platformUrl, fetchOpts),
-        fetchWithCredentials(utilizationUrl, fetchOpts),
+        fetch(licensesUrl, fetchOpts),
+        fetch(platformUrl, fetchOpts),
+        fetch(utilizationUrl, fetchOpts),
       ]);
       const res = licensesResult.status === 'fulfilled' ? licensesResult.value : null;
       const platformRes = platformResult.status === 'fulfilled' ? platformResult.value : null;

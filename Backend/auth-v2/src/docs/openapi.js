@@ -1,0 +1,2060 @@
+const API_PREFIX = '/v2/api';
+
+const bearerSecurity = [{ bearerAuth: [] }];
+
+const paginationQuery = [
+  {
+    name: 'page',
+    in: 'query',
+    schema: { type: 'integer', minimum: 0, default: 0 },
+    description: 'Zero-based page index. Server computes offset as page * limit.',
+  },
+  { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 15 } },
+  { name: 'sortBy', in: 'query', schema: { type: 'string', default: 'created_at' } },
+  {
+    name: 'sortOrder',
+    in: 'query',
+    schema: { type: 'string', enum: ['asc', 'desc'], default: 'desc' },
+  },
+];
+
+const tenantScopeQuery = {
+  name: 'tenantId',
+  in: 'query',
+  schema: { type: 'string', format: 'uuid' },
+  description:
+    'Target tenant. Platform admin (`cybersio.tenant.read`) may set this to list or manage users in a customer tenant.',
+};
+
+const idParam = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+
+function successResponse(schemaRef, description = 'Success') {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          required: ['success', 'data'],
+          properties: {
+            success: { type: 'boolean', example: true },
+            data: { $ref: schemaRef },
+          },
+        },
+      },
+    },
+  };
+}
+
+function createdResponse(schemaRef) {
+  return successResponse(schemaRef, 'Created');
+}
+
+function errorResponse(status, description) {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: { $ref: '#/components/schemas/ErrorResponse' },
+      },
+    },
+  };
+}
+
+function jsonBody(schemaRef, required = true) {
+  return {
+    required,
+    content: {
+      'application/json': {
+        schema: { $ref: schemaRef },
+      },
+    },
+  };
+}
+
+function crudPaths({
+  tag,
+  basePath,
+  resourceSchema,
+  listSchema,
+  createBodySchema,
+  updateBodySchema,
+  tenantScoped = false,
+}) {
+  const scopedQuery = tenantScoped ? [tenantScopeQuery] : [];
+  const itemScopedQuery = tenantScoped ? [tenantScopeQuery, idParam] : [idParam];
+
+  return {
+    [`${basePath}`]: {
+      get: {
+        tags: [tag],
+        summary: `List ${tag}`,
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          ...scopedQuery,
+          {
+            name: 'search',
+            in: 'query',
+            schema: { type: 'string' },
+          },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          },
+        ],
+        responses: {
+          200: successResponse(listSchema),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: [tag],
+        summary: `Create ${tag}`,
+        security: bearerSecurity,
+        requestBody: jsonBody(createBodySchema),
+        responses: {
+          201: createdResponse(resourceSchema),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${basePath}/{id}`]: {
+      get: {
+        tags: [tag],
+        summary: `Get ${tag} by ID`,
+        security: bearerSecurity,
+        parameters: itemScopedQuery,
+        responses: {
+          200: successResponse(resourceSchema),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: [tag],
+        summary: `Update ${tag}`,
+        security: bearerSecurity,
+        parameters: itemScopedQuery,
+        requestBody: jsonBody(updateBodySchema),
+        responses: {
+          200: successResponse(resourceSchema),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: [tag],
+        summary: `Delete ${tag}`,
+        security: bearerSecurity,
+        parameters: itemScopedQuery,
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+  };
+}
+
+export const openApiSpec = {
+  openapi: '3.0.3',
+  info: {
+    title: 'CyberSIO API',
+    version: '1.0.0',
+    description:
+      'Identity and access management API for CyberSIO. All successful responses use `{ success: true, data }`. Errors use `{ success: false, message, code }`.',
+  },
+  servers: [{ url: '/', description: 'Current host' }],
+  tags: [
+    { name: 'Health' },
+    { name: 'Auth' },
+    { name: 'Users' },
+    { name: 'Tenants' },
+    { name: 'Roles' },
+    { name: 'Permissions' },
+    { name: 'Groups' },
+    { name: 'Profiles' },
+    { name: 'Scopes' },
+    { name: 'Policies' },
+    { name: 'Authorization' },
+    { name: 'Audit' },
+  ],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: `Access token from \`${API_PREFIX}/auth/login\` or \`${API_PREFIX}/auth/refresh\``,
+      },
+    },
+    schemas: {
+      ErrorResponse: {
+        type: 'object',
+        required: ['success', 'message', 'code'],
+        properties: {
+          success: { type: 'boolean', example: false },
+          message: { type: 'string', example: 'Validation failed' },
+          code: {
+            type: 'string',
+            enum: [
+              'INTERNAL_ERROR',
+              'NOT_FOUND',
+              'UNAUTHORIZED',
+              'FORBIDDEN',
+              'VALIDATION_ERROR',
+              'CONFLICT',
+            ],
+          },
+        },
+      },
+      DeletedResponse: {
+        type: 'object',
+        properties: {
+          deleted: { type: 'boolean', example: true },
+        },
+      },
+      PaginatedMeta: {
+        type: 'object',
+        required: ['items', 'hasMore'],
+        properties: {
+          items: { type: 'array', items: {} },
+          hasMore: { type: 'boolean' },
+        },
+      },
+      HealthStatus: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', example: 'ok' },
+        },
+      },
+      LoginRequest: {
+        type: 'object',
+        required: ['email', 'password'],
+        properties: {
+          email: { type: 'string', format: 'email', example: 'admin@acme.example' },
+          password: { type: 'string', format: 'password', example: 'secret' },
+        },
+        description:
+          'Tenant is resolved from the user email (globally unique per active user). Username and tenantSlug are not accepted on login.',
+      },
+      OtpRequest: {
+        type: 'object',
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email', example: 'admin@acme.example' },
+        },
+      },
+      OtpRequestResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+          challengeId: { type: 'string', format: 'uuid' },
+          expiresIn: { type: 'integer', description: 'OTP TTL in seconds' },
+        },
+      },
+      OtpVerifyRequest: {
+        type: 'object',
+        required: ['email', 'otp', 'challengeId'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          otp: { type: 'string', example: '123456' },
+          challengeId: { type: 'string', format: 'uuid' },
+        },
+      },
+      PasswordResetRequest: {
+        type: 'object',
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+        },
+      },
+      PasswordResetRequestResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+        },
+      },
+      PasswordResetConfirmRequest: {
+        type: 'object',
+        required: ['token', 'newPassword'],
+        properties: {
+          token: { type: 'string' },
+          newPassword: { type: 'string', format: 'password' },
+        },
+      },
+      PasswordResetConfirmResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+        },
+      },
+      PasswordPolicySettings: {
+        type: 'object',
+        properties: {
+          complexity: {
+            type: 'object',
+            properties: {
+              enabled: { type: 'boolean' },
+              min_length: { type: 'integer', minimum: 8, maximum: 128 },
+              require_uppercase: { type: 'boolean' },
+              require_lowercase: { type: 'boolean' },
+              require_digit: { type: 'boolean' },
+              require_special: { type: 'boolean' },
+              disallow_username_email: { type: 'boolean' },
+              history_count: { type: 'integer', minimum: 0, maximum: 24 },
+            },
+          },
+          rotation: {
+            type: 'object',
+            properties: {
+              enabled: { type: 'boolean' },
+              max_age_days: { type: 'integer', minimum: 1, maximum: 3650 },
+              warn_before_days: { type: 'integer', minimum: 0, maximum: 90 },
+            },
+          },
+        },
+      },
+      PasswordPolicyResponse: {
+        type: 'object',
+        properties: {
+          effective: { $ref: '#/components/schemas/PasswordPolicySettings' },
+          defaults: { $ref: '#/components/schemas/PasswordPolicySettings' },
+          stored: { $ref: '#/components/schemas/PasswordPolicySettings' },
+        },
+      },
+      LdapLoginRequest: {
+        type: 'object',
+        required: ['username', 'password'],
+        properties: {
+          username: {
+            type: 'string',
+            example: 'jdoe',
+            description: 'sAMAccountName, or user@loginDomain',
+          },
+          password: { type: 'string', format: 'password', example: 'UserPassword123!' },
+          loginDomain: {
+            type: 'string',
+            example: 'tech-bridge.biz',
+            description: 'Required unless username includes @domain or providerId is set',
+          },
+          providerId: {
+            type: 'string',
+            example: 'tech-bridge',
+            description: 'Provider configKey or DB uuid; optional if loginDomain uniquely resolves',
+          },
+        },
+        example: {
+          username: 'jdoe',
+          password: 'UserPassword123!',
+          loginDomain: 'tech-bridge.biz',
+        },
+      },
+      LdapProvider: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid', example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' },
+          configKey: { type: 'string', example: 'tech-bridge' },
+          name: { type: 'string', example: 'Tech Bridge AD' },
+          tenantId: { type: 'string', format: 'uuid', example: '11111111-2222-3333-4444-555555555555' },
+          enabled: { type: 'boolean', example: true },
+          url: { type: 'string', example: 'ldap://192.168.0.146:389' },
+          bindDN: {
+            type: 'string',
+            example: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          },
+          hasBindPassword: { type: 'boolean', example: true },
+          searchBase: { type: 'string', example: 'DC=tech-bridge,DC=biz' },
+          userFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(sAMAccountName={{username}}))',
+          },
+          authMode: { type: 'string', enum: ['direct'], example: 'direct' },
+          loginDomains: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['tech-bridge.biz'],
+          },
+          userDomain: { type: 'string', nullable: true, example: null },
+          emailDomain: { type: 'string', nullable: true, example: 'tech-bridge.biz' },
+          tls: { type: 'string', enum: ['none', 'ldaps', 'starttls'], example: 'none' },
+          caFile: { type: 'string', nullable: true, example: null },
+          connectTimeoutMs: { type: 'integer', example: 10000 },
+          defaultRoleName: { type: 'string', nullable: true, example: 'TENANT_ADMIN' },
+          syncFilter: {
+            type: 'string',
+            nullable: true,
+            description: 'Optional LDAP filter for directory sync (defaults to enabled AD users)',
+          },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      LdapProviderList: {
+        type: 'object',
+        properties: {
+          items: { type: 'array', items: { $ref: '#/components/schemas/LdapProvider' } },
+          ldapConfigured: { type: 'boolean', example: true },
+        },
+        example: {
+          items: [
+            {
+              id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+              configKey: 'tech-bridge',
+              name: 'Tech Bridge AD',
+              tenantId: '11111111-2222-3333-4444-555555555555',
+              enabled: true,
+              url: 'ldap://192.168.0.146:389',
+              bindDN: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+              hasBindPassword: true,
+              searchBase: 'DC=tech-bridge,DC=biz',
+              userFilter: '(&(objectClass=user)(sAMAccountName={{username}}))',
+              authMode: 'direct',
+              loginDomains: ['tech-bridge.biz'],
+              emailDomain: 'tech-bridge.biz',
+              tls: 'none',
+              connectTimeoutMs: 10000,
+              defaultRoleName: 'TENANT_ADMIN',
+            },
+          ],
+          ldapConfigured: true,
+        },
+      },
+      CreateLdapProviderRequest: {
+        type: 'object',
+        required: [
+          'configKey',
+          'name',
+          'url',
+          'bindDN',
+          'bindPassword',
+          'searchBase',
+          'userFilter',
+          'authMode',
+          'loginDomains',
+        ],
+        properties: {
+          configKey: {
+            type: 'string',
+            example: 'tech-bridge',
+            description: 'Stable key (1–100 chars: alphanumeric, _, -). Unique globally.',
+          },
+          name: { type: 'string', example: 'Tech Bridge AD' },
+          url: { type: 'string', example: 'ldap://192.168.0.146:389' },
+          bindDN: {
+            type: 'string',
+            example: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          },
+          bindPassword: {
+            type: 'string',
+            format: 'password',
+            example: 'BindAccountSecret!',
+            description: 'Stored encrypted; never returned by GET/list.',
+          },
+          searchBase: { type: 'string', example: 'DC=tech-bridge,DC=biz' },
+          userFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(sAMAccountName={{username}}))',
+            description: 'Must include {{username}} placeholder',
+          },
+          authMode: { type: 'string', enum: ['direct'], example: 'direct' },
+          loginDomains: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['tech-bridge.biz'],
+            description: 'Domains used to resolve provider on login (globally unique)',
+          },
+          emailDomain: { type: 'string', example: 'tech-bridge.biz' },
+          userDomain: { type: 'string', example: 'tech-bridge.biz' },
+          tls: { type: 'string', enum: ['none', 'ldaps', 'starttls'], example: 'none' },
+          caFile: { type: 'string', nullable: true, example: null },
+          connectTimeoutMs: { type: 'integer', example: 10000, minimum: 1000 },
+          defaultRoleName: { type: 'string', example: 'TENANT_ADMIN' },
+          syncFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))',
+            description: 'Optional; directory sync search filter',
+          },
+          isEnabled: { type: 'boolean', example: true },
+        },
+        example: {
+          configKey: 'tech-bridge',
+          name: 'Tech Bridge AD',
+          url: 'ldap://192.168.0.146:389',
+          bindDN: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          bindPassword: 'BindAccountSecret!',
+          searchBase: 'DC=tech-bridge,DC=biz',
+          userFilter: '(&(objectClass=user)(sAMAccountName={{username}}))',
+          authMode: 'direct',
+          loginDomains: ['tech-bridge.biz'],
+          emailDomain: 'tech-bridge.biz',
+          tls: 'none',
+          connectTimeoutMs: 10000,
+          defaultRoleName: 'TENANT_ADMIN',
+          isEnabled: true,
+        },
+      },
+      UpdateLdapProviderRequest: {
+        type: 'object',
+        description: 'Partial update. Omit bindPassword to keep the existing encrypted secret.',
+        properties: {
+          name: { type: 'string', example: 'Tech Bridge AD' },
+          url: { type: 'string', example: 'ldaps://ad.tech-bridge.biz:636' },
+          bindDN: {
+            type: 'string',
+            example: 'CN=reader,CN=Users,DC=tech-bridge,DC=biz',
+          },
+          bindPassword: {
+            type: 'string',
+            format: 'password',
+            example: 'NewBindSecret!',
+            description: 'Optional; omit to keep existing password',
+          },
+          searchBase: { type: 'string', example: 'DC=tech-bridge,DC=biz' },
+          userFilter: {
+            type: 'string',
+            example: '(&(objectClass=user)(sAMAccountName={{username}}))',
+          },
+          authMode: { type: 'string', enum: ['direct'], example: 'direct' },
+          loginDomains: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['tech-bridge.biz'],
+          },
+          emailDomain: { type: 'string', example: 'tech-bridge.biz' },
+          userDomain: { type: 'string', example: 'tech-bridge.biz' },
+          tls: { type: 'string', enum: ['none', 'ldaps', 'starttls'], example: 'ldaps' },
+          caFile: { type: 'string', nullable: true },
+          connectTimeoutMs: { type: 'integer', example: 15000, minimum: 1000 },
+          defaultRoleName: { type: 'string', example: 'TENANT_ADMIN' },
+          isEnabled: { type: 'boolean', example: true },
+        },
+        example: {
+          name: 'Tech Bridge AD',
+          url: 'ldaps://ad.tech-bridge.biz:636',
+          tls: 'ldaps',
+          connectTimeoutMs: 15000,
+          isEnabled: true,
+        },
+      },
+      RefreshRequest: {
+        type: 'object',
+        required: ['refreshToken'],
+        properties: {
+          refreshToken: { type: 'string', example: 'opaque-refresh-token' },
+        },
+      },
+      TokenResponse: {
+        type: 'object',
+        properties: {
+          accessToken: { type: 'string' },
+          refreshToken: { type: 'string' },
+          expiresIn: { type: 'integer', description: 'Access token TTL in seconds' },
+          sessionId: { type: 'string', format: 'uuid' },
+        },
+      },
+      LogoutResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string', example: 'Logged out' },
+        },
+      },
+      RoleRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+        },
+      },
+      GroupRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+        },
+      },
+      ProfileRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
+        },
+      },
+      PermissionRef: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          permission_key: { type: 'string', example: 'iam.user.read' },
+          description: { type: 'string', nullable: true },
+          product_code: { type: 'string' },
+          resource_code: { type: 'string' },
+          action_code: { type: 'string' },
+        },
+      },
+      User: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          username: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          display_name: { type: 'string', nullable: true },
+          organization: {
+            type: 'string',
+            nullable: true,
+            description: 'From AD company attribute when synced via LDAP',
+            example: 'Tech Bridge',
+          },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          identity_source: { type: 'string', example: 'local' },
+          last_login_at: { type: 'string', format: 'date-time', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      UserDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/User' },
+          {
+            type: 'object',
+            properties: {
+              roles: { type: 'array', items: { $ref: '#/components/schemas/RoleRef' } },
+              groups: { type: 'array', items: { $ref: '#/components/schemas/GroupRef' } },
+              profiles: { type: 'array', items: { $ref: '#/components/schemas/ProfileRef' } },
+              roleIds: {
+                type: 'array',
+                items: { type: 'string', format: 'uuid' },
+                description: 'Direct role assignment ids (same order as roles).',
+              },
+              profileIds: {
+                type: 'array',
+                items: { type: 'string', format: 'uuid' },
+                description: 'Assigned profile ids (same order as profiles).',
+              },
+            },
+          },
+        ],
+      },
+      UserList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/User' } },
+            },
+          },
+        ],
+      },
+      CreateUserRequest: {
+        type: 'object',
+        required: ['username', 'email', 'password'],
+        properties: {
+          tenantId: {
+            type: 'string',
+            format: 'uuid',
+            description:
+              'Target tenant when caller is platform admin. Same as `tenantId` query param.',
+          },
+          username: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          password: { type: 'string', format: 'password' },
+          displayName: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          identitySource: { type: 'string', default: 'local' },
+          roleIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description:
+              'Optional direct role assignments. Prefer profileIds for product access; omit or send [] for none.',
+          },
+          profileIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description: 'Optional product profiles assigned to the user.',
+          },
+        },
+      },
+      UpdateUserRequest: {
+        type: 'object',
+        properties: {
+          username: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          displayName: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          password: { type: 'string', format: 'password' },
+          roleIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description:
+              'Replaces all direct role assignments for this user in the tenant. Send multiple UUIDs to assign more than one role. Send [] to remove all direct roles.',
+          },
+          profileIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description: 'Replaces all profile assignments for this user in the tenant.',
+          },
+        },
+      },
+      TenantSessionPolicy: {
+        type: 'object',
+        description:
+          'Session limits for this tenant. Omitted keys use env defaults (`SESSION_IDLE_TIMEOUT_SECONDS`, `MAX_CONCURRENT_SESSIONS`).',
+        properties: {
+          idle_timeout_seconds: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 2592000,
+            example: 1800,
+            description:
+              'Idle logout after this many seconds without API calls (sliding window on `user_sessions.last_activity_at`). API returns 401 `SESSION_IDLE`.',
+          },
+          max_concurrent_sessions: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 100,
+            example: 5,
+            description: 'Max simultaneous active logins per user; oldest session revoked when limit exceeded on new login.',
+          },
+        },
+      },
+      TenantSettings: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Tenant JSON config. Use `session` for idle timeout and concurrent login limits.',
+        properties: {
+          session: { $ref: '#/components/schemas/TenantSessionPolicy' },
+        },
+        example: {
+          session: {
+            idle_timeout_seconds: 1800,
+            max_concurrent_sessions: 5,
+          },
+        },
+      },
+      Tenant: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string', example: 'Acme Corporation' },
+          slug: { type: 'string', example: 'acme-corp' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          settings: {
+            allOf: [{ $ref: '#/components/schemas/TenantSettings' }],
+            nullable: true,
+          },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      TenantCreated: {
+        allOf: [
+          { $ref: '#/components/schemas/Tenant' },
+          {
+            type: 'object',
+            properties: {
+              adminUser: {
+                type: 'object',
+                nullable: true,
+                properties: {
+                  id: { type: 'string', format: 'uuid' },
+                  username: { type: 'string' },
+                  email: { type: 'string', format: 'email' },
+                },
+              },
+            },
+          },
+        ],
+      },
+      TenantList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Tenant' } },
+            },
+          },
+        ],
+      },
+      CreateTenantRequest: {
+        type: 'object',
+        required: ['name', 'slug'],
+        properties: {
+          name: { type: 'string', example: 'Acme Corporation' },
+          slug: { type: 'string', example: 'acme-corp', description: 'Lowercase URL-safe identifier' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'], default: 'active' },
+          settings: { $ref: '#/components/schemas/TenantSettings' },
+          adminUsername: { type: 'string', description: 'Optional initial tenant admin username' },
+          adminEmail: { type: 'string', format: 'email' },
+          adminPassword: { type: 'string', format: 'password' },
+          adminDisplayName: { type: 'string' },
+        },
+      },
+      UpdateTenantRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          slug: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          settings: {
+            $ref: '#/components/schemas/TenantSettings',
+            description:
+              'Replaces the whole `settings` column (not a deep merge). To change session policy only, send existing keys plus `session`.',
+          },
+        },
+        example: {
+          settings: {
+            session: {
+              idle_timeout_seconds: 3600,
+              max_concurrent_sessions: 3,
+            },
+          },
+        },
+      },
+      Role: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          is_system: { type: 'boolean' },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      RoleDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/Role' },
+          {
+            type: 'object',
+            properties: {
+              permissions: { type: 'array', items: { $ref: '#/components/schemas/PermissionRef' } },
+            },
+          },
+        ],
+      },
+      RoleList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Role' } },
+            },
+          },
+        ],
+      },
+      CreateRoleRequest: {
+        type: 'object',
+        required: ['name', 'productId'],
+        properties: {
+          productId: { type: 'string', format: 'uuid' },
+          name: { type: 'string', example: 'Security Analyst' },
+          description: { type: 'string', example: 'Read-only SOC access' },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateRoleRequest: {
+        type: 'object',
+        properties: {
+          productId: { type: 'string', format: 'uuid' },
+          name: { type: 'string', example: 'Security Analyst' },
+          description: { type: 'string', example: 'Read-only SOC access' },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+        description:
+          'System roles (e.g. TENANT_ADMIN): `permissionIds` and `description` may change; `name` and `status` are fixed.',
+      },
+      Permission: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          permission_key: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          is_enabled: { type: 'boolean' },
+          product_code: { type: 'string' },
+          product_name: { type: 'string' },
+          resource_code: { type: 'string' },
+          resource_name: { type: 'string' },
+          action_code: { type: 'string' },
+        },
+      },
+      PermissionList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Permission' } },
+            },
+          },
+        ],
+      },
+      CreatePermissionRequest: {
+        type: 'object',
+        required: ['productCode', 'resourceCode', 'actionCode'],
+        properties: {
+          productCode: {
+            type: 'string',
+            example: 'cybersio',
+            description:
+              'Product code (`cybersio` from IAM console; `tbsiem`, `tbsoar`, etc. from tool admin). Requires matching `{product}.permission.create`.',
+          },
+          resourceCode: { type: 'string', example: 'custom_report' },
+          resource: { type: 'string', description: 'Alias for resourceCode' },
+          resourceName: { type: 'string', description: 'Display name; defaults to resourceCode' },
+          actionCode: { type: 'string', example: 'read' },
+          description: { type: 'string' },
+        },
+      },
+      UpdatePermissionRequest: {
+        type: 'object',
+        properties: {
+          description: { type: 'string' },
+          isEnabled: { type: 'boolean' },
+        },
+        description: 'Catalog key (product.resource.action) is immutable after create.',
+      },
+      PermissionMetaProducts: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', format: 'uuid' },
+                code: { type: 'string', example: 'tbsiem' },
+                name: { type: 'string', example: 'tbSIEM' },
+              },
+            },
+          },
+        },
+      },
+      PermissionMetaActions: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                code: { type: 'string', example: 'read' },
+                description: { type: 'string', nullable: true },
+              },
+            },
+          },
+        },
+      },
+      Group: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      GroupDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/Group' },
+          {
+            type: 'object',
+            properties: {
+              members: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string', format: 'uuid' },
+                    username: { type: 'string' },
+                    email: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+      GroupList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Group' } },
+            },
+          },
+        ],
+      },
+      CreateGroupRequest: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          memberIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateGroupRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          memberIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      Profile: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      ProfileList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Profile' } },
+            },
+          },
+        ],
+      },
+      CreateProfileRequest: {
+        type: 'object',
+        required: ['name', 'productId'],
+        properties: {
+          productId: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          userIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateProfileRequest: {
+        type: 'object',
+        properties: {
+          productId: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          userIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      Scope: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          name: { type: 'string' },
+          scope_type: { type: 'string', example: 'organization' },
+          external_ref: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      ScopeDetail: {
+        allOf: [
+          { $ref: '#/components/schemas/Scope' },
+          {
+            type: 'object',
+            properties: {
+              assignedRoles: { type: 'array', items: { $ref: '#/components/schemas/RoleRef' } },
+            },
+          },
+        ],
+      },
+      ScopeList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Scope' } },
+            },
+          },
+        ],
+      },
+      CreateScopeRequest: {
+        type: 'object',
+        required: ['name', 'scopeType'],
+        properties: {
+          name: { type: 'string' },
+          scopeType: { type: 'string', example: 'organization' },
+          productId: { type: 'string', format: 'uuid' },
+          externalRef: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      UpdateScopeRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          scopeType: { type: 'string' },
+          productId: { type: 'string', format: 'uuid' },
+          externalRef: { type: 'string' },
+          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      Policy: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          description: { type: 'string', nullable: true },
+          effect: { type: 'string', enum: ['allow', 'deny'] },
+          status: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          priority: { type: 'integer' },
+          conditions: { type: 'object', additionalProperties: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      PolicyList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/Policy' } },
+            },
+          },
+        ],
+      },
+      CreatePolicyRequest: {
+        type: 'object',
+        required: ['name', 'effect'],
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          effect: { type: 'string', enum: ['allow', 'deny'] },
+          status: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          priority: { type: 'integer' },
+          conditions: { type: 'object', additionalProperties: true },
+        },
+      },
+      UpdatePolicyRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          effect: { type: 'string', enum: ['allow', 'deny'] },
+          status: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          priority: { type: 'integer' },
+          conditions: { type: 'object', additionalProperties: true },
+        },
+      },
+      AuthorizationEvaluateRequest: {
+        type: 'object',
+        required: ['product', 'resource', 'action'],
+        properties: {
+          product: { type: 'string', example: 'iam' },
+          resource: { type: 'string', example: 'user' },
+          action: { type: 'string', example: 'read' },
+          resourceInstanceId: { type: 'string', format: 'uuid', nullable: true },
+        },
+      },
+      AuthorizationEvaluateResponse: {
+        type: 'object',
+        properties: {
+          decision: { type: 'string', enum: ['ALLOW', 'DENY'] },
+          permissionKey: { type: 'string', example: 'iam.user.read' },
+          allowed: { type: 'boolean' },
+          effectivePermissions: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      MeResponse: {
+        allOf: [
+          { $ref: '#/components/schemas/UserDetail' },
+          {
+            type: 'object',
+            properties: {
+              effectivePermissions: { type: 'array', items: { type: 'string' } },
+            },
+          },
+        ],
+      },
+      AuditLog: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          event_type: { type: 'string', example: 'USER_CREATED' },
+          actor_user_id: { type: 'string', format: 'uuid', nullable: true },
+          actor_ip: { type: 'string', nullable: true },
+          target_user_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
+          resource_code: { type: 'string', nullable: true },
+          action_code: { type: 'string', nullable: true },
+          permission_key: { type: 'string', nullable: true },
+          decision: { type: 'string', nullable: true },
+          reason: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      AuditLogList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/AuditLog' } },
+            },
+          },
+        ],
+      },
+      DashboardKpis: {
+        type: 'object',
+        properties: {
+          users: {
+            type: 'object',
+            properties: {
+              active: { type: 'integer', example: 5 },
+              total: { type: 'integer', example: 6 },
+            },
+          },
+          roles: { type: 'integer', example: 5 },
+          permissions: { type: 'integer', example: 10 },
+          scopes: { type: 'integer', example: 5 },
+          policies: {
+            type: 'object',
+            properties: {
+              active: { type: 'integer', example: 3 },
+              total: { type: 'integer', example: 4 },
+            },
+          },
+          groups: { type: 'integer', example: 4 },
+        },
+      },
+      DashboardAuditLogEntry: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenantId: { type: 'string', format: 'uuid' },
+          eventType: { type: 'string' },
+          message: { type: 'string', description: 'Human-readable summary for UI' },
+          actorUserId: { type: 'string', format: 'uuid', nullable: true },
+          actorUsername: { type: 'string', nullable: true },
+          actorDisplayName: { type: 'string', nullable: true },
+          targetUserId: { type: 'string', format: 'uuid', nullable: true },
+          targetRoleId: { type: 'string', format: 'uuid', nullable: true },
+          targetPolicyId: { type: 'string', format: 'uuid', nullable: true },
+          productCode: { type: 'string', nullable: true },
+          resourceCode: { type: 'string', nullable: true },
+          actionCode: { type: 'string', nullable: true },
+          permissionKey: { type: 'string', nullable: true },
+          decision: { type: 'string', nullable: true },
+          reason: { type: 'string', nullable: true },
+          occurredAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      DashboardAuditLogList: {
+        allOf: [
+          { $ref: '#/components/schemas/PaginatedMeta' },
+          {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: { $ref: '#/components/schemas/DashboardAuditLogEntry' } },
+            },
+          },
+        ],
+      },
+    },
+  },
+  paths: {
+    [`${API_PREFIX}/health`]: {
+      get: {
+        tags: ['Health'],
+        summary: 'Health check',
+        responses: {
+          200: successResponse('#/components/schemas/HealthStatus'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/login`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Login with email and password (tenant resolved from user)',
+        requestBody: jsonBody('#/components/schemas/LoginRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid credentials'),
+          403: errorResponse(403, 'Password expired (code PASSWORD_EXPIRED)'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/password-reset/request`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request password reset email (local users)',
+        requestBody: jsonBody('#/components/schemas/PasswordResetRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/PasswordResetRequestResponse'),
+          400: errorResponse(400, 'Validation error'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/password-reset/confirm`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Confirm password reset with token',
+        requestBody: jsonBody('#/components/schemas/PasswordResetConfirmRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/PasswordResetConfirmResponse'),
+          400: errorResponse(400, 'Validation error'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/ldap/login`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Login with LDAP/AD (provider resolved by loginDomain or providerId)',
+        requestBody: jsonBody('#/components/schemas/LdapLoginRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid credentials'),
+          503: errorResponse(503, 'LDAP unavailable or not configured'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/otp/request`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request email OTP for passwordless login',
+        requestBody: jsonBody('#/components/schemas/OtpRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/OtpRequestResponse'),
+          400: errorResponse(400, 'Validation error'),
+          503: errorResponse(503, 'Notification engine unavailable'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/otp/verify`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Verify email OTP and receive tokens',
+        requestBody: jsonBody('#/components/schemas/OtpVerifyRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid or expired code'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/refresh`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Refresh access token',
+        requestBody: jsonBody('#/components/schemas/RefreshRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Invalid refresh token'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/logout`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Logout current session',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/LogoutResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+        },
+      },
+    },
+    [`${API_PREFIX}/auth/me`]: {
+      get: {
+        tags: ['Auth'],
+        summary: 'Get current authenticated user',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/MeResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+        },
+      },
+    },
+    ...crudPaths({
+      tag: 'Users',
+      basePath: `${API_PREFIX}/users`,
+      resourceSchema: '#/components/schemas/UserDetail',
+      listSchema: '#/components/schemas/UserList',
+      createBodySchema: '#/components/schemas/CreateUserRequest',
+      updateBodySchema: '#/components/schemas/UpdateUserRequest',
+      tenantScoped: true,
+    }),
+    [`${API_PREFIX}/tenants`]: {
+      get: {
+        tags: ['Tenants'],
+        summary: 'List all tenants (platform admin)',
+        description:
+          'Requires `cybersio.tenant.read`. Lists tenants across the platform — not scoped to the caller tenant only.',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
+          },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/TenantList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Tenants'],
+        summary: 'Create tenant',
+        description:
+          'Requires `cybersio.tenant.create`. Creates a tenant, seeds a `TENANT_ADMIN` role, and optionally provisions an initial admin user.',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreateTenantRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/TenantCreated'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/tenants/{id}`]: {
+      get: {
+        tags: ['Tenants'],
+        summary: 'Get tenant by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/Tenant'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Tenants'],
+        summary: 'Update tenant (incl. session idle timeout & max concurrent logins)',
+        description:
+          'Set `settings.session.idle_timeout_seconds` and `settings.session.max_concurrent_sessions` via PATCH body. Requires `cybersio.tenant.update`. `settings` replaces the full JSON — merge on the client if you keep other keys. Affects new requests immediately; existing sessions use updated idle limit on next API call.',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdateTenantRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Tenant'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+      delete: {
+        tags: ['Tenants'],
+        summary: 'Delete tenant (soft)',
+        description: 'Soft-deletes the tenant. Cannot delete the tenant you are currently logged into.',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    ...crudPaths({
+      tag: 'Roles',
+      basePath: `${API_PREFIX}/roles`,
+      resourceSchema: '#/components/schemas/RoleDetail',
+      listSchema: '#/components/schemas/RoleList',
+      createBodySchema: '#/components/schemas/CreateRoleRequest',
+      updateBodySchema: '#/components/schemas/UpdateRoleRequest',
+      tenantScoped: true,
+    }),
+    [`${API_PREFIX}/permissions/meta/actions`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'List catalog action codes',
+        description: 'Requires `cybersio.permission.read`.',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/PermissionMetaActions'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permissions/meta/products`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'List products for permission catalog',
+        description: 'Requires `cybersio.permission.read`.',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/PermissionMetaProducts'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permissions`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'List permissions',
+        description:
+          'Global permission catalog (not tenant-scoped). Filter by product code. Requires `cybersio.permission.read`.',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          { name: 'product', in: 'query', schema: { type: 'string' }, description: 'Product code, e.g. cybersio, tbsiem' },
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['enabled', 'disabled', 'all'] },
+            description: 'Omit for enabled only; `all` includes disabled; `disabled` only disabled.',
+          },
+          {
+            name: 'all',
+            in: 'query',
+            schema: { type: 'string', enum: ['true'] },
+            description: 'If true, returns up to 10000 rows (role permission pickers).',
+          },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/PermissionList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Permissions'],
+        summary: 'Create permission catalog entry',
+        description:
+          'Creates `{productCode}.{resource}.{action}`. Requires `cybersio.permission.create` for `cybersio`, or `{product}.permission.create` for that product.',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreatePermissionRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/Permission'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permissions/{id}`]: {
+      get: {
+        tags: ['Permissions'],
+        summary: 'Get permission by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/Permission'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Permissions'],
+        summary: 'Update permission',
+        description:
+          'Update description and enabled flag only. Requires product-scoped `permission.update` for the permission’s product.',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdatePermissionRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Permission'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['Permissions'],
+        summary: 'Delete permission',
+        description:
+          'Removes catalog entry and role links. Requires product-scoped `permission.delete`.',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    ...crudPaths({
+      tag: 'Groups',
+      basePath: `${API_PREFIX}/groups`,
+      resourceSchema: '#/components/schemas/GroupDetail',
+      listSchema: '#/components/schemas/GroupList',
+      createBodySchema: '#/components/schemas/CreateGroupRequest',
+      updateBodySchema: '#/components/schemas/UpdateGroupRequest',
+    }),
+    ...crudPaths({
+      tag: 'Profiles',
+      basePath: `${API_PREFIX}/profiles`,
+      resourceSchema: '#/components/schemas/Profile',
+      listSchema: '#/components/schemas/ProfileList',
+      createBodySchema: '#/components/schemas/CreateProfileRequest',
+      updateBodySchema: '#/components/schemas/UpdateProfileRequest',
+    }),
+    [`${API_PREFIX}/scopes`]: {
+      get: {
+        tags: ['Scopes'],
+        summary: 'List scopes',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'type', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/ScopeList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Scopes'],
+        summary: 'Create scope',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreateScopeRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/Scope'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/scopes/{id}`]: {
+      get: {
+        tags: ['Scopes'],
+        summary: 'Get scope by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/ScopeDetail'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Scopes'],
+        summary: 'Update scope',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdateScopeRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Scope'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['Scopes'],
+        summary: 'Delete scope',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/policies/password`]: {
+      get: {
+        tags: ['Policies'],
+        summary: 'Get tenant password policy (complexity and rotation)',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/PasswordPolicyResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      patch: {
+        tags: ['Policies'],
+        summary: 'Update tenant password policy',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/PasswordPolicySettings'),
+        responses: {
+          200: successResponse('#/components/schemas/PasswordPolicyResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/policies`]: {
+      get: {
+        tags: ['Policies'],
+        summary: 'List policies',
+        security: bearerSecurity,
+        parameters: [
+          ...paginationQuery,
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['active', 'inactive', 'draft'] },
+          },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/PolicyList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Policies'],
+        summary: 'Create policy',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/CreatePolicyRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/Policy'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/policies/{id}`]: {
+      get: {
+        tags: ['Policies'],
+        summary: 'Get policy by ID',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/Policy'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['Policies'],
+        summary: 'Update policy',
+        security: bearerSecurity,
+        parameters: [idParam],
+        requestBody: jsonBody('#/components/schemas/UpdatePolicyRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/Policy'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['Policies'],
+        summary: 'Delete policy',
+        security: bearerSecurity,
+        parameters: [idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/authorization/evaluate`]: {
+      post: {
+        tags: ['Authorization'],
+        summary: 'Evaluate authorization for current user',
+        security: bearerSecurity,
+        requestBody: jsonBody('#/components/schemas/AuthorizationEvaluateRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/AuthorizationEvaluateResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/dashboard/kpis`]: {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Dashboard KPI counts for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/DashboardKpis'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/dashboard/audit-logs`]: {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Audit logs with human-readable messages (all event types)',
+        security: bearerSecurity,
+        parameters: [
+          tenantScopeQuery,
+          ...paginationQuery,
+          { name: 'eventType', in: 'query', schema: { type: 'string' } },
+          { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'decision', in: 'query', schema: { type: 'string' } },
+          { name: 'occurredFrom', in: 'query', schema: { type: 'string', format: 'date-time' } },
+          { name: 'occurredTo', in: 'query', schema: { type: 'string', format: 'date-time' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/DashboardAuditLogList'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/audit-logs`]: {
+      get: {
+        tags: ['Audit'],
+        summary: 'List audit logs (raw rows)',
+        security: bearerSecurity,
+        parameters: [
+          tenantScopeQuery,
+          ...paginationQuery,
+          { name: 'eventType', in: 'query', schema: { type: 'string' } },
+          { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/AuditLogList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/ldap/providers`]: {
+      get: {
+        tags: ['LDAP'],
+        summary: 'List LDAP/AD providers for scoped tenant (no secrets)',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/LdapProviderList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['LDAP'],
+        summary: 'Create LDAP/AD provider for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        requestBody: jsonBody('#/components/schemas/CreateLdapProviderRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/LdapProvider'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/ldap/providers/{id}`]: {
+      get: {
+        tags: ['LDAP'],
+        summary: 'Get LDAP provider by id',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/LdapProvider'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      patch: {
+        tags: ['LDAP'],
+        summary: 'Update LDAP provider (omit bindPassword to keep existing)',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        requestBody: jsonBody('#/components/schemas/UpdateLdapProviderRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/LdapProvider'),
+          400: errorResponse(400, 'Validation error'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+      delete: {
+        tags: ['LDAP'],
+        summary: 'Soft-delete LDAP provider and soft-delete synced LDAP users',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/DeletedResponse'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/ldap/providers/{id}/sync`]: {
+      post: {
+        tags: ['LDAP'],
+        summary: 'Run directory sync for one LDAP provider now',
+        description:
+          'Pulls users from AD (email + company→organization), upserts into the tenant, soft-deletes users missing from AD. Also runs periodically via LDAP_SYNC_INTERVAL_MS.',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: {
+            description: 'Sync stats',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        created: { type: 'integer', example: 12 },
+                        updated: { type: 'integer', example: 40 },
+                        skipped: { type: 'integer', example: 1 },
+                        removed: { type: 'integer', example: 2 },
+                        searched: { type: 'integer', example: 54 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponse(400, 'Validation error'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/emailSetup`]: {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get email setup (proxied to notification engine)',
+        security: bearerSecurity,
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Notifications'],
+        summary: 'Save email SMTP setup (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/emails`]: {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Send email (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          202: { description: 'Accepted async send' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/smsSetup`]: {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Get SMS setup (proxied)',
+        security: bearerSecurity,
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Notifications'],
+        summary: 'Save SMS setup (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          200: { description: 'Notification engine envelope' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/notifications/sms`]: {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Send SMS (proxied)',
+        security: bearerSecurity,
+        requestBody: jsonBody({ type: 'object', additionalProperties: true }),
+        responses: {
+          202: { description: 'SMS queued' },
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+  },
+};

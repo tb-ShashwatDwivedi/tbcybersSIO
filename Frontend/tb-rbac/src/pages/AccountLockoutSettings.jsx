@@ -45,6 +45,7 @@ export default function AccountLockoutSettings() {
         const base = await getAPIBase();
         const res = await fetch(`${base}/api/auth/security/account-lockout`, {
           headers: { ...getAuthHeaders() },
+          credentials: "include",
         });
         const data = await res.json();
         const loaded = data.policy || null;
@@ -88,7 +89,11 @@ export default function AccountLockoutSettings() {
       const base = await getAPIBase();
       const res = await fetch(`${base}/api/auth/security/account-lockout`, {
         method: "PUT",
-        headers: authFetchHeaders(),
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
+        credentials: "include",
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
@@ -219,12 +224,7 @@ export default function AccountLockoutSettings() {
         onClick={handleSave}
         className="px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
       >
-                min={LOCKOUT_ATTEMPT_WINDOW_MINUTES.min}
-                max={LOCKOUT_ATTEMPT_WINDOW_MINUTES.max}
-                rangeHint={policyRangeLabel(
-                  LOCKOUT_ATTEMPT_WINDOW_MINUTES,
-                  "minutes (max 24 hours)",
-                )}
+    
         {saving ? "Saving…" : "Save policy"}
       </button>
     </div>

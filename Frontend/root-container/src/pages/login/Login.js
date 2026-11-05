@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ReloadIcon,
   LockClosedIcon,
   PersonIcon,
+  EnvelopeClosedIcon,
   InfoCircledIcon,
 } from "@radix-ui/react-icons";
 import {
@@ -25,7 +26,8 @@ import {
 import loginBg from "../../../public/login_bg2.png";
  
 function Login(props) {
-  const { login, applyCyberSioLoginSession } = useSharedUser();
+  const { login, requestEmailOtp, loginWithEmailOtp, applyCyberSioLoginSession } =
+    useSharedUser();
   const navigate = useNavigate();
   const location = useLocation();
   const [captchaImagePng, setCaptchaImagePng] = useState("");
@@ -59,125 +61,13 @@ function Login(props) {
   const [selectedLdapProvider, setSelectedLdapProvider] = useState("");
   const [ldapProvidersLoading, setLdapProvidersLoading] = useState(false);
   const [ldapProvidersError, setLdapProvidersError] = useState(null);
-  const [passwordResetOpen, setPasswordResetOpen] = useState(false);
-  const [resetStep, setResetStep] = useState("request");
-  const [resetIdentifier, setResetIdentifier] = useState("");
-  const [resetOtp, setResetOtp] = useState("");
-  const [resetNewPassword, setResetNewPassword] = useState("");
-  const [resetBusy, setResetBusy] = useState(false);
-  const [resetError, setResetError] = useState("");
-  const [resetErrorCode, setResetErrorCode] = useState("");
-  const [showResetNewPassword, setShowResetNewPassword] = useState(false);
-  const [loginSuccessMessage, setLoginSuccessMessage] = useState("");
-
-  const getBackendUrl = () =>
-    (localStorage.getItem("BACKEND_URL") || "").replace(/\/$/, "");
-
-  const messageFromPasswordResetApi = (data, fallback) => {
-    if (!data || typeof data !== "object") return fallback;
-    const details = data.details || data.error?.details;
-    if (Array.isArray(details) && details.length) {
-      const msgs = details.map((d) => d.msg || d.message).filter(Boolean);
-      if (msgs.length) return msgs.join(" ");
-    }
-    if (data.error && typeof data.error === "object") {
-      if (data.error.code === "RESET_LDAP_USER" && data.error.message) {
-        return data.error.message;
-      }
-      if (data.error.message) return data.error.message;
-    }
-    if (typeof data.error === "string" && data.error) return data.error;
-    if (typeof data.message === "string" && data.message) return data.message;
-    return fallback;
-  };
-
-  const closePasswordResetModal = () => {
-    setPasswordResetOpen(false);
-    setResetStep("request");
-    setResetIdentifier("");
-    setResetOtp("");
-    setResetNewPassword("");
-    setResetBusy(false);
-    setResetError("");
-    setResetErrorCode("");
-    setShowResetNewPassword(false);
-  };
-
-  const requestPasswordReset = async () => {
-    const base = getBackendUrl();
-    if (!base) {
-      setResetError("Backend URL is not configured.");
-      return;
-    }
-    setResetBusy(true);
-    setResetError("");
-    setResetErrorCode("");
-    try {
-      const res = await fetchWithCredentials(`${base}/api/auth/password-reset/request`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: resetIdentifier.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const err = new Error(messageFromPasswordResetApi(data, "Request failed"));
-        err.code = data?.error?.code || "";
-        throw err;
-      }
-      setResetStep("confirm");
-    } catch (e) {
-      setResetError(e.message || "Unable to send reset code");
-      setResetErrorCode(e.code || "");
-    } finally {
-      setResetBusy(false);
-    }
-  };
-
-  const confirmPasswordReset = async () => {
-    const base = getBackendUrl();
-    if (!base) {
-      setResetError("Backend URL is not configured.");
-      return;
-    }
-    setResetBusy(true);
-    setResetError("");
-    setResetErrorCode("");
-    try {
-      const res = await fetchWithCredentials(`${base}/api/auth/password-reset/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: resetIdentifier.trim(),
-          otp: resetOtp.trim(),
-          newPassword: resetNewPassword,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const err = new Error(messageFromPasswordResetApi(data, "Reset failed"));
-        err.code = data?.error?.code || "";
-        throw err;
-      }
-      closePasswordResetModal();
-      setError(null);
-      setLoginSuccessMessage(
-        "Your password was reset successfully. Sign in with your new password."
-      );
-    } catch (e) {
-      setResetError(e.message || "Unable to reset password");
-      setResetErrorCode(e.code || "");
-    } finally {
-      setResetBusy(false);
-    }
-  };
-
-  const resetErrorClassName =
-    resetErrorCode === "RESET_LDAP_USER" ||
-    resetErrorCode === "RESET_NOT_ALLOWED" ||
-    resetErrorCode === "RESET_ACCOUNT_LOCKED"
-      ? "text-sm mb-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2"
-      : "text-red-600 text-sm mb-2";
-
+  /** @type {'password' | 'otp'} */
+  const [authMode, setAuthMode] = useState("password");
+  const [otpSent, setOtpSent] = useState(false);
+  const [emailOtpValue, setEmailOtpValue] = useState("");
+  const [otpInfoMessage, setOtpInfoMessage] = useState("");
+  const [otpChallengeId, setOtpChallengeId] = useState("");
+ 
   const isPrivateIP = (ip) => {
     if (!ip) return false
     if (ip.startsWith('192.168.')) return true
@@ -435,7 +325,7 @@ function Login(props) {
   // Handle input changes
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    if (name === "username") {
+    if (name === "email" || name === "username") {
       setLoginValue(value);
     } else if (name === "password") {
       setPasswordValue(value?.trim());
@@ -444,8 +334,27 @@ function Login(props) {
     }
     else if (name === 'totpValue') {
       setTotpValue(value);
+    } else if (name === "emailOtp") {
+      setEmailOtpValue(value.replace(/\D/g, "").slice(0, 6));
     }
   };
+
+  const switchAuthMode = (mode) => {
+    setAuthMode(mode);
+    setOtpSent(false);
+    setEmailOtpValue("");
+    setOtpInfoMessage("");
+    setOtpChallengeId("");
+    if (mode === "otp") {
+      setPasswordValue("");
+    }
+  };
+
+  useEffect(() => {
+    if (useLdap && authMode === "otp") {
+      switchAuthMode("password");
+    }
+  }, [useLdap, authMode]);
  
   // Refresh captcha
   const refreshCaptcha = () => {
@@ -517,14 +426,63 @@ function Login(props) {
     }
   };
 
+  const handleSendEmailOtp = async () => {
+    setError(null);
+    setOtpInfoMessage("");
+    const result = await requestEmailOtp(loginValue, setIsLoginLoading, setError);
+    if (result?.challengeId) {
+      setOtpChallengeId(result.challengeId);
+      setOtpSent(true);
+      setEmailOtpValue("");
+      setOtpInfoMessage(
+        result.message || "We sent a one-time code to your email."
+      );
+    }
+  };
+
+  const handleOtpLogin = async () => {
+    try {
+      await loginWithEmailOtp(
+        loginValue,
+        emailOtpValue,
+        otpChallengeId,
+        navigate,
+        setIsLoginLoading,
+        setError,
+        setErrorMessage
+      );
+    } catch (error) {
+      if (error?.message === "MFA_REQUIRED" && error?.mfa) {
+        setIsLoginLoading(false);
+        if (error.mfa.mfaEnrollmentRequired) {
+          await openCybersioMfaEnrollment(
+            error.mfa.mfaToken,
+            error.mfa.mfaPurpose || "enroll"
+          );
+          return;
+        }
+        if (error.mfa.mfaRequired) {
+          openCybersioMfaVerify(error.mfa.mfaToken);
+        }
+      }
+    }
+  };
+
   const handleLogin = async () => {
     if (useLdap && !selectedLdapProvider) {
       setError("Select an Active Directory provider to continue.");
       return;
     }
-    setLoginSuccessMessage("");
+    if (authMode === "otp") {
+      if (!otpSent) {
+        await handleSendEmailOtp();
+        return;
+      }
+      await handleOtpLogin();
+      return;
+    }
     try {
-      console.log(hideQr)
+    
       await login(
         loginValue,
         passwordValue,
@@ -542,6 +500,13 @@ function Login(props) {
       );
  
     } catch (error) {
+      if (error?.passwordExpired || error?.message === "PASSWORD_EXPIRED") {
+        setIsLoginLoading(false);
+        navigate("/forgot-password", {
+          state: { email: loginValue, expired: true },
+        });
+        return;
+      }
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
         setIsLoginLoading(false);
         if (error.mfa.mfaEnrollmentRequired) {
@@ -639,6 +604,7 @@ function Login(props) {
   const isFormDisabled = isLoginLoading || isSsoLoading;
   const disabledFieldClass =
     "disabled:cursor-not-allowed disabled:bg-gray-800/40 disabled:text-gray-500 disabled:border-gray-700";
+  const showPasswordCaptchaFlow = authMode === "password" || useLdap;
 
   return (
     <>
@@ -673,7 +639,7 @@ function Login(props) {
             {/* Form */}
             <div className="px-7 py-4">
               <form
-                className="space-y-4"
+                className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleLogin();
@@ -705,6 +671,41 @@ function Login(props) {
                     />
                   </button>
                 </div>
+
+                {!useLdap && (
+                  <div className="relative flex rounded-lg border border-gray-700 bg-gray-800/50 p-1">
+                    <button
+                      type="button"
+                      disabled={isFormDisabled}
+                      onClick={() => switchAuthMode("password")}
+                      className={`relative z-10 flex-1 rounded-md px-2 py-2 text-xs font-medium transition-colors duration-300 ${
+                        authMode === "password"
+                          ? "text-white"
+                          : "text-gray-400 hover:text-gray-200"
+                      }`}
+                    >
+                      Sign in with password
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isFormDisabled}
+                      onClick={() => switchAuthMode("otp")}
+                      className={`relative z-10 flex-1 rounded-md px-2 py-2 text-xs font-medium transition-colors duration-300 ${
+                        authMode === "otp"
+                          ? "text-white"
+                          : "text-gray-400 hover:text-gray-200"
+                      }`}
+                    >
+                      Sign in with OTP
+                    </button>
+                    <span
+                      aria-hidden
+                      className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-md bg-blue-600 shadow transition-transform duration-300 ease-out ${
+                        authMode === "otp" ? "translate-x-[calc(100%+4px)]" : "translate-x-1"
+                      }`}
+                    />
+                  </div>
+                )}
 
                 {useLdap && (
                   <div className="space-y-2">
@@ -750,59 +751,119 @@ function Login(props) {
                   </div>
                 )}
 
-                {/* Username Field */}
+                {/* Email / username */}
                 <div className="space-y-2">
                   <label
-                    htmlFor="login-username"
+                    htmlFor="login-email"
                     className="block text-sm font-medium text-gray-200 dark:text-gray-300"
                   >
-                    Username
+                    {useLdap ? "Username" : "Email"}
                     <span className="text-red-400 ml-1">*</span>
                   </label>
                   <FormInput
-                    id="login-username"
-                    name="username"
-                    type="text"
-                    placeholder="Enter your username"
+                    id="login-email"
+                    name={useLdap ? "username" : "email"}
+                    type={useLdap ? "text" : "email"}
+                    placeholder={useLdap ? "Enter your username" : "Enter your email"}
                     value={loginValue}
                     onChange={handleInputChange}
                     required
-                    icon={PersonIcon}
+                    icon={useLdap ? PersonIcon : EnvelopeClosedIcon}
                     size="sm"
-                    autoComplete="username"
+                    autoComplete={useLdap ? "username" : "email"}
                     disabled={isFormDisabled}
                     className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                   />
                 </div>
+
+                {showPasswordCaptchaFlow && (
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-sm font-medium text-gray-200 dark:text-gray-300"
+                    >
+                      Password
+                      <span className="text-red-400 ml-1">*</span>
+                    </label>
+                    <FormInput
+                      id="login-password"
+                      name="password"
+                      placeholder="Enter your password"
+                      value={passwordValue}
+                      onChange={handleInputChange}
+                      required
+                      icon={LockClosedIcon}
+                      size="sm"
+                      showPasswordToggle
+                      showPassword={showPassword}
+                      onTogglePassword={() => setShowPassword(!showPassword)}
+                      autoComplete="current-password"
+                      disabled={isFormDisabled}
+                      className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
+                    />
+                    {!useLdap ? (
+                      <p className="text-right text-xs">
+                        <Link
+                          to="/forgot-password"
+                          state={{ email: loginValue }}
+                          className="text-sky-400 hover:underline"
+                        >
+                          Forgot password?
+                        </Link>
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+
+                {authMode === "otp" && !useLdap && (
+                  <div className="space-y-2">
+                    {otpSent ? (
+                      <>
+                        {otpInfoMessage ? (
+                          <p className="text-xs text-blue-300 leading-snug">
+                            {otpInfoMessage}
+                          </p>
+                        ) : null}
+                        <label
+                          htmlFor="login-email-otp"
+                          className="block text-sm font-medium text-gray-200"
+                        >
+                          One-time code
+                          <span className="text-red-400 ml-1">*</span>
+                        </label>
+                        <FormInput
+                          id="login-email-otp"
+                          name="emailOtp"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="6-digit code"
+                          value={emailOtpValue}
+                          onChange={handleInputChange}
+                          required
+                          size="sm"
+                          maxLength={6}
+                          disabled={isFormDisabled}
+                          className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSendEmailOtp}
+                          disabled={isFormDisabled || !loginValue.trim()}
+                          className="text-xs text-blue-300 hover:text-blue-200 disabled:text-gray-500"
+                        >
+                          Resend code
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-xs text-gray-400 leading-snug">
+                        {otpInfoMessage ||
+                          "We\u2019ll email you a one-time sign-in code."}
+                      </p>
+                    )}
+                  </div>
+                )}
  
-                {/* Password Field */}
-                <div className="space-y-2">
-                  <label
-                    htmlFor="login-password"
-                    className="block text-sm font-medium text-gray-200 dark:text-gray-300"
-                  >
-                    Password
-                    <span className="text-red-400 ml-1">*</span>
-                  </label>
-                  <FormInput
-                    id="login-password"
-                    name="password"
-                    placeholder="Enter your password"
-                    value={passwordValue}
-                    onChange={handleInputChange}
-                    required
-                    icon={LockClosedIcon}
-                    size="sm"
-                    showPasswordToggle
-                    showPassword={showPassword}
-                    onTogglePassword={() => setShowPassword(!showPassword)}
-                    autoComplete="current-password"
-                    disabled={isFormDisabled}
-                    className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
-                  />
-                </div>
- 
-                {/* Captcha Field */}
+                {showPasswordCaptchaFlow && (
                 <div className="space-y-2">
                   <label
                     htmlFor="login-captcha"
@@ -882,16 +943,8 @@ function Login(props) {
                     </>
                   }
                 </div>
-
-                {loginSuccessMessage && (
-                  <p
-                    className="text-sm text-green-300 bg-green-950/50 border border-green-700/80 rounded-lg px-3 py-2"
-                    role="status"
-                  >
-                    {loginSuccessMessage}
-                  </p>
                 )}
- 
+
                 {/* Submit Button */}
                 <button
                   type="submit"
@@ -899,9 +952,13 @@ function Login(props) {
                     isLoginLoading ||
                     isSsoLoading ||
                     loginValue.length === 0 ||
-                    passwordValue.length === 0 ||
-                    inputCaptcha.length === 0 ||
-                    (useLdap && !selectedLdapProvider)
+                    (useLdap && !selectedLdapProvider) ||
+                    (showPasswordCaptchaFlow &&
+                      (inputCaptcha.length === 0 || passwordValue.length === 0)) ||
+                    (authMode === "otp" &&
+                      !useLdap &&
+                      otpSent &&
+                      emailOtpValue.length < 6)
                   }
                   className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium py-2 px-3 rounded-lg transition-colors focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed min-h-[40px] text-sm"
                 >
@@ -910,23 +967,13 @@ function Login(props) {
                       <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
                       Signing in...
                     </div>
+                  ) : authMode === "otp" && !useLdap && !otpSent ? (
+                    "Send OTP"
+                  ) : authMode === "otp" && !useLdap ? (
+                    "Verify & sign in"
                   ) : (
                     "Sign In"
                   )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPasswordResetOpen(true);
-                    setResetError("");
-                    setResetErrorCode("");
-                    setLoginSuccessMessage("");
-                    setShowResetNewPassword(false);
-                  }}
-                  className="w-full text-sm text-blue-400 hover:text-blue-300 mt-2"
-                >
-                  Forgot password?
                 </button>
  
                 {/* {!isPam && */}
@@ -1099,113 +1146,6 @@ function Login(props) {
           </div>
         </div>
       )}
-      {passwordResetOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md text-gray-900">
-            <h3 className="text-lg font-semibold mb-2">Reset password</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              You will receive a one-time code to your registered address.
-            </p>
-            {resetStep === "request" ? (
-              <>
-                <label className="block text-sm font-medium mb-1">Email</label>
-                <input
-                  type="email"
-                  className="w-full border rounded px-3 py-2 mb-3"
-                  value={resetIdentifier}
-                  onChange={(e) => setResetIdentifier(e.target.value)}
-                  placeholder="you@company.com"
-                  autoComplete="email"
-                />
-                {resetError && (
-                  <p className={resetErrorClassName} role="alert">{resetError}</p>
-                )}
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="flex-1 bg-gray-200 py-2 rounded"
-                    onClick={closePasswordResetModal}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
-                    disabled={resetBusy || !resetIdentifier.trim()}
-                    onClick={requestPasswordReset}
-                  >
-                    {resetBusy ? "Sending…" : "Send code"}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <label className="block text-sm font-medium mb-1">6-digit code</label>
-                <input
-                  className="w-full border rounded px-3 py-2 mb-3"
-                  value={resetOtp}
-                  onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                />
-                <label className="block text-sm font-medium mb-1">New password</label>
-                <div className="relative mb-3">
-                  <input
-                    type={showResetNewPassword ? "text" : "password"}
-                    name="resetNewPassword"
-                    placeholder="Enter new password"
-                    autoComplete="new-password"
-                    className="w-full border border-gray-300 rounded px-3 py-2 pr-10 bg-white text-gray-900 placeholder:text-gray-400"
-                    value={resetNewPassword}
-                    onChange={(e) => setResetNewPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700"
-                    onClick={() => setShowResetNewPassword(!showResetNewPassword)}
-                    aria-label={showResetNewPassword ? "Hide password" : "Show password"}
-                  >
-                    {showResetNewPassword ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </svg>
-                    ) : (
-                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    )}
-                  </button>
-                </div>
-                {resetError && (
-                  <p className={resetErrorClassName} role="alert">{resetError}</p>
-                )}
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="flex-1 bg-gray-200 py-2 rounded"
-                    onClick={() => {
-                      setResetStep("request");
-                      setResetError("");
-                      setResetErrorCode("");
-                    }}
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    className="flex-1 bg-blue-600 text-white py-2 rounded disabled:opacity-50"
-                    disabled={resetBusy || resetOtp.length !== 6 || !resetNewPassword}
-                    onClick={confirmPasswordReset}
-                  >
-                    {resetBusy ? "Saving…" : "Reset password"}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
 
       {cybersioMfaMode && (
         <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
@@ -1218,7 +1158,6 @@ function Login(props) {
             {cybersioMfaQr && cybersioMfaMode === "enroll" && (
               <>
                 <p className="text-sm text-gray-600 mb-4">
-                  Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator.
                   Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator.
                 </p>
                 <img

@@ -19,8 +19,7 @@ import {
 } from '../shared/DashboardPrimitives';
 import { useDashboard } from '../../../hooks/useDashboard';
 import { API } from '../../../components/api/main';
-import { buildBackendSseUrl } from '../../../components/api/fetchApi';
-import { openCredentialedSse } from '@tb/cybersio-platform-shared';
+import { buildBackendSseUrl, openBackendEventSource } from '../../../components/api/fetchApi';
 import { parseNacDashboardStatusPayload } from '../../../components/api/apiHelpers';
 
 const PIE_COLORS = ['#22c55e', '#ef4444', '#0ea5e9', '#f59e0b', '#8b5cf6', '#64748b'];
@@ -55,12 +54,7 @@ function TbNacDashboard() {
       try {
         const url = await buildBackendSseUrl(API.NAC_DASHBOARD_STATUS);
         if (cancelled) return;
-        source = openCredentialedSse(url, {
-          onError: () => {
-            setSseError('Dashboard status stream disconnected');
-            source?.close();
-          },
-        });
+        source = openBackendEventSource(url);
       } catch (err) {
         if (!cancelled) {
           setStatusMetrics(null);
