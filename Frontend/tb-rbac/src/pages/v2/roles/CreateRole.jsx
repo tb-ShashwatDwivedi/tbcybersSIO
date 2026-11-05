@@ -4,6 +4,7 @@ import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import { getData, postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createRoleSchema, validateForm } from "../../../validation";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 import PermissionPicker from "./PermissionPicker";
 
 function getApiErrorMessage(err) {
@@ -17,9 +18,11 @@ function getApiErrorMessage(err) {
   return err?.message || "Failed to create role.";
 }
 
+/** IAM console roles are CyberSIO-only. */
 function buildProductOptions(items) {
   if (!Array.isArray(items)) return [];
   return items
+    .filter((p) => String(p?.code || "").toLowerCase() === IAM_PRODUCT_CODE)
     .map((p) => {
       if (!p?.id) return null;
       return {
@@ -57,7 +60,11 @@ export default function CreateRole({ onClose, onSave }) {
         const body = await getData(Endpoints.PERMISSION_PRODUCTS);
         const items = body?.data?.items ?? body?.data ?? body?.items ?? body ?? [];
         if (cancelled) return;
-        setProductOptions(buildProductOptions(items));
+        const options = buildProductOptions(items);
+        setProductOptions(options);
+        if (options.length === 1) {
+          setForm((f) => ({ ...f, productId: options[0].value }));
+        }
       } catch {
         /* optional meta */
       }
@@ -138,15 +145,25 @@ export default function CreateRole({ onClose, onSave }) {
           />
         </div>
 
-        <FormSelect
-          size="sm"
-          label="Product"
-          required
-          value={form.productId}
-          options={[{ value: "", label: "Select product…" }, ...productOptions]}
-          onChange={update("productId")}
-          error={errors.productId}
-        />
+        {productOptions.length === 1 ? (
+          <FormInput
+            size="sm"
+            label="Product"
+            required
+            value={productOptions[0].label}
+            disabled
+          />
+        ) : (
+          <FormSelect
+            size="sm"
+            label="Product"
+            required
+            value={form.productId}
+            options={[{ value: "", label: "Select product…" }, ...productOptions]}
+            onChange={update("productId")}
+            error={errors.productId}
+          />
+        )}
 
         <FormInput
           size="sm"

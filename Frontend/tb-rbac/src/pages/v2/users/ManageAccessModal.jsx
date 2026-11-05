@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Check, Loader2, Shield, X } from "lucide-react";
-import { getData, putData } from "../../../utils/api/apiHelper";
+import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, manageUserAccessSchema, validateForm } from "../../../validation";
 
@@ -214,7 +214,7 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
         setSubmitting(true);
         setErrors({});
         try {
-            await putData(`${Endpoints.CREATE_USER}/${user.id}`, payload);
+            await patchData(Endpoints.userById(user.id), payload);
             toast.success("User access updated.");
             onSave?.(payload);
             setSubmitting(false);

@@ -4,6 +4,7 @@ import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editRoleSchema, validateForm } from "../../../validation";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 import PermissionPicker from "./PermissionPicker";
 
 function getApiErrorMessage(err, fallback) {
@@ -17,9 +18,11 @@ function getApiErrorMessage(err, fallback) {
   return err?.message || fallback;
 }
 
+/** IAM console roles are CyberSIO-only. */
 function buildProductOptions(items) {
   if (!Array.isArray(items)) return [];
   return items
+    .filter((p) => String(p?.code || "").toLowerCase() === IAM_PRODUCT_CODE)
     .map((p) => {
       if (!p?.id) return null;
       return {
