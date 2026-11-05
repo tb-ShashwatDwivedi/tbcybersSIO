@@ -120,22 +120,43 @@ const isAuthRefreshUrl = (url = '') => {
     );
 };
 
-/** Legacy gateway refresh. */
+/** Legacy gateway refresh. Cookies always sent; body/Bearer only when local tokens exist. */
 const refreshTokenLegacy = async () => {
     const currentToken = getAccessTokenLocal();
     const refreshTok = getRefreshTokenLocal();
+    const hasLocalTokens = Boolean(currentToken && refreshTok);
 
     const backend = await getBackendAPI();
     const url = `${backend.replace(/\/$/, '')}/api/auth/refresh-token`;
-    const res = await axios.post(url, { token: refreshTok }, {
-        headers: {
-            'Authorization': `Bearer ${currentToken}`,
-            'Content-Type': 'application/json',
-        },
+    // Cookie-only: empty body + no Bearer so gateway uses HttpOnly cookies
+    // (Bearer null / token:null would block cookie fallback).
+    const headers = { 'Content-Type': 'application/json' };
+    if (hasLocalTokens) {
+        headers.Authorization = `Bearer ${currentToken}`;
+    }
+    const body = hasLocalTokens ? { token: refreshTok } : {};
+
+    const res = await axios.post(url, body, {
+        headers,
         withCredentials: true,
     });
+
     const newToken = res?.data?.token;
     const newRefresh = res?.data?.refreshToken;
+
+    // Cookie-only session: tokens may rotate via Set-Cookie only.
+    if (!hasLocalTokens) {
+        if (newToken) {
+            try {
+                localStorage.setItem('access_token', newToken);
+                localStorage.setItem('userJWT', newToken);
+                if (newRefresh) localStorage.setItem('refresh_token', newRefresh);
+            } catch (_) { }
+            return newToken;
+        }
+        return null;
+    }
+
     if (!newToken || !newRefresh) throw new Error('Invalid refresh response');
     try {
         localStorage.setItem('access_token', newToken);

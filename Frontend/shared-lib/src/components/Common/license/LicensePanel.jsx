@@ -22,6 +22,7 @@ import {
   appendSseTokenQuery,
   openCredentialedEventSource,
 } from '../../../helper/credentialedSse';
+import { hasStoredAuthSession } from '../../../helper/authSessionStorage';
 
 export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpired }) {
   const { user, userProfile, setLicenseAlerts, setSiemEps } = useUser();
@@ -155,8 +156,12 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         console.error("Bad monitor event", e);
       }
     });
+    eventSource.onerror = (err) => {
+      console.error("SSE error", err);
+      eventSource.close();
+    };
 
-    return stream;
+    return eventSource;
   };
   useEffect(() => {
     let streams = [];
@@ -199,6 +204,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   useEffect(() => {
     let streams = [];
     const baseUrl = localStorage.getItem("BACKEND_URL");
+    const streamToken = localStorage.getItem("access_token");
     const licensedProductIds = getLicensedProductIds(licenses);
 
     Object.entries(PRODUCT_LIVE_SSE).forEach(([productId, config]) => {
@@ -244,11 +250,15 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     let cancelled = false;
     const intervals = [];
     const baseUrl = localStorage.getItem("BACKEND_URL");
+    const accessToken = localStorage.getItem("access_token");
     const restProductIds = getRestUtilizationProductIds(licenses);
 
-    if (!baseUrl || !hasStoredUserSession() || restProductIds.length === 0) {
+    if (!baseUrl || !hasStoredAuthSession() || restProductIds.length === 0) {
       return undefined;
     }
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
     const pollUtilization = async (productId) => {
       try {
@@ -301,9 +311,13 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       }
     });
 
-    if (!baseUrl || !hasStoredUserSession() || pollTargets.length === 0) {
+    if (!baseUrl || !hasStoredAuthSession() || pollTargets.length === 0) {
       return undefined;
     }
+
+    const accessToken = localStorage.getItem("access_token");
+    const headers = { 'Content-Type': 'application/json' };
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
     pollTargets.forEach(({ productId, restPath, extract }) => {
       const pollSource = async () => {

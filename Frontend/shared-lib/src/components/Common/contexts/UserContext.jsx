@@ -960,38 +960,6 @@ export const UserProvider = ({ children }) => {
     } catch (_) { }
   };
 
-  const applyCyberSioLoginSession = (data) => {
-    if (!data?.user) {
-      throw new Error('User details unavailable');
-    }
-
-    // Gateway JWTs live in HttpOnly cookies; do not mirror them in localStorage.
-    const pamToken = resolvePamTokenFromLogin(data);
-    if (pamToken) {
-      localStorage.setItem('pam_token', pamToken);
-    }
-    localStorage.setItem(
-      'isAdmin',
-      String(!!data.user.roles?.includes('admin'))
-    );
-    localStorage.setItem('user_info', JSON.stringify(data.user));
-    localStorage.setItem(
-      'user_profile',
-      JSON.stringify(data.rbacCatalogExternalUserProfile || null)
-    );
-    localStorage.setItem(
-      'mapped_profile',
-      JSON.stringify(data.user_profiles ?? null)
-    );
-
-    setIsAuthenticated(true);
-    setIsAdmin(data.user.roles?.includes('admin'));
-    setUserInfo(data.user);
-    setUserProfile(data.rbacCatalogExternalUserProfile ?? null);
-    setUser(data.user);
-    setUserMappedProfile(data.user_profiles ?? null);
-  };
-
   useEffect(() => {
     const enablePam = async () => {
       try {

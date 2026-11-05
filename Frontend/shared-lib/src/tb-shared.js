@@ -198,8 +198,6 @@ export {
   openCredentialedEventSource,
 } from "./helper/credentialedSse";
 export { fetchWithCredentials, getAuthHeaders } from "./helper/authFetch";
-export { openCredentialedSse } from "./helper/credentialedSse";
-export { hasStoredUserSession, readStoredJson } from "./helper/authSessionStorage";
 export { formatDate } from "./helper/modifyDate";
 export { findOptionsToAssignRole } from "./helper/roleHelper";
 export {

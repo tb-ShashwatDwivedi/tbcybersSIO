@@ -29,6 +29,7 @@ import {
   isSuperAdminUser,
   mergeSessionRoleNames,
 } from "../../../helper/effectivePermissions";
+import { hasStoredAuthSession } from "../../../helper/authSessionStorage";
 
 const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
 
@@ -89,7 +90,7 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
   useEffect(() => {
     if (logoutInProgressRef.current) return;
     if (authLoading) return;
-    if (hasStoredUserSession()) return;
+    if (hasStoredAuthSession()) return;
     if (!isAuthenticated && window.location.pathname !== "/login") {
       window.location.assign("/login");
     }

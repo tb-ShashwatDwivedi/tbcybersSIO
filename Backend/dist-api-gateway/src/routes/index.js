@@ -244,7 +244,6 @@ const createProxyConfig = ({
       if (extraOnProxyReq) {
         extraOnProxyReq(proxyReq, req, res);
       }
-
       const accessToken = req.accessToken || getAccessTokenFromReq(req);
       if (accessToken) {
         proxyReq.setHeader('Authorization', `Bearer ${accessToken}`);

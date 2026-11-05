@@ -1,17 +1,13 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
-import { Loader, fetchWithCredentials, getAuthHeaders } from "@tb/cybersio-platform-shared";
-import api, { API_BASE } from "../services/api";
+import { Loader, getAuthHeaders } from "@tb/cybersio-platform-shared";
+import { getAPIBase } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
 import { isValidPolicyNumber } from "../utils/parseNumericInput";
 import PolicyNumberField from "../components/PolicyNumberField";
 
 const fieldClass =
   "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
-
-function authFetchHeaders() {
-  return { "Content-Type": "application/json", ...getAuthHeaders() };
-}
 
 export default function PasswordExpirationSettings() {
   const [loading, setLoading] = useState(true);
@@ -28,6 +24,7 @@ export default function PasswordExpirationSettings() {
           credentials: "include",
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data?.message || "Load failed");
         if (!cancelled) setPolicy(data.policy || null);
       } catch {
         if (!cancelled) {
@@ -45,7 +42,8 @@ export default function PasswordExpirationSettings() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetchWithCredentials(`${API_BASE}/api/auth/security/password-expiration`, {
+      const base = await getAPIBase();
+      const res = await fetch(`${base}/api/auth/security/password-expiration`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         credentials: "include",
