@@ -16,21 +16,28 @@ import {
   Loader,
   NotFound,
   CommonLayout,
+  getEffectivePermissions,
 } from '@tb/cybersio-platform-shared';
 import { Toaster } from 'react-hot-toast';
-import { menuItems } from './components/menuItems';
 import { getData } from './components/api/fetchApi';
 import { API } from './components/api/main';
 import ProtectedRoutes from './components/ProtectedRoutes';
+import CybersioRouteGuard from './components/CybersioRouteGuard';
 import { useAiSocAccess } from './hooks/useAiSocAccess';
 import { useSiemLicense } from './hooks/useSiemLicense';
+import {
+  getEffectiveRoles,
+  getFirstAllowedCybersioPath,
+  hasPlatformAdminAccess,
+  navigationForCybersioUser,
+  canAccessCybersioRoute,
+} from './rbac/cybersioAccess';
 import RuleBasedAlerts from './pages/aiSoc/v3/RuleBasedAlerts';
 const Notification = lazy(() => import('./pages/notification/Notification'));
 const Administrations = lazy(() => import('./pages/platformAdministration/Administrations'));
 const Assets = lazy(() => import('./pages/assets/Assets'));
 const AuditLogs = lazy(() => import('./pages/auditLogs/AuditLogs'));
 const DefaultDashboardMain = lazy(() => import('./pages/defaultDashboard/DefaultDashboardMain'));
-const AiSocDashboard = lazy(() => import('./pages/aiSoc/AiSocDashboard'));
 const AiSocV2Dashboard = lazy(() => import('./pages/aiSoc/AiSocV2Dashboard'));
 const AiSocV3Dashboard = lazy(() => import('./pages/aiSoc/AiSocV3Dashboard'));
 const KpiDrillDownPage = lazy(() => import('./pages/aiSoc/KpiDrillDownPage'));
@@ -38,18 +45,26 @@ const GenerateReport = lazy(() => import('./pages/reports/GenerateReport'));
 const ScheduledReports = lazy(() => import('./pages/reports/ScheduledReports'));
 const ReportHistory = lazy(() => import('./pages/reports/ReportHistory'));
 
-function HomeRoute({ aiSocOnlyMode }) {
-  const { user_info } = useUser();
-  const userRoles = user_info?.roles || [];
-  const isSuperAdmin = userRoles.includes('super_admin');
+function HomeRoute({ aiSocOnlyMode, hasAiSoc, hasSiemLicense }) {
+  const { user, user_info, userProfile } = useUser();
+  const sessionUser = user || user_info;
+  const roles = getEffectiveRoles(userProfile, user_info, sessionUser);
+  const opts = { hasAiSoc, hasSiemLicense };
 
   if (aiSocOnlyMode) {
     return <Navigate to="/cybersio/ai-soc" replace />;
   }
 
-  return isSuperAdmin
-    ? <Navigate to="/cybersio/platformAdministration" replace />
-    : <DefaultDashboardMain />;
+  if (hasPlatformAdminAccess(sessionUser, roles)) {
+    return <Navigate to="/cybersio/platformAdministration" replace />;
+  }
+
+  if (!canAccessCybersioRoute('/cybersio', sessionUser, roles, opts)) {
+    const landing = getFirstAllowedCybersioPath(sessionUser, roles, opts);
+    return <Navigate to={landing} replace />;
+  }
+
+  return <DefaultDashboardMain />;
 }
 
 function isAiSocPath(pathname) {
@@ -99,11 +114,9 @@ function RuleAlertsHandoffCleanup() {
 function LayoutWithContext({ children, version, navigation }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user_info, userProfile } = useUser();
-
-  const roles = userProfile?.catalog_permissions?.map(
-    (itm) => itm?.permission_name?.replace('cyb.', ''),
-  );
+  const { user_info, userProfile, user } = useUser();
+  const sessionUser = user || user_info;
+  const roles = getEffectiveRoles(userProfile, user_info, sessionUser);
 
   return (
     <CommonLayout
@@ -111,7 +124,7 @@ function LayoutWithContext({ children, version, navigation }) {
       onNavigate={(path) => navigate(path)}
       currentPath={location.pathname}
       toolName="CyberSIO"
-      userRole={roles ?? user_info?.roles ?? []}
+      userRole={roles}
       productName=""
       showVersionsFooter
       version={version}
@@ -123,21 +136,37 @@ function LayoutWithContext({ children, version, navigation }) {
 
 function AppRoutes({ version }) {
   const { aiSocOnlyMode, hasAiSoc, loading } = useAiSocAccess();
-  const { hasSiemLicense } = useSiemLicense();
+  const { hasSiemLicense, loading: siemLicenseLoading } = useSiemLicense();
+  const { user, user_info, userProfile } = useUser();
+  const sessionUser = user || user_info;
+  const roles = useMemo(
+    () => getEffectiveRoles(userProfile, user_info, sessionUser),
+    [userProfile, user_info, sessionUser],
+  );
+  const userPermissions = useMemo(
+    () => getEffectivePermissions(sessionUser),
+    [sessionUser],
+  );
 
   const navigation = useMemo(() => {
-    if (loading) return [];
-    if (aiSocOnlyMode) {
-      return menuItems.filter(
-        (item) => item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2',
-      );
-    }
-    return menuItems.filter((item) => {
-      if (item.requiresSiemLicense && !hasSiemLicense) return false;
-      if (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') return hasAiSoc;
-      return true;
+    if (loading || siemLicenseLoading) return [];
+    return navigationForCybersioUser(sessionUser, roles, userPermissions, {
+      hasAiSoc,
+      hasSiemLicense,
+      aiSocOnlyMode,
     });
-  }, [aiSocOnlyMode, hasAiSoc, hasSiemLicense, loading]);
+  }, [
+    aiSocOnlyMode,
+    hasAiSoc,
+    hasSiemLicense,
+    loading,
+    siemLicenseLoading,
+    roles,
+    userPermissions,
+    sessionUser,
+  ]);
+
+  const routeOpts = { hasAiSoc, hasSiemLicense };
 
   return (
     <LayoutWithContext version={version} navigation={navigation}>
@@ -155,31 +184,119 @@ function AppRoutes({ version }) {
           }
         >
           <Routes>
-            <Route path="/cybersio" element={<HomeRoute aiSocOnlyMode={aiSocOnlyMode} />} />
-            <Route path="/cybersio/rule-alerts" element={<RuleBasedAlerts />} />
-            <Route path="/cybersio/ai-soc/v2" element={<AiSocV2Dashboard />} />
-            <Route path="/cybersio/ai-soc/v3" element={<AiSocV3Dashboard />} />
-            <Route path="/cybersio/ai-soc" element={<AiSocV3Dashboard />} />
-            <Route path="/cybersio/ai-soc/drill-down" element={<KpiDrillDownPage />} />
+            <Route
+              path="/cybersio"
+              element={
+                <HomeRoute
+                  aiSocOnlyMode={aiSocOnlyMode}
+                  hasAiSoc={hasAiSoc}
+                  hasSiemLicense={hasSiemLicense}
+                />
+              }
+            />
+            <Route
+              path="/cybersio/rule-alerts"
+              element={
+                <CybersioRouteGuard path="/cybersio/ai-soc" {...routeOpts}>
+                  <RuleBasedAlerts />
+                </CybersioRouteGuard>
+              }
+            />
+            <Route
+              path="/cybersio/ai-soc/v2"
+              element={
+                <CybersioRouteGuard path="/cybersio/ai-soc/v2" {...routeOpts}>
+                  <AiSocV2Dashboard />
+                </CybersioRouteGuard>
+              }
+            />
+            <Route
+              path="/cybersio/ai-soc/v3"
+              element={
+                <CybersioRouteGuard path="/cybersio/ai-soc" {...routeOpts}>
+                  <AiSocV3Dashboard />
+                </CybersioRouteGuard>
+              }
+            />
+            <Route
+              path="/cybersio/ai-soc"
+              element={
+                <CybersioRouteGuard path="/cybersio/ai-soc" {...routeOpts}>
+                  <AiSocV3Dashboard />
+                </CybersioRouteGuard>
+              }
+            />
+            <Route
+              path="/cybersio/ai-soc/drill-down"
+              element={
+                <CybersioRouteGuard path="/cybersio/ai-soc" {...routeOpts}>
+                  <KpiDrillDownPage />
+                </CybersioRouteGuard>
+              }
+            />
 
             {!aiSocOnlyMode && (
               <>
-                <Route path="/cybersio/auditlogs" element={<AuditLogs />} />
-                <Route path="/cybersio/reports" element={<GenerateReport />} />
-                <Route path="/cybersio/reports/scheduled" element={<ScheduledReports />} />
-                <Route path="/cybersio/reports/history" element={<ReportHistory />} />
-                <Route path="/cybersio/assets" element={<Assets />} />
+                <Route
+                  path="/cybersio/auditlogs"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/auditlogs" {...routeOpts}>
+                      <AuditLogs />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/reports"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/reports" {...routeOpts}>
+                      <GenerateReport />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/reports/scheduled"
+                  element={
+                    <CybersioRouteGuard
+                      path="/cybersio/reports/scheduled"
+                      {...routeOpts}
+                    >
+                      <ScheduledReports />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/reports/history"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/reports/history" {...routeOpts}>
+                      <ReportHistory />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/assets"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                      <Assets />
+                    </CybersioRouteGuard>
+                  }
+                />
                 <Route
                   path="/cybersio/platformAdministration"
                   element={
-                    <ProtectedRoutes allowedRoles={['super_admin']}>
+                    <ProtectedRoutes>
                       <Administrations />
                     </ProtectedRoutes>
                   }
                 />
-                <Route path="/cybersio/notifications" element={<Notification />} />
+                <Route
+                  path="/cybersio/notifications"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/notifications" {...routeOpts}>
+                      <Notification />
+                    </CybersioRouteGuard>
+                  }
+                />
               </>
-
             )}
             <Route path="*" element={<NotFound />} />
           </Routes>

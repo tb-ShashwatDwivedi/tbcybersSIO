@@ -30,10 +30,11 @@ function DashboardTimeframeToolbar() {
 }
 
 function DefaultDashboardInner() {
-  const { userProfile } = useSharedUser();
+  const { userProfile, user, user_info } = useSharedUser();
+  const sessionUser = user || user_info;
   const modulesByCategory = useMemo(
-    () => filterDashboardModulesByUserProfile(userProfile),
-    [userProfile],
+    () => filterDashboardModulesByUserProfile(userProfile, sessionUser),
+    [userProfile, sessionUser],
   );
   const visibleCategories = CATEGORY_ORDER.filter(
     (category) => (modulesByCategory[category]?.length ?? 0) > 0,

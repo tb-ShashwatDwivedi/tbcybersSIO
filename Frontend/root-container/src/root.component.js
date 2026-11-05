@@ -2,6 +2,7 @@ import React from "react";
 import {
   SharedUserProvider,
   SharedThemeProvider,
+  UseLegacyRBACProvider,
 } from "@tb/cybersio-platform-shared";
 import App from "./App";
 import "./index.css";
@@ -9,9 +10,11 @@ import "./index.css";
 export default function Root(props) {
   return (
     <SharedUserProvider>
-      <SharedThemeProvider>
-        <App />
-      </SharedThemeProvider>
+      <UseLegacyRBACProvider>
+        <SharedThemeProvider>
+          <App />
+        </SharedThemeProvider>
+      </UseLegacyRBACProvider>
     </SharedUserProvider>
   );
 }

@@ -126,6 +126,8 @@ export default function App() {
     }
   }, [refreshKpis]);
 
+console.log('recentAlerts in v3', recentAlerts);
+
   const loadIncidentStatusMix = useCallback(async (opts) => {
     const preset = rangeRef.current;
     const silent = Boolean(opts?.silent);
@@ -201,6 +203,8 @@ export default function App() {
     },
     [commitWindow, load, loadIncidentStatusMix, loadRuleBasedCount],
   );
+
+  console.log('recentAlerts', recentAlerts);
 
   useEffect(() => {
     fetchConfig()

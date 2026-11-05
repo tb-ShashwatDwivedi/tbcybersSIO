@@ -61,7 +61,10 @@ export async function getKeycloakSsoLoginRedirect({ realm, redirectUri }) {
     if (redirectForApi) {
       params.redirect_uri = redirectForApi;
     }
-    res = await axios.get(`${base}/api/auth/sso/tbiam/login-url`, { params });
+    res = await axios.get(`${base}/api/auth/sso/tbiam/login-url`, {
+      params,
+      withCredentials: true,
+    });
   } catch (e) {
     if (e?.response?.status === 405) {
       const body = { realm: r };
@@ -70,6 +73,7 @@ export async function getKeycloakSsoLoginRedirect({ realm, redirectUri }) {
       }
       res = await axios.post(`${base}/api/auth/sso/tbiam/login-url`, body, {
         headers: { "Content-Type": "application/json" },
+        withCredentials: true,
       });
     } else {
       throw e;

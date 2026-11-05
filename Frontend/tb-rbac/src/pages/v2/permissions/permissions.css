@@ -1,0 +1,131 @@
+
+/* Permissions admin — tone steps, no pill clutter */
+.perm-page {
+  --perm-ink: rgb(15 23 42);
+  --perm-muted: rgb(71 85 105);
+  --perm-surface: rgb(248 250 252);
+  --perm-accent: rgb(8 145 178);
+}
+
+.dark .perm-page {
+  --perm-ink: rgb(241 245 249);
+  --perm-muted: rgb(148 163 184);
+  --perm-surface: rgb(15 23 42);
+  --perm-accent: rgb(34 211 238);
+}
+
+.perm-page .perm-key-cell {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--perm-ink);
+  letter-spacing: -0.01em;
+  word-break: break-all;
+}
+
+.perm-page .perm-meta-cell {
+  font-size: 0.875rem;
+  color: var(--perm-muted);
+}
+
+.perm-page .perm-status-on {
+  color: rgb(4 120 87);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.dark .perm-page .perm-status-on {
+  color: rgb(52 211 153);
+}
+
+.perm-page .perm-status-off {
+  color: var(--perm-muted);
+  font-size: 0.875rem;
+}
+
+.perm-preview-panel {
+  margin-top: 0.25rem;
+  padding: 1rem 1.125rem;
+  background: var(--perm-surface);
+  border-radius: 0.75rem;
+}
+
+.perm-preview-label {
+  font-size: 0.8125rem;
+  color: var(--perm-muted);
+  margin-bottom: 0.35rem;
+}
+
+.perm-preview-key {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--perm-accent);
+  letter-spacing: -0.02em;
+  word-break: break-all;
+}
+
+.perm-drawer-key {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--perm-ink);
+  word-break: break-all;
+  margin: 0 0 0.75rem;
+}
+
+.perm-drawer-desc {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--perm-muted);
+  margin: 0 0 1.5rem;
+}
+
+.perm-drawer-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+  margin: 0 0 2rem;
+}
+
+.perm-drawer-meta dt {
+  font-size: 0.8125rem;
+  color: var(--perm-muted);
+  margin-bottom: 0.2rem;
+}
+
+.perm-drawer-meta dd {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--perm-ink);
+}
+
+.perm-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgb(226 232 240);
+}
+
+.dark .perm-drawer-actions {
+  border-top-color: rgb(51 65 85);
+}
+
+.perm-btn-danger {
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(185 28 28);
+  background: rgb(254 242 242);
+}
+
+.dark .perm-btn-danger {
+  color: rgb(252 165 165);
+  background: rgb(69 10 10 / 0.45);
+}
+
+.perm-btn-primary {
+  margin-left: auto;
+}

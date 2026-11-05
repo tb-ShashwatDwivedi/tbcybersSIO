@@ -15,7 +15,7 @@ const fetchSwitchGroups = async (forced_fetch=false)=> {
         
         let api = await getBackendAPI();
         if(api)api+=NAC_API.SWITCH_GROUPS;
-        const response = await axios.get(api);
+        const response = await axios.get(api, { withCredentials: true });
         if (response.status !== 200) {
             throw new Error('Network response was not ok');
         }

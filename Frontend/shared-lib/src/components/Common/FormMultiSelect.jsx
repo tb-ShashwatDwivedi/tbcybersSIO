@@ -1,7 +1,11 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { ChevronDown, Check, X, Search, Loader2 } from "lucide-react";
 import api from "../../helper/apiInterceptor";
 import { getBackendAPI } from "../../config/getBackendAPI";
+import {
+  mapListItemToOption,
+  parsePaginatedListResponse,
+} from "../../helper/parsePaginatedListResponse";
 
 const FormMultiSelect = React.forwardRef(
   (
@@ -52,29 +56,25 @@ const FormMultiSelect = React.forwardRef(
       );
     };
 
-    /** ✅ INFINITE SCROLL – FORCE LOAD EVEN ON SMALL SCROLL */
     useEffect(() => {
-      console.log(open, infiniteScroll)
-      if (!open || !infiniteScroll) return;
-      console.log(scrollRef.current, sentinelRef.current)
+      if (!open || !infiniteScroll || !onLoadMore) return;
       if (!scrollRef.current || !sentinelRef.current) return;
-      console.log(hasMore, loading)
+
       const observer = new IntersectionObserver(
         ([entry]) => {
           if (entry.isIntersecting && hasMore && !loading) {
-            console.log("asjdklajs")
             onLoadMore();
           }
         },
         {
           root: scrollRef.current,
-          rootMargin: "10px",
+          rootMargin: "48px",
         }
       );
 
       observer.observe(sentinelRef.current);
       return () => observer.disconnect();
-    }, [open, hasMore, loading]);
+    }, [open, infiniteScroll, hasMore, loading, onLoadMore]);
 
     /** Outside click close */
     useEffect(() => {
@@ -99,17 +99,14 @@ const FormMultiSelect = React.forwardRef(
 
     return (
       <div ref={ref} className="w-full space-y-2">
-        <div className="flex gap-2">
-          {label && (
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              {label}
-              {(required || isRequired) && (
-                <span className="text-red-500 ml-1">*</span>
-              )}
-            </label>
-          )}
-          {error && <p className="text-sm font-medium text-red-500">{error}</p>}
-        </div>
+        {label && (
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            {label}
+            {(required || isRequired) && (
+              <span className="text-red-500 ml-1">*</span>
+            )}
+          </label>
+        )}
 
         <div className="relative">
           <div
@@ -123,7 +120,9 @@ const FormMultiSelect = React.forwardRef(
                 });
               }
             }}
-            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} ${className} dark:bg-gray-900`}
+            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} ${className} dark:bg-gray-900 ${
+              error ? "border-red-500 dark:border-red-400" : ""
+            }`}
           >
             {value.length === 0 ? (
               <span className="text-gray-500">{placeholder}</span>
@@ -211,6 +210,8 @@ const FormMultiSelect = React.forwardRef(
             </div>
           )}
         </div>
+
+        {error ? <p className="text-sm text-red-500">{error}</p> : null}
       </div>
     );
   }
@@ -231,8 +232,10 @@ export const MultiSelectWithApiSearch = React.forwardRef(
       required = false,
       disabled = false,
       debounce = 300,
+      pageSize = 20,
       optionLabel = "label",
       optionValue = "value",
+      extraParams = {},
       ...props
     },
     ref
@@ -241,10 +244,28 @@ export const MultiSelectWithApiSearch = React.forwardRef(
     const [search, setSearch] = React.useState("");
     const [options, setOptions] = React.useState([]);
     const [loading, setLoading] = React.useState(false);
+    const [loadingMore, setLoadingMore] = React.useState(false);
+    const [hasMore, setHasMore] = React.useState(false);
+    const [page, setPage] = React.useState(0);
     const [debouncedSearch, setDebouncedSearch] = React.useState("");
 
     const triggerRef = React.useRef(null);
     const dropdownRef = React.useRef(null);
+    const scrollRef = React.useRef(null);
+    const fetchGenRef = React.useRef(0);
+    const extraParamsRef = React.useRef(extraParams);
+    const fetchPageRef = React.useRef(null);
+    const loadMoreRef = React.useRef(() => {});
+    const loadMoreInFlightRef = React.useRef(false);
+    const lastInitialQueryRef = React.useRef(null);
+    const listStateRef = React.useRef({
+      loading: false,
+      loadingMore: false,
+      hasMore: false,
+      page: 0,
+    });
+
+    extraParamsRef.current = extraParams;
 
     const sizeClasses = {
       sm: "px-3 py-2 text-sm min-h-[36px]",
@@ -252,7 +273,6 @@ export const MultiSelectWithApiSearch = React.forwardRef(
       lg: "px-4 py-3 text-lg min-h-[52px]",
     };
 
-    // Debounce search
     React.useEffect(() => {
       const timer = setTimeout(() => {
         setDebouncedSearch(search);
@@ -260,39 +280,125 @@ export const MultiSelectWithApiSearch = React.forwardRef(
       return () => clearTimeout(timer);
     }, [search, debounce]);
 
-    // Fetch options
-    React.useEffect(() => {
-      const fetchOptions = async () => {
+    const mergeOptions = useCallback((prev, next) => {
+      const map = new Map(prev.map((o) => [String(o.value), o]));
+      next.forEach((o) => {
+        if (o) map.set(String(o.value), o);
+      });
+      return [...map.values()];
+    }, []);
+
+    const fetchPage = useCallback(
+      async (pageToFetch, { append = false } = {}) => {
         if (!apiUrl) return;
-        setLoading(true);
-        const backendUrl = await getBackendAPI()
+        const generation = ++fetchGenRef.current;
+        if (append) setLoadingMore(true);
+        else setLoading(true);
+
         try {
-          const url = debouncedSearch ? `${apiUrl}?search=${encodeURIComponent(debouncedSearch)}` : apiUrl;
-          const response = await api.get(backendUrl+url);
-          const res = response?.data?.data;
-          console.log("res" , res);
-          
-          const mappedOptions = res.map(item => ({
-            label: item[optionLabel],
-            value: item[optionValue]
-          }));
-          setOptions(mappedOptions);
-        } catch (error) {
-          console.error("Error fetching options:", error);
-          setOptions([]);
+          const backendUrl = await getBackendAPI();
+          if (!backendUrl) {
+            if (!append) setOptions([]);
+            setHasMore(false);
+            return;
+          }
+
+          const params = new URLSearchParams();
+          params.set("page", String(pageToFetch));
+          params.set("limit", String(pageSize));
+          if (debouncedSearch.trim()) {
+            params.set("search", debouncedSearch.trim());
+          }
+          Object.entries(extraParamsRef.current || {}).forEach(([key, val]) => {
+            if (val !== undefined && val !== null && val !== "") {
+              params.set(key, String(val));
+            }
+          });
+
+          const separator = apiUrl.includes("?") ? "&" : "?";
+          const response = await api.get(`${backendUrl}${apiUrl}${separator}${params.toString()}`);
+
+          if (generation !== fetchGenRef.current) return;
+
+          const parsed = parsePaginatedListResponse(response, pageSize);
+          const mapped = parsed.items
+            .map((item) => mapListItemToOption(item, optionLabel, optionValue))
+            .filter(Boolean);
+
+          setOptions((prev) => (append ? mergeOptions(prev, mapped) : mapped));
+          setPage(pageToFetch);
+          setHasMore(parsed.hasMore);
+        } catch (err) {
+          if (generation !== fetchGenRef.current) return;
+          console.error("Error fetching options:", err);
+          if (!append) setOptions([]);
+          setHasMore(false);
         } finally {
-          setLoading(false);
+          if (generation === fetchGenRef.current) {
+            setLoading(false);
+            setLoadingMore(false);
+          }
         }
-      };
-      fetchOptions();
-    }, [apiUrl, debouncedSearch, optionLabel, optionValue]);
+      },
+      [apiUrl, debouncedSearch, mergeOptions, optionLabel, optionValue, pageSize]
+    );
+
+    fetchPageRef.current = fetchPage;
+
+    listStateRef.current = { loading, loadingMore, hasMore, page };
+
+    const queryKey = `${apiUrl ?? ""}\0${debouncedSearch}`;
+
+    React.useEffect(() => {
+      if (!open || !apiUrl) {
+        if (!open) lastInitialQueryRef.current = null;
+        return;
+      }
+      if (lastInitialQueryRef.current === queryKey) return;
+      lastInitialQueryRef.current = queryKey;
+      setPage(0);
+      setHasMore(false);
+      setOptions([]);
+      fetchPageRef.current?.(0, { append: false });
+    }, [open, apiUrl, queryKey]);
+
+    const loadMore = useCallback(() => {
+      const state = listStateRef.current;
+      if (
+        loadMoreInFlightRef.current ||
+        state.loading ||
+        state.loadingMore ||
+        !state.hasMore
+      ) {
+        return;
+      }
+      loadMoreInFlightRef.current = true;
+      const nextPage = state.page + 1;
+      fetchPageRef.current?.(nextPage, { append: true }).finally(() => {
+        loadMoreInFlightRef.current = false;
+      });
+    }, []);
+
+    loadMoreRef.current = loadMore;
+
+    const handleListScroll = React.useCallback((event) => {
+      const el = event.currentTarget;
+      const state = listStateRef.current;
+      if (state.loading || state.loadingMore || !state.hasMore || loadMoreInFlightRef.current) {
+        return;
+      }
+      if (el.scrollTop + el.clientHeight < el.scrollHeight - 48) return;
+      loadMoreRef.current();
+    }, []);
+
+    const listLoading = loading && !loadingMore;
 
     const toggle = (option) => {
       if (disabled) return;
-      const exists = value.some((v) => v.value === option.value);
+      const exists = value.some((v) => String(v.value) === String(option.value));
       onChange(
         exists
-          ? value.filter((v) => v.value !== option.value)
+          ? value.filter((v) => String(v.value) !== String(option.value))
           : [...value, option]
       );
     };
@@ -314,23 +420,20 @@ export const MultiSelectWithApiSearch = React.forwardRef(
 
     return (
       <div ref={ref} className="w-full space-y-2">
-        <div className="flex gap-2">
-          {label && (
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              {label}
-              {required && (
-                <span className="text-red-500 ml-1">*</span>
-              )}
-            </label>
-          )}
-          {error && <p className="text-sm font-medium text-red-500">{error}</p>}
-        </div>
+        {label && (
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            {label}
+            {required && <span className="text-red-500 ml-1">*</span>}
+          </label>
+        )}
 
         <div className="relative">
           <div
             ref={triggerRef}
             onClick={() => !disabled && setOpen((p) => !p)}
-            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} dark:bg-gray-900`}
+            className={`border rounded-xl cursor-pointer pr-12 flex flex-wrap items-center gap-1 ${sizeClasses[size]} dark:bg-gray-900 ${
+              error ? "border-red-500 dark:border-red-400" : ""
+            }`}
           >
             {value.length === 0 ? (
               <span className="text-gray-500">{placeholder}</span>
@@ -379,38 +482,57 @@ export const MultiSelectWithApiSearch = React.forwardRef(
                 </div>
               </div>
 
-              <div className="max-h-[260px] overflow-y-auto">
-                {loading ? (
-                  <div className="py-3 flex justify-center">
+              <div
+                ref={scrollRef}
+                className="max-h-[260px] overflow-y-auto"
+                onScroll={handleListScroll}
+              >
+                {listLoading ? (
+                  <div className="flex justify-center py-6">
                     <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
                   </div>
                 ) : options.length === 0 ? (
-                  <div className="py-3 text-center text-gray-500">No options found</div>
+                  <div className="py-6 text-center text-sm text-gray-500">No options found</div>
                 ) : (
                   options.map((opt) => {
-                    const selected = value.some((v) => v.value === opt.value);
+                    const selected = value.some((v) => String(v.value) === String(opt.value));
                     return (
                       <div
                         key={opt.value}
                         onClick={() => toggle(opt)}
-                        className="px-4 py-3 flex items-center gap-3 hover:bg-gray-50 hover:dark:bg-gray-700 cursor-pointer"
+                        className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700"
                       >
                         <div
-                          className={`w-4 h-4 border rounded ${selected ? "bg-blue-600" : ""
-                            }`}
+                          className={`flex h-4 w-4 items-center justify-center rounded border ${
+                            selected ? "bg-blue-600" : ""
+                          }`}
                         >
                           {selected && <Check className="h-3 w-3 text-white" />}
                         </div>
-                        <span>{opt.label}</span>
+                        <span className="text-sm">{opt.label}</span>
                       </div>
                     );
                   })
+                )}
+
+                {!listLoading && options.length > 0 && (loadingMore || !hasMore) && (
+                  <div className="flex justify-center py-3">
+                    {loadingMore && (
+                      <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+                    )}
+                    {!hasMore && !loadingMore && (
+                      <span className="text-xs text-gray-400">End of list</span>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
           )}
         </div>
-        {helpText && (
+
+        {error ? <p className="text-sm text-red-500">{error}</p> : null}
+
+        {helpText && !error && (
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {helpText}
           </p>

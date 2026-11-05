@@ -37,15 +37,14 @@ const FormInput = React.forwardRef(({
     ${sizeClasses[size]}
     ${Icon ? 'pl-10' : ''}
     ${showPasswordToggle ? 'pr-12' : ''}
-    ${error 
-      // ? 'border-red-500 dark:border-red-400 bg-red-50 dark:bg-red-900/20 focus:border-red-500 focus:ring-red-500/20' 
-      // : 'border-gray-300 dark:border-white bg-white dark:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20'
-    }
+    ${error
+      ? 'border-red-500 dark:border-red-400 focus:border-red-500 focus:ring-red-500/20'
+      : 'border-gray-300 dark:border-white focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20'}
     ${disabled 
       ? 'opacity-60 cursor-not-allowed bg-gray-100 dark:bg-gray-950' 
       : 'hover:border-gray-400 dark:hover:border-gray-500'
     }
-    border-gray-300 dark:border-white bg-white dark:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-blue-500/20 dark:focus:ring-blue-400/20
+    bg-white dark:bg-gray-900
     text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 bg-white dark:bg-slate-800
     focus:outline-none focus:ring-2 shadow-sm
     ${className}
@@ -56,20 +55,13 @@ const FormInput = React.forwardRef(({
   return (
     <div className="space-y-2">
       
-      <div className="flex gap-2">
-        {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-            {label}
-            {(required || isRequired) && <span className="text-red-500 ml-1">*</span>}
-          </label>
-        )}
-        {error && (
-          <p className="text-sm font-medium text-red-500">
-            {error}
-          </p>
-        )}      
-      </div>
-      
+      {label && (
+        <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+          {label}
+          {(required || isRequired) && <span className="text-red-500 ml-1">*</span>}
+        </label>
+      )}
+
       <div className="relative">
         {Icon && (
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-[1]">
@@ -109,8 +101,11 @@ const FormInput = React.forwardRef(({
           </div>
         )}
       </div>
-      
-      
+
+      {error ? (
+        <p className="text-sm text-red-500">{error}</p>
+      ) : null}
+
       {(helpText && !error) || hasMaxLength ? (
         <div className="flex items-center justify-between gap-2">
           {helpText && !error ? (

@@ -1,10 +1,8 @@
 // components/AuthCallback.jsx
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { Footer, tb_logo, fetchConfig, persistTbiamLoginResponse } from '@tb/cybersio-platform-shared';
+import { Footer, tb_logo, fetchConfig, persistTbiamLoginResponse, api } from '@tb/cybersio-platform-shared';
 import loginBg from '../../../public/login_bg2.png';
-
 
 const AuthCallback = () => {
   const [loading, setLoading] = useState(true);
@@ -28,9 +26,9 @@ const AuthCallback = () => {
         const backendUrl = configuration?.BACKEND_URL || 'http://localhost:8080';
 
         // Send code to your API
-        const response = await axios.post(`${backendUrl}/api/auth/sso/tbiam/callback`, {
+        const response = await api.post(`${backendUrl}/api/auth/sso/tbiam/callback`, {
           code: code
-        });
+        }, { withCredentials: true });
 
         // Persist full user+token state consistently with the rest of the app
         persistTbiamLoginResponse(response.data);

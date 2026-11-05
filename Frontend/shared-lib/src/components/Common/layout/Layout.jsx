@@ -28,6 +28,7 @@ export default function Layout({
   overlay = false,
   /** @deprecated use `overlay` */
   isOverlay = false,
+  headerSlot = null,
 }) {
   const noMainPad = Boolean(overlay || isOverlay);
   const [isChatBot, setIsChatBot] = useState(false);
@@ -96,6 +97,7 @@ export default function Layout({
             onLogout={onLogout}
             onMenuClick={() => setIsMobileNavOpen(true)}
             isMobileNavOpen={isMobileNavOpen}
+            headerSlot={headerSlot}
           />
           <main id="scroll-container" className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
             <div

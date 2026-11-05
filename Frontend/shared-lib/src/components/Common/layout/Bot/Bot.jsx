@@ -179,6 +179,7 @@ export default function Bot() {
         formData,
         {
           headers: headers,
+          withCredentials: true,
           showErrorMessage: true,
         }
       );

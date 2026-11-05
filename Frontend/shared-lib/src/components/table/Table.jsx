@@ -91,6 +91,8 @@ const Table = forwardRef(({
     const [isResizing, setIsResizing] = useState(false);
     const [resizeStartX, setResizeStartX] = useState(0);
     const [resizeColumn, setResizeColumn] = useState(null);
+    const extraParamsKey = JSON.stringify(extraParams ?? EMPTY_EXTRA_PARAMS);
+
     const [visibleColumns, setVisibleColumns] = useState(() => {
       if (initialVisibleColumnKeys?.length) {
         return new Set(initialVisibleColumnKeys);
@@ -334,39 +336,69 @@ const Table = forwardRef(({
         headers: headers,
       });
     
-      // Handle different response formats (support both response.data.logs and response.data.data.logs)
+      const body = response.data;
+      const inner =
+        body?.success === true && body?.data != null ? body.data : body;
+
       let fetchedData = responseDataKey
-        ? response.data?.data?.[responseDataKey] ?? (response.data?.[responseDataKey] ?? [])
-        : response.data?.data || response.data || [];
+        ? inner?.[responseDataKey] ?? body?.data?.[responseDataKey] ?? body?.[responseDataKey] ?? []
+        : inner?.items ?? inner?.data ?? inner;
+
+      if (!Array.isArray(fetchedData)) {
+        fetchedData = body?.data ?? body ?? [];
+      }
 
       // Convert object to array if needed (handle PAM API response format)
       if (fetchedData && typeof fetchedData === 'object' && !Array.isArray(fetchedData)) {
-        fetchedData = Object.entries(fetchedData)
-          .filter(([key]) => key !== 'lastActive') // Exclude metadata fields
-          .map(([key, value]) => ({
-            id: key,
-            ...value
-          }));
+        if (Array.isArray(fetchedData.items)) {
+          fetchedData = fetchedData.items;
+        } else {
+          fetchedData = Object.entries(fetchedData)
+            .filter(([key]) => key !== 'lastActive')
+            .map(([key, value]) => ({
+              id: key,
+              ...value
+            }));
+        }
       }
 
         setApiData(fetchedData);
         setRowsData(fetchedData);
 
 
-      // Handle pagination data from API (support both response.data.pagination and response.data.data.pagination)
       if (pagination) {
-        const paginationData = response.data?.pagination ?? response.data?.data?.pagination;
+        const paginationData =
+          inner?.pagination ??
+          body?.pagination ??
+          body?.data?.pagination;
 
           if (paginationData) {
             setDataLength?.(paginationData?.total ?? 0);
-
             setApiPagination(paginationData);
             if (onTotalChange) {
               onTotalChange(paginationData.total || 0);
             }
-          } else {
-          console.log('No pagination data found in response');
-        }
+          } else if (inner?.hasMore != null || inner?.total != null) {
+            const page = paginationModel.page;
+            const limit = paginationModel.pageSize;
+            const total =
+              inner.total ??
+              (inner.hasMore
+                ? (page + 2) * limit
+                : page * limit + (fetchedData?.length || 0));
+            const synthetic = { total, page, limit };
+            setDataLength?.(total);
+            setApiPagination(synthetic);
+            if (onTotalChange) onTotalChange(total);
+          } else if (body?.totalCount != null) {
+            const synthetic = {
+              total: body.totalCount,
+              page: paginationModel.page,
+              limit: paginationModel.pageSize,
+            };
+            setApiPagination(synthetic);
+            if (onTotalChange) onTotalChange(body.totalCount);
+          }
       }
 
       } catch (error) {
@@ -399,6 +431,7 @@ const Table = forwardRef(({
       fetchApiData();
 
   }, [
+    apiEndpoint,
     paginationModel.page,
     paginationModel.pageSize,
     startDate,
@@ -407,7 +440,7 @@ const Table = forwardRef(({
     selectedAgent,
     refreshTrigger,
     searchQuery,
-    // extraParams, // not needed since api is already being called when the value of params change
+    extraParamsKey,
   ]);
 
 
@@ -423,7 +456,6 @@ const Table = forwardRef(({
 
   useEffect(() => {
     const filtersKey = JSON.stringify(filters || []);
-    const extraParamsKey = JSON.stringify(extraParams || {});
     const prev = prevParamsRef.current;
     const changed =
       prev.searchQuery !== searchQuery ||
@@ -437,8 +469,8 @@ const Table = forwardRef(({
       setPaginationModel(prevModel => ({ ...prevModel, page: 0 }));
       }
 
-    prevParamsRef.current = { searchQuery, startDate, endDate, filtersKey, extraParamsKey , apiEndpoint };
-  }, [searchQuery, startDate, endDate, filters, extraParams]);
+    prevParamsRef.current = { searchQuery, startDate, endDate, filtersKey, extraParamsKey, apiEndpoint };
+  }, [searchQuery, startDate, endDate, filters, extraParamsKey, apiEndpoint]);
 
 
     // Handle pagination change

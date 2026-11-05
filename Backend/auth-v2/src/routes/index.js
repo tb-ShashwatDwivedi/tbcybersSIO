@@ -1,0 +1,233 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { asyncHandler } from '../lib/async-handler.js';
+import { authenticate } from '../middleware/authenticate.js';
+import { requirePermission } from '../middleware/require-permission.js';
+import { attachScopedTenant } from '../middleware/tenant-context.js';
+import { requireCatalogAdmin } from '../lib/product-catalog-admin.js';
+
+import * as authController from '../controllers/auth.controller.js';
+import * as userController from '../controllers/user.controller.js';
+import * as roleController from '../controllers/role.controller.js';
+import * as permissionController from '../controllers/permission.controller.js';
+import * as groupController from '../controllers/group.controller.js';
+import * as profileController from '../controllers/profile.controller.js';
+import * as scopeController from '../controllers/scope.controller.js';
+import * as policyController from '../controllers/policy.controller.js';
+import * as passwordPolicyController from '../controllers/password-policy.controller.js';
+import * as authorizationController from '../controllers/authorization.controller.js';
+import * as auditController from '../controllers/audit.controller.js';
+import * as dashboardController from '../controllers/dashboard.controller.js';
+import * as tenantController from '../controllers/tenant.controller.js';
+import * as notificationController from '../controllers/notification.controller.js';
+import * as ldapController from '../controllers/ldap.controller.js';
+import * as licenseController from '../controllers/license.controller.js';
+import { requireSuperAdmin } from '../middleware/require-super-admin.js';
+
+const router = Router();
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
+
+router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
+
+router.post('/auth/login', authLimiter, asyncHandler(authController.login));
+router.get('/auth/ldap/providers', asyncHandler(authController.listPublicLdapProviders));
+router.post('/auth/ldap/login', authLimiter, asyncHandler(authController.ldapLogin));
+router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));
+router.post('/auth/otp/verify', authLimiter, asyncHandler(authController.verifyOtp));
+router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
+router.post(
+  '/auth/password-reset/request',
+  authLimiter,
+  asyncHandler(authController.requestPasswordReset)
+);
+router.post(
+  '/auth/password-reset/confirm',
+  authLimiter,
+  asyncHandler(authController.confirmPasswordReset)
+);
+
+router.use(authenticate);
+router.use(attachScopedTenant);
+
+router.post('/auth/logout', asyncHandler(authController.logout));
+router.get('/auth/me', asyncHandler(authController.me));
+
+router.get('/users', requirePermission('user', 'read'), asyncHandler(userController.list));
+router.get('/users/:id', requirePermission('user', 'read'), asyncHandler(userController.get));
+router.post('/users', requirePermission('user', 'create'), asyncHandler(userController.create));
+router.patch('/users/:id', requirePermission('user', 'update'), asyncHandler(userController.update));
+router.delete('/users/:id', requirePermission('user', 'delete'), asyncHandler(userController.remove));
+
+router.get('/roles', requirePermission('role', 'read'), asyncHandler(roleController.list));
+router.get('/roles/:id', requirePermission('role', 'read'), asyncHandler(roleController.get));
+router.post('/roles', requirePermission('role', 'create'), asyncHandler(roleController.create));
+router.patch('/roles/:id', requirePermission('role', 'update'), asyncHandler(roleController.update));
+router.delete('/roles/:id', requirePermission('role', 'delete'), asyncHandler(roleController.remove));
+
+router.get(
+  '/permissions/meta/actions',
+  requirePermission('permission', 'read'),
+  asyncHandler(permissionController.listActions)
+);
+router.get(
+  '/permissions/meta/products',
+  requirePermission('permission', 'read'),
+  asyncHandler(permissionController.listProducts)
+);
+router.get('/permissions', requirePermission('permission', 'read'), asyncHandler(permissionController.list));
+router.get('/permissions/:id', requirePermission('permission', 'read'), asyncHandler(permissionController.get));
+router.post('/permissions', requireCatalogAdmin('permission', 'create'), asyncHandler(permissionController.create));
+router.patch(
+  '/permissions/:id',
+  requireCatalogAdmin('permission', 'update'),
+  asyncHandler(permissionController.update)
+);
+router.delete(
+  '/permissions/:id',
+  requireCatalogAdmin('permission', 'delete'),
+  asyncHandler(permissionController.remove)
+);
+
+router.get('/tenants', requirePermission('tenant', 'read'), asyncHandler(tenantController.list));
+router.get('/tenants/:id', requirePermission('tenant', 'read'), asyncHandler(tenantController.get));
+router.post('/tenants', requirePermission('tenant', 'create'), asyncHandler(tenantController.create));
+router.patch('/tenants/:id', requirePermission('tenant', 'update'), asyncHandler(tenantController.update));
+router.delete('/tenants/:id', requirePermission('tenant', 'delete'), asyncHandler(tenantController.remove));
+
+router.get('/groups', requirePermission('group', 'read'), asyncHandler(groupController.list));
+router.get('/groups/:id', requirePermission('group', 'read'), asyncHandler(groupController.get));
+router.post('/groups', requirePermission('group', 'create'), asyncHandler(groupController.create));
+router.patch('/groups/:id', requirePermission('group', 'update'), asyncHandler(groupController.update));
+router.delete('/groups/:id', requirePermission('group', 'delete'), asyncHandler(groupController.remove));
+
+router.get('/profiles', requirePermission('profile', 'read'), asyncHandler(profileController.list));
+router.get('/profiles/:id', requirePermission('profile', 'read'), asyncHandler(profileController.get));
+router.post('/profiles', requireCatalogAdmin('profile', 'create'), asyncHandler(profileController.create));
+router.patch('/profiles/:id', requireCatalogAdmin('profile', 'update'), asyncHandler(profileController.update));
+router.delete('/profiles/:id', requireCatalogAdmin('profile', 'delete'), asyncHandler(profileController.remove));
+
+router.get('/scopes', requirePermission('scope', 'read'), asyncHandler(scopeController.list));
+router.get('/scopes/:id', requirePermission('scope', 'read'), asyncHandler(scopeController.get));
+router.post('/scopes', requirePermission('scope', 'create'), asyncHandler(scopeController.create));
+router.patch('/scopes/:id', requirePermission('scope', 'update'), asyncHandler(scopeController.update));
+router.delete('/scopes/:id', requirePermission('scope', 'delete'), asyncHandler(scopeController.remove));
+
+router.get('/policies', requirePermission('policy', 'read'), asyncHandler(policyController.list));
+router.get(
+  '/policies/password',
+  requirePermission('policy', 'read'),
+  asyncHandler(passwordPolicyController.getPasswordPolicy)
+);
+router.patch(
+  '/policies/password',
+  requirePermission('policy', 'update'),
+  asyncHandler(passwordPolicyController.updatePasswordPolicy)
+);
+router.get('/policies/:id', requirePermission('policy', 'read'), asyncHandler(policyController.get));
+router.post('/policies', requirePermission('policy', 'create'), asyncHandler(policyController.create));
+router.patch('/policies/:id', requirePermission('policy', 'update'), asyncHandler(policyController.update));
+router.delete('/policies/:id', requirePermission('policy', 'delete'), asyncHandler(policyController.remove));
+
+router.post('/authorization/evaluate', requirePermission('authorization', 'read'), asyncHandler(authorizationController.evaluate));
+
+router.get('/dashboard/kpis', requirePermission('dashboard', 'read'), asyncHandler(dashboardController.kpis));
+router.get(
+  '/dashboard/audit-logs',
+  requirePermission('audit_log', 'read'),
+  asyncHandler(dashboardController.auditLogs)
+);
+
+router.get('/audit-logs', requirePermission('audit_log', 'read'), asyncHandler(auditController.list));
+
+router.get(
+  '/ldap/providers',
+  requirePermission('ldap', 'read'),
+  asyncHandler(ldapController.listProviders)
+);
+router.get(
+  '/ldap/providers/:id',
+  requirePermission('ldap', 'read'),
+  asyncHandler(ldapController.getProvider)
+);
+router.post(
+  '/ldap/providers',
+  requirePermission('ldap', 'create'),
+  asyncHandler(ldapController.createProvider)
+);
+router.post(
+  '/ldap/providers/test',
+  requirePermission('ldap', 'create'),
+  asyncHandler(ldapController.testConnectionDraft)
+);
+router.patch(
+  '/ldap/providers/:id',
+  requirePermission('ldap', 'update'),
+  asyncHandler(ldapController.updateProvider)
+);
+router.delete(
+  '/ldap/providers/:id',
+  requirePermission('ldap', 'delete'),
+  asyncHandler(ldapController.deleteProvider)
+);
+router.post(
+  '/ldap/providers/:id/sync',
+  requirePermission('ldap', 'update'),
+  asyncHandler(ldapController.syncProvider)
+);
+router.post(
+  '/ldap/providers/:id/test',
+  requirePermission('ldap', 'update'),
+  asyncHandler(ldapController.testConnectionProvider)
+);
+
+router.get(
+  '/notifications/emailSetup',
+  requirePermission('notification', 'read'),
+  asyncHandler(notificationController.getEmailSetup)
+);
+router.post(
+  '/notifications/emailSetup',
+  requirePermission('notification', 'configure'),
+  asyncHandler(notificationController.postEmailSetup)
+);
+router.post(
+  '/notifications/emails',
+  requirePermission('notification', 'send'),
+  asyncHandler(notificationController.postEmail)
+);
+router.get(
+  '/notifications/smsSetup',
+  requirePermission('notification', 'read'),
+  asyncHandler(notificationController.getSmsSetup)
+);
+router.post(
+  '/notifications/smsSetup',
+  requirePermission('notification', 'configure'),
+  asyncHandler(notificationController.postSmsSetup)
+);
+router.post(
+  '/notifications/sms',
+  requirePermission('notification', 'send'),
+  asyncHandler(notificationController.postSms)
+);
+
+const licenseSuperAdmin = [requireSuperAdmin];
+
+router.get('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.listProducts));
+router.get('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.getPlatform));
+router.post('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.savePlatform));
+router.get('/licenses/utilization', licenseSuperAdmin, asyncHandler(licenseController.listLicenses));
+router.get('/licenses/audit', licenseSuperAdmin, asyncHandler(licenseController.audit));
+router.get('/licenses/my', licenseSuperAdmin, asyncHandler(licenseController.listMyLicenses));
+router.get('/licenses', licenseSuperAdmin, asyncHandler(licenseController.listLicenses));
+router.post('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.createProductLicense));
+router.post('/licenses/validate', licenseSuperAdmin, asyncHandler(licenseController.validate));
+router.get('/licenses/:id', licenseSuperAdmin, asyncHandler(licenseController.getLicense));
+router.patch('/licenses/:id/activate', licenseSuperAdmin, asyncHandler(licenseController.activate));
+router.patch('/licenses/:id/deactivate', licenseSuperAdmin, asyncHandler(licenseController.deactivate));
+router.patch('/licenses/:id/renew', licenseSuperAdmin, asyncHandler(licenseController.renew));
+router.patch('/licenses/:id/revoke', licenseSuperAdmin, asyncHandler(licenseController.revoke));
+router.patch('/licenses/:id/expire', licenseSuperAdmin, asyncHandler(licenseController.expire));
+
+export default router;

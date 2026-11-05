@@ -2,6 +2,9 @@
 // export function publicApiFunction() {}
 
 import "regenerator-runtime/runtime";
+import axios from "axios";
+
+axios.defaults.withCredentials = true;
 
 // Import CSS to ensure styles are loaded
 import "./index.css";
@@ -27,7 +30,7 @@ export const bootstrap = lifecycles.bootstrap;
 export const mount = lifecycles.mount;
 export const unmount = lifecycles.unmount;
 
-export { userLogin, fetchCaptcha, getLdapProviders, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
+export { userLogin, ldapUserLogin, requestEmailLoginOtp, requestPasswordReset, confirmPasswordReset, userLoginWithOtp, v2AuthLogout, fetchCaptcha, getLdapProviders, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
 export {
   getTbiamRealms,
   getTbiamAuthUrl,
@@ -96,6 +99,10 @@ export {
   ConfigProvider as SharedConfigProvider,
   useConfig as useSharedConfig,
 } from "./components/Common/contexts/ConfigContext";
+export {
+  UseLegacyRBACProvider,
+  useLegacyRBACContext,
+} from "./components/Common/contexts/UselegacyContext";
 
 // Config exports
 export * from "./config/Config";
@@ -108,6 +115,12 @@ export { getBackendAPI, getBackendAPIDemo } from "./config/getBackendAPI";
 
 // Context exports
 export { RealmProvider, useRealm } from "./context/RealmContext";
+export {
+  hasStoredAuthSession,
+  isCookieAuthScheme,
+  isV2CookieAuthScheme,
+  shouldAttemptSessionHydration,
+} from "./helper/authSessionStorage";
 
 // errorHandler exports
 export { errorMessages } from "./errorHandler/messages/errorMessages";
@@ -157,12 +170,34 @@ export {
 } from "./helper/apiInterceptor";
 export { default as api } from "./helper/apiInterceptor";
 export { handleOfflineCSVDownload } from "./helper/downloadCsv";
+export {
+  getEffectivePermissions,
+  hasAnyPermission,
+  hasProductPermission,
+  getProductsFromEffectivePermissions,
+  canAccessNavItem,
+  filterNavigation,
+  hasUserSettingsAccess,
+  mergeSessionRoleNames,
+  hasLegacySettingsRoleAccess,
+  collectSessionRoleArrays,
+  hasUserRelatedPermission,
+  normalizeRoleNames,
+  isSuperAdminUser,
+  hasCybersioPlatformPermission,
+  hasAnyCybersioPermission,
+} from "./helper/effectivePermissions";
 export { default as handleCSVDownload } from "./helper/downloadCsv";
 export { default as fetchSwitchGroups } from "./helper/fetchSwitchGroups";
 export { fetchUserRoles } from "./helper/fetchUserRoles";
 export { getCombinedResult } from "./helper/getResultCode";
 export { getRowsData } from "./helper/getRowsData";
 export { getToken } from "./helper/getToken";
+export {
+  appendSseTokenQuery,
+  openCredentialedEventSource,
+} from "./helper/credentialedSse";
+export { fetchWithCredentials, getAuthHeaders } from "./helper/authFetch";
 export { formatDate } from "./helper/modifyDate";
 export { findOptionsToAssignRole } from "./helper/roleHelper";
 export {
@@ -220,6 +255,7 @@ export {
   collectProfileProductKeys,
   collectModuleProductKeys,
   userProfileHasAiSoc,
+  userHasAiSocAccess,
   userProfileHasOnlyAiSoc,
   userProfileHasTbsiem,
   getCyberSioLandingPath,

@@ -1,3 +1,5 @@
+import { getEffectivePermissions, hasAnyPermission } from '../helper/effectivePermissions';
+
 function normalizeProductKey(raw) {
   if (raw == null) return null;
   if (typeof raw === 'object') return null;
@@ -53,6 +55,12 @@ export function collectModuleProductKeys(userProfile) {
 /** True when login profile includes the AI SOC product in role assignments or products. */
 export function userProfileHasAiSoc(userProfile) {
   return collectProfileProductKeys(userProfile).has('aisoc');
+}
+
+/** v2 RBAC: AI SOC module from effectivePermissions or legacy profile. */
+export function userHasAiSocAccess(user, userProfile) {
+  if (userProfileHasAiSoc(userProfile)) return true;
+  return hasAnyPermission(getEffectivePermissions(user), 'cybersio.ai_soc.read');
 }
 
 /** True when login profile includes tbSIEM (reports nav). */

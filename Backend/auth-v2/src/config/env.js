@@ -1,0 +1,57 @@
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const required = ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'];
+
+for (const key of required) {
+  if (!process.env[key]) {
+    throw new Error(`Missing required environment variable: ${key}`);
+  }
+}
+
+export const env = {
+  nodeEnv: process.env.NODE_ENV || 'development',
+  port: parseInt(process.env.PORT || '3000', 10),
+  pgHost: process.env.PGHOST,
+  pgPort: parseInt(process.env.PGPORT || '5432', 10),
+  pgUser: process.env.PGUSER,
+  pgPassword: process.env.PGPASSWORD,
+  pgDatabase: process.env.PGDATABASE,
+  pgSchema: process.env.PGSCHEMA || 'cybersio',
+  jwtAccessSecret: process.env.JWT_ACCESS_SECRET,
+  jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
+  jwtAccessTtlSeconds: parseInt(process.env.JWT_ACCESS_TTL_SECONDS || '900', 10),
+  jwtRefreshTtlSeconds: parseInt(process.env.JWT_REFRESH_TTL_SECONDS || '604800', 10),
+  /** Default when tenant.settings.session.idle_timeout_seconds is unset */
+  defaultSessionIdleTimeoutSeconds: parseInt(process.env.SESSION_IDLE_TIMEOUT_SECONDS || '1800', 10),
+  /** Default when tenant.settings.session.max_concurrent_sessions is unset */
+  defaultMaxConcurrentSessions: parseInt(process.env.MAX_CONCURRENT_SESSIONS || '5', 10),
+  passwordResetTtlSeconds: parseInt(process.env.PASSWORD_RESET_TTL_SECONDS || '3600', 10),
+  logLevel: process.env.LOG_LEVEL || 'info',
+  logDir: process.env.LOG_DIR || 'logs',
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  serverType: (process.env.SERVER_TYPE || 'http').toLowerCase(),
+  keyPath: process.env.KEY_PATH,
+  certPath: process.env.CERT_PATH,
+  notificationEngineBaseUrl: process.env.NOTIFICATION_ENGINE_BASE_URL || '',
+  notificationEngineApiKey: process.env.NOTIFICATION_ENGINE_API_KEY || '',
+  // false = allow self-signed / invalid TLS (sets https rejectUnauthorized: false)
+  notificationEngineTlsRejectUnauthorized:
+    process.env.NOTIFICATION_ENGINE_TLS_REJECT_UNAUTHORIZED !== 'false' || true,
+  otpTtlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '600', 10),
+  otpLength: parseInt(process.env.OTP_LENGTH || '6', 10),
+  ldapDefaultRoleName: process.env.LDAP_DEFAULT_ROLE_NAME || '',
+  ldapSyncIntervalMs: parseInt(process.env.LDAP_SYNC_INTERVAL_MS || '3600000', 10),
+  ldapSyncOnBoot: process.env.LDAP_SYNC_ON_BOOT !== 'false',
+  cookieSameSite: (process.env.COOKIE_SAME_SITE || 'none').toLowerCase(),
+  cookieDomain: process.env.COOKIE_DOMAIN || '',
+  licenseHmacSecret: process.env.LICENSE_HMAC_SECRET || '',
+  defaultProductLicenseStatus: process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued',
+  /** false = login/refresh omit accessToken & refreshToken from JSON (HttpOnly cookies only) */
+  authReturnTokensInBody: process.env.AUTH_RETURN_TOKENS_IN_BODY === 'true',
+};
+
+if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {
+  throw new Error('SERVER_TYPE=https requires KEY_PATH and CERT_PATH');
+}

@@ -1655,3 +1655,131 @@ cybersio-microfrontend/
 ---
 
 For issues, check troubleshooting first, then verify Import Map URLs, Nginx MIME config, and that each service's `dist/` is deployed to the correct host/port.
+
+**Dashboard Components:**
+
+- `Dashboard.jsx` - Main dashboard with LinearAccordion layout
+- `ConsoleDashboard/` - Console management dashboard
+- `AuditDashboard/` - Audit trail and logging dashboard
+
+**Domain-Specific Components:**
+
+- `Accounts/` - Account management components
+- `Assets/` - Asset management and discovery
+- `Users/` - User management interface
+- `Groups/` - Group and role management
+- `Permissions/` - Permission assignment and management
+- `Audits/` - Audit log viewing and filtering
+- `WorkBench/` - Administrative workbench
+
+**Layout Components:**
+
+- `Layout/` - Shared layout components for PAM UI
+- `Common/` - PAM-specific common components
+
+### RBAC UI Components (`tb-rbac/src/components/`)
+
+- Role-based access control interface components
+- Permission management tools
+- User-role assignment interfaces
+
+### SIEM UI Components (`tb-siem-ui/src/components/`)
+
+- Security information and event management interfaces
+- Log analysis and monitoring components
+- Alert management and incident response tools
+
+### NAC UI Components (`tb-nac-ui/src/components/`)
+
+**Dashboard Components:**
+
+- `Dashboard/` - Main dashboard with network access control metrics and status
+
+**Network Management Components:**
+
+- `Node/` - Node management and device tracking (Nodes.jsx, NodeDetails.jsx)
+- `Switches/` - Switch management with create/edit modal (Switches.jsx, CreateEditSwitchModal.jsx)
+- `SwitchGroups/` - Switch group management with tabbed create/edit interface (SwitchGroups.jsx)
+
+**Access Control Components:**
+
+- `Users/` - User management interface
+- `Roles/` - Role management and configuration
+- `Realms/` - Realm management for authentication
+- `ActiveDirectory/` - Active Directory integration
+- `AuthenticationSources/` - Authentication source configuration
+- `PolicyAndAccess/` - Access policy management
+
+**Monitoring and Compliance:**
+
+- `Compliance/` - Compliance monitoring and reporting
+- `Reports/` - Reporting and audit logs
+
+**Integration Components:**
+
+- `Integration/` - Integration management
+- `SyslogForwarding/` - Syslog forwarding configuration
+- `EventLog/` - Event logging and monitoring
+
+**Configuration Components:**
+
+- `Network/` - Network settings and configuration
+- `Configuration/` - General configuration management
+
+### IAM UI Components (`tb-iam-ui/src/components/`)
+
+- Identity and access management interface components
+- User lifecycle management tools
+- Access control configuration interfaces
+- Authentication and authorization management
+
+### SOAR UI Components (`tb-soar-ui/src/components/`)
+
+- Security orchestration workflow interfaces
+- Automation playbook management tools
+- Incident response automation components
+- Threat intelligence integration interfaces
+
+### UEBA UI Components (`tb-ueba-ui/src/components/`)
+
+- Behavior analytics dashboards
+- Anomaly detection interfaces
+- User activity monitoring components
+- Risk scoring and threat detection tools
+
+### VA UI Components (`tb-va-ui/src/components/`)
+
+- Vulnerability scanning interfaces
+- Risk assessment dashboards
+- Vulnerability management workflows
+- Reporting and compliance tools
+
+### Utility Functions and Helpers
+
+#### Configuration (`shared-lib/src/config/`)
+
+- Environment configuration management
+- API endpoint configuration
+- Feature flags and settings
+
+#### Error Handling (`shared-lib/src/errorHandler/`)
+
+- Global error boundary components
+- Error logging and reporting
+- User-friendly error messages
+
+#### Performance Utils (`shared-lib/src/utils/`)
+
+- Debouncing and throttling functions
+- Performance monitoring utilities
+- Memory optimization helpers
+
+## 12) Useful Scripts
+
+- `root-config/scripts/build-vendors.mjs`: Mirrors esm.sh React/ReactDOM/scheduler ESM locally and bundles single-spa libs.
+- `root-config/root-config.sh` et al.: Provision Nginx with correct MIME and SPA/asset handling.
+- `run-all.sh`: Deploys all microfrontends with Nginx configuration. Requires TLS certificates at `/opt/certificate.pem` and `/opt/key.pem`. Prompts for server IP address.
+
+---
+
+For issues, check troubleshooting first, then verify Import Map URLs, Nginx MIME config, and that each service's `dist/` is deployed to the correct host/port.
