@@ -260,6 +260,15 @@ const createProxyConfig = ({
 
     onProxyRes: (proxyRes, req, res) => {
       applySecurityHttpHeadersToProxy(proxyRes);
+      Object.keys(proxyRes.headers).forEach((header) => {
+        if (
+          header.toLowerCase().startsWith("access-control-allow-") ||
+          header.toLowerCase() === "access-control-expose-headers" ||
+          header.toLowerCase() === "access-control-max-age"
+        ) {
+          delete proxyRes.headers[header];
+        }
+      });
       if (proxyRes.statusCode) {
         res.statusCode = proxyRes.statusCode;
       }
