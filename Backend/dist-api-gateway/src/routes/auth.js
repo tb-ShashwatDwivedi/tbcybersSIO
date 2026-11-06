@@ -17,10 +17,6 @@ const {
 const mfaRoutes = require('../modules/mfa/mfa.routes');
 const mfaController = require('../modules/mfa/mfa.controller');
 const { expressPasswordComplexity } = require('../utils/passwordPolicy');
-const {
-  publicKeyResponse,
-  unwrapCredentialBody,
-} = require('../utils/credentialTransport');
 
 mfaController.bindFinalizeUserLogin(authIntegration.finalizeUserLogin);
 
@@ -427,14 +423,8 @@ router.post('/sso/tbiam/logout',
   })
 );
 
-router.get('/credential-key', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.json(publicKeyResponse());
-});
-
 // Keycloak ROPC (Resource Owner Password Credentials) login
 router.post('/sso/tbiam/ropc',
-  unwrapCredentialBody,
   [
     body('username').notEmpty().withMessage('Username is required'),
     body('password').notEmpty().withMessage('Password is required')
@@ -565,34 +555,7 @@ router.get(
 );
 
 // User login — local by default; set useLdap: true for Active Directory / LDAP
-router.post('/pam-session',
-  unwrapCredentialBody,
-  asyncHandler(async (req, res) => {
-    const username = String(req.body.username || '').trim();
-    const password = req.body.password;
-    if (!username || password == null || String(password) === '') {
-      return res.status(400).json({
-        success: false,
-        message: 'Username and password are required',
-        code: 'CREDENTIALS_REQUIRED',
-      });
-    }
-    const forwardedForHeader = req.headers['x-forwarded-for'];
-    const forwardedFor =
-      (typeof forwardedForHeader === 'string' && forwardedForHeader.split(',')[0].trim()) ||
-      req.ip ||
-      undefined;
-    const guacTotp = req.body['guac-totp'] ?? req.body.guacTotp;
-    const body = await authIntegration.getTbpamToken(username, password, {
-      guacTotp,
-      forwardedFor,
-    });
-    res.json(body);
-  })
-);
-
 router.post('/login',
-  unwrapCredentialBody,
   [
     body().custom((_, { req }) => {
       const hasUsername = String(req.body.username || '').trim();

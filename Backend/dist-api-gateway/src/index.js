@@ -47,12 +47,23 @@ initializeServiceDiscovery();
 
 app.use(createHelmetMiddleware(helmet));
 
-const { parseAllowedOrigins, createCorsOptions } = require('./utils/corsAllowlist');
-const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
+// CORS configuration
+const allowedOrigins = process.env.ALLOWED_ORIGINS ? 
+  process.env.ALLOWED_ORIGINS.split(',') : 
+  ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'];
+
+// app.use(cors({
+//   // origin: allowedOrigins,
+//   origin: true,
+//   credentials: true,
+//   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+//   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+// }));
 
 app.use(cors({
-  ...createCorsOptions(allowedOrigins),
-  exposedHeaders: [captchaStore.ID_HEADER],
+  origin: true,
+  credentials: true,
+  exposedHeaders: [captchaStore.ID_HEADER]
 }));
 app.use('/health', (req, res) => {
   res.json({
