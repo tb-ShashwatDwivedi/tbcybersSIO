@@ -16,19 +16,22 @@ export function decryptTransportField(encrypted) {
   return decrypted;
 }
 
+export function openTransportBody(body, fields) {
+  if (!body || typeof body !== 'object') return body;
+  for (const field of fields) {
+    if (body[field] == null || body[field] === '') continue;
+    try {
+      body[field] = decryptTransportField(body[field]);
+    } catch {
+      // plaintext still accepted; a second decrypt of an already-open value throws
+    }
+  }
+  return body;
+}
+
 export function decryptTransportFields(fields) {
   return (req, _res, next) => {
-    const body = req.body;
-    if (body && typeof body === 'object') {
-      for (const field of fields) {
-        if (body[field] == null || body[field] === '') continue;
-        try {
-          body[field] = decryptTransportField(body[field]);
-        } catch {
-          // shortcut: plaintext still accepted until every client sends ciphertext
-        }
-      }
-    }
+    openTransportBody(req.body, fields);
     next();
   };
 }

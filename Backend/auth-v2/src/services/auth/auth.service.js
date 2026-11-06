@@ -18,6 +18,7 @@ import {
 import { withTransaction } from '../../database/pool.js';
 import { PasswordExpiredError, UnauthorizedError, ValidationError } from '../../lib/app-error.js';
 import { parseEmailForAuth } from '../../lib/email.js';
+import { openTransportBody } from '../../lib/password-transport.js';
 import { recordAudit } from '../audit.service.js';
 import { getEffectivePermissionsForUser } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
@@ -26,6 +27,7 @@ import { assertSessionNotIdle } from '../../lib/session-guard.js';
 import { assertTenantPlatformLicenseForLogin } from '../license/license-enforcement.service.js';
 
 export async function login(body, req) {
+  openTransportBody(body, ['email', 'username', 'password']);
   const { email, password, tenantSlug, username } = body ?? {};
 
   if (tenantSlug != null && String(tenantSlug).trim() !== '') {
