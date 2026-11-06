@@ -2,6 +2,15 @@ const httpStatus = require('http-status');
 const logger = require('../utils/logger');
 const config = require('../config/config');
 
+function redactLoggedBody(body) {
+  if (!body || typeof body !== 'object') return body;
+  const copy = Array.isArray(body) ? [...body] : { ...body };
+  for (const key of ['password', 'newPassword', 'oldPassword', 'enc']) {
+    if (copy[key] != null) copy[key] = '[redacted]';
+  }
+  return copy;
+}
+
 /**
  * Convert error to ApiError if needed
  */
@@ -42,7 +51,7 @@ const errorHandler = (err, req, res, next) => {
       method: req.method,
       url: req.originalUrl,
       // headers: req.headers,
-      body: req.body,
+      body: redactLoggedBody(req.body),
       user: 'anonymous'
     }
   });

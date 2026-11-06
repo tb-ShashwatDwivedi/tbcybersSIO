@@ -23,6 +23,8 @@ import * as notificationController from '../controllers/notification.controller.
 import * as ldapController from '../controllers/ldap.controller.js';
 import * as licenseController from '../controllers/license.controller.js';
 import { requireSuperAdmin } from '../middleware/require-super-admin.js';
+import { publicKeyPayload, unwrapCredentialBody } from '../lib/credential-transport.js';
+import { sendSuccess } from '../lib/http-response.js';
 
 const router = Router();
 
@@ -30,9 +32,13 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
 
 router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
 
-router.post('/auth/login', authLimiter, asyncHandler(authController.login));
+router.get('/auth/credential-key', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return sendSuccess(res, publicKeyPayload());
+});
+router.post('/auth/login', authLimiter, unwrapCredentialBody, asyncHandler(authController.login));
 router.get('/auth/ldap/providers', asyncHandler(authController.listPublicLdapProviders));
-router.post('/auth/ldap/login', authLimiter, asyncHandler(authController.ldapLogin));
+router.post('/auth/ldap/login', authLimiter, unwrapCredentialBody, asyncHandler(authController.ldapLogin));
 router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));
 router.post('/auth/otp/verify', authLimiter, asyncHandler(authController.verifyOtp));
 router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
@@ -44,6 +50,7 @@ router.post(
 router.post(
   '/auth/password-reset/confirm',
   authLimiter,
+  unwrapCredentialBody,
   asyncHandler(authController.confirmPasswordReset)
 );
 

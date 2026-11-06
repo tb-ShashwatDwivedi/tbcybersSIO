@@ -3,6 +3,26 @@ import axios from "axios";
 import { TBXMS_BACKEND_IP } from "../../config/Config";
 import { fetchConfig } from '../../config';
 import { getBackendAPI } from '../../config/getBackendAPI';
+import { encryptCredentialFields } from '../../helper/credentialSeal';
+
+const CREDENTIAL_FIELDS = ['username', 'email', 'password', 'newPassword', 'oldPassword'];
+
+async function withSealedCredentials(backendUrl, keyPath, payload) {
+  const next = { ...(payload || {}) };
+  const fields = {};
+  for (const name of CREDENTIAL_FIELDS) {
+    if (next[name] != null && String(next[name]) !== '') {
+      fields[name] = next[name];
+      delete next[name];
+    }
+  }
+  if (!Object.keys(fields).length) return next;
+  const keyRes = await axios.get(`${backendUrl}${keyPath}`, { withCredentials: true });
+  const spki = keyRes.data?.spki || keyRes.data?.data?.spki;
+  if (!spki) throw new Error('Credential key unavailable');
+  next.enc = await encryptCredentialFields(spki, fields);
+  return next;
+}
 
 const fetchConfiguration = async () => {
   try {
@@ -25,22 +45,19 @@ const URL = TBXMS_BACKEND_IP
 
 const pamUserLogin = async (user_data, localIP) => {
   const configuration = await fetchConfiguration();
-  localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
-  if (user_data?.totpCode) {
-    return axios.get(`${configuration?.BACKEND_URL}/v1/tbpam/getAuthToken?username=${user_data.username}&password=${user_data.password}&guac-totp=${user_data.totpCode}`, {
-      headers: {
-        "X-Forwarded-For": localIP
-      },
-    });
-  }
-  else { 
-    return axios.get(`${configuration?.BACKEND_URL}/v1/tbpam/getAuthToken?username=${user_data.username}&password=${user_data.password}`, {
-      headers: {
-        "X-Forwarded-For": localIP
-      },
-    });
-
-  }
+  const backendUrl = configuration?.BACKEND_URL;
+  localStorage.setItem('BACKEND_URL', backendUrl);
+  const payload = await withSealedCredentials(backendUrl, '/api/auth/credential-key', {
+    username: user_data.username,
+    password: user_data.password,
+    ...(user_data?.totpCode ? { 'guac-totp': user_data.totpCode } : {}),
+  });
+  return axios.post(`${backendUrl}/api/auth/pam-session`, payload, {
+    headers: {
+      "X-Forwarded-For": localIP
+    },
+    withCredentials: true,
+  });
 };
 
 const userLogin = async (user_data) => {
@@ -58,7 +75,7 @@ const userLogin = async (user_data) => {
   if (useLegacy) {
     const totpRaw =
       user_data?.['guac-totp'] ?? user_data?.guacTotp ?? user_data?.totpCode;
-    const payload = {
+    const payload = await withSealedCredentials(backendUrl, '/api/auth/credential-key', {
       username: String(user_data.username || user_data.email || '').trim(),
       password: user_data.password,
       tenantSlug: user_data.tenantSlug || 'default',
@@ -74,7 +91,7 @@ const userLogin = async (user_data) => {
       ...(totpRaw != null && String(totpRaw).trim() !== ''
         ? { 'guac-totp': String(totpRaw).trim() }
         : {}),
-    };
+    });
     return axios.post(`${backendUrl}/api/auth/login`, payload, {
       withCredentials: true,
     });
@@ -88,7 +105,12 @@ const userLogin = async (user_data) => {
       loginDomain: user_data.loginDomain,
     });
   }
-  return axios.post(`${backendUrl}/v2/api/auth/login`, user_data, { withCredentials: true });
+  const payload = await withSealedCredentials(
+    backendUrl,
+    '/v2/api/auth/credential-key',
+    user_data
+  );
+  return axios.post(`${backendUrl}/v2/api/auth/login`, payload, { withCredentials: true });
 };
 
 const ldapUserLogin = async ({ username, password, providerId, loginDomain }) => {
@@ -98,12 +120,12 @@ const ldapUserLogin = async ({ username, password, providerId, loginDomain }) =>
     throw new Error('BACKEND_URL is not configured');
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
-  const payload = {
+  const payload = await withSealedCredentials(backendUrl, '/v2/api/auth/credential-key', {
     username: String(username || '').trim(),
     password,
     providerId: providerId ? String(providerId).trim() : undefined,
     loginDomain: loginDomain ? String(loginDomain).trim() : undefined,
-  };
+  });
   return axios.post(`${backendUrl}/v2/api/auth/ldap/login`, payload, { withCredentials: true });
 };
 
@@ -136,7 +158,12 @@ const confirmPasswordReset = async (payload) => {
   if (!backendUrl) {
     throw new Error('BACKEND_URL is not configured');
   }
-  return axios.post(`${backendUrl}/v2/api/auth/password-reset/confirm`, payload, {
+  const sealed = await withSealedCredentials(
+    backendUrl,
+    '/v2/api/auth/credential-key',
+    payload
+  );
+  return axios.post(`${backendUrl}/v2/api/auth/password-reset/confirm`, sealed, {
     withCredentials: true,
   });
 };
@@ -202,7 +229,13 @@ const userROPC = async (user_data) => {
   const configuration = await fetchConfiguration();
   localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
   localStorage.setItem('PAM_LUNA_URL', configuration?.TB_PAM_LUNA_URL || "");
-  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, user_data);
+  const backendUrl = configuration?.BACKEND_URL;
+  const payload = await withSealedCredentials(
+    backendUrl,
+    '/api/auth/credential-key',
+    user_data
+  );
+  return axios.post(`${backendUrl}/api/auth/sso/tbiam/ropc`, payload);
 };
 
 const getCurrentUser = async (accessToken) => {
