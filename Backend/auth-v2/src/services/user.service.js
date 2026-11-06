@@ -28,7 +28,14 @@ export async function getUser(tenantId, userId) {
   const groups = await userRepo.getUserGroups(tenantId, userId);
   const profiles = await userRepo.getUserProfiles(tenantId, userId);
 
-  return { ...user, roles, groups, profiles };
+  return {
+    ...user,
+    roles,
+    groups,
+    profiles,
+    roleIds: roles.map((r) => r.id),
+    profileIds: profiles.map((p) => p.id),
+  };
 }
 
 function omitTenantIdField(data) {
@@ -45,6 +52,13 @@ export async function createUser(tenantId, data, req) {
   const email = parseEmailForAuth(payload.email);
   if (!email) throw new ValidationError('email is invalid');
   payload = { ...payload, email };
+
+  if (payload.roleIds !== undefined && !Array.isArray(payload.roleIds)) {
+    throw new ValidationError('roleIds must be an array');
+  }
+  if (payload.profileIds !== undefined && !Array.isArray(payload.profileIds)) {
+    throw new ValidationError('profileIds must be an array');
+  }
 
   try {
     let created;
@@ -71,7 +85,7 @@ export async function createUser(tenantId, data, req) {
       actionCode: 'create',
     }, req);
 
-    return created;
+    return getUser(tenantId, created.id);
   } catch (err) {
     if (err.code === '23505') throw new ConflictError('Username or email already exists in this tenant or platform-wide');
     throw err;

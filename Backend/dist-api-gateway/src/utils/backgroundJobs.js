@@ -1,6 +1,5 @@
 const axios = require('axios');
 const https = require('https');
-require('../config/loadEnv');
 
 const { sendEmailNotification, createITSMTicket } = require('./notification');
 const { normalizeRecipients } = require('./notificationEngineClient');

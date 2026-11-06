@@ -29,11 +29,17 @@ function validateSlug(slug) {
 }
 
 async function seedTenantAdminRole(client, tenantId) {
+  const iamProduct = await client.query(
+    `SELECT id FROM ${SCHEMA}.products WHERE code = $1 LIMIT 1`,
+    [IAM_PRODUCT_CODE]
+  );
+  const iamProductId = iamProduct.rows[0]?.id ?? null;
+
   const roleRes = await client.query(
-    `INSERT INTO ${SCHEMA}.roles (tenant_id, name, description, status, is_system)
-     VALUES ($1, 'TENANT_ADMIN', 'Tenant administrator', 'active', true)
+    `INSERT INTO ${SCHEMA}.roles (tenant_id, product_id, name, description, status, is_system)
+     VALUES ($1, $2, 'TENANT_ADMIN', 'Tenant administrator', 'active', true)
      RETURNING id`,
-    [tenantId]
+    [tenantId, iamProductId]
   );
   const roleId = roleRes.rows[0].id;
 

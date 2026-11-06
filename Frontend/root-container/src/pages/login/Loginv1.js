@@ -20,9 +20,12 @@ import {
   mfaVerifyLogin,
   getCyberSioLandingPathFromProfile,
   readStoredUserProfile,
-  fetchWithCredentials,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
+
+/** Cookie session fetch for legacy password-reset APIs. */
+const fetchWithCredentials = (url, options = {}) =>
+  fetch(url, { ...options, credentials: "include" });
  
 function Loginv1(props) {
   const { login, applyCyberSioLoginSession } = useSharedUser();

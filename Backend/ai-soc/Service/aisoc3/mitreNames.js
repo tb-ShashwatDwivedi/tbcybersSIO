@@ -113,7 +113,8 @@ const MITRE_NAMES = {
     T1595: 'Active Scanning',
     T1611: 'Escape to Host',
     T1613: 'Container and Resource Discovery',
-    T1621: 'Multi-Factor Authentication Request Generation'
+    T1621: 'Multi-Factor Authentication Request Generation',
+    "T1059.001": "Command and Scripting Interpreter: PowerShell",
 };
 
 function mitreName(id) {

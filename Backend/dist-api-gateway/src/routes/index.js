@@ -23,14 +23,14 @@ const requestContext = require('../utils/requestContext');
 const { licenseMiddleware } = require('../middleware/licenseMiddleware');
 const { auditMiddleware } = require('../middleware/auditLogMiddleware');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
+const { getAccessTokenFromReq } = require('../utils/authCookies');
 const { authMiddleware } = require('../middleware/authMiddleware');
 const { asyncHandler } = require('../middleware/errorHandler');
 
 const { getActiveLicenseByProduct } = require('../services/licenseService');
 const { getProxyStats } = require('../middleware/proxy');
-const { applySecurityHttpHeadersToProxy } = require('../../../securityHttpHeaders');
+const { applySecurityHttpHeadersToProxy } = require('../../securityHttpHeaders');
 
-require('../config/loadEnv');
 
 const proxyAgent = new https.Agent({
   rejectUnauthorized: false
@@ -244,6 +244,10 @@ const createProxyConfig = ({
       if (extraOnProxyReq) {
         extraOnProxyReq(proxyReq, req, res);
       }
+      const accessToken = req.accessToken || getAccessTokenFromReq(req);
+      if (accessToken) {
+        proxyReq.setHeader('Authorization', `Bearer ${accessToken}`);
+      }
 
       logger.debug('Proxying request', {
         service: serviceName,
@@ -255,6 +259,15 @@ const createProxyConfig = ({
 
     onProxyRes: (proxyRes, req, res) => {
       applySecurityHttpHeadersToProxy(proxyRes);
+      Object.keys(proxyRes.headers).forEach((header) => {
+        if (
+          header.toLowerCase().startsWith("access-control-allow-") ||
+          header.toLowerCase() === "access-control-expose-headers" ||
+          header.toLowerCase() === "access-control-max-age"
+        ) {
+          delete proxyRes.headers[header];
+        }
+      });
       if (proxyRes.statusCode) {
         res.statusCode = proxyRes.statusCode;
       }

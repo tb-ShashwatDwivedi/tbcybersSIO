@@ -235,20 +235,21 @@ export function persistTbiamLoginResponse(payload) {
   // 3) axios response wrapper: { data: <backend result> }
   // We must prefer the object that actually has `token` + `user` at its top level.
   const d =
-    payload?.token && payload?.user
+    payload?.user
       ? payload
-      : payload?.data?.token && payload?.data?.user
+      : payload?.data?.user
         ? payload.data
         : payload?.data != null
           ? payload.data
           : payload;
-  if (!d?.token || !d?.user) {
+  if (!d?.user) {
     throw new Error("Invalid TB IAM login response");
   }
 
-  localStorage.setItem("access_token", d.token);
-  localStorage.setItem("refresh_token", d.refreshToken || "");
-  localStorage.setItem("pam_token", resolvePamTokenFromLogin(d));
+  const pamToken = resolvePamTokenFromLogin(d);
+  if (pamToken) {
+    localStorage.setItem("pam_token", pamToken);
+  }
   localStorage.setItem("keycloakAccessToken", d.keycloakAccessToken || "");
   localStorage.setItem("keycloakRefreshToken", d.keycloakRefreshToken || "");
 
@@ -322,7 +323,7 @@ function normalizeRealmList(body) {
 
 export async function getTbiamRealms() {
   const base = await requireSsoBase();
-  const res = await axios.get(`${base}/api/auth/sso/tbiam/realms`);
+  const res = await axios.get(`${base}/api/auth/sso/tbiam/realms`, { withCredentials: true });
   return normalizeRealmList(res.data);
 }
 
@@ -341,12 +342,13 @@ export async function completeTbiamSso(pending) {
   try {
     return await axios.get(`${base}/api/auth/sso/tbiam/complete`, {
       params: { pending: String(pending) },
+      withCredentials: true,
     });
   } catch (e) {
     if (e?.response?.status === 405) {
       return axios.post(`${base}/api/auth/sso/tbiam/complete`, {
         pending: String(pending),
-      });
+      }, { withCredentials: true });
     }
     throw e;
   }
@@ -361,6 +363,7 @@ export async function getTbiamLogoutUrl(postLogoutRedirectUri, idTokenHint, real
   if (realm) params.realm = realm;
   const res = await axios.get(`${base}/api/auth/sso/tbiam/logout-url`, {
     params,
+    withCredentials: true,
   });
   const data = res.data;
   return data?.logoutUrl || data?.url || data?.logout_url || null;

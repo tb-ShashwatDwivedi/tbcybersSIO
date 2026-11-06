@@ -3,7 +3,7 @@ const singleSpaDefaults = require("webpack-config-single-spa-react");
 const {
   devServerSecurityHeaders,
   DEV_CSP_ROOT_CONTAINER,
-} = require("../shared-lib/securityHttpHeaders.cjs");
+} = require("./securityHttpHeaders.cjs");
 
 module.exports = (webpackConfigEnv = {}, argv) => {
   const isStandalone = webpackConfigEnv.standalone === "true";

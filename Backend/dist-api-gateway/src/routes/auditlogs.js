@@ -3,6 +3,7 @@ const router = express.Router();
 const { Transform } = require('stream');
 const auditLogsService = require('../services/auditlogs');
 const { asyncHandler } = require('../middleware/errorHandler');
+const { formatCsvRow } = require('../utils/csvInjection');
 
 router.use(express.json({ limit: '10mb' }));
 
@@ -44,14 +45,8 @@ const CSV_HEADERS = ['Timestamp', 'Username', 'Service', 'Device IP', 'Summary']
 // Row keys in same order: created_at -> Timestamp, username -> Username, etc.
 const CSV_KEYS = ['created_at', 'username', 'service_name', 'ip_address', 'summary'];
 
-function escapeCsvCell(value) {
-    const s = value == null ? '' : String(value);
-    if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
-    return s;
-}
-
 function rowToCsvLine(valuesByKey) {
-    return CSV_KEYS.map((key) => escapeCsvCell(valuesByKey[key])).join(',') + '\n';
+    return `${formatCsvRow(CSV_KEYS.map((key) => valuesByKey[key]))}\n`;
 }
 
 router.get('/download', asyncHandler(
@@ -76,13 +71,13 @@ router.get('/download', asyncHandler(
                 };
                 if (!headerSent) {
                     headerSent = true;
-                    cb(null, CSV_HEADERS.join(',') + '\n' + rowToCsvLine(out));
+                    cb(null, `${formatCsvRow(CSV_HEADERS)}\n${rowToCsvLine(out)}`);
                 } else {
                     cb(null, rowToCsvLine(out));
                 }
             },
             flush(cb) {
-                if (!headerSent) cb(null, CSV_HEADERS.join(',') + '\n');
+                if (!headerSent) cb(null, `${formatCsvRow(CSV_HEADERS)}\n`);
                 else cb();
             }
         });

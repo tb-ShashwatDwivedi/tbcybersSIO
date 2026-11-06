@@ -365,14 +365,14 @@ export const getImageExtension = (base64Data) => {
   }
 };
 
-export const encrypt_Password = (password) => {
-  // Key should be 16, 24, or 32 bytes
-  const key = CryptoJS.enc.Utf8.parse("1234567890123456"); // 16 bytes key
+const PASSWORD_TRANSPORT_KEY = "1234567890123456";
+const PASSWORD_TRANSPORT_IV = "1234567890123456";
 
-  // IV should be 16 bytes
-  const iv = CryptoJS.enc.Utf8.parse("1234567890123456"); // 16 bytes IV
+export const encrypt_Password = (value) => {
+  const key = CryptoJS.enc.Utf8.parse(PASSWORD_TRANSPORT_KEY);
+  const iv = CryptoJS.enc.Utf8.parse(PASSWORD_TRANSPORT_IV);
 
-  const encrypted = CryptoJS.AES.encrypt(password, key, {
+  const encrypted = CryptoJS.AES.encrypt(String(value), key, {
     iv: iv,
     mode: CryptoJS.mode.CBC,
     padding: CryptoJS.pad.Pkcs7,

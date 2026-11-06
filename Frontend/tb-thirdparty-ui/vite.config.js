@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
-import { devServerSecurityHeaders, DEV_CSP_MICROFRONTEND } from '../shared-lib/src/securityHttpHeaders.js'
+import { devServerSecurityHeaders, DEV_CSP_MICROFRONTEND } from './securityHttpHeaders.js'
 
 // Read config.json to get the shared library URL
 const configPath = resolve(__dirname, 'public/config.json')

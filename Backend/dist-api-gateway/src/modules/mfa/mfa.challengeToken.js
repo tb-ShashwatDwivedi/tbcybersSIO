@@ -39,7 +39,8 @@ const verifyMfaChallenge = (token, expectedPurpose = null) => {
   }
   if (
     decoded.purpose !== MFA_PURPOSE.LOGIN &&
-    decoded.purpose !== MFA_PURPOSE.ENROLL
+    decoded.purpose !== MFA_PURPOSE.ENROLL &&
+    decoded.purpose !== MFA_PURPOSE.ADMIN_STEP_UP
   ) {
     const err = new Error('Invalid MFA challenge purpose');
     err.status = 401;

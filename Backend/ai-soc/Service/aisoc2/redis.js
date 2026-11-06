@@ -11,10 +11,20 @@ function redisConfigured() {
 }
 
 function redisUrl() {
-  if (process.env.REDIS_URL) return process.env.REDIS_URL;
+  const pass = process.env.REDIS_PASSWORD || '';
+  if (process.env.REDIS_URL) {
+    if (!pass) return process.env.REDIS_URL;
+    try {
+      const u = new URL(process.env.REDIS_URL);
+      // REDIS_PASSWORD wins when set (fixes URL-without-pass + separate PASSWORD)
+      u.password = pass;
+      return u.toString();
+    } catch {
+      return process.env.REDIS_URL;
+    }
+  }
   const host = process.env.REDIS_HOST || '127.0.0.1';
   const port = process.env.REDIS_PORT || '6379';
-  const pass = process.env.REDIS_PASSWORD;
   if (pass) return `redis://:${encodeURIComponent(pass)}@${host}:${port}`;
   return `redis://${host}:${port}`;
 }
@@ -116,6 +126,7 @@ async function closeRedis() {
 
 module.exports = {
   redisConfigured,
+  redisUrl,
   redisGetCacheEntry,
   redisSetCacheEntry,
   redisInvalidatePrefix,

@@ -8,21 +8,27 @@ import {
   mfaAdminEnable,
   mfaAdminDisable,
   mfaAdminReset,
+  encrypt_Password,
+  fetchWithCredentials,
+  getAuthHeaders as getCookieAuthHeaders,
+  getUsernameValidationError,
 } from "@tb/cybersio-platform-shared";
-import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw } from "lucide-react";
+import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, LockOpen } from "lucide-react";
 import Swal from "sweetalert2";
 import UserModal from "../components/UserModal";
-import { API_BASE, rbacAPI } from "../services/api";
+import { getAPIBase, rbacAPI } from "../services/api";
+import { formatValidationDetails } from "../utils/validationErrorMessage";
 
 function getAuthHeaders() {
-  const token = localStorage.getItem("access_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {
+    "Content-Type": "application/json",
+    ...getCookieAuthHeaders(),
+  };
 }
 
 export function getBackendErrorMessage(error) {
   if (!error) return "Unknown error";
 
-  // Axios error format
   const response = error.response;
   if (response) {
     const data = response.data;
@@ -30,13 +36,17 @@ export function getBackendErrorMessage(error) {
       if (typeof data === "string") {
         try {
           const parsed = JSON.parse(data);
-          if (parsed?.error?.message) return parsed.error.message;
-          if (parsed?.message) return parsed.message;
+          return getBackendErrorMessage({ response: { data: parsed } });
         } catch (e) {
-          // ignore parse error
+          return data;
         }
       }
+      if (Array.isArray(data.details) && data.details.length > 0) {
+        const formatted = formatValidationDetails(data.details);
+        if (formatted) return formatted;
+      }
       if (data?.error?.message) return data.error.message;
+      if (typeof data?.error === "string" && data.error) return data.error;
       if (data?.message) return data.message;
     }
     if (response.statusText) return `${response.statusText} (${response.status})`;
@@ -149,7 +159,8 @@ async function fetchWithAuthRetry(url, options = {}) {
   };
 }
 
-function fetchUsers() {
+async function fetchUsers() {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/users`, {
     headers: { ...getAuthHeaders() },
   })
@@ -197,6 +208,11 @@ function fetchUsers() {
             realm: user.realm || null,
             keycloak_id: user.keycloak_id || null,
             sso_user_id: user.sso_user_id || user.user_id || null,
+            account_lockout: user.account_lockout || {
+              locked: false,
+              lockType: null,
+              reason: null,
+            },
           };
         })
         .filter(Boolean); // Remove any null entries
@@ -212,7 +228,8 @@ function fetchUsers() {
     });
 }
 
-function fetchDropdownRoles() {
+async function fetchDropdownRoles() {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/v1/rbac/roles`, {
     headers: { ...getAuthHeaders() },
   })
@@ -245,15 +262,16 @@ function fetchDropdownRoles() {
     });
 }
 
-function createUser(data) {
+async function createUser(data) {
+  const API_BASE = await getAPIBase();
   const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username,
+      username: username ? encrypt_Password(username) : username,
       email: data.email,
-      password: data.password,
+      password: data.password ? encrypt_Password(data.password) : data.password,
       user_active_status: data.status === "active",
       roles: Array.isArray(data.roles)
         ? data.roles
@@ -282,15 +300,16 @@ function createUser(data) {
     });
 }
 
-function updateUser(id, data) {
+async function updateUser(id, data) {
+  const API_BASE = await getAPIBase();
   const username = String(data.username ?? data.name ?? "").trim();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
-      username,
+      username: username ? encrypt_Password(username) : username,
       email: data.email,
-      password: data.password || undefined,
+      password: data.password ? encrypt_Password(data.password) : undefined,
       roles: Array.isArray(data.roles) ? data.roles : [data.role],
       groups: Array.isArray(data.groups) ? data.groups : [],
       user_active_status: data.status === "active",
@@ -319,7 +338,8 @@ function updateUser(id, data) {
     });
 }
 
-function deleteUser(id, roles , userName) {
+async function deleteUser(id, roles , userName) {
+  const API_BASE = await getAPIBase();
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
@@ -338,7 +358,8 @@ function deleteUser(id, roles , userName) {
     });
 }
 
-function toggleUserStatus(id, currentStatus) {
+async function toggleUserStatus(id, currentStatus) {
+  const API_BASE = await getAPIBase();
   const newStatus = currentStatus === "True" ? 0 : 1;
   return fetchWithAuthRetry(`${API_BASE}/api/auth/${id}/status`, {
     method: "PATCH",
@@ -361,10 +382,57 @@ function toggleUserStatus(id, currentStatus) {
     });
 }
 
+function formatLockoutAttemptsLine(lockout) {
+  if (!lockout || lockout.maxFailedAttempts == null) return "";
+  if (lockout.locked) {
+    return `Failed sign-in attempts: ${lockout.failedLoginAttempts ?? 0} of ${lockout.maxFailedAttempts}.`;
+  }
+  // const left = lockout.attemptsRemaining ?? 0;
+  // return `Login attempts remaining before lockout: ${left} of ${lockout.maxFailedAttempts}.`;
+}
+
 function formatMfaStatus(status) {
   if (status === "enrolled") return "Enrolled";
   if (status === "pending_enrollment") return "Pending Enrollment";
   return "Off";
+}
+
+async function lockUserAccount(userId, { reason } = {}) {
+  const res = await fetchWithCredentials(`${API_BASE}/api/auth/users/${userId}/lock`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    credentials: "include",
+    body: JSON.stringify({ reason }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || "Lock failed");
+    err.response = { data, status: res.status };
+    throw err;
+  }
+  return data;
+}
+
+async function unlockUserAccount(userId, { reason } = {}) {
+  const res = await fetchWithCredentials(`${API_BASE}/api/auth/users/${userId}/unlock`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    credentials: "include",
+    body: JSON.stringify({ reason }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || "Unlock failed");
+    err.response = { data, status: res.status };
+    throw err;
+  }
+  return data;
 }
 
 function mfaAdminAction(userId, action) {
@@ -407,6 +475,24 @@ export default function UserManagement() {
     userProfile?.catalog_permissions?.some(
       (p) => p.permission_name === "super_admin",
     );
+
+  const isAdmin = useMemo(() => {
+    if (isSuperAdmin) return true;
+    if (user_info?.roles?.includes("admin")) return true;
+    if (
+      userProfile?.catalog_permissions?.some((p) =>
+        ["admin", "cyb.admin", "super_admin"].includes(p.permission_name),
+      )
+    ) {
+      return true;
+    }
+    const roleIds = normalizeRoleIds(user_info?.roles);
+    return dropdownRoles.some(
+      (r) =>
+        String(r.value || "").toLowerCase() === "admin" &&
+        roleIds.includes(Number(r.id)),
+    );
+  }, [isSuperAdmin, user_info, userProfile, dropdownRoles]);
 
   const visibleDropdownRoles = useMemo(() => {
     const filtered = dropdownRoles.filter((r) => {
@@ -523,6 +609,14 @@ export default function UserManagement() {
   }
 
   function handleToggleStatus(user) {
+    if (isSelfUser(user) && user.loginstatus === "True") {
+      Swal.fire({
+        title: "Not allowed",
+        text: "You cannot deactivate your own account.",
+        icon: "warning",
+      });
+      return;
+    }
     const actionText = user.loginstatus === "True" ? "deactivate" : "activate";
     Swal.fire({
       title: "Are you sure?",
@@ -630,6 +724,18 @@ export default function UserManagement() {
       const trimmedUsername = String(formData.username ?? "").trim();
       const payload = { ...formData, username: trimmedUsername, name: trimmedUsername, roles: roleIds };
 
+      if (editUser?.account_type !== "sso") {
+        const usernameChanged =
+          !editUser || trimmedUsername !== String(editUser.name ?? "").trim();
+        if (usernameChanged) {
+          const usernameError = getUsernameValidationError(trimmedUsername);
+          if (usernameError) {
+            Swal.fire("Invalid username", usernameError, "error");
+            return;
+          }
+        }
+      }
+
       if (editUser?.account_type === "sso") {
         await rbacAPI.syncSsoUserCatalogRoles({
           sso_user_id: editUser.sso_user_id || editUser.id,
@@ -708,6 +814,58 @@ export default function UserManagement() {
     });
   }
 
+  function handleLockAccount(user) {
+    const attemptsLine = formatLockoutAttemptsLine(user.account_lockout);
+    Swal.fire({
+      title: "Lock account",
+      text: `Lock sign-in for ${user.name}?${attemptsLine ? ` ${attemptsLine}` : ""}`,
+      showCancelButton: true,
+      confirmButtonText: "Lock account",
+    }).then(async (result) => {
+      if (!result.isConfirmed) return;
+      try {
+        await lockUserAccount(user.id);
+        Swal.fire("Success!", "Account locked.", "success");
+        loadUsers();
+      } catch (error) {
+        Swal.fire("Error!", getBackendErrorMessage(error), "error");
+      }
+    });
+  }
+
+  function handleUnlockAccount(user) {
+    const lockout = user.account_lockout || {};
+    if (!lockout.locked) return;
+
+    const isPermanent = lockout.lockType === "permanent";
+
+    const attemptsLine = formatLockoutAttemptsLine(lockout);
+    Swal.fire({
+      title: isPermanent ? "Reactivate account" : "Unlock account",
+      text: `${lockout.reason || "This account is locked."}${attemptsLine ? ` ${attemptsLine}` : ""}`,
+      showCancelButton: true,
+      confirmButtonText: isPermanent ? "Reactivate" : "Unlock",
+    }).then(async (result) => {
+      if (!result.isConfirmed) return;
+      try {
+        const unlockResult = await unlockUserAccount(user.id);
+        const blocks = unlockResult.remainingAuthBlocks || [];
+        const extra =
+          blocks.length > 0
+            ? ` Other restrictions still apply: ${blocks.join(", ")}.`
+            : "";
+        Swal.fire(
+          "Success!",
+          `Account lock cleared.${extra}`,
+          blocks.length ? "warning" : "success",
+        );
+        loadUsers();
+      } catch (error) {
+        Swal.fire("Error!", getBackendErrorMessage(error), "error");
+      }
+    });
+  }
+
   const columns = [
     { key: "name", label: "Username", sortable: true },
     { key: "email", label: "Email", sortable: true },
@@ -765,6 +923,33 @@ export default function UserManagement() {
               ? "warning"
               : "default";
         return <StatusBadge status={label} variant={variant} />;
+      },
+    },
+    {
+      key: "account_lockout",
+      label: "Lockout",
+      sortable: false,
+      render: (value) => {
+        if (value?.ldapManaged) {
+          return (
+            <span className="text-xs text-gray-500 dark:text-gray-400">LDAP (N/A)</span>
+          );
+        }
+        if (!value?.locked) {
+          return <StatusBadge status="Unlocked" variant="success" />;
+        }
+        const label =
+          value.lockType === "permanent" ? "Permanent lock" : "Temporary lock";
+        const hoverDetail =
+          value.reason ||
+          (value.lockType === "permanent"
+            ? "Account permanently locked due to repeated failed sign-in attempts."
+            : "Account temporarily locked due to too many failed sign-in attempts.");
+        return (
+          <span className="inline-flex" title={hoverDetail}>
+            <StatusBadge status={label} variant="error" />
+          </span>
+        );
       },
     },
     {
@@ -996,6 +1181,25 @@ export default function UserManagement() {
           }}
           actions={(user) => (
             <div className="inline-flex shrink-0 items-center justify-center gap-2">
+              {isAdmin &&
+                user.account_type !== "sso" &&
+                !user.account_lockout?.ldapManaged &&
+                user.account_lockout?.locked && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleUnlockAccount(user);
+                    }}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-blue-600 hover:text-blue-800 transition-colors"
+                    title={
+                      user.account_lockout?.lockType === "permanent"
+                        ? "Reactivate permanently locked account"
+                        : "Unlock account"
+                    }
+                  >
+                    <LockOpen className="h-4 w-4 shrink-0" />
+                  </button>
+                )}
               {user.account_type !== "sso" && user.mfa_status === "off" && (
                 <button
                   onClick={(e) => {
@@ -1032,32 +1236,34 @@ export default function UserManagement() {
                   </button>
                 </>
               )}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggleStatus(user);
-                }}
-                disabled={togglingUsers.has(user.id)}
-                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
-                  ? "text-gray-400 cursor-not-allowed"
-                  : user.loginstatus === "True"
-                    ? "text-orange-600 hover:text-orange-800"
-                    : "text-green-600 hover:text-green-800"
-                  }`}
-                title={
-                  user.loginstatus === "True"
-                    ? "Deactivate user"
-                    : "Activate user"
-                }
-              >
-                {togglingUsers.has(user.id) ? (
-                  <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                ) : user.loginstatus === "True" ? (
-                  <UserX className="h-4 w-4 shrink-0" />
-                ) : (
-                  <UserCheck className="h-4 w-4 shrink-0" />
-                )}
-              </button>
+              {!(isSelfUser(user) && user.loginstatus === "True") && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleStatus(user);
+                  }}
+                  disabled={togglingUsers.has(user.id)}
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${togglingUsers.has(user.id)
+                    ? "text-gray-400 cursor-not-allowed"
+                    : user.loginstatus === "True"
+                      ? "text-orange-600 hover:text-orange-800"
+                      : "text-green-600 hover:text-green-800"
+                    }`}
+                  title={
+                    user.loginstatus === "True"
+                      ? "Deactivate user"
+                      : "Activate user"
+                  }
+                >
+                  {togglingUsers.has(user.id) ? (
+                    <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
+                  ) : user.loginstatus === "True" ? (
+                    <UserX className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <UserCheck className="h-4 w-4 shrink-0" />
+                  )}
+                </button>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation();

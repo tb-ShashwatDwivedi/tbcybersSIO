@@ -263,7 +263,7 @@ export function buildSecurityKpisFromV3(bundle) {
     card(11, 'Unusual User Activities', {
       description: securityKpiDescription(11),
       value: n(bundle.unusualUsers),
-      unit: 'high-risk',
+      unit: 'activities',
       visualType: 'timeline',
       kpiKey: 'unusualUsers',
       drillDown: {

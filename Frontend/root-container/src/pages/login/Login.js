@@ -19,6 +19,9 @@ import {
   mfaFetchEnrollment,
   mfaVerifyEnrollment,
   mfaVerifyLogin,
+  getCyberSioLandingPathFromProfile,
+  readStoredUserProfile,
+  fetchWithCredentials,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
  
@@ -325,7 +328,7 @@ function Login(props) {
     if (name === "email" || name === "username") {
       setLoginValue(value);
     } else if (name === "password") {
-      setPasswordValue(value);
+      setPasswordValue(value?.trim());
     } else if (name === "captchaInput") {
       setInputCaptcha(value);
     }
@@ -397,7 +400,10 @@ function Login(props) {
       setCybersioMfaToken("");
       setCybersioMfaOtp("");
       setIsLoginLoading(false);
-      // navigate("/siem/dashboard");
+      navigate(
+        getCyberSioLandingPathFromProfile(readStoredUserProfile()),
+        { replace: true }
+      );
     } catch (error) {
       const errorCode = error?.response?.data?.code;
       const errorMessage =
@@ -496,7 +502,9 @@ function Login(props) {
     } catch (error) {
       if (error?.passwordExpired || error?.message === "PASSWORD_EXPIRED") {
         setIsLoginLoading(false);
-        navigate("/forgot-password", { state: { email: loginValue, expired: true } });
+        navigate("/forgot-password", {
+          state: { email: loginValue, expired: true },
+        });
         return;
       }
       if (error?.message === "MFA_REQUIRED" && error?.mfa) {
@@ -795,7 +803,11 @@ function Login(props) {
                     />
                     {!useLdap ? (
                       <p className="text-right text-xs">
-                        <Link to="/forgot-password" className="text-sky-400 hover:underline">
+                        <Link
+                          to="/forgot-password"
+                          state={{ email: loginValue }}
+                          className="text-sky-400 hover:underline"
+                        >
                           Forgot password?
                         </Link>
                       </p>
@@ -1134,6 +1146,7 @@ function Login(props) {
           </div>
         </div>
       )}
+
       {cybersioMfaMode && (
         <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-[400px] text-center">
@@ -1145,7 +1158,6 @@ function Login(props) {
             {cybersioMfaQr && cybersioMfaMode === "enroll" && (
               <>
                 <p className="text-sm text-gray-600 mb-4">
-                  Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator.
                   Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator.
                 </p>
                 <img

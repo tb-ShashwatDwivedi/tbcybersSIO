@@ -93,4 +93,28 @@ describe('auth-cookies', () => {
     expect(lines[0]).toContain('Max-Age=0');
     expect(lines[1]).toContain('Max-Age=0');
   });
+
+  test('sendAuthPayload strips tokens when AUTH_RETURN_TOKENS_IN_BODY is false', async () => {
+    jest.resetModules();
+    jest.unstable_mockModule('../config/env.js', () => ({
+      env: {
+        nodeEnv: 'test',
+        serverType: 'http',
+        jwtAccessTtlSeconds: 900,
+        jwtRefreshTtlSeconds: 604800,
+        cookieSameSite: 'lax',
+        cookieDomain: '',
+        authReturnTokensInBody: false,
+      },
+    }));
+    const { sendAuthPayload } = await import('../lib/auth-cookies.js');
+    const res = mockRes();
+    const out = sendAuthPayload(res, {
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresIn: 900,
+    });
+    expect(out).toEqual({ expiresIn: 900 });
+    expect(res.getHeader('set-cookie')).toHaveLength(2);
+  });
 });

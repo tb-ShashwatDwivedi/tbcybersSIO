@@ -8,6 +8,7 @@ const setProfileRoles = jest.fn();
 const setProfileUsers = jest.fn();
 const getProfileRoles = jest.fn();
 const getProfileUsers = jest.fn();
+const deleteProfile = jest.fn();
 const findProfilesByIds = jest.fn();
 const setUserProfiles = jest.fn();
 const findRolesByIds = jest.fn();
@@ -18,7 +19,7 @@ jest.unstable_mockModule('../repositories/profile.repository.js', () => ({
   findById,
   createProfile,
   updateProfile,
-  deleteProfile: jest.fn(),
+  deleteProfile,
   getProfileRoles,
   getProfileUsers,
   setProfileRoles,
@@ -53,7 +54,7 @@ describe('profile.service', () => {
 
   test('createProfile validates roles and returns detail', async () => {
     createProfile.mockResolvedValue({ id: 'p1', name: 'SIEM Kit' });
-    findRolesByIds.mockResolvedValue([{ id: 'r1' }]);
+    findRolesByIds.mockResolvedValue([{ id: 'r1', product_id: 'prod-1' }]);
     getProfileRoles.mockResolvedValue([{ id: 'r1', name: 'Viewer' }]);
     getProfileUsers.mockResolvedValue([]);
     findById.mockResolvedValue({ id: 'p1', name: 'SIEM Kit' });
@@ -61,7 +62,7 @@ describe('profile.service', () => {
     const req = { user: { id: 'admin' } };
     const result = await profileService.createProfile(
       'tenant-1',
-      { name: 'SIEM Kit', roleIds: ['r1'] },
+      { name: 'SIEM Kit', productId: 'prod-1', roleIds: ['r1'] },
       req
     );
 
@@ -75,5 +76,14 @@ describe('profile.service', () => {
     await expect(
       profileService.assignUserProfiles('tenant-1', 'u1', ['bad'], 'admin')
     ).rejects.toThrow('One or more profileIds are invalid');
+  });
+
+  test('deleteProfile unassigns via repository delete', async () => {
+    findById.mockResolvedValue({ id: 'p1', product_code: 'tbsiem' });
+    deleteProfile.mockResolvedValue({ id: 'p1' });
+
+    await profileService.deleteProfile('tenant-1', 'p1', { user: { id: 'admin' } });
+
+    expect(deleteProfile).toHaveBeenCalledWith('tenant-1', 'p1');
   });
 });

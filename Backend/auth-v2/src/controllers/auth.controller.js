@@ -7,7 +7,7 @@ import { sendSuccess } from '../lib/http-response.js';
 import {
   clearAuthCookies,
   getRefreshTokenFromRequest,
-  setAuthCookiesIfPresent,
+  sendAuthPayload,
 } from '../lib/auth-cookies.js';
 
 export async function login(req, res) {
@@ -17,14 +17,12 @@ export async function login(req, res) {
     return ldapLogin(req, res);
   }
   const data = await authService.login(body, req);
-  setAuthCookiesIfPresent(res, data);
-  return sendSuccess(res, data);
+  return sendSuccess(res, sendAuthPayload(res, data));
 }
 
 export async function ldapLogin(req, res) {
   const data = await ldapAuthService.ldapLogin(req.body, req);
-  setAuthCookiesIfPresent(res, data);
-  return sendSuccess(res, data);
+  return sendSuccess(res, sendAuthPayload(res, data));
 }
 
 /** Public list for login UI (configKey + name; no secrets). */
@@ -48,14 +46,12 @@ export async function requestOtp(req, res) {
 
 export async function verifyOtp(req, res) {
   const data = await otpService.verifyEmailOtp(req.body, req);
-  setAuthCookiesIfPresent(res, data);
-  return sendSuccess(res, data);
+  return sendSuccess(res, sendAuthPayload(res, data));
 }
 
 export async function refresh(req, res) {
   const data = await authService.refresh(getRefreshTokenFromRequest(req), req);
-  setAuthCookiesIfPresent(res, data);
-  return sendSuccess(res, data);
+  return sendSuccess(res, sendAuthPayload(res, data));
 }
 
 export async function logout(req, res) {

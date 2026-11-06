@@ -44,11 +44,17 @@ export async function seedDefaults() {
     );
     const tenantId = tenantRes.rows[0].id;
 
+    const iamProduct = await client.query(
+      `SELECT id FROM ${SCHEMA}.products WHERE code = $1 LIMIT 1`,
+      [IAM_PRODUCT_CODE]
+    );
+    const iamProductId = iamProduct.rows[0]?.id ?? null;
+
     const roleRes = await client.query(
-      `INSERT INTO ${SCHEMA}.roles (tenant_id, name, description, status, is_system)
-       VALUES ($1, 'SUPER_ADMIN', 'Platform super administrator — manages all tenants', 'active', true)
+      `INSERT INTO ${SCHEMA}.roles (tenant_id, product_id, name, description, status, is_system)
+       VALUES ($1, $2, 'SUPER_ADMIN', 'Platform super administrator — manages all tenants', 'active', true)
        RETURNING id`,
-      [tenantId]
+      [tenantId, iamProductId]
     );
     const roleId = roleRes.rows[0].id;
 

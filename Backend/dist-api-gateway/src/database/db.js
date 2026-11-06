@@ -46,6 +46,23 @@ const createTableQueries = [
 //         );`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_id UUID;`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS realm VARCHAR(255) DEFAULT 'local';`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INT NOT NULL DEFAULT 0;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS account_lock_type VARCHAR(20);`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_window_started_at TIMESTAMPTZ;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_expired BOOLEAN DEFAULT false;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS external_directory_blocked BOOLEAN DEFAULT false;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_expiry_reminder_sent_on DATE;`,
+  `CREATE TABLE IF NOT EXISTS password_reset_otps (
+   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+   otp_hash TEXT NOT NULL,
+   expires_at TIMESTAMPTZ NOT NULL,
+   attempt_count INT NOT NULL DEFAULT 0,
+   consumed_at TIMESTAMPTZ,
+   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );`,
 
   // Local users: restore unique email (SSO lives in sso_users)
   `DROP INDEX IF EXISTS idx_users_keycloak_id_unique;`,
@@ -153,7 +170,7 @@ const createTableQueries = [
     user_id UUID,
     user_name VARCHAR(100),
     channel VARCHAR(100) NOT NULL,
-    address TEXT NOT NULL,
+    address TEXT UNIQUE NOT NULL,
     display_name TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -167,6 +184,7 @@ const createTableQueries = [
 
   // Make password column nullable for existing users table
   `ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`,
+  `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS address TEXT UNIQUE NOT NULL;`,
 
   // LDAP integration columns
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS ldap_dn VARCHAR(512);`,

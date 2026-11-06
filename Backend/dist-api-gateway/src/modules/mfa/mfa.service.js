@@ -7,7 +7,7 @@ const {
   MFA_STATUS,
   MFA_PURPOSE,
 } = require('./mfa.constants');
-const { getTotpIssuer, getTotpWindow } = require('./mfa.config');
+const { getTotpIssuer, getTotpWindow, getMfaChallengeExpiry } = require('./mfa.config');
 const { signMfaChallenge } = require('./mfa.challengeToken');
 const {
   resolveMfaStatus,
@@ -397,6 +397,61 @@ const mapUserMfaStatusField = (userRow) => ({
   mfa_status: resolveMfaStatus(userRow),
 });
 
+const verifyAdminStepUpOtp = async ({ adminUserId, otp, auditMeta = {} }) => {
+  const user = await loadUserMfaWithRoles(adminUserId);
+  if (!user) {
+    throw new ApiError(404, 'User not found', true, '', 'USER_NOT_FOUND');
+  }
+  if (!user.totp_enabled || !user.totp_verified_at) {
+    throw new ApiError(
+      403,
+      'Administrator MFA enrollment is required for this action',
+      true,
+      '',
+      'MFA_ENROLLMENT_REQUIRED'
+    );
+  }
+
+  const secretPlain = decryptUserSecret(user.totp_secret_encrypted);
+  if (!secretPlain) {
+    throw new ApiError(500, 'MFA is misconfigured', true, '', 'MFA_SECRET_MISSING');
+  }
+
+  const { valid, usedStep } = verifyTotpWithReplayProtection({
+    secret: secretPlain,
+    token: otp,
+    lastUsedStep: user.totp_last_used_step,
+  });
+
+  if (!valid) {
+    await writeMfaAudit({
+      action: MFA_AUDIT.LOGIN_FAILED,
+      actorUserId: adminUserId,
+      targetUserId: adminUserId,
+      targetUsername: user.user_name,
+      statusCode: 401,
+      metadata: { context: 'admin_step_up' },
+      ...auditMeta,
+    });
+    throw new ApiError(401, 'Invalid MFA code', true, '', 'INVALID_MFA_OTP');
+  }
+
+  await updateLastUsedStep(adminUserId, usedStep);
+
+  const challenge = signMfaChallenge({
+    userId: adminUserId,
+    username: user.user_name,
+    authProvider: 'local',
+    purpose: MFA_PURPOSE.ADMIN_STEP_UP,
+  });
+
+  return {
+    mfaToken: challenge.token,
+    mfaPurpose: MFA_PURPOSE.ADMIN_STEP_UP,
+    expiresInSeconds: getMfaChallengeExpiry(),
+  };
+};
+
 module.exports = {
   resolveMfaStatus,
   mapUserMfaStatusField,
@@ -411,4 +466,5 @@ module.exports = {
   enableMfaForUser,
   disableMfaForUser,
   resetMfaForUser,
+  verifyAdminStepUpOtp,
 };

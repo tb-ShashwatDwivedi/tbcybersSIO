@@ -1,12 +1,13 @@
-import axios from "axios";
+import { api } from "@tb/cybersio-platform-shared";
 
 export const handleDownload = async (search) => {
   try {
-    const response = await axios.get(
+    const response = await api.get(
       localStorage.getItem("BACKEND_URL") + "/api/auditlogs/download",
       {
         params: { search: search },
-        responseType: "blob", 
+        responseType: "blob",
+        withCredentials: true,
         headers: {
           Authorization: `Bearer ${localStorage.getItem("access_token")}`,
         },

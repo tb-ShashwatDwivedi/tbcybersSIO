@@ -16,6 +16,8 @@ const isLegacyAdminRoleName = (role) => {
   return normalized === 'admin' || normalized === 'super_admin';
 };
 
+const isSuperAdminRoleName = (role) => String(role).toLowerCase() === 'super_admin';
+
 const resolveRbacServiceBaseUrl = async () => {
   const target = await getHealthyServiceTarget({
     serviceName: 'RBAC',
@@ -221,10 +223,56 @@ async function getUserTypeFromRoles(roleIds = []) {
   return result;
 }
 
+/**
+ * True when roles resolve to CyberSIO super_admin (catalog permission or role name).
+ */
+async function isSuperAdminFromRoles(roleIds = []) {
+  const roles = Array.isArray(roleIds) ? roleIds : [];
+  if (roles.some(isSuperAdminRoleName)) {
+    return true;
+  }
+
+  const numericRoleIds = roles.filter(isNumericRoleId);
+  if (numericRoleIds.length === 0) {
+    return false;
+  }
+
+  for (const roleId of numericRoleIds) {
+    try {
+      const { role, permissions: rolePermissions } = await fetchRbacCatalogRolePermissions(roleId);
+      const roleName = role?.role_name || role?.name;
+      if (roleName && isSuperAdminRoleName(roleName)) {
+        return true;
+      }
+      if (
+        rolePermissions.some(
+          (permission) =>
+            String(permission?.permission_name || '').toLowerCase() === 'super_admin'
+        )
+      ) {
+        return true;
+      }
+    } catch (error) {
+      logger.error('Failed to resolve super_admin for role', {
+        roleId,
+        error: error.message,
+      });
+      const err = new Error(`Unable to resolve permissions for role ${roleId}`);
+      err.status = 400;
+      err.code = 'ROLE_PERMISSIONS_LOOKUP_FAILED';
+      throw err;
+    }
+  }
+
+  return false;
+}
+
 module.exports = {
   getUserTypeFromRoles,
+  isSuperAdminFromRoles,
   fetchRbacCatalogRolePermissions,
   fetchAdminLicensePermissionNames,
   classifyPermissions,
-  isAdminLicensePermission
+  isAdminLicensePermission,
+  isSuperAdminRoleName,
 };

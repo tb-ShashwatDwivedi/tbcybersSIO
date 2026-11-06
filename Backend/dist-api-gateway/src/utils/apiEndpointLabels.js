@@ -84,6 +84,14 @@ const ENDPOINT_LABELS = {
   'GET /syslog/downloadPdf': 'Download Syslog Report PDF',
   //auth
   'POST /api/auth/login': 'User Login',
+  'GET /api/auth/security/account-lockout': 'Account Lockout Policy',
+  'PUT /api/auth/security/account-lockout': 'Account Lockout Policy',
+  'POST /api/auth/users/:userId/unlock': 'Unlock User Account',
+  'POST /api/auth/users/:userId/lock': 'Lock User Account',
+  'GET /api/auth/security/password-expiration': 'Password Expiration Policy',
+  'PUT /api/auth/security/password-expiration': 'Password Expiration Policy',
+  'POST /api/auth/password-reset/request': 'Password Reset OTP Request',
+  'POST /api/auth/password-reset/confirm': 'Password Reset OTP Confirm',
   'POST /api/auth/register': 'User Create',
   'POST /api/auth/sso/tbiam/ropc': 'User Login',
   'POST /api/auth/logout': 'User Logout',
@@ -186,6 +194,14 @@ const ENDPOINT_LABELS = {
 "GET /tbsiem/ootbReports/monthly_cybersecurity_posture/download/pdf": "Download Monthly Cybersecurity Posture PDF",
 "GET /tbsiem/ootbReports/monthly_mitre_landscape/download/pdf": "Download Monthly MITRE Landscape PDF",
 "GET /tbsiem/ootbReports/monthly_compliance/download/pdf": "Download Monthly Compliance PDF",
+
+
+"PUT /tbsiem/alerts/notifications": "Update Alert Notifications",
+"POST /api/auth/users/:userId/unlock ": "Unlock User Account",
+"POST /api/auth/users/:userId/lock": "Lock User Account",
+"POST /api/notifications/recipients": "Add Notification Recipient",
+"PUT /api/notifications/recipients/:recipientId": "Update Notification Recipient",
+"DELETE /api/notifications/recipients": "Delete Notification Recipient",
 
 }
 module.exports = {

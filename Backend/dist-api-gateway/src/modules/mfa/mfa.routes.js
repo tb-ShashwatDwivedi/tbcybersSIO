@@ -68,6 +68,19 @@ router.get(
   asyncHandler(mfaController.getStatus)
 );
 
+router.post(
+  '/admin/step-up',
+  verifyToken,
+  requireMfaAdmin,
+  mfaVerifyRateLimit,
+  [
+    body('otp').optional().isString(),
+    body('code').optional().isString(),
+  ],
+  validateRequest,
+  asyncHandler(mfaController.postAdminStepUp)
+);
+
 router.put(
   '/admin/users/:userId/enable',
   verifyToken,

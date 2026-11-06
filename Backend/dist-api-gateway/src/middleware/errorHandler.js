@@ -14,6 +14,9 @@ const errorConverter = (err, req, res, next) => {
     const hasExplicitStatus = error.statusCode != null || error.status != null;
     const isOperational = error.isOperational === true || hasExplicitStatus;
     error = new ApiError(statusCode, message, isOperational, err.stack, err.code || null);
+    if (err.lockout) {
+      error.lockout = err.lockout;
+    }
   }
 
   next(error);
@@ -57,6 +60,10 @@ const errorHandler = (err, req, res, next) => {
       method: req.method
     }
   };
+
+  if (err.lockout && typeof err.lockout === 'object') {
+    response.error.lockout = err.lockout;
+  }
 
   // Include stack trace in development
   if (config.nodeEnv === 'development') {

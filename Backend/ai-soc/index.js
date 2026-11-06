@@ -9,7 +9,7 @@ const http = require('http');
 const https = require('https');
 const aisoc3Router = require('./Routes/aisoc3');
 const { buildHttpsOptions } = require('./Utils/tlsOptions');
-const { securityHeadersMiddleware } = require('../securityHttpHeaders');
+const { securityHeadersMiddleware } = require('./securityHttpHeaders');
 
 const aisocRouter = require('./Routes/aisoc');
 const aisoc2Router = require('./Routes/aisoc2');
@@ -28,7 +28,11 @@ const isHttpsEnabled =
 
 const app = express();
 
-app.use(cors());
+app.use(cors(
+    {
+        origin: true
+    }
+));
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
 

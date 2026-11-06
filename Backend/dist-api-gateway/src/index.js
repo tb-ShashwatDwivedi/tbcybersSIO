@@ -1,10 +1,11 @@
 // Load .env before any module that opens DB connections or runs migrations
-const { envPath: loadedEnvPath } = require('./config/loadEnv');
+const gatewayConfig = require('./config/config');
+const loadedEnvPath = gatewayConfig.envPath;
 
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const { createHelmetMiddleware } = require('../../securityHttpHeaders');
+const { createHelmetMiddleware } = require('../securityHttpHeaders');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
@@ -47,24 +48,18 @@ initializeServiceDiscovery();
 
 app.use(createHelmetMiddleware(helmet));
 
-// CORS configuration
-const allowedOrigins = process.env.ALLOWED_ORIGINS ? 
-  process.env.ALLOWED_ORIGINS.split(',') : 
-  ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'];
+const allowedOrigins = gatewayConfig.cors.origins;
+const { createCorsOptions } = require('./utils/corsAllowlist');
+const { createCrossOriginCookieGuard } = require('./middleware/crossOriginCookieGuard');
 
-// app.use(cors({
-//   // origin: allowedOrigins,
-//   origin: true,
-//   credentials: true,
-//   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-//   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
-// }));
-
-app.use(cors({
-  origin: true,
-  credentials: true,
-  exposedHeaders: [captchaStore.ID_HEADER]
-}));
+app.use(
+  cors({
+    ...createCorsOptions(allowedOrigins, logger),
+    exposedHeaders: [captchaStore.ID_HEADER],
+  })
+);
+// CORS is browser-only; block cookie-authenticated writes without a trusted Origin/Referer.
+app.use(createCrossOriginCookieGuard(allowedOrigins));
 app.use('/health', (req, res) => {
   res.json({
     data: 'OK',
@@ -173,12 +168,14 @@ app.use('/api/docs', swaggerRoutes);
 app.use('/api/internal/tbpam', internalTbpamRoutes);
  
 const cookie = require('cookie');
-const { createSimpleMathCaptcha } = require('./utils/simpleMathCaptcha');
+const { createImageTextCaptcha } = require('./utils/imageTextCaptcha');
 
 app.get('/api/captcha', (req, res) => {
-  const captcha = createSimpleMathCaptcha({ mathMin: 1, mathMax: 20 });
-  
+  const captcha = createImageTextCaptcha();
+
   const id = captchaStore.issueCaptcha(captcha.text);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
   res.setHeader(captchaStore.ID_HEADER, id);
   res.setHeader(
     'Set-Cookie',
@@ -189,7 +186,7 @@ app.get('/api/captcha', (req, res) => {
       path: '/'
     })
   );
-  res.status(200).json({ question: captcha.question });
+  res.status(200).json({ imagePng: captcha.pngBase64 });
 });
 // Gateway routes
 app.use('', routes);
@@ -289,7 +286,7 @@ async function startServer() {
     logger.info(`📊 Environment: ${nodeEnv}`);
     logger.info(`🔒 Security: Helmet enabled`);
     logger.info(`⚡ Rate limiting: ${rateLimitMaxRequests} requests per ${rateLimitWindowMs}ms`);
-    logger.info(`🌐 CORS origins: ${allowedOrigins.join(', ')}`);
+    logger.info(`🌐 CORS allowlist (ALLOWED_ORIGINS): ${allowedOrigins.join(', ')}`);
     
     // Log configured services
     logger.info('🔧 Configured services:');
@@ -299,6 +296,12 @@ async function startServer() {
     logger.info(`  - tbiam: ${process.env.TBIAM_SERVICE_URL || 'https://192.168.0.49:9001'}`);
     logger.info(`  - tbueba: ${process.env.TBUEBA_SERVICE_URL || 'https://192.168.0.34:443'}`);
     logger.info(`  - tbva: ${process.env.TBVA_SERVICE_URL || 'https://localhost:8085'}`);
+    const { parsePgHosts } = require('./config/parsePgHosts');
+    logger.info('Database env', {
+      envFile: loadedEnvPath,
+      pgHosts: parsePgHosts(),
+      pgDatabase: process.env.PGDATABASE || '(unset)'
+    });
     logger.info('🔐 IAM SSO env', {
       envFile: loadedEnvPath,
       iamBaseUrl: process.env.IAM_BASE_URL || '(unset)',
@@ -336,6 +339,8 @@ async function startServer() {
       logger.info(`📄 OpenAPI JSON: ${protocol.toLowerCase()}://localhost:${port}/api/docs/json`);
       logger.info(`🏠 Root: ${protocol.toLowerCase()}://localhost:${port}/`);
       startLicenseCron();
+      const { startPasswordExpirationReminderJob } = require('./jobs/passwordExpirationReminder.job');
+      startPasswordExpirationReminderJob();
       const { startLdapSyncJob } = require('./jobs/ldapSyncJob');
       startLdapSyncJob();
       startTbpamSyncJob();

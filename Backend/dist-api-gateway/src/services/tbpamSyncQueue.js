@@ -1,4 +1,3 @@
-require('../config/loadEnv');
 const cron = require('node-cron');
 const { query } = require('../database/db');
 const logger = require('../utils/logger');

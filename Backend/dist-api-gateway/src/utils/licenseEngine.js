@@ -204,7 +204,6 @@ async function runLicenseCheck() {
   const now = new Date();
   const today = toDateString(now);
 console.log("-----------------today--------------------",today);
-console.log("-----------------result.rows--------------------",result.rows);
   for (const license of result.rows) {
     try {
       const productName = license.product_name;

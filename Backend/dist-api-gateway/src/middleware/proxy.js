@@ -1,9 +1,10 @@
 const { createProxyMiddleware } = require('http-proxy-middleware');
-const { applySecurityHttpHeadersToProxy } = require('../../../securityHttpHeaders');
+const { applySecurityHttpHeadersToProxy } = require('../../securityHttpHeaders');
 const axios = require('axios');
 const config = require('../config/config');
 const logger = require('../utils/logger');
 const { getServiceUrl, isServiceHealthy } = require('../services/ServiceDiscovery');
+const { getAccessTokenFromReq } = require('../utils/authCookies');
 
 /**
  * Create proxy middleware for a specific route
@@ -44,6 +45,11 @@ const createProxy = (routeConfig) => {
             proxyReq.setHeader('X-User-ID', req.user.id || req.user.userId);
             proxyReq.setHeader('X-User-Email', req.user.email);
             proxyReq.setHeader('X-User-Roles', JSON.stringify(req.user.roles || []));
+          }
+
+          const accessToken = req.accessToken || getAccessTokenFromReq(req);
+          if (accessToken) {
+            proxyReq.setHeader('Authorization', `Bearer ${accessToken}`);
           }
           
           // Add gateway information

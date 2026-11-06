@@ -75,7 +75,7 @@ export async function createProfile(tenantId, data) {
     ],
     { isWrite: true }
   );
-  return result.rows[0];
+  return findById(tenantId, result.rows[0].id);
 }
 
 export async function updateProfile(tenantId, profileId, data) {
@@ -99,10 +99,26 @@ export async function updateProfile(tenantId, profileId, data) {
     ],
     { isWrite: true }
   );
-  return result.rows[0] || null;
+  if (!result.rows[0]) return null;
+  return findById(tenantId, profileId);
 }
 
 export async function deleteProfile(tenantId, profileId) {
+  await query(
+    `DELETE FROM ${SCHEMA}.user_profiles WHERE profile_id = $1`,
+    [profileId],
+    { isWrite: true }
+  );
+  await query(
+    `UPDATE ${SCHEMA}.jit_provisioning_rules SET assign_profile_id = NULL WHERE assign_profile_id = $1`,
+    [profileId],
+    { isWrite: true }
+  );
+  await query(
+    `DELETE FROM ${SCHEMA}.profile_roles WHERE profile_id = $1 AND tenant_id = $2`,
+    [profileId, tenantId],
+    { isWrite: true }
+  );
   const result = await query(
     `DELETE FROM ${SCHEMA}.profiles WHERE id = $1 AND tenant_id = $2 RETURNING id`,
     [profileId, tenantId],
@@ -113,9 +129,10 @@ export async function deleteProfile(tenantId, profileId) {
 
 export async function getProfileRoles(tenantId, profileId) {
   const result = await query(
-    `SELECT r.id, r.name, r.description, r.status
+    `SELECT r.id, r.name, r.description, r.status, r.product_id, prod.code AS product_code
      FROM ${SCHEMA}.profile_roles pr
      INNER JOIN ${SCHEMA}.roles r ON r.id = pr.role_id
+     LEFT JOIN ${SCHEMA}.products prod ON prod.id = r.product_id
      WHERE pr.profile_id = $1 AND pr.tenant_id = $2 AND r.deleted_at IS NULL
      ORDER BY r.name ASC`,
     [profileId, tenantId]

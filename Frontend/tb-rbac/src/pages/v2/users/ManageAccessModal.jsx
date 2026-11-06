@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Check, Loader2, Shield, X } from "lucide-react";
-import { getData, putData } from "../../../utils/api/apiHelper";
+import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, manageUserAccessSchema, validateForm } from "../../../validation";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 200;
 
 function getApiErrorMessage(err) {
     const data = err?.response?.data;
@@ -46,13 +46,35 @@ function mapUserRoleIds(source) {
     return { ids, extras };
 }
 
+// function mergeRoles(existing, incoming) {
+//     const map = new Map(existing.map((role) => [role.id, role]));
+//     incoming.forEach((role) => {
+//         if (role?.id) map.set(role.id, role);
+//     });
+//     console.log("map", map, "existing", existing, "incoming", incoming);
+//     return [...map.values()];
+// }
+
+
 function mergeRoles(existing, incoming) {
-    const map = new Map(existing.map((role) => [role.id, role]));
+    const map = new Map(
+        existing.map((role) => [String(role.id), role])
+    );
+
     incoming.forEach((role) => {
-        if (role?.id) map.set(role.id, role);
+        if (!role?.id) return;
+
+        const id = String(role.id);
+
+        // Only add roles that don't already exist
+        if (!map.has(id)) {
+            map.set(id, role);
+        }
     });
+
     return [...map.values()];
 }
+
 
 export default function ManageAccessModal({ user, onClose, onSave }) {
     const [roles, setRoles] = useState([]);
@@ -131,6 +153,7 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
                 const pagination = rolesRes?.pagination ?? rolesRes?.data?.pagination;
                 const total = pagination?.total ?? list.length;
                 const merged = mergeRoles(list, extras);
+                console.log("merged", merged);
 
                 setRoles(merged);
                 setHasMore(merged.length < total && list.length === PAGE_SIZE);
@@ -214,7 +237,7 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
         setSubmitting(true);
         setErrors({});
         try {
-            await putData(`${Endpoints.CREATE_USER}/${user.id}`, payload);
+            await patchData(Endpoints.userById(user.id), payload);
             toast.success("User access updated.");
             onSave?.(payload);
             setSubmitting(false);

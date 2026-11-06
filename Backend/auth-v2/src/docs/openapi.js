@@ -597,6 +597,8 @@ export const openApiSpec = {
           id: { type: 'string', format: 'uuid' },
           name: { type: 'string' },
           description: { type: 'string', nullable: true },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
         },
       },
       PermissionRef: {
@@ -640,6 +642,16 @@ export const openApiSpec = {
               roles: { type: 'array', items: { $ref: '#/components/schemas/RoleRef' } },
               groups: { type: 'array', items: { $ref: '#/components/schemas/GroupRef' } },
               profiles: { type: 'array', items: { $ref: '#/components/schemas/ProfileRef' } },
+              roleIds: {
+                type: 'array',
+                items: { type: 'string', format: 'uuid' },
+                description: 'Direct role assignment ids (same order as roles).',
+              },
+              profileIds: {
+                type: 'array',
+                items: { type: 'string', format: 'uuid' },
+                description: 'Assigned profile ids (same order as profiles).',
+              },
             },
           },
         ],
@@ -671,7 +683,17 @@ export const openApiSpec = {
           displayName: { type: 'string' },
           status: { type: 'string', enum: ['active', 'inactive', 'suspended'] },
           identitySource: { type: 'string', default: 'local' },
-          roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+          roleIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description:
+              'Optional direct role assignments. Prefer profileIds for product access; omit or send [] for none.',
+          },
+          profileIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description: 'Optional product profiles assigned to the user.',
+          },
         },
       },
       UpdateUserRequest: {
@@ -687,6 +709,11 @@ export const openApiSpec = {
             items: { type: 'string', format: 'uuid' },
             description:
               'Replaces all direct role assignments for this user in the tenant. Send multiple UUIDs to assign more than one role. Send [] to remove all direct roles.',
+          },
+          profileIds: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            description: 'Replaces all profile assignments for this user in the tenant.',
           },
         },
       },
@@ -811,6 +838,8 @@ export const openApiSpec = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           tenant_id: { type: 'string', format: 'uuid' },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
           name: { type: 'string' },
           description: { type: 'string', nullable: true },
           status: { type: 'string', enum: ['active', 'inactive'] },
@@ -843,8 +872,9 @@ export const openApiSpec = {
       },
       CreateRoleRequest: {
         type: 'object',
-        required: ['name'],
+        required: ['name', 'productId'],
         properties: {
+          productId: { type: 'string', format: 'uuid' },
           name: { type: 'string', example: 'Security Analyst' },
           description: { type: 'string', example: 'Read-only SOC access' },
           status: { type: 'string', enum: ['active', 'inactive'] },
@@ -854,6 +884,7 @@ export const openApiSpec = {
       UpdateRoleRequest: {
         type: 'object',
         properties: {
+          productId: { type: 'string', format: 'uuid' },
           name: { type: 'string', example: 'Security Analyst' },
           description: { type: 'string', example: 'Read-only SOC access' },
           status: { type: 'string', enum: ['active', 'inactive'] },
@@ -1010,6 +1041,8 @@ export const openApiSpec = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           tenant_id: { type: 'string', format: 'uuid' },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          product_code: { type: 'string', nullable: true },
           name: { type: 'string' },
           description: { type: 'string', nullable: true },
           created_at: { type: 'string', format: 'date-time' },
@@ -1029,8 +1062,9 @@ export const openApiSpec = {
       },
       CreateProfileRequest: {
         type: 'object',
-        required: ['name'],
+        required: ['name', 'productId'],
         properties: {
+          productId: { type: 'string', format: 'uuid' },
           name: { type: 'string' },
           description: { type: 'string' },
           roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
@@ -1040,6 +1074,7 @@ export const openApiSpec = {
       UpdateProfileRequest: {
         type: 'object',
         properties: {
+          productId: { type: 'string', format: 'uuid' },
           name: { type: 'string' },
           description: { type: 'string' },
           roleIds: { type: 'array', items: { type: 'string', format: 'uuid' } },

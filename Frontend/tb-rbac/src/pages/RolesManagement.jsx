@@ -9,7 +9,7 @@ import { Plus, Edit, Trash2, UserCheck, UserX } from "lucide-react";
 import Swal from "sweetalert2";
 import RoleModal from "../components/RoleModal";
 import { rbacAPI } from "../services/api";
-import { API_BASE } from "../services/api";
+import { getAPIBase } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
 
 /** Map catalog `permission_name` (e.g. cyb.admin) to short UI label — same as RoleModal. */
@@ -98,7 +98,8 @@ const RolesManagement = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetchWithAuthRetry(`${API_BASE}/api/v1/rbac/roles`, {
+      const base = await getAPIBase();
+      const res = await fetchWithAuthRetry(`${base}/api/v1/rbac/roles`, {
         headers: { ...getAuthHeaders() },
       });
       if (!res.ok) {

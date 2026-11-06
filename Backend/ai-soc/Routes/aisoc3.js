@@ -3,7 +3,7 @@ const aisoc3Controller = require('../Controllers/aisoc3');
 
 aisoc3Router.get('/model-based-active-alert', aisoc3Controller.getModelBasedActiveAlert);
 aisoc3Router.get('/model-based-active-alert/drilldown', aisoc3Controller.getModelBasedActiveAlertDrilldown);
-aisoc3Router.get('/alerts/:id', aisoc3Controller.getAlertInvestigation);
+aisoc3Router.get('/alerts/:id', aisoc3Controller.getAlert);
 
 aisoc3Router.get('/risky', aisoc3Controller.getRiskyUsers);
 aisoc3Router.get('/risky/drilldown', aisoc3Controller.getRiskyUsersDrilldown);

@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('./config');
 const { Pool } = require('pg');
 const EventEmitter = require('events');
 const { parsePgHosts } = require('./parsePgHosts');

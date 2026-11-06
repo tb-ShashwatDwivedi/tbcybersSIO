@@ -1,4 +1,5 @@
 const mfaService = require('./mfa.service');
+const { sendAuthJson } = require('../../utils/authCookies');
 
 let finalizeUserLoginRef = null;
 
@@ -56,7 +57,7 @@ const postEnrollmentVerify = async (req, res) => {
     auditMeta: auditMetaFromReq(req),
   });
 
-  return res.json(result);
+  return sendAuthJson(res, req, result);
 };
 
 const postVerifyLogin = async (req, res) => {
@@ -83,7 +84,7 @@ const postVerifyLogin = async (req, res) => {
     auditMeta: auditMetaFromReq(req),
   });
 
-  return res.json(result);
+  return sendAuthJson(res, req, result);
 };
 
 const getStatus = async (req, res) => {
@@ -134,6 +135,25 @@ const putPolicy = async (req, res) => {
   res.json({ success: true, ...policy });
 };
 
+const postAdminStepUp = async (req, res) => {
+  const otp = String(req.body.otp || req.body.code || '').trim();
+  if (!/^\d{6}$/.test(otp)) {
+    return res.status(400).json({
+      success: false,
+      code: 'INVALID_OTP_FORMAT',
+      message: 'OTP must be a 6-digit code',
+    });
+  }
+
+  const result = await mfaService.verifyAdminStepUpOtp({
+    adminUserId: req.user.userId,
+    otp,
+    auditMeta: auditMetaFromReq(req),
+  });
+
+  return res.json({ success: true, ...result });
+};
+
 module.exports = {
   bindFinalizeUserLogin,
   postEnrollment,
@@ -144,4 +164,5 @@ module.exports = {
   putAdminEnable,
   putAdminDisable,
   deleteAdminReset,
+  postAdminStepUp,
 };

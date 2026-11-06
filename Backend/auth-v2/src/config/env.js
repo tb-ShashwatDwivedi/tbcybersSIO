@@ -44,10 +44,12 @@ export const env = {
   ldapDefaultRoleName: process.env.LDAP_DEFAULT_ROLE_NAME || '',
   ldapSyncIntervalMs: parseInt(process.env.LDAP_SYNC_INTERVAL_MS || '3600000', 10),
   ldapSyncOnBoot: process.env.LDAP_SYNC_ON_BOOT !== 'false',
-  cookieSameSite: (process.env.COOKIE_SAME_SITE || 'lax').toLowerCase(),
+  cookieSameSite: (process.env.COOKIE_SAME_SITE || 'none').toLowerCase(),
   cookieDomain: process.env.COOKIE_DOMAIN || '',
   licenseHmacSecret: process.env.LICENSE_HMAC_SECRET || '',
   defaultProductLicenseStatus: process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued',
+  /** false = login/refresh omit accessToken & refreshToken from JSON (HttpOnly cookies only) */
+  authReturnTokensInBody: process.env.AUTH_RETURN_TOKENS_IN_BODY === 'true',
 };
 
 if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {

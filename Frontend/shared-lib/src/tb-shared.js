@@ -2,6 +2,9 @@
 // export function publicApiFunction() {}
 
 import "regenerator-runtime/runtime";
+import axios from "axios";
+
+axios.defaults.withCredentials = true;
 
 // Import CSS to ensure styles are loaded
 import "./index.css";
@@ -114,6 +117,7 @@ export { getBackendAPI, getBackendAPIDemo } from "./config/getBackendAPI";
 export { RealmProvider, useRealm } from "./context/RealmContext";
 export {
   hasStoredAuthSession,
+  isCookieAuthScheme,
   isV2CookieAuthScheme,
   shouldAttemptSessionHydration,
 } from "./helper/authSessionStorage";
@@ -135,7 +139,9 @@ export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_PATTERN,
   PASSWORD_COMPLEXITY_MESSAGE,
+  PASSWORD_INVALID_CHAR_MESSAGE,
   isPasswordComplexityValid,
+  validatePasswordCharacters,
   checkPasswordComplexity,
   getPasswordValidationError,
 } from "./utils/passwordPolicy";
@@ -187,6 +193,11 @@ export { fetchUserRoles } from "./helper/fetchUserRoles";
 export { getCombinedResult } from "./helper/getResultCode";
 export { getRowsData } from "./helper/getRowsData";
 export { getToken } from "./helper/getToken";
+export {
+  appendSseTokenQuery,
+  openCredentialedEventSource,
+} from "./helper/credentialedSse";
+export { fetchWithCredentials, getAuthHeaders } from "./helper/authFetch";
 export { formatDate } from "./helper/modifyDate";
 export { findOptionsToAssignRole } from "./helper/roleHelper";
 export {
@@ -201,6 +212,12 @@ export {
   closeModal,
 } from "./helper/swalModal";
 export { getLocalTheme, setLocalTheme } from "./helper/themeHelper";
+export {
+  getUsernameValidationError,
+  assertUsernameAllowed,
+  USERNAME_ALLOWED_HINT,
+  USERNAME_MAX_LENGTH,
+} from "./utils/usernamePolicy";
 
 // services exports
 export {
@@ -240,6 +257,7 @@ export {
   userProfileHasAiSoc,
   userHasAiSocAccess,
   userProfileHasOnlyAiSoc,
+  userProfileHasTbsiem,
   getCyberSioLandingPath,
   getCyberSioLandingPathFromProfile,
 } from "./utils/aiSocAccess";

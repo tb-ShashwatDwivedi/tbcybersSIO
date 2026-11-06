@@ -125,6 +125,15 @@ export default function Roles() {
       renderCell: ({ value }) => <StatusBadge status={value} />,
     },
     {
+      key: "product_name",
+      header: "Product",
+      renderCell: ({ row }) => (
+        <span className="text-sm text-slate-700 dark:text-slate-300">
+          {row.product_name || row.product_code || "—"}
+        </span>
+      ),
+    },
+    {
       key: "is_system",
       header: "Type",
       renderCell: ({ row }) => <SystemBadge isSystem={row.is_system} />,

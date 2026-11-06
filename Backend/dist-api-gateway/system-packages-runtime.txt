@@ -1,0 +1,8 @@
+bash
+ca-certificates
+curl
+git
+openssl
+python3
+rsync
+tzdata

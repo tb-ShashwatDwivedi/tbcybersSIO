@@ -47,7 +47,7 @@ function formatTime(date) {
 export default function App() {
   const navigate = useNavigate();
   const [timeRange, setTimeRange] = useState('24h');
-  /** Frozen date_from/date_to. New stamps only on range switch, Refresh, or auto-refresh. */
+  /** Rolling date_from/date_to for the selected preset — recomputed on refresh and before drawer fetches. */
   const [queryWindow, setQueryWindow] = useState(() => exactWindow('24h'));
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(() => formatTime(new Date()));
@@ -193,10 +193,8 @@ console.log('recentAlerts in v3', recentAlerts);
   const refreshDashboard = useCallback(
     async (opts = {}) => {
       const silent = Boolean(opts.silent);
-      if (!silent) {
-        loadEpochRef.current += 1;
-        commitWindow(rangeRef.current);
-      }
+      if (!silent) loadEpochRef.current += 1;
+      commitWindow(rangeRef.current);
       await Promise.all([
         load({ fresh: true, silent }),
         loadIncidentStatusMix({ silent }),
@@ -253,9 +251,10 @@ console.log('recentAlerts in v3', recentAlerts);
       : null;
   const aiSummary = dashboard ? buildAiSummary(dashboard, []) : null;
   const pushDrawer = useCallback((entry) => {
+    commitWindow(rangeRef.current);
     const withInfo = { ...entry, description: entry.description || drawerDescription(entry) };
     setDrawerStack((stack) => [...stack, withInfo]);
-  }, []);
+  }, [commitWindow]);
   const goBack = useCallback(() => {
     setDrawerStack((stack) => (stack.length <= 1 ? [] : stack.slice(0, -1)));
   }, []);

@@ -178,9 +178,10 @@ export async function softDeleteUser(tenantId, userId) {
 
 export async function getUserRoles(tenantId, userId) {
   const result = await query(
-    `SELECT r.id, r.name, r.description, r.status
+    `SELECT r.id, r.name, r.description, r.status, r.product_id, prod.code AS product_code
      FROM ${SCHEMA}.user_roles ur
      INNER JOIN ${SCHEMA}.roles r ON r.id = ur.role_id
+     LEFT JOIN ${SCHEMA}.products prod ON prod.id = r.product_id
      WHERE ur.user_id = $1 AND r.tenant_id = $2 AND r.deleted_at IS NULL`,
     [userId, tenantId]
   );
@@ -200,9 +201,10 @@ export async function getUserGroups(tenantId, userId) {
 
 export async function getUserProfiles(tenantId, userId) {
   const result = await query(
-    `SELECT p.id, p.name, p.description, p.product_id, p.attributes
+    `SELECT p.id, p.name, p.description, p.product_id, p.attributes, prod.code AS product_code
      FROM ${SCHEMA}.user_profiles up
      INNER JOIN ${SCHEMA}.profiles p ON p.id = up.profile_id
+     LEFT JOIN ${SCHEMA}.products prod ON prod.id = p.product_id
      WHERE up.user_id = $1 AND p.tenant_id = $2`,
     [userId, tenantId]
   );
