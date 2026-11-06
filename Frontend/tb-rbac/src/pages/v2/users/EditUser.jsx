@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
+import { FormInput, FormSelect, MultiSelectWithApiSearch, encrypt_Password } from "@tb/cybersio-platform-shared";
 import { requestPasswordReset } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
@@ -101,7 +101,7 @@ export default function EditUser({ userId, onClose, onSave }) {
         if (!ldapAccount) {
             payload.status = form.status;
         }
-        if (localAccount && form.password.trim()) payload.password = form.password;
+        if (localAccount && form.password.trim()) payload.password = encrypt_Password(form.password);
 
         setSubmitting(true);
         try {
