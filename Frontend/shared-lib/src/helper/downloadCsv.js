@@ -1,6 +1,7 @@
 import Swal from "sweetalert2";
 import axios from "axios";
 import { getBackendAPI } from "../config/getBackendAPI";
+import { formatCsvRow } from "./csvInjection";
 
 const handleCSVDownload = async (search, setIsDownloading, isDownloading, baseUrl) => {
         if(isDownloading === true)return;
@@ -87,10 +88,9 @@ export const handleOfflineCSVDownload  = (e) =>{
             rows.push(cells.slice(i, i + columns.length));
         }
 
-        // Convert to CSV string
         const csvContent = [
-            columns.join(','),
-            ...rows.map(row => row.map(val => `"${val.replace(/"/g, '""')}"`).join(','))
+            formatCsvRow(columns),
+            ...rows.map((row) => formatCsvRow(row)),
         ].join('\n');
 
         const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
