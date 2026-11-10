@@ -61,7 +61,7 @@
 // =============================================================================
 
 def FRONTEND_SERVICES = ["shared-lib", "root-config", "root-container", "tb-cybersio-ui", "tb-thirdparty-ui", "tb-rbac"]
-def BACKEND_SERVICES  = ["dist-api-gateway", "tb-rbac-backend", "ai-soc"]
+def BACKEND_SERVICES  = ["dist-api-gateway", "tb-rbac-backend", "ai-soc", "auth-v2"]
 
 /**
  * Run a bash step with the shared prelude.
