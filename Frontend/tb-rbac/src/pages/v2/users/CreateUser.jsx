@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
+import { FormInput, FormSelect, MultiSelectWithApiSearch, encrypt_Password } from "@tb/cybersio-platform-shared";
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createUserSchema, validateForm } from "../../../validation";
@@ -61,7 +61,7 @@ export default function CreateUser({ onClose, onSave }) {
 
         const payload = {
             username: form.username.trim(),
-            password: form.password,
+            password: encrypt_Password(form.password),
             email: form.email.trim(),
             displayName: form.displayName.trim() || form.username.trim(),
             status: form.status,

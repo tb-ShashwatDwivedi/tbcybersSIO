@@ -20,9 +20,12 @@ import {
   mfaVerifyLogin,
   getCyberSioLandingPathFromProfile,
   readStoredUserProfile,
-  fetchWithCredentials,
 } from "@tb/cybersio-platform-shared";
 import loginBg from "../../../public/login_bg2.png";
+
+/** Cookie session fetch for legacy password-reset APIs. */
+const fetchWithCredentials = (url, options = {}) =>
+  fetch(url, { ...options, credentials: "include" });
  
 function Loginv1(props) {
   const { login, applyCyberSioLoginSession } = useSharedUser();
@@ -1148,7 +1151,7 @@ function Loginv1(props) {
                     type={showResetNewPassword ? "text" : "password"}
                     name="resetNewPassword"
                     placeholder="Enter new password"
-                    autoComplete="new-password"
+                    autoComplete="off"
                     className="w-full border border-gray-300 rounded px-3 py-2 pr-10 bg-white text-gray-900 placeholder:text-gray-400"
                     value={resetNewPassword}
                     onChange={(e) => setResetNewPassword(e.target.value)}

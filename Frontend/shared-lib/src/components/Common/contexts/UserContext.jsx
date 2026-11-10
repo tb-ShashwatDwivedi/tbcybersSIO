@@ -1135,7 +1135,8 @@ export const UserProvider = ({ children }) => {
 
       beginSessionHydration();
       try {
-        if (useLegacyRBAC && !cookieV2Session && token) {
+        // Legacy: restore from user_info when bearer token OR cookie session.
+        if (useLegacyRBAC && (token || cookieV2Session)) {
           restoreLegacySessionFromStorage();
         } else if (token || cookieV2Session) {
           await hydrateUserFromToken(token || null);
@@ -1399,10 +1400,25 @@ export const UserProvider = ({ children }) => {
       throw new Error('User details unavailable');
     }
 
-    localStorage.setItem('access_token', data.token);
+    // Legacy may return JWT in body or only HttpOnly cookies (no token field).
+    const token = data.token || data.accessToken || null;
+    if (token) {
+      localStorage.setItem('access_token', token);
+      localStorage.setItem('auth_scheme', 'legacy');
+      if (data.refreshToken) {
+        localStorage.setItem('refresh_token', data.refreshToken);
+      }
+    } else {
+      localStorage.setItem('auth_scheme', 'legacy-cookie');
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+    }
+
     localStorage.setItem('pam_token', resolvePamTokenFromLogin(data));
-    localStorage.setItem('refresh_token', data.refreshToken);
-    localStorage.setItem('isAdmin', data.user.roles?.includes('admin'));
+    localStorage.setItem(
+      'isAdmin',
+      String(!!data.user.roles?.includes('admin'))
+    );
     localStorage.setItem('user_info', JSON.stringify(data.user));
     localStorage.setItem(
       'user_profile',
@@ -1936,10 +1952,6 @@ export const UserProvider = ({ children }) => {
           if (!data.user) {
             throw new Error("user details unavailable");
           }
-          // Store all tokens from ROPC response
-          localStorage.setItem("access_token", data?.token);
-          localStorage.setItem("pam_token", resolvePamTokenFromLogin(data));
-          localStorage.setItem("refresh_token", data?.refreshToken);
           localStorage.setItem(
             "keycloakAccessToken",
             data?.keycloakAccessToken || ""
@@ -1948,21 +1960,17 @@ export const UserProvider = ({ children }) => {
             "keycloakRefreshToken",
             data?.keycloakRefreshToken || ""
           );
-          localStorage.setItem("isAdmin", data?.user?.roles?.includes("admin"));
-          localStorage.setItem("user_info", JSON.stringify(data?.user));
-          // localStorage.setItem("board", data?.board);
+          applyCyberSioLoginSession(data);
 
           setError(null);
           setIsLoading(false);
 
-          // Update state
-          setIsAuthenticated(true);
-          setIsAdmin(data?.user?.roles?.includes("admin"));
-          setUserInfo(data?.user);
-          setUserProfile(data.rbacCatalogExternalUserProfile)
-          setUser(data?.user);
-
-          // redirectByTbiamRoles(data?.user);
+          const landingPath = getCyberSioLandingPathFromProfile(
+            readStoredUserProfile()
+          );
+          if (typeof history === "function") {
+            history(landingPath, { replace: true });
+          }
         }
 
         if (data.code === -1) {
@@ -2023,13 +2031,7 @@ export const UserProvider = ({ children }) => {
         const res = await userSignup(data);
         if (res.status === 201) {
           const { data } = res;
-          localStorage.setItem("access_token", data?.token);
-          localStorage.setItem("isAdmin", data?.user?.roles?.includes("admin"));
-          localStorage.setItem("user_info", JSON.stringify(data?.user));
-          setIsAuthenticated(true);
-          setIsAdmin(data?.user?.roles?.includes("admin"));
-          setUserInfo(data?.user);
-          setUser(data?.user);
+          applyCyberSioLoginSession(data);
           window.location.href = "/siem";
           Swal.fire({
             ...TOAST_ERROR_CONFIG,
@@ -2124,7 +2126,7 @@ export const UserProvider = ({ children }) => {
               user_id: userId,
               event_type: "logout",
             },
-            { timeout: 8000 }
+            { timeout: 8000, withCredentials: true }
           );
         } catch (error) {
           console.error("Error logging user activity:", error);
@@ -2148,6 +2150,7 @@ export const UserProvider = ({ children }) => {
             {},
             {
               headers: { Authorization: `Bearer ${accessToken}` },
+              withCredentials: true,
               timeout: 8000,
             }
           );

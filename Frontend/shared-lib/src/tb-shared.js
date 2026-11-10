@@ -2,6 +2,9 @@
 // export function publicApiFunction() {}
 
 import "regenerator-runtime/runtime";
+import axios from "axios";
+
+axios.defaults.withCredentials = true;
 
 // Import CSS to ensure styles are loaded
 import "./index.css";
@@ -114,6 +117,7 @@ export { getBackendAPI, getBackendAPIDemo } from "./config/getBackendAPI";
 export { RealmProvider, useRealm } from "./context/RealmContext";
 export {
   hasStoredAuthSession,
+  isCookieAuthScheme,
   isV2CookieAuthScheme,
   shouldAttemptSessionHydration,
 } from "./helper/authSessionStorage";
@@ -190,6 +194,11 @@ export { fetchUserRoles } from "./helper/fetchUserRoles";
 export { getCombinedResult } from "./helper/getResultCode";
 export { getRowsData } from "./helper/getRowsData";
 export { getToken } from "./helper/getToken";
+export {
+  appendSseTokenQuery,
+  openCredentialedEventSource,
+} from "./helper/credentialedSse";
+export { fetchWithCredentials, getAuthHeaders } from "./helper/authFetch";
 export { formatDate } from "./helper/modifyDate";
 export { findOptionsToAssignRole } from "./helper/roleHelper";
 export {

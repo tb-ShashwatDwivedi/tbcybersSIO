@@ -49,20 +49,17 @@ initializeServiceDiscovery();
 app.use(createHelmetMiddleware(helmet));
 
 const allowedOrigins = gatewayConfig.cors.origins;
+const { createCorsOptions } = require('./utils/corsAllowlist');
+const { createCrossOriginCookieGuard } = require('./middleware/crossOriginCookieGuard');
 
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-      return;
-    }
-    logger.warn('CORS blocked origin', { origin });
-    callback(null, false);
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD','QUERY'],
-  exposedHeaders: [captchaStore.ID_HEADER],
-}));
+app.use(
+  cors({
+    ...createCorsOptions(allowedOrigins, logger),
+    exposedHeaders: [captchaStore.ID_HEADER],
+  })
+);
+// CORS is browser-only; block cookie-authenticated writes without a trusted Origin/Referer.
+app.use(createCrossOriginCookieGuard(allowedOrigins));
 app.use('/health', (req, res) => {
   res.json({
     data: 'OK',

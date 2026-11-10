@@ -24,11 +24,22 @@ const fetchConfiguration = async () => {
 // const URL = `${process.env.REACT_APP_XMSV2_API}`; 
 const URL = TBXMS_BACKEND_IP
 
+function sealFields(payload, names) {
+  const next = { ...(payload || {}) };
+  for (const name of names) {
+    if (next[name] != null && String(next[name]) !== '') {
+      next[name] = encrypt_Password(String(next[name]));
+    }
+  }
+  return next;
+}
+
 const pamUserLogin = async (user_data, localIP) => {
   const configuration = await fetchConfiguration();
   localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
   if (user_data?.totpCode) {
     return axios.get(`${configuration?.BACKEND_URL}/v1/tbpam/getAuthToken?username=${user_data.username}&password=${user_data.password}&guac-totp=${user_data.totpCode}`, {
+      withCredentials: true,
       headers: {
         "X-Forwarded-For": localIP
       },
@@ -36,6 +47,7 @@ const pamUserLogin = async (user_data, localIP) => {
   }
   else { 
     return axios.get(`${configuration?.BACKEND_URL}/v1/tbpam/getAuthToken?username=${user_data.username}&password=${user_data.password}`, {
+      withCredentials: true,
       headers: {
         "X-Forwarded-For": localIP
       },
@@ -59,7 +71,7 @@ const userLogin = async (user_data) => {
   if (useLegacy) {
     const totpRaw =
       user_data?.['guac-totp'] ?? user_data?.guacTotp ?? user_data?.totpCode;
-    const payload = {
+    const payload = sealFields({
       username: String(user_data.username || user_data.email || '').trim(),
       password: user_data.password,
       tenantSlug: user_data.tenantSlug || 'default',
@@ -75,7 +87,7 @@ const userLogin = async (user_data) => {
       ...(totpRaw != null && String(totpRaw).trim() !== ''
         ? { 'guac-totp': String(totpRaw).trim() }
         : {}),
-    };
+    }, ['username', 'password']);
     return axios.post(`${backendUrl}/api/auth/login`, payload, {
       withCredentials: true,
     });
@@ -89,7 +101,11 @@ const userLogin = async (user_data) => {
       loginDomain: user_data.loginDomain,
     });
   }
-  return axios.post(`${backendUrl}/v2/api/auth/login`, user_data, { withCredentials: true });
+  return axios.post(
+    `${backendUrl}/v2/api/auth/login`,
+    sealFields(user_data, ['email', 'username', 'password']),
+    { withCredentials: true }
+  );
 };
 
 const ldapUserLogin = async ({ username, password, providerId, loginDomain }) => {
@@ -99,12 +115,12 @@ const ldapUserLogin = async ({ username, password, providerId, loginDomain }) =>
     throw new Error('BACKEND_URL is not configured');
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
-  const payload = {
+  const payload = sealFields({
     username: String(username || '').trim(),
     password,
     providerId: providerId ? String(providerId).trim() : undefined,
     loginDomain: loginDomain ? String(loginDomain).trim() : undefined,
-  };
+  }, ['username', 'password']);
   return axios.post(`${backendUrl}/v2/api/auth/ldap/login`, payload, { withCredentials: true });
 };
 
@@ -137,7 +153,7 @@ const confirmPasswordReset = async (payload) => {
   if (!backendUrl) {
     throw new Error('BACKEND_URL is not configured');
   }
-  return axios.post(`${backendUrl}/v2/api/auth/password-reset/confirm`, payload, {
+  return axios.post(`${backendUrl}/v2/api/auth/password-reset/confirm`, sealFields(payload, ['password', 'newPassword']), {
     withCredentials: true,
   });
 };
@@ -155,19 +171,6 @@ const userLoginWithOtp = async (payload) => {
   });
 };
 
-// const fetchCaptcha = async () => {
-//   const configuration = await fetchConfiguration();
-//   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
-//   if (!backendUrl) {
-//     throw new Error('BACKEND_URL is not configured');
-//   }
-//   const res = await axios.get(`${backendUrl}/api/captcha`, {
-//     withCredentials: true,
-//   });
-//   const captchaId = res.headers['x-captcha-id'] || '';
-//   const question = res.data?.question || '';
-//   return { question, captchaId };
-// };
 const fetchCaptcha = async () => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
@@ -178,8 +181,6 @@ const fetchCaptcha = async () => {
     withCredentials: true,
   });
   const captchaId = res.headers['x-captcha-id'] || '';
-  const imagePng = res.data?.imagePng || '';
-  return { imagePng, captchaId };
   const imagePng = res.data?.imagePng || '';
   return { imagePng, captchaId };
 };
@@ -197,7 +198,7 @@ const getLdapProviders = async () => {
   return body;
 };
 const userSignup = async (user_data) => {
-  return axios.post(`${URL}/v2/users/register/`, user_data);
+  return axios.post(`${URL}/v2/users/register/`, user_data, { withCredentials: true });
   // return axios.post(`http://192.168.0.84:5000/api/auth/register`, user_data);
 };
 
@@ -212,7 +213,9 @@ const userROPC = async (user_data) => {
   if (payload.password) {
     payload.password = encrypt_Password(payload.password);
   }
-  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, payload);
+  return axios.post(`${configuration?.BACKEND_URL}/api/auth/sso/tbiam/ropc`, payload, {
+    withCredentials: true,
+  });
 };
 
 const getCurrentUser = async (accessToken) => {
@@ -223,6 +226,7 @@ const getCurrentUser = async (accessToken) => {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
+    withCredentials: true,
     skipSessionHydration: true,
   });
 };
@@ -282,7 +286,7 @@ const mfaFetchEnrollment = async (mfaToken) => {
   return axios.post(
     `${backendUrl}/api/auth/mfa/enrollment`,
     {},
-    { headers: mfaAuthHeaders(mfaToken) }
+    { headers: mfaAuthHeaders(mfaToken), withCredentials: true }
   );
 };
 
@@ -292,7 +296,7 @@ const mfaFetchQr = async (mfaToken) => {
   return axios.post(
     `${backendUrl}/api/auth/mfa/qr`,
     {},
-    { headers: mfaAuthHeaders(mfaToken) }
+    { headers: mfaAuthHeaders(mfaToken), withCredentials: true }
   );
 };
 
@@ -315,7 +319,7 @@ const mfaVerifyEnrollment = async (mfaToken, otp) => {
   return axios.post(
     `${backendUrl}/api/auth/mfa/enrollment/verify`,
     { otp },
-    { headers: mfaAuthHeaders(mfaToken) }
+    { headers: mfaAuthHeaders(mfaToken), withCredentials: true }
   );
 };
 
@@ -325,7 +329,7 @@ const mfaVerifyLogin = async (mfaToken, otp) => {
   return axios.post(
     `${backendUrl}/api/auth/mfa/verify`,
     { otp },
-    { headers: mfaAuthHeaders(mfaToken) }
+    { headers: mfaAuthHeaders(mfaToken), withCredentials: true }
   );
 };
 
@@ -345,7 +349,7 @@ const mfaAdminEnable = async (userId, accessToken) => {
   return axios.put(
     `${backendUrl}/api/auth/mfa/admin/users/${userId}/enable`,
     {},
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+    { headers: { Authorization: `Bearer ${accessToken}` }, withCredentials: true }
   );
 };
 
@@ -355,7 +359,7 @@ const mfaAdminDisable = async (userId, accessToken) => {
   return axios.put(
     `${backendUrl}/api/auth/mfa/admin/users/${userId}/disable`,
     {},
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+    { headers: { Authorization: `Bearer ${accessToken}` }, withCredentials: true }
   );
 };
 
@@ -364,7 +368,7 @@ const mfaAdminReset = async (userId, accessToken) => {
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
   return axios.delete(
     `${backendUrl}/api/auth/mfa/admin/users/${userId}/reset`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+    { headers: { Authorization: `Bearer ${accessToken}` }, withCredentials: true }
   );
 };
 
@@ -374,7 +378,7 @@ const ssoLogout = async (refreshToken) => {
   return axios.post(
     `${configuration?.BACKEND_URL}/api/auth/sso/tbiam/logout`,
     { refreshToken },
-    { headers: { 'Content-Type': 'application/json' } }
+    { headers: { 'Content-Type': 'application/json' }, withCredentials: true }
   );
 };
 

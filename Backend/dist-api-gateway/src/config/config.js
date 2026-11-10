@@ -31,6 +31,7 @@ if (!process.env.__CYBERSIO_GATEWAY_ENV_LOADED__) {
 }
 
 const { parseServiceBaseUrl } = require('../utils/serviceEnvUrl');
+const { parseAllowedOrigins } = require('../utils/corsAllowlist');
 
 const config = {
   // Server Configuration
@@ -65,9 +66,7 @@ const config = {
 
   // CORS Configuration
   cors: {
-    origins: process.env.ALLOWED_ORIGINS
-      ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
-      : ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002']
+    origins: parseAllowedOrigins(process.env.ALLOWED_ORIGINS)
   },
 
   // Service Discovery - Microservices Configuration

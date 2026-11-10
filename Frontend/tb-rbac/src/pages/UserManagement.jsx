@@ -9,6 +9,8 @@ import {
   mfaAdminDisable,
   mfaAdminReset,
   encrypt_Password,
+  fetchWithCredentials,
+  getAuthHeaders as getCookieAuthHeaders,
   getUsernameValidationError,
 } from "@tb/cybersio-platform-shared";
 import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, LockOpen } from "lucide-react";
@@ -18,8 +20,10 @@ import { getAPIBase, rbacAPI } from "../services/api";
 import { formatValidationDetails } from "../utils/validationErrorMessage";
 
 function getAuthHeaders() {
-  const token = localStorage.getItem("access_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {
+    "Content-Type": "application/json",
+    ...getCookieAuthHeaders(),
+  };
 }
 
 export function getBackendErrorMessage(error) {
@@ -394,13 +398,13 @@ function formatMfaStatus(status) {
 }
 
 async function lockUserAccount(userId, { reason } = {}) {
-  const API_BASE = await getAPIBase();
-  const res = await fetch(`${API_BASE}/api/auth/users/${userId}/lock`, {
+  const res = await fetchWithCredentials(`${API_BASE}/api/auth/users/${userId}/lock`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...getAuthHeaders(),
     },
+    credentials: "include",
     body: JSON.stringify({ reason }),
   });
   const data = await res.json().catch(() => ({}));
@@ -413,13 +417,13 @@ async function lockUserAccount(userId, { reason } = {}) {
 }
 
 async function unlockUserAccount(userId, { reason } = {}) {
-  const API_BASE = await getAPIBase();
-  const res = await fetch(`${API_BASE}/api/auth/users/${userId}/unlock`, {
+  const res = await fetchWithCredentials(`${API_BASE}/api/auth/users/${userId}/unlock`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...getAuthHeaders(),
     },
+    credentials: "include",
     body: JSON.stringify({ reason }),
   });
   const data = await res.json().catch(() => ({}));

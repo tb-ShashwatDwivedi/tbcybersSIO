@@ -57,6 +57,7 @@ import Licenses from "./pages/v2/licenses/Licenses";
 import { RbacTenantProvider } from "./context/RbacTenantContext";
 import TenantNavbarControl from "./components/TenantNavbarControl";
 import Settings from "./pages/Settings";
+import LegacyPolicies from "./pages/Policies";
 
 const LEGACY_SETTINGS_NAV = [
   {
@@ -64,6 +65,13 @@ const LEGACY_SETTINGS_NAV = [
     name: "Settings",
     href: "/settings",
     icon: ShieldAlert,
+    roles: ["admin", "super_admin"],
+  },
+  {
+    id: 2,
+    name: "Policies",
+    href: "/settings/policies",
+    icon: ScrollText,
     roles: ["admin", "super_admin"],
   },
 ];
@@ -282,11 +290,15 @@ function LegacyAppRoutes() {
   }
 
   const storedInfo = readStoredUserInfo();
-  const isAdminUser = hasLegacySettingsRoleAccess(
-    user,
-    user_info || storedInfo,
-    userProfile,
-  );
+  const info = user_info || storedInfo;
+  const isAdminUser = hasLegacySettingsRoleAccess(user, info, userProfile);
+  const isSuperAdmin =
+    isSuperAdminUser(user || info) ||
+    Boolean(
+      userProfile?.catalog_permissions?.some(
+        (p) => p.permission_name === "super_admin",
+      ),
+    );
 
   return (
     <LegacyLayoutWithContext>
@@ -307,6 +319,33 @@ function LegacyAppRoutes() {
                 <Navigate to="/cybersio" replace />
               )
             }
+          />
+          <Route
+            path="/settings/account-lockout"
+            element={
+              <Navigate to="/settings/policies?tab=account-lockout" replace />
+            }
+          />
+          <Route
+            path="/settings/policies"
+            element={
+              isAdminUser ? (
+                <LegacyPolicies
+                  isSuperAdmin={isSuperAdmin}
+                  isAdmin={isAdminUser}
+                />
+              ) : (
+                <Navigate to="/cybersio" replace />
+              )
+            }
+          />
+          <Route
+            path="/policies"
+            element={<Navigate to="/settings/policies" replace />}
+          />
+          <Route
+            path="/policies/*"
+            element={<Navigate to="/settings/policies" replace />}
           />
           <Route path="*" element={<Navigate to="/settings" replace />} />
         </Routes>

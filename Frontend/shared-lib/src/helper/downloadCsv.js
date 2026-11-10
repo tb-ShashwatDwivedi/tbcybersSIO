@@ -1,5 +1,5 @@
 import Swal from "sweetalert2";
-import axios from "axios";
+import axios from 'axios';
 import { getBackendAPI } from "../config/getBackendAPI";
 import { formatCsvRow } from "./csvInjection";
 
@@ -10,7 +10,7 @@ const handleCSVDownload = async (search, setIsDownloading, isDownloading, baseUr
         let apiUrl = await getBackendAPI();
         try {
             if(apiUrl)apiUrl += `${baseUrl}?search=${search}`;
-            const response = await axios.get(apiUrl);
+            const response = await axios.get(apiUrl, { withCredentials: true });
             
             // Get the file URL from the response
             const fileUrl = response.data.fileUrl;

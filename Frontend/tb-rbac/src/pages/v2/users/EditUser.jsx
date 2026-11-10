@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
+import { FormInput, FormSelect, MultiSelectWithApiSearch, encrypt_Password } from "@tb/cybersio-platform-shared";
 import { requestPasswordReset } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
@@ -42,7 +42,6 @@ export default function EditUser({ userId, onClose, onSave }) {
         status: "active",
         identitySource: "local",
     });
-    const [selectedRoles, setSelectedRoles] = useState([]);
     const [selectedProfiles, setSelectedProfiles] = useState([]);
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(true);
@@ -65,7 +64,6 @@ export default function EditUser({ userId, onClose, onSave }) {
                     status: user.status || "active",
                     identitySource: user.identity_source || user.identitySource || "local",
                 });
-                setSelectedRoles(mapEntities(user.roles));
                 setSelectedProfiles(mapEntities(user.profiles));
             } catch (err) {
                 if (!cancelled) {
@@ -88,7 +86,6 @@ export default function EditUser({ userId, onClose, onSave }) {
     const submit = async () => {
         const validation = validateForm(editUserSchema, {
             ...form,
-            roleIds: selectedRoles.map((role) => role.value),
         });
         if (!validation.success) {
             setErrors(validation.errors);
@@ -99,13 +96,12 @@ export default function EditUser({ userId, onClose, onSave }) {
             username: form.username.trim(),
             email: form.email.trim(),
             displayName: form.displayName.trim(),
-            roleIds: selectedRoles.map((role) => role.value),
             profileIds: selectedProfiles.map((p) => p.value),
         };
         if (!ldapAccount) {
             payload.status = form.status;
         }
-        if (localAccount && form.password.trim()) payload.password = form.password;
+        if (localAccount && form.password.trim()) payload.password = encrypt_Password(form.password);
 
         setSubmitting(true);
         try {
@@ -211,21 +207,6 @@ export default function EditUser({ userId, onClose, onSave }) {
                         disabled={ldapAccount || submitting}
                     />
                 </div>
-
-                <MultiSelectWithApiSearch
-                    label="Roles"
-                    size="sm"
-                    apiUrl={Endpoints.ROLES}
-                    optionLabel="name"
-                    optionValue="id"
-                    value={selectedRoles}
-                    onChange={(selected) => {
-                        clearFieldError(setErrors, "roleIds");
-                        setSelectedRoles(selected);
-                    }}
-                    placeholder="Search roles…"
-                    error={errors.roleIds}
-                />
 
                 <MultiSelectWithApiSearch
                     label="Profiles"

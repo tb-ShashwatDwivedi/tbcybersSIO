@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
-import { Loader } from "@tb/cybersio-platform-shared";
+import { Loader, fetchWithCredentials, getAuthHeaders } from "@tb/cybersio-platform-shared";
 import { getAPIBase } from "../services/api";
 import { getBackendErrorMessage } from "./UserManagement";
 import { isValidPolicyNumber } from "../utils/parseNumericInput";
@@ -15,9 +15,11 @@ import {
 const fieldClass =
   "w-full max-w-md rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-function getAuthHeaders() {
-  const token = localStorage.getItem("access_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+function authFetchHeaders() {
+  return {
+    "Content-Type": "application/json",
+    ...getAuthHeaders(),
+  };
 }
 
 function normalizeLockoutType(lockoutType) {
@@ -43,6 +45,7 @@ export default function AccountLockoutSettings() {
         const base = await getAPIBase();
         const res = await fetch(`${base}/api/auth/security/account-lockout`, {
           headers: { ...getAuthHeaders() },
+          credentials: "include",
         });
         const data = await res.json();
         const loaded = data.policy || null;
@@ -90,6 +93,7 @@ export default function AccountLockoutSettings() {
           "Content-Type": "application/json",
           ...getAuthHeaders(),
         },
+        credentials: "include",
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
@@ -220,12 +224,7 @@ export default function AccountLockoutSettings() {
         onClick={handleSave}
         className="px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
       >
-                min={LOCKOUT_ATTEMPT_WINDOW_MINUTES.min}
-                max={LOCKOUT_ATTEMPT_WINDOW_MINUTES.max}
-                rangeHint={policyRangeLabel(
-                  LOCKOUT_ATTEMPT_WINDOW_MINUTES,
-                  "minutes (max 24 hours)",
-                )}
+    
         {saving ? "Saving…" : "Save policy"}
       </button>
     </div>

@@ -29,6 +29,7 @@ import {
   isSuperAdminUser,
   mergeSessionRoleNames,
 } from "../../../helper/effectivePermissions";
+import { hasStoredAuthSession } from "../../../helper/authSessionStorage";
 
 const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
 
@@ -55,7 +56,7 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
     Threat: [],
   });
   const isPam = localStorage.getItem("isPam") //checking if pam is enabled
-  const { isAuthenticated } = useUser();
+  const { isAuthenticated, loading: authLoading } = useUser();
   const [epsData, setEpsData] = useState(null);
   const [showTbWiki, setShowTbWiki] = useState(() => {
     const saved = localStorage.getItem("show_tbwiki");
@@ -88,8 +89,12 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
   // Update selected category based on current route
   useEffect(() => {
     if (logoutInProgressRef.current) return;
-    if (!isAuthenticated) window.location.href = "/login";
-  }, [isAuthenticated]);
+    if (authLoading) return;
+    if (hasStoredAuthSession()) return;
+    if (!isAuthenticated && window.location.pathname !== "/login") {
+      window.location.assign("/login");
+    }
+  }, [isAuthenticated, authLoading]);
 
   // const parseConfigProducts = async () => {
   //   try {

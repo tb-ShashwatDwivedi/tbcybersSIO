@@ -1,4 +1,4 @@
-import { api as sharedApi, getBackendAPI, getBackendAPI } from "@tb/cybersio-platform-shared";
+import { api as sharedApi, getBackendAPI } from "@tb/cybersio-platform-shared";
 import { appendTenantIdToUrl, getActiveTenantId } from "../utils/tenantQuery";
 
 // Use shared axios instance
@@ -77,17 +77,16 @@ export function mapLicensesToProductOptions(licenses, { activeOnly = true } = {}
 
 // RBAC API functions
 export const rbacAPI = {
-  /** Active licensed products for role assignment dropdowns. */
+  /** Active licensed products for role assignment dropdowns (legacy v1 license API). */
   getLicensedProducts: async (isAdmin = true) => {
     try {
-      const backendUrl = (await getBackendAPI()) || API_BASE;
-      const endpoint = isAdmin ? "/v2/api/licenses" : "/v2/api/licenses/my";
-      const tenantId = getActiveTenantId();
-      const path = tenantId ? appendTenantIdToUrl(endpoint, tenantId) : endpoint;
-      const response = await api.get(`${backendUrl.replace(/\/$/, "")}${path}`);
+      const backendUrl = ((await getBackendAPI()) || API_BASE).replace(/\/$/, "");
+      // Legacy role create used open v1 licenses — not superadmin-gated v2.
+      const endpoint = isAdmin ? "/api/v1/license/" : "/api/v1/license/my/licenses";
+      const response = await api.get(`${backendUrl}${endpoint}`);
       const body = response?.data?.data ?? response?.data;
-      const licenses = body?.licenses ?? [];
-      return mapLicensesToProductOptions(licenses);
+      const licenses = body?.licenses ?? response?.data?.licenses ?? [];
+      return mapLicensesToProductOptions(licenses, { activeOnly: true });
     } catch (error) {
       const message =
         error?.response?.data?.message || "Failed to fetch licensed products";

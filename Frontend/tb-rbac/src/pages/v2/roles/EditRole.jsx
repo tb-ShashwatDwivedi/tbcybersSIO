@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editRoleSchema, validateForm } from "../../../validation";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 import PermissionPicker from "./PermissionPicker";
 
 function getApiErrorMessage(err, fallback) {
@@ -15,6 +16,22 @@ function getApiErrorMessage(err, fallback) {
     return data.errors.map((item) => item.message || item).join(", ");
   }
   return err?.message || fallback;
+}
+
+/** IAM console roles are CyberSIO-only. */
+function buildProductOptions(items) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((p) => String(p?.code || "").toLowerCase() === IAM_PRODUCT_CODE)
+    .map((p) => {
+      if (!p?.id) return null;
+      return {
+        value: p.id,
+        label: p.name ? `${p.name} (${p.code})` : p.code || p.id,
+        code: p.code || "",
+      };
+    })
+    .filter(Boolean);
 }
 
 const statusOptions = [
@@ -31,7 +48,14 @@ function mapPermissionIds(role) {
 }
 
 export default function EditRole({ roleId, onClose, onSave }) {
-  const [form, setForm] = useState({ name: "", description: "", status: "active" });
+  const [form, setForm] = useState({
+    name: "",
+    description: "",
+    status: "active",
+    productId: "",
+  });
+  const [productOptions, setProductOptions] = useState([]);
+  const [isSystem, setIsSystem] = useState(false);
   const [selectedPermissionIds, setSelectedPermissionIds] = useState([]);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
@@ -42,13 +66,23 @@ export default function EditRole({ roleId, onClose, onSave }) {
     (async () => {
       setLoading(true);
       try {
-        const body = await getData(Endpoints.roleById(roleId));
-        const role = body?.data ?? body;
-        if (cancelled || !role) return;
+        const [productsBody, roleBody] = await Promise.all([
+          getData(Endpoints.PERMISSION_PRODUCTS),
+          getData(Endpoints.roleById(roleId)),
+        ]);
+        if (cancelled) return;
+
+        const items = productsBody?.data?.items ?? productsBody?.data ?? productsBody?.items ?? [];
+        if (Array.isArray(items)) setProductOptions(buildProductOptions(items));
+
+        const role = roleBody?.data ?? roleBody;
+        if (!role) return;
+        setIsSystem(Boolean(role.is_system));
         setForm({
           name: role.name || "",
           description: role.description || "",
           status: role.status || "active",
+          productId: role.product_id || role.productId || "",
         });
         setSelectedPermissionIds(mapPermissionIds(role));
       } catch (err) {
@@ -64,9 +98,19 @@ export default function EditRole({ roleId, onClose, onSave }) {
     };
   }, [roleId]);
 
+  const selectedProductCode = useMemo(() => {
+    const match = productOptions.find((o) => o.value === form.productId);
+    return match?.code || "";
+  }, [productOptions, form.productId]);
+
   const update = (key) => (event) => {
     clearFieldError(setErrors, key);
-    setForm((current) => ({ ...current, [key]: event.target.value }));
+    const value = event.target.value;
+    setForm((current) => ({ ...current, [key]: value }));
+    if (key === "productId") {
+      setSelectedPermissionIds([]);
+      clearFieldError(setErrors, "permissionIds");
+    }
   };
 
   const submit = async () => {
@@ -85,6 +129,9 @@ export default function EditRole({ roleId, onClose, onSave }) {
       status: form.status,
       permissionIds: [...selectedPermissionIds],
     };
+    if (!isSystem) {
+      payload.productId = form.productId;
+    }
 
     setSubmitting(true);
     try {
@@ -103,6 +150,9 @@ export default function EditRole({ roleId, onClose, onSave }) {
     return <p className="py-8 text-center text-sm text-slate-500">Loading role…</p>;
   }
 
+  const productLabel =
+    productOptions.find((o) => o.value === form.productId)?.label || form.productId || "—";
+
   return (
     <div className="flex flex-col">
       <div className="space-y-4">
@@ -115,6 +165,7 @@ export default function EditRole({ roleId, onClose, onSave }) {
             value={form.name}
             onChange={update("name")}
             error={errors.name}
+            disabled={isSystem}
           />
           <FormSelect
             size="sm"
@@ -122,8 +173,23 @@ export default function EditRole({ roleId, onClose, onSave }) {
             value={form.status}
             options={statusOptions}
             onChange={update("status")}
+            disabled={isSystem}
           />
         </div>
+
+        {isSystem ? (
+          <FormInput size="sm" label="Product" value={productLabel} disabled />
+        ) : (
+          <FormSelect
+            size="sm"
+            label="Product"
+            required
+            value={form.productId}
+            options={[{ value: "", label: "Select product…" }, ...productOptions]}
+            onChange={update("productId")}
+            error={errors.productId}
+          />
+        )}
 
         <FormInput
           size="sm"
@@ -133,16 +199,21 @@ export default function EditRole({ roleId, onClose, onSave }) {
           onChange={update("description")}
         />
 
-        <PermissionPicker
-          required
-          value={selectedPermissionIds}
-          onChange={(ids) => {
-            clearFieldError(setErrors, "permissionIds");
-            setSelectedPermissionIds(ids);
-          }}
-          disabled={submitting}
-          error={errors.permissionIds}
-        />
+        {form.productId ? (
+          <PermissionPicker
+            required
+            productCodeFilter={selectedProductCode}
+            value={selectedPermissionIds}
+            onChange={(ids) => {
+              clearFieldError(setErrors, "permissionIds");
+              setSelectedPermissionIds(ids);
+            }}
+            disabled={submitting}
+            error={errors.permissionIds}
+          />
+        ) : (
+          <p className="text-sm text-slate-500">Select a product to choose permissions.</p>
+        )}
       </div>
 
       <div className="mt-5 flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
