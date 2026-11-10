@@ -1,5 +1,5 @@
 // =============================================================================
-//  tb-CyberSIO CI  —  hardened pipeline  —  fast-path revision
+//  tb-CyberSIO CI  —  hardened pipeline (tb-SOAR pattern)  —  fast-path revision 2
 //
 //  Conventions
 //  -----------
@@ -12,6 +12,8 @@
 //    instead of a silent green build. Any other non-zero exit code fails it.
 //  * Findings are NON-GATING by default. Flip GATE_TRIVY / GATE_SONAR /
 //    GATE_ZAP / GATE_SECRETS at build time to enforce them.
+//  * Every ciSh step records its wall-clock time in build-info/timings.txt
+//    (archived), so the next optimisation round is driven by numbers.
 //
 //  Compose model (unchanged)
 //  -------------------------
@@ -27,28 +29,36 @@
 //  Security & reporting
 //  --------------------
 //    Secret Detection (Gitleaks) -> Trivy -> SonarQube (9 components) ->
-//    frontend asset scan -> ZAP UI scan -> ZAP API scan -> consolidated PDF +
+//    frontend asset scan + ZAP UI scan -> ZAP API scan -> consolidated PDF +
 //    Cursor prompt + e-mail. The runtime checks need product endpoints: search
 //    this file for "CONFIRM". Until they are set, those steps report UNSTABLE
 //    ("not configured") instead of guessing.
 //
-//  Speed-ups in this revision
-//  --------------------------
+//  Speed-ups
+//  ---------
 //    * Build+Trivy, SonarQube(+export) and Gitleaks run as parallel branches.
-//      None of them touches the others' containers, ports or volumes (the
-//      stack is not up yet; trivy-cache is warmed once before Trivy fans out).
 //    * Docker Build skips services whose sources have not changed since the
 //      last image built from them (state kept OUTSIDE the workspace in
 //      ${CI_STATE_DIR}); --pull is refreshed every PULL_MAX_AGE_DAYS.
 //    * Sonar: 2 concurrent analyses, truststore cached across builds,
 //      ONE polling loop for all CE tasks.
+//    * Frontend static scan runs next to the ZAP UI scan (HTTP GETs only).
 //    * ZAP: bounded scans (real caps, see the ZAP_* variables) + UI scan.
+//    * Pipeline durability tuned for a step-heavy job (see options{}).
+//
+//  Hardening in this revision
+//  --------------------------
+//    * Every scanner container has a CPU and PID cap, so one runaway tool cannot
+//      starve the build or fork-bomb the shared Docker daemon.
+//    * ZAP UI credentials env-file must be mode 600/400 or the stage refuses.
 //
 //  Still deferred (see INFRA-XXX)
 //  ------------------------------
 //    * Unit tests inside the Dockerfiles: no backend has a `coverage` script,
 //      ai-soc has no test framework, tb-rbac-backend is on jest 25 (EOL).
 //      The report simply shows "Not run" for this area until that is fixed.
+//    * Trivy still mounts /var/run/docker.sock (root-equivalent on the host).
+//      The alternative (docker save | trivy --input) costs minutes per run.
 //
 //  Prerequisite in the repo: Infrastructure/report-builder (copied from
 //  tb-SOAR and adapted). Without it the PDF/Cursor prompt step is skipped
@@ -80,6 +90,14 @@ die()     { echo "❌ $*" >&2; exit 1; }
 section() { echo ""; echo "━━━━ $* ━━━━"; }
 trap 'rc=$?; echo "❌ line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
 
+# Wall-clock of this step, appended to build-info/timings.txt (absolute path:
+# some steps cd away from the workspace). Never changes the step's exit code.
+_timing() {
+    mkdir -p "${WORKSPACE:-.}/build-info" 2>/dev/null || return 0
+    echo "${STAGE_NAME:-step} | ${SECONDS}s" >> "${WORKSPACE:-.}/build-info/timings.txt" 2>/dev/null || true
+}
+trap '_timing; echo "⏱  ${STAGE_NAME:-step}: ${SECONDS}s"' EXIT
+
 # retry <tries> <command...>  — linear backoff (5s, 10s, ...)
 retry() {
     local tries="$1" i; shift
@@ -100,7 +118,8 @@ finish() {
     ok "$1"
 }
 '''
-    def rc = sh(script: prelude + body, returnStatus: true)
+    // label: shows the stage name on the step in the Pipeline Steps view
+    def rc = sh(script: prelude + body, returnStatus: true, label: (env.STAGE_NAME ?: 'shell'))
     if (rc == 10) {
         unstable('Tooling problem in this step (see log); results are incomplete')
     } else if (rc != 0) {
@@ -166,6 +185,14 @@ pipeline {
         // artifactNumToKeepStr if the Jenkins disk gets tight.
         buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '30'))
         disableConcurrentBuilds()
+        // This job owns agent-local Docker state (running stack, host ports,
+        // scanner containers). After a controller restart a resumed build would
+        // continue against a state it no longer controls: abort instead.
+        disableResume()
+        // Hundreds of sh steps and parallel branches: skipping the per-step
+        // durable state writes is measurably faster. Safe together with
+        // disableResume(): a controller crash aborts the build either way.
+        durabilityHint('PERFORMANCE_OPTIMIZED')
         // Serialises every build that touches this agent's Docker daemon,
         // fixed host ports (9000-9010, 6382) and the tb-cybersio compose
         // project / named volumes.
@@ -328,7 +355,7 @@ pipeline {
         // these projects apart from other products' on the shared server
         // (e.g. a "shared-lib" or "tb-rbac" that may exist elsewhere).
         SONAR_KEY_PREFIX = "cybersio-"
-        // Concurrent scanner containers (3g each). 3 was too many next to a build.
+        // Concurrent scanner containers (3g / 2 CPU each). 3 was too many next to a build.
         SONAR_MAX_PARALLEL = "2"
         // ONE budget (seconds) for ALL Compute Engine tasks together, not per project.
         SONAR_CE_TIMEOUT = "300"
@@ -373,11 +400,11 @@ pipeline {
         FRONTEND_URLS   = "root-config=https://localhost:9000/tb-root-config.js root-container=https://localhost:9001/tb-root-container-cybersio.js shared-lib=https://localhost:9002/tb-shared.js tb-rbac=https://localhost:9003/tb-rbac.js tb-cybersio-ui=https://localhost:9004/tb-cybersio-ui.js tb-thirdparty-ui=https://localhost:9005/tb-thirdParty-ui.js"
 
         // CONFIRM (ZAP UI authentication): if the UI needs a login, enable these.
-        // No credentials in Git: the env file lives on the agent (chmod 600) and
-        // holds ZAP_UI_USER=... / ZAP_UI_PASS=... for the plan to reference as
-        // ${ZAP_UI_USER} / ${ZAP_UI_PASS}. The plan is a ZAP Automation Framework
-        // YAML (browser-based authentication, spiderAjax, activeScan, and a report
-        // job writing ui-scan.json / ui-scan.html to /zap/wrk).
+        // No credentials in Git: the env file lives on the agent (chmod 600, the
+        // stage refuses anything looser) and holds ZAP_UI_USER=... / ZAP_UI_PASS=...
+        // for the plan to reference as ${ZAP_UI_USER} / ${ZAP_UI_PASS}. The plan is
+        // a ZAP Automation Framework YAML (browser-based authentication, spiderAjax,
+        // activeScan, and a report job writing ui-scan.json / ui-scan.html to /zap/wrk).
         // While unset, the UI scan runs UNAUTHENTICATED and says so in the log.
         //   ZAP_UI_AUTH_PLAN     = "zap/ui-auth-plan.yaml"      // relative to STABLE_DEPLOY_DIR
         //   ZAP_UI_AUTH_ENV_FILE = ".zap-ui-auth.env"           // relative to STABLE_DEPLOY_DIR
@@ -695,7 +722,9 @@ pipeline {
         //
         //    failFast is OFF on purpose: a gate failing in one branch must not
         //    discard the other branches' reports (the PDF is built from all).
-        //    Memory budget on 7.75 GiB: build 2 x ~1.5, Sonar 2 x ~1.5-2,
+        //    CPU budget on 8 vCPU: build 2 x ~2, Sonar 2 x 2 (capped), Trivy 2 x 1,
+        //    Gitleaks 1: oversubscribed by design, the caps stop any ONE tool from
+        //    taking everything. Memory on 7.75 GiB: build 2 x ~1.5, Sonar 2 x ~1.5-2,
         //    Gitleaks ~0.3. Lower SONAR_MAX_PARALLEL to 1 if the OOM killer shows up.
         // ==============================================================
         stage('Build & Scan') {
@@ -745,6 +774,13 @@ pipeline {
                                             CUR_COMPOSE=$(md5sum < "${STABLE_COMPOSE_FILE}" | cut -d' ' -f1)
                                             CFG_JSON=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --format json)
 
+                                            # Image tag of a service: its `image:` key, else compose's own
+                                            # default <project>-<service> (NOT the bare service name).
+                                            img_of() {
+                                                echo "${CFG_JSON}" | jq -r --arg s "$1" --arg p "${COMPOSE_PROJECT_NAME}" \
+                                                    '.services[$s].image // ($p + "-" + $s)'
+                                            }
+
                                             log "CWD:          $(pwd)"
                                             log "Compose file: ${DOCKER_COMPOSE_FILE}"
                                             log "Scope (${BUILD_TYPE:-Default}): ${SCOPE}"
@@ -764,7 +800,8 @@ pipeline {
                                             for s in ${SCOPE}; do
                                                 if [ -d "Frontend/${s}" ]; then P="Frontend/${s}"; else P="Backend/${s}"; fi
                                                 S="${STATE_DIR}/${s}"
-                                                IMG=$(echo "${CFG_JSON}" | jq -r --arg s "${s}" '.services[$s].image // $s')
+                                                IMG=$(img_of "${s}")
+                                                PREV=""
                                                 WHY=""
 
                                                 if [ "${FORCE_FULL_BUILD:-false}" = "true" ]; then
@@ -851,22 +888,30 @@ pipeline {
                                     chmod 777 trivy-reports
                                     log "Trivy image: ${TRIVY_IMAGE}"
 
+                                    # Service -> image tag: the `image:` key, else compose's default
+                                    # <project>-<service> (same rule as the Docker Build stage).
+                                    CFG_JSON=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --format json)
+                                    img_of() {
+                                        echo "${CFG_JSON}" | jq -r --arg s "$1" --arg p "${COMPOSE_PROJECT_NAME}" \
+                                            '.services[$s].image // ($p + "-" + $s)'
+                                    }
+
                                     case "${BUILD_TYPE:-Default}" in
-                                        Frontend)
-                                            IMAGES="root-config root-container shared-lib tb-cybersio-ui tb-thirdparty-ui tb-rbac"
-                                            ;;
-                                        Backend)
-                                            IMAGES="dist-api-gateway tb-rbac-backend ai-soc"
-                                            ;;
-                                        *)
-                                            IMAGES=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --images | sort -u)
-                                            ;;
+                                        Frontend) NAMES="root-config root-container shared-lib tb-cybersio-ui tb-thirdparty-ui tb-rbac" ;;
+                                        Backend)  NAMES="dist-api-gateway tb-rbac-backend ai-soc" ;;
+                                        *)        NAMES="" ;;
                                     esac
+                                    if [ -n "${NAMES}" ]; then
+                                        IMAGES=""
+                                        for s in ${NAMES}; do IMAGES="${IMAGES}${IMAGES:+ }$(img_of "${s}")"; done
+                                    else
+                                        IMAGES=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --images | sort -u)
+                                    fi
 
                                     [ -n "${IMAGES}" ] || die "No images found in ${DOCKER_COMPOSE_FILE}"
 
                                     log "Images to scan:"
-                                    echo "${IMAGES}" | sed 's/^/   - /'
+                                    echo "${IMAGES}" | tr ' ' '\\n' | sed 's/^/   - /'
 
                                     TOOL_ERR=0
                                     TOTAL_CRIT=0
@@ -892,7 +937,7 @@ pipeline {
                                     # No --exit-code on purpose: with --exit-code 1 "found vulnerabilities"
                                     # and "scanner crashed" are both exit 1. The gate below decides from
                                     # the report instead (GATE_TRIVY). The Docker socket lets Trivy read
-                                    # the locally built image layers.
+                                    # the locally built image layers (see the header note on this risk).
                                     trivy_one() {
                                         local IMAGE="$1" SAFE C
                                         SAFE=$(echo "${IMAGE}" | sed 's#/#__#g; s#:#__#g')
@@ -902,7 +947,7 @@ pipeline {
                                         section "Scanning ${IMAGE} (image id: $(docker image inspect --format '{{.Id}}' "${IMAGE}" 2>/dev/null || echo not-local))"
                                         if ! retry 2 timeout --kill-after=30s 20m docker run --rm \\
                                                 --name "${C}" \\
-                                                --memory 2g \\
+                                                --memory 2g --cpus 1 --pids-limit 1024 \\
                                                 --security-opt no-new-privileges \\
                                                 -v /var/run/docker.sock:/var/run/docker.sock \\
                                                 -v trivy-cache:/root/.cache \\
@@ -1134,7 +1179,7 @@ pipeline {
                                                 # run_scan <projectKey> <projectName> <dir> [extra -D args...]
                                                 # --network host: the default bridge network cannot always resolve
                                                 # or route to the internal SonarQube host the agent itself can reach.
-                                                # --memory 3g (was 4g): two scanners run next to the build.
+                                                # --memory 3g (was 4g) / --cpus 2: two scanners run next to the build.
                                                 # Returns 1 on failure: errexit is suspended inside a function that
                                                 # is called from an `if`, so the failure must be returned explicitly.
                                                 run_scan() {
@@ -1144,7 +1189,7 @@ pipeline {
                                                     if ! retry 2 docker run --rm \
                                                             --name "${CI_PREFIX}-sonar-${key}-${BUILD_NUMBER}" \
                                                             --network host \
-                                                            --memory 3g \
+                                                            --memory 3g --cpus 2 --pids-limit 1024 \
                                                             --security-opt no-new-privileges --cap-drop ALL \
                                                             -e SONAR_HOST_URL -e SONAR_TOKEN \
                                                             -v "${WORKSPACE}/${dir}:/usr/src" \
@@ -1429,7 +1474,7 @@ pipeline {
                                     -e GIT_CONFIG_COUNT=1 \
                                     -e GIT_CONFIG_KEY_0=safe.directory \
                                     -e GIT_CONFIG_VALUE_0=/repo \
-                                    --memory 2g \
+                                    --memory 2g --cpus 1 --pids-limit 512 \
                                     --security-opt no-new-privileges --cap-drop ALL \
                                     -v "${WORKSPACE}:/repo:ro" \
                                     -v "${WORKSPACE}/secret-reports:/reports" \
@@ -1498,7 +1543,553 @@ pipeline {
         }
 
         // ==============================================================
-        // 8. Docker Run & Validate
+        // 8. Frontend checks (PARALLEL)
+        //    The static scan only issues HTTP GETs/HEADs (no heavy memory use),
+        //    so it runs next to the ZAP UI scan. The two write different files
+        //    in zap-reports/ (frontend-assets.* vs ui-scan*). If ZAP's load ever
+        //    makes the static scan's retries fail, it goes UNSTABLE (never a
+        //    false pass): move it back in front of the ZAP stage.
+        // ==============================================================
+        stage('Frontend Checks') {
+            failFast false
+            parallel {
+
+                // --------------------------------------------------
+                // Frontend Static Artifact Scan
+                //    The micro-frontends are single-spa bundles (no HTML served), so a
+                //    conventional web scan does not apply. Instead we check what a
+                //    bundle CAN leak: exposed source maps, plus response security
+                //    headers. One entry per FRONTEND_URLS item; results are combined
+                //    into the same frontend-assets.json the report builder reads.
+                // --------------------------------------------------
+                stage('Frontend Static Artifact Scan') {
+                    when { expression { params.RUN_SECURITY_SCANS != false } }
+                    options { timeout(time: 15, unit: 'MINUTES') }
+                    steps {
+                        ciSh('''
+                            section "Frontend static artifact scan"
+                            mkdir -p zap-reports
+                            chmod 777 zap-reports
+
+                            TOOL_ERR=0
+                            if [ -z "${FRONTEND_URLS:-}" ] || [ -z "${FRONTEND_URLS//[[:space:]]/}" ]; then
+                                warn "FRONTEND_URLS is not configured; the frontend asset scan is skipped (see CONFIRM in the environment block)"
+                                TOOL_ERR=1
+                                finish "Frontend asset scan skipped"
+                            fi
+
+                            # Keep only characters that are safe inside JSON/markdown output
+                            safe() { printf '%s' "$1" | tr -cd '[:alnum:]:/._?=&%#@+~-'; }
+                            has_hdr() { if echo "$2" | grep -qi "^$1:"; then echo true; else echo false; fi; }
+
+                            EXPOSED_ANY="false"
+                            WORST="404"
+                            DECLARED_ALL=""
+                            HSTS_ALL="true"; XCTO_ALL="true"; XFO_ALL="true"; CSP_ALL="true"; LEAK_ANY="false"
+                            BUNDLE_JSON=""
+                            MD_ROWS=""
+                            CHECKED=0
+
+                            for ENTRY in ${FRONTEND_URLS:-}; do
+                                NAME="${ENTRY%%=*}"
+                                URL="${ENTRY#*=}"
+                                section "Bundle: ${NAME}"
+                                TMP="zap-reports/.bundle-$(safe "${NAME}").js"
+
+                                if ! retry 3 curl -ksSf --max-time 15 -o "${TMP}" "${URL}"; then
+                                    warn "Bundle unreachable: ${URL}"
+                                    TOOL_ERR=1
+                                    continue
+                                fi
+                                CHECKED=$((CHECKED + 1))
+
+                                # Which source map does the bundle point at?
+                                DECLARED=$(tail -c 2048 "${TMP}" | grep -o 'sourceMappingURL=[^[:space:]]*' | tail -1 | cut -d= -f2 || true)
+                                rm -f "${TMP}"
+                                log "Declared sourceMappingURL: ${DECLARED:-none}"
+                                if [ -n "${DECLARED}" ]; then DECLARED_ALL="${DECLARED_ALL}${DECLARED_ALL:+,}${NAME}:${DECLARED}"; fi
+
+                                # Check the conventional name AND the declared one
+                                BASEDIR="${URL%/*}"
+                                CANDS="${URL}.map"
+                                case "${DECLARED}" in
+                                    "")            ;;
+                                    data:*)        ;;
+                                    http:*|https:*) CANDS="${CANDS} ${DECLARED}" ;;
+                                    *)             CANDS="${CANDS} ${BASEDIR}/${DECLARED#./}" ;;
+                                esac
+                                CANDS=$(printf '%s\\n' ${CANDS} | sort -u)
+
+                                B_EXPOSED="false"
+                                B_STATUS="404"
+                                for MAPURL in ${CANDS}; do
+                                    CODE=$(curl -ksS --max-time 10 -o /dev/null -w "%{http_code}" "${MAPURL}" || true)
+                                    CODE="${CODE:-000}"
+                                    log "  ${MAPURL} -> ${CODE}"
+                                    if [ "${CODE}" = "200" ]; then
+                                        B_EXPOSED="true"
+                                        B_STATUS="200"
+                                        MD_ROWS="${MD_ROWS}| ${NAME} | $(safe "${MAPURL}") | ${CODE} | YES |"$'\\n'
+                                    else
+                                        MD_ROWS="${MD_ROWS}| ${NAME} | $(safe "${MAPURL}") | ${CODE} | no |"$'\\n'
+                                        if [ "${B_STATUS}" != "200" ]; then B_STATUS="${CODE}"; fi
+                                    fi
+                                done
+                                B_STATUS=$((10#${B_STATUS}))
+
+                                # Security headers on the bundle response
+                                HDRS=$(curl -ksSI --max-time 10 "${URL}" || true)
+                                if [ "$(has_hdr strict-transport-security "${HDRS}")" != "true" ]; then HSTS_ALL="false"; fi
+                                if [ "$(has_hdr x-content-type-options "${HDRS}")" != "true" ]; then XCTO_ALL="false"; fi
+                                if [ "$(has_hdr x-frame-options "${HDRS}")" != "true" ]; then XFO_ALL="false"; fi
+                                if [ "$(has_hdr content-security-policy "${HDRS}")" != "true" ]; then CSP_ALL="false"; fi
+                                if echo "${HDRS}" | grep -qiE '^server:.*[0-9]+\\.[0-9]+'; then LEAK_ANY="true"; fi
+
+                                if [ "${B_EXPOSED}" = "true" ]; then
+                                    EXPOSED_ANY="true"
+                                    WORST="200"
+                                elif [ "${WORST}" != "200" ]; then
+                                    WORST="${B_STATUS}"
+                                fi
+                                BUNDLE_JSON="${BUNDLE_JSON}${BUNDLE_JSON:+,}{\\"name\\":\\"$(safe "${NAME}")\\",\\"url\\":\\"$(safe "${URL}")\\",\\"map_status\\":${B_STATUS},\\"exposed\\":${B_EXPOSED}}"
+                            done
+
+                            if [ "${CHECKED}" -eq 0 ]; then
+                                warn "No frontend bundle could be checked; no report written (the PDF will show this area as Not run)"
+                                TOOL_ERR=1
+                                finish "Frontend asset scan incomplete"
+                            fi
+                            WORST=$((10#${WORST}))
+
+                            {
+                                echo "# Frontend Asset Security Report"
+                                echo ""
+                                echo "## Source Map Exposure"
+                                echo "| Bundle | Map URL | HTTP Status | Exposed |"
+                                echo "|---|---|---|---|"
+                                printf '%s' "${MD_ROWS}"
+                                echo ""
+                                if [ "${EXPOSED_ANY}" = "true" ]; then
+                                    echo "**Result: FAIL** — at least one source map is publicly accessible."
+                                    echo "Fix: set devtool:false (or a hidden source map) in the webpack config for"
+                                    echo "production builds, or block *.map at the web-server layer."
+                                else
+                                    echo "**Result: PASS**"
+                                fi
+                                echo ""
+                                echo "## Response Security Headers (present on every checked bundle)"
+                                echo "| Header | Present |"
+                                echo "|---|---|"
+                                echo "| Strict-Transport-Security | ${HSTS_ALL} |"
+                                echo "| X-Content-Type-Options | ${XCTO_ALL} |"
+                                echo "| X-Frame-Options | ${XFO_ALL} |"
+                                echo "| Content-Security-Policy | ${CSP_ALL} |"
+                                echo "| Server header leaks a version (any bundle) | ${LEAK_ANY} |"
+                            } > zap-reports/frontend-assets.md
+
+                            printf '{"source_map":{"http_status":%s,"exposed":%s,"declared_map":"%s","shipped_maps":"n/a"},"headers":{"hsts":%s,"x_content_type_options":%s,"x_frame_options":%s,"csp":%s,"server_version_leak":%s},"bundles":[%s]}\\n' \
+                                "${WORST}" "${EXPOSED_ANY}" "$(safe "${DECLARED_ALL}")" \
+                                "${HSTS_ALL}" "${XCTO_ALL}" "${XFO_ALL}" "${CSP_ALL}" "${LEAK_ANY}" "${BUNDLE_JSON}" \
+                                > zap-reports/frontend-assets.json
+
+                            cat zap-reports/frontend-assets.md
+
+                            if [ "${EXPOSED_ANY}" = "true" ]; then
+                                warn "Frontend asset check finished: a source map IS exposed (non-gating)"
+                            else
+                                ok "Frontend asset check finished: no source map exposed"
+                            fi
+                            finish "Frontend asset scan complete"
+                        ''')
+                    }
+                    post {
+                        always {
+                            archiveArtifacts artifacts: 'zap-reports/frontend-assets.*', allowEmptyArchive: true
+                        }
+                    }
+                }
+
+                // --------------------------------------------------
+                // ZAP UI Scan
+                //    Target: the single-spa root-config origin (the shell that loads
+                //    every micro-frontend). ACTIVE scan of the UI origin.
+                //
+                //    Runs SEQUENTIALLY with the API scan on purpose: two --memory 3g ZAP
+                //    containers + the nine-service host-network stack do not fit in
+                //    7.75 GiB; an OOM kill of an app container would corrupt BOTH
+                //    scans. Each ZAP listens on its own port (-P 8092 UI / 8091 API),
+                //    so wrapping the two stages in parallel{} is safe on a bigger agent.
+                //
+                //    Skipped for BUILD_TYPE=Backend: that run does not (re)deploy any
+                //    frontend, so there is nothing new to scan and the root-config
+                //    container may not even be running.
+                // --------------------------------------------------
+                stage('VAPT- ZAP UI Scan') {
+                    when {
+                        allOf {
+                            expression { params.RUN_SECURITY_SCANS != false }
+                            expression { params.BUILD_TYPE != 'Backend' }
+                        }
+                    }
+                    options { timeout(time: 50, unit: 'MINUTES') }
+                    steps {
+                        ciSh('''
+                            section "ZAP UI scan (single-spa root-config)"
+                            mkdir -p zap-reports build-info
+                            chmod 777 zap-reports
+
+                            TOOL_ERR=0
+
+                            if [ -z "${FRONTEND_URLS:-}" ] || [ -z "${FRONTEND_URLS//[[:space:]]/}" ]; then
+                                warn "FRONTEND_URLS is not configured; ZAP UI scan skipped (see CONFIRM in the environment block)"
+                                TOOL_ERR=1
+                                finish "ZAP UI scan skipped"
+                            fi
+
+                            # ---- Target: root-config origin, else the first FRONTEND_URLS entry ----
+                            UI_ENTRY=""
+                            for E in ${FRONTEND_URLS}; do
+                                if [ "${E%%=*}" = "root-config" ]; then UI_ENTRY="${E}"; break; fi
+                            done
+                            if [ -z "${UI_ENTRY}" ]; then
+                                set -- ${FRONTEND_URLS}
+                                UI_ENTRY="$1"
+                                warn "No root-config entry in FRONTEND_URLS; falling back to '${UI_ENTRY%%=*}'"
+                            fi
+                            UI_URL="${UI_ENTRY#*=}"
+                            UI_TARGET=$(printf '%s' "${UI_URL}" | sed -E 's#^(https?://[^/]+).*#\\1#')
+                            log "ZAP UI target: ${UI_TARGET}  (from ${UI_ENTRY%%=*} -> ${UI_URL})"
+
+                            # ---- Is there an HTML document to render? ----
+                            # The AJAX spider drives a browser. If the root serves no HTML, it
+                            # has nothing to crawl and the scan would look falsely clean.
+                            PROBE=$(curl -ksS --max-time 15 -o /dev/null -w '%{http_code} %{content_type}' "${UI_TARGET}/" || true)
+                            PCODE="${PROBE%% *}"
+                            PCT="${PROBE#* }"
+                            log "Root probe: HTTP ${PCODE:-000}, content-type '${PCT:-?}'"
+                            if [ -z "${PCODE}" ] || [ "${PCODE}" = "000" ]; then
+                                die "UI unreachable at ${UI_TARGET}"
+                            fi
+                            case "${PCODE}" in
+                                2*|3*) ;;
+                                *) warn "Root returned HTTP ${PCODE}: the spiders will find (almost) nothing"; TOOL_ERR=1 ;;
+                            esac
+                            case "${PCT}" in
+                                *text/html*) ;;
+                                *) warn "Root does not serve an HTML document (${PCT:-unknown}); an empty result must NOT be read as clean"; TOOL_ERR=1 ;;
+                            esac
+
+                            # ---- Why the AJAX spider ----
+                            # single-spa/React routes are rendered client-side by JavaScript. The
+                            # traditional spider only follows <a href> in the served HTML, so it finds
+                            # almost nothing here. The AJAX spider (-j) drives a real browser and is
+                            # mandatory. Active scanning covers only the ${UI_TARGET} origin;
+                            # the other micro-frontend ports are seen passively (see prerequisites).
+                            log "AJAX spider enabled (-j): the traditional spider is insufficient for single-spa"
+
+                            # ---- Authentication ----
+                            AUTH="none"; AUTH_BOOL="false"
+                            if [ -n "${ZAP_UI_AUTH_PLAN:-}" ]; then
+                                ENVF="${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_ENV_FILE:-.zap-ui-auth.env}"
+                                [ -f "${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_PLAN}" ] || die "ZAP_UI_AUTH_PLAN not found: ${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_PLAN}"
+                                [ -f "${ENVF}" ] || die "ZAP_UI_AUTH_ENV_FILE not found (credentials stay on the agent, never in Git)"
+                                PERM=$(stat -c '%a' "${ENVF}")
+                                case "${PERM}" in
+                                    600|400) ;;
+                                    *) die "${ENVF} has mode ${PERM}: it holds credentials, run chmod 600 on it" ;;
+                                esac
+                                AUTH="automation-framework"; AUTH_BOOL="true"
+                                cp "${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_PLAN}" zap-reports/ui-auth-plan.yaml
+                                chmod 644 zap-reports/ui-auth-plan.yaml
+                                ok "UI scan will AUTHENTICATE through the Automation Framework plan"
+                            else
+                                warn "UI scan runs WITHOUT authentication: login-protected routes are NOT covered. A clean result applies to public routes only."
+                            fi
+                            printf '{"authenticated":%s,"mode":"%s","target":"%s"}\\n' "${AUTH_BOOL}" "${AUTH}" "${UI_TARGET}" > zap-reports/ui-scan-meta.json
+
+                            # Real caps for the ACTIVE scan (the -T flag below is NOT one, see header).
+                            ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_UI_SCAN_MAX_MIN}"
+
+                            docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true
+                            rm -f zap-reports/ui-scan.json zap-reports/ui-scan.html
+
+                            # Exit codes of zap-full-scan.py: 0 clean, 1 FAIL rules, 2 WARN rules,
+                            # 3 tool error; 124 = our timeout. Findings are never fatal here.
+                            # --shm-size: headless Firefox crashes on Docker's default 64 MB /dev/shm.
+                            # --pids-limit 2048: the browser forks many processes; raise it if ZAP
+                            # logs "Resource temporarily unavailable".
+                            # -P: own listener port, distinct from the API scan's 8091.
+                            # -m / -T: spider minutes / ZAP-start+passive-scan wait (minutes).
+                            if [ "${AUTH}" = "none" ]; then
+                                if timeout --kill-after=30s "${ZAP_UI_TIMEOUT}" docker run --rm \
+                                        --name "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" \
+                                        --network host \
+                                        --memory 3g --cpus 2 --pids-limit 2048 \
+                                        --shm-size 1g \
+                                        --security-opt no-new-privileges --cap-drop ALL \
+                                        -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
+                                        "${ZAP_IMAGE}" \
+                                        zap-full-scan.py \
+                                        -t "${UI_TARGET}" \
+                                        -j \
+                                        -m "${ZAP_SPIDER_MIN}" \
+                                        -T "${ZAP_T_MIN}" \
+                                        -P 8092 \
+                                        -z "${ZAP_OPTS}" \
+                                        -r ui-scan.html \
+                                        -J ui-scan.json; then
+                                    ZAP_RC=0
+                                else
+                                    ZAP_RC=$?
+                                fi
+                            else
+                                # CONFIRM: the plan must write /zap/wrk/ui-scan.json and ui-scan.html and
+                                # reference ${ZAP_UI_USER}/${ZAP_UI_PASS}. Automation Framework exit codes
+                                # (0 ok, 2 plan warnings) are mapped like zap-full-scan's; verify on your image.
+                                if timeout --kill-after=30s "${ZAP_UI_TIMEOUT}" docker run --rm \
+                                        --name "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" \
+                                        --network host \
+                                        --memory 3g --cpus 2 --pids-limit 2048 \
+                                        --shm-size 1g \
+                                        --security-opt no-new-privileges --cap-drop ALL \
+                                        --env-file "${ENVF}" \
+                                        -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
+                                        "${ZAP_IMAGE}" \
+                                        zap.sh -cmd -port 8092 -autorun /zap/wrk/ui-auth-plan.yaml; then
+                                    ZAP_RC=0
+                                else
+                                    ZAP_RC=$?
+                                fi
+                            fi
+                            docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true
+
+                            case "${ZAP_RC}" in
+                                0)   ok "ZAP UI finished: no warnings or failures" ;;
+                                1)   warn "ZAP UI finished: at least one FAIL-level rule fired (findings, non-gating)" ;;
+                                2)   log "ZAP UI finished: warnings present (expected)" ;;
+                                124|137) warn "ZAP UI scan timed out after ${ZAP_UI_TIMEOUT}"; TOOL_ERR=1 ;;
+                                *)   warn "ZAP UI exited with ${ZAP_RC} (tool error)"; TOOL_ERR=1 ;;
+                            esac
+
+                            echo "zap ui scan:  ${ZAP_IMAGE} target=${UI_TARGET} auth=${AUTH} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${ZAP_IMAGE}" 2>/dev/null || echo 'digest unknown'))" >> build-info/tools.txt
+
+                            HIGH=0
+                            if [ -s zap-reports/ui-scan.json ] && jq empty zap-reports/ui-scan.json 2>/dev/null; then
+                                HIGH=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' zap-reports/ui-scan.json)
+                                MEDIUM=$(jq '[.site[]?.alerts[]? | select(.riskcode == "2")] | length' zap-reports/ui-scan.json)
+                                log "ZAP UI alert types: High=${HIGH} Medium=${MEDIUM} (auth: ${AUTH})"
+                            else
+                                warn "ui-scan.json missing or invalid; the UI scan did not produce usable results"
+                                TOOL_ERR=1
+                            fi
+
+                            if [ "${GATE_ZAP:-false}" = "true" ] && [ "${HIGH}" -gt 0 ]; then
+                                die "Gate (GATE_ZAP): ${HIGH} High-risk alert type(s) found in the UI scan (not the API scan)"
+                            fi
+                            finish "ZAP UI scan complete"
+                        ''')
+                    }
+                    post {
+                        always {
+                            sh 'docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
+                            publishHTML(target: [
+                                allowMissing         : true,
+                                alwaysLinkToLastBuild: true,
+                                keepAll              : true,
+                                reportDir            : 'zap-reports',
+                                reportFiles          : 'ui-scan.html',
+                                reportName           : 'VAPT- ZAP UI Report'
+                            ])
+                            archiveArtifacts artifacts: 'zap-reports/ui-scan*.json,zap-reports/ui-scan*.html,build-info/tools.txt',
+                                             allowEmptyArchive: true
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==============================================================
+        // 9. ZAP API Scan
+        //    The API gateway is the DAST target (API_BASE_URL), driven by its
+        //    OpenAPI document (OPENAPI_SPEC). ACTIVE scan: it sends crafted
+        //    requests (including POST/DELETE) to every endpoint.
+        //    CONFIRM before enabling: the CI stack, in particular ai-soc, must
+        //    not be connected to real external systems or paid APIs.
+        //
+        //    Skipped for BUILD_TYPE=Frontend: no backend is (re)deployed.
+        // ==============================================================
+        stage('VAPT- ZAP API Scan') {
+            when {
+                allOf {
+                    expression { params.RUN_SECURITY_SCANS != false }
+                    expression { params.BUILD_TYPE != 'Frontend' }
+                }
+            }
+            options { timeout(time: 60, unit: 'MINUTES') }
+            steps {
+                ciSh('''
+                    section "ZAP API scan"
+                    mkdir -p zap-reports build-info
+                    chmod 777 zap-reports
+
+                    TOOL_ERR=0
+
+                    if [ -z "${API_BASE_URL:-}" ] || [ -z "${OPENAPI_SPEC:-}" ]; then
+                        warn "ZAP is not configured: set API_BASE_URL and OPENAPI_SPEC in the environment block (see CONFIRM). Scan skipped."
+                        TOOL_ERR=1
+                        finish "ZAP API scan skipped"
+                    fi
+
+                    log "Verifying API is reachable: ${API_BASE_URL}${API_HEALTH_PATH:-/health}"
+                    if ! retry 3 curl -ksSf --max-time 10 -o /dev/null "${API_BASE_URL}${API_HEALTH_PATH:-/health}"; then
+                        docker compose -f "${STABLE_COMPOSE_FILE}" logs --no-color --tail=40 dist-api-gateway || true
+                        die "API unreachable"
+                    fi
+                    ok "API reachable"
+
+                    # ---- OpenAPI document: reuse the patched copy while Backend/ is unchanged ----
+                    # Key = git TREE hash of Backend/ (+ API_BASE_URL + OPENAPI_SPEC): identical
+                    # backend sources produce an identical spec. Never reused past
+                    # OPENAPI_REUSE_MAX_AGE_DAYS, so a spec that also depends on runtime config
+                    # cannot go stale for long.
+                    SPEC_CACHE="${CI_STATE_DIR}/openapi"
+                    mkdir -p "${SPEC_CACHE}"
+                    BACKEND_TREE=$(git rev-parse HEAD:Backend 2>/dev/null || echo none)
+                    SPEC_KEY="${BACKEND_TREE}|${API_BASE_URL}|${OPENAPI_SPEC}"
+                    REUSE="false"
+                    if [ "${BACKEND_TREE}" != "none" ] \
+                       && [ -s "${SPEC_CACHE}/openapi-patched.yaml" ] && [ -s "${SPEC_CACHE}/openapi.yaml" ] \
+                       && [ "$(cat "${SPEC_CACHE}/key" 2>/dev/null || true)" = "${SPEC_KEY}" ] \
+                       && [ -z "$(find "${SPEC_CACHE}/key" -mtime "+${OPENAPI_REUSE_MAX_AGE_DAYS}" 2>/dev/null || true)" ]; then
+                        REUSE="true"
+                    fi
+
+                    if [ "${REUSE}" = "true" ]; then
+                        cp "${SPEC_CACHE}/openapi.yaml"         zap-reports/openapi.yaml
+                        cp "${SPEC_CACHE}/openapi-patched.yaml" zap-reports/openapi-patched.yaml
+                        chmod 644 zap-reports/openapi.yaml zap-reports/openapi-patched.yaml
+                        ok "Backend/ unchanged (tree ${BACKEND_TREE:0:10}): reusing the patched OpenAPI spec"
+                    else
+                        log "Fetching the OpenAPI document (${OPENAPI_SPEC})..."
+                        case "${OPENAPI_SPEC}" in
+                            container:*)
+                                SPEC_REST="${OPENAPI_SPEC#container:}"
+                                SPEC_SVC="${SPEC_REST%%:*}"
+                                SPEC_PATH="${SPEC_REST#*:}"
+                                SPEC_CID=$(docker compose -f "${STABLE_COMPOSE_FILE}" ps -q "${SPEC_SVC}")
+                                [ -n "${SPEC_CID}" ] || die "Container for service '${SPEC_SVC}' not found"
+                                docker cp "${SPEC_CID}:${SPEC_PATH}" zap-reports/openapi.yaml
+                                ;;
+                            url:*)
+                                retry 3 curl -ksSf --max-time 30 -o zap-reports/openapi.yaml "${OPENAPI_SPEC#url:}"
+                                ;;
+                            *)
+                                die "OPENAPI_SPEC must start with 'container:' or 'url:' (got: ${OPENAPI_SPEC})"
+                                ;;
+                        esac
+                        chmod 644 zap-reports/openapi.yaml
+                        ok "Spec fetched ($(wc -l < zap-reports/openapi.yaml) lines)"
+
+                        # The spec lists relative / environment-specific server URLs that ZAP
+                        # cannot turn into requests from a file. Point `servers` at the API.
+                        log "Patching servers block to ${API_BASE_URL}..."
+                        docker run --rm \
+                            --user "$(id -u):$(id -g)" \
+                            -v "${WORKSPACE}/zap-reports:/work" \
+                            "${YQ_IMAGE}" \
+                            eval '.servers = [{"url": "'"${API_BASE_URL}"'"}]' \
+                            /work/openapi.yaml > zap-reports/openapi-patched.yaml
+                        chmod 644 zap-reports/openapi-patched.yaml
+                        ok "Patched spec ready"
+
+                        if [ -s zap-reports/openapi-patched.yaml ] && [ "${BACKEND_TREE}" != "none" ]; then
+                            cp zap-reports/openapi.yaml         "${SPEC_CACHE}/openapi.yaml"
+                            cp zap-reports/openapi-patched.yaml "${SPEC_CACHE}/openapi-patched.yaml"
+                            echo "${SPEC_KEY}" > "${SPEC_CACHE}/key"
+                        fi
+                    fi
+
+                    log "ZAP API scan (OpenAPI, patched spec) with ${ZAP_IMAGE}"
+                    docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true
+
+                    # Real caps for the ACTIVE scan. -T only bounds ZAP start-up + the passive
+                    # scan wait. zap-api-scan.py has NO spider option, so there is no -m here
+                    # (passing it makes the script print usage and exit 3).
+                    ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_API_SCAN_MAX_MIN}"
+
+                    # Exit codes of zap-api-scan.py: 0 clean, 1 FAIL rules, 2 WARN rules,
+                    # 3 tool error; 124 = our timeout. Findings are never fatal here.
+                    # --network host: ZAP reaches the app on localhost; -P keeps ZAP's own
+                    # listener off port 8080.
+                    if timeout --kill-after=30s 45m docker run --rm \
+                            --name "${CI_PREFIX}-zap-${BUILD_NUMBER}" \
+                            --network host \
+                            --memory 3g --cpus 2 --pids-limit 2048 \
+                            --security-opt no-new-privileges --cap-drop ALL \
+                            -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
+                            "${ZAP_IMAGE}" \
+                            zap-api-scan.py \
+                            -t "/zap/wrk/openapi-patched.yaml" \
+                            -T "${ZAP_T_MIN}" \
+                            -z "${ZAP_OPTS}" \
+                            -f openapi \
+                            -P 8091 \
+                            -r api-scan.html \
+                            -J api-scan.json; then
+                        ZAP_RC=0
+                    else
+                        ZAP_RC=$?
+                    fi
+                    docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true
+
+                    case "${ZAP_RC}" in
+                        0)   ok "ZAP finished: no warnings or failures" ;;
+                        1)   warn "ZAP finished: at least one FAIL-level rule fired (findings, non-gating)" ;;
+                        2)   log "ZAP finished: warnings present (expected)" ;;
+                        124|137) warn "ZAP timed out after 45 minutes"; TOOL_ERR=1 ;;
+                        *)   warn "ZAP exited with ${ZAP_RC} (tool error)"; TOOL_ERR=1 ;;
+                    esac
+
+                    echo "zap image:    ${ZAP_IMAGE} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${ZAP_IMAGE}" 2>/dev/null || echo 'digest unknown'))" >> build-info/tools.txt
+
+                    log "ZAP reports:"
+                    ls -la zap-reports
+
+                    HIGH=0
+                    if [ -s zap-reports/api-scan.json ] && jq empty zap-reports/api-scan.json 2>/dev/null; then
+                        HIGH=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' zap-reports/api-scan.json)
+                        MEDIUM=$(jq '[.site[]?.alerts[]? | select(.riskcode == "2")] | length' zap-reports/api-scan.json)
+                        log "ZAP alert types: High=${HIGH} Medium=${MEDIUM}"
+                    else
+                        warn "api-scan.json missing or invalid; the API scan did not produce usable results"
+                        TOOL_ERR=1
+                    fi
+
+                    if [ "${GATE_ZAP:-false}" = "true" ] && [ "${HIGH}" -gt 0 ]; then
+                        die "Gate (GATE_ZAP): ${HIGH} High-risk alert type(s) found in the API scan"
+                    fi
+                    finish "ZAP API scan complete"
+                ''')
+            }
+            post {
+                always {
+                    sh 'docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
+                    publishHTML(target: [
+                        allowMissing         : true,
+                        alwaysLinkToLastBuild: true,
+                        keepAll              : true,
+                        reportDir            : 'zap-reports',
+                        reportFiles          : 'api-scan.html',
+                        reportName           : 'VAPT- ZAP API Report'
+                    ])
+                    archiveArtifacts artifacts: 'zap-reports/*.json,zap-reports/*.html,zap-reports/openapi*.yaml,build-info/tools.txt',
+                                     allowEmptyArchive: true
+                }
+            }
+        }
+
+        // ==============================================================
+        // 10. Docker Run & Validate
         //    Runs FROM ${STABLE_DEPLOY_DIR} against ${STABLE_COMPOSE_FILE}
         //    with --no-build. Every relative bind mount in compose
         //    (./certs, ./Infra, ./Backend/*/logs) resolves here, NOT in
@@ -1652,533 +2243,10 @@ pipeline {
                 }
             }
         }
-
-        // ==============================================================
-        // 9. Frontend Static Artifact Scan
-        //    The micro-frontends are single-spa bundles (no HTML served), so a
-        //    conventional web scan does not apply. Instead we check what a
-        //    bundle CAN leak: exposed source maps, plus response security
-        //    headers. One entry per FRONTEND_URLS item; results are combined
-        //    into the same frontend-assets.json the report builder reads.
-        // ==============================================================
-        stage('Frontend Static Artifact Scan') {
-            when { expression { params.RUN_SECURITY_SCANS != false } }
-            options { timeout(time: 15, unit: 'MINUTES') }
-            steps {
-                ciSh('''
-                    section "Frontend static artifact scan"
-                    mkdir -p zap-reports
-
-                    TOOL_ERR=0
-                    if [ -z "${FRONTEND_URLS:-}" ] || [ -z "${FRONTEND_URLS//[[:space:]]/}" ]; then
-                        warn "FRONTEND_URLS is not configured; the frontend asset scan is skipped (see CONFIRM in the environment block)"
-                        TOOL_ERR=1
-                        finish "Frontend asset scan skipped"
-                    fi
-
-                    # Keep only characters that are safe inside JSON/markdown output
-                    safe() { printf '%s' "$1" | tr -cd '[:alnum:]:/._?=&%#@+~-'; }
-                    has_hdr() { if echo "$2" | grep -qi "^$1:"; then echo true; else echo false; fi; }
-
-                    EXPOSED_ANY="false"
-                    WORST="404"
-                    DECLARED_ALL=""
-                    HSTS_ALL="true"; XCTO_ALL="true"; XFO_ALL="true"; CSP_ALL="true"; LEAK_ANY="false"
-                    BUNDLE_JSON=""
-                    MD_ROWS=""
-                    CHECKED=0
-
-                    for ENTRY in ${FRONTEND_URLS:-}; do
-                        NAME="${ENTRY%%=*}"
-                        URL="${ENTRY#*=}"
-                        section "Bundle: ${NAME}"
-                        TMP="zap-reports/.bundle-$(safe "${NAME}").js"
-
-                        if ! retry 3 curl -ksSf --max-time 15 -o "${TMP}" "${URL}"; then
-                            warn "Bundle unreachable: ${URL}"
-                            TOOL_ERR=1
-                            continue
-                        fi
-                        CHECKED=$((CHECKED + 1))
-
-                        # Which source map does the bundle point at?
-                        DECLARED=$(tail -c 2048 "${TMP}" | grep -o 'sourceMappingURL=[^[:space:]]*' | tail -1 | cut -d= -f2 || true)
-                        rm -f "${TMP}"
-                        log "Declared sourceMappingURL: ${DECLARED:-none}"
-                        if [ -n "${DECLARED}" ]; then DECLARED_ALL="${DECLARED_ALL}${DECLARED_ALL:+,}${NAME}:${DECLARED}"; fi
-
-                        # Check the conventional name AND the declared one
-                        BASEDIR="${URL%/*}"
-                        CANDS="${URL}.map"
-                        case "${DECLARED}" in
-                            "")            ;;
-                            data:*)        ;;
-                            http:*|https:*) CANDS="${CANDS} ${DECLARED}" ;;
-                            *)             CANDS="${CANDS} ${BASEDIR}/${DECLARED#./}" ;;
-                        esac
-                        CANDS=$(printf '%s\\n' ${CANDS} | sort -u)
-
-                        B_EXPOSED="false"
-                        B_STATUS="404"
-                        for MAPURL in ${CANDS}; do
-                            CODE=$(curl -ksS --max-time 10 -o /dev/null -w "%{http_code}" "${MAPURL}" || true)
-                            CODE="${CODE:-000}"
-                            log "  ${MAPURL} -> ${CODE}"
-                            if [ "${CODE}" = "200" ]; then
-                                B_EXPOSED="true"
-                                B_STATUS="200"
-                                MD_ROWS="${MD_ROWS}| ${NAME} | $(safe "${MAPURL}") | ${CODE} | YES |"$'\\n'
-                            else
-                                MD_ROWS="${MD_ROWS}| ${NAME} | $(safe "${MAPURL}") | ${CODE} | no |"$'\\n'
-                                if [ "${B_STATUS}" != "200" ]; then B_STATUS="${CODE}"; fi
-                            fi
-                        done
-                        B_STATUS=$((10#${B_STATUS}))
-
-                        # Security headers on the bundle response
-                        HDRS=$(curl -ksSI --max-time 10 "${URL}" || true)
-                        if [ "$(has_hdr strict-transport-security "${HDRS}")" != "true" ]; then HSTS_ALL="false"; fi
-                        if [ "$(has_hdr x-content-type-options "${HDRS}")" != "true" ]; then XCTO_ALL="false"; fi
-                        if [ "$(has_hdr x-frame-options "${HDRS}")" != "true" ]; then XFO_ALL="false"; fi
-                        if [ "$(has_hdr content-security-policy "${HDRS}")" != "true" ]; then CSP_ALL="false"; fi
-                        if echo "${HDRS}" | grep -qiE '^server:.*[0-9]+\\.[0-9]+'; then LEAK_ANY="true"; fi
-
-                        if [ "${B_EXPOSED}" = "true" ]; then
-                            EXPOSED_ANY="true"
-                            WORST="200"
-                        elif [ "${WORST}" != "200" ]; then
-                            WORST="${B_STATUS}"
-                        fi
-                        BUNDLE_JSON="${BUNDLE_JSON}${BUNDLE_JSON:+,}{\\"name\\":\\"$(safe "${NAME}")\\",\\"url\\":\\"$(safe "${URL}")\\",\\"map_status\\":${B_STATUS},\\"exposed\\":${B_EXPOSED}}"
-                    done
-
-                    if [ "${CHECKED}" -eq 0 ]; then
-                        warn "No frontend bundle could be checked; no report written (the PDF will show this area as Not run)"
-                        TOOL_ERR=1
-                        finish "Frontend asset scan incomplete"
-                    fi
-                    WORST=$((10#${WORST}))
-
-                    {
-                        echo "# Frontend Asset Security Report"
-                        echo ""
-                        echo "## Source Map Exposure"
-                        echo "| Bundle | Map URL | HTTP Status | Exposed |"
-                        echo "|---|---|---|---|"
-                        printf '%s' "${MD_ROWS}"
-                        echo ""
-                        if [ "${EXPOSED_ANY}" = "true" ]; then
-                            echo "**Result: FAIL** — at least one source map is publicly accessible."
-                            echo "Fix: set devtool:false (or a hidden source map) in the webpack config for"
-                            echo "production builds, or block *.map at the web-server layer."
-                        else
-                            echo "**Result: PASS**"
-                        fi
-                        echo ""
-                        echo "## Response Security Headers (present on every checked bundle)"
-                        echo "| Header | Present |"
-                        echo "|---|---|"
-                        echo "| Strict-Transport-Security | ${HSTS_ALL} |"
-                        echo "| X-Content-Type-Options | ${XCTO_ALL} |"
-                        echo "| X-Frame-Options | ${XFO_ALL} |"
-                        echo "| Content-Security-Policy | ${CSP_ALL} |"
-                        echo "| Server header leaks a version (any bundle) | ${LEAK_ANY} |"
-                    } > zap-reports/frontend-assets.md
-
-                    printf '{"source_map":{"http_status":%s,"exposed":%s,"declared_map":"%s","shipped_maps":"n/a"},"headers":{"hsts":%s,"x_content_type_options":%s,"x_frame_options":%s,"csp":%s,"server_version_leak":%s},"bundles":[%s]}\\n' \
-                        "${WORST}" "${EXPOSED_ANY}" "$(safe "${DECLARED_ALL}")" \
-                        "${HSTS_ALL}" "${XCTO_ALL}" "${XFO_ALL}" "${CSP_ALL}" "${LEAK_ANY}" "${BUNDLE_JSON}" \
-                        > zap-reports/frontend-assets.json
-
-                    cat zap-reports/frontend-assets.md
-
-                    if [ "${EXPOSED_ANY}" = "true" ]; then
-                        warn "Frontend asset check finished: a source map IS exposed (non-gating)"
-                    else
-                        ok "Frontend asset check finished: no source map exposed"
-                    fi
-                    finish "Frontend asset scan complete"
-                ''')
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'zap-reports/frontend-assets.*', allowEmptyArchive: true
-                }
-            }
-        }
-
-        // ==============================================================
-        // 10. ZAP UI Scan  (NEW)
-        //    Target: the single-spa root-config origin (the shell that loads
-        //    every micro-frontend). ACTIVE scan of the UI origin.
-        //
-        //    Runs SEQUENTIALLY with the API scan on purpose: two --memory 3g ZAP
-        //    containers + the nine-service host-network stack do not fit in
-        //    7.75 GiB; an OOM kill of an app container would corrupt BOTH
-        //    scans. Each ZAP listens on its own port (-P 8092 UI / 8091 API),
-        //    so wrapping the two stages in parallel{} is safe on a bigger agent.
-        //
-        //    Skipped for BUILD_TYPE=Backend: that run does not (re)deploy any
-        //    frontend, so there is nothing new to scan and the root-config
-        //    container may not even be running.
-        // ==============================================================
-        stage('VAPT- ZAP UI Scan') {
-            when {
-                allOf {
-                    expression { params.RUN_SECURITY_SCANS != false }
-                    expression { params.BUILD_TYPE != 'Backend' }
-                }
-            }
-            options { timeout(time: 50, unit: 'MINUTES') }
-            steps {
-                ciSh('''
-                    section "ZAP UI scan (single-spa root-config)"
-                    mkdir -p zap-reports build-info
-                    chmod 777 zap-reports
-
-                    TOOL_ERR=0
-
-                    if [ -z "${FRONTEND_URLS:-}" ] || [ -z "${FRONTEND_URLS//[[:space:]]/}" ]; then
-                        warn "FRONTEND_URLS is not configured; ZAP UI scan skipped (see CONFIRM in the environment block)"
-                        TOOL_ERR=1
-                        finish "ZAP UI scan skipped"
-                    fi
-
-                    # ---- Target: root-config origin, else the first FRONTEND_URLS entry ----
-                    UI_ENTRY=""
-                    for E in ${FRONTEND_URLS}; do
-                        if [ "${E%%=*}" = "root-config" ]; then UI_ENTRY="${E}"; break; fi
-                    done
-                    if [ -z "${UI_ENTRY}" ]; then
-                        set -- ${FRONTEND_URLS}
-                        UI_ENTRY="$1"
-                        warn "No root-config entry in FRONTEND_URLS; falling back to '${UI_ENTRY%%=*}'"
-                    fi
-                    UI_URL="${UI_ENTRY#*=}"
-                    UI_TARGET=$(printf '%s' "${UI_URL}" | sed -E 's#^(https?://[^/]+).*#\\1#')
-                    log "ZAP UI target: ${UI_TARGET}  (from ${UI_ENTRY%%=*} -> ${UI_URL})"
-
-                    # ---- Is there an HTML document to render? ----
-                    # The AJAX spider drives a browser. If the root serves no HTML, it
-                    # has nothing to crawl and the scan would look falsely clean.
-                    PROBE=$(curl -ksS --max-time 15 -o /dev/null -w '%{http_code} %{content_type}' "${UI_TARGET}/" || true)
-                    PCODE="${PROBE%% *}"
-                    PCT="${PROBE#* }"
-                    log "Root probe: HTTP ${PCODE:-000}, content-type '${PCT:-?}'"
-                    if [ -z "${PCODE}" ] || [ "${PCODE}" = "000" ]; then
-                        die "UI unreachable at ${UI_TARGET}"
-                    fi
-                    case "${PCODE}" in
-                        2*|3*) ;;
-                        *) warn "Root returned HTTP ${PCODE}: the spiders will find (almost) nothing"; TOOL_ERR=1 ;;
-                    esac
-                    case "${PCT}" in
-                        *text/html*) ;;
-                        *) warn "Root does not serve an HTML document (${PCT:-unknown}); an empty result must NOT be read as clean"; TOOL_ERR=1 ;;
-                    esac
-
-                    # ---- Why the AJAX spider ----
-                    # single-spa/React routes are rendered client-side by JavaScript. The
-                    # traditional spider only follows <a href> in the served HTML, so it finds
-                    # almost nothing here. The AJAX spider (-j) drives a real browser and is
-                    # mandatory. Active scanning covers only the ${UI_TARGET} origin;
-                    # the other micro-frontend ports are seen passively (see prerequisites).
-                    log "AJAX spider enabled (-j): the traditional spider is insufficient for single-spa"
-
-                    # ---- Authentication ----
-                    AUTH="none"; AUTH_BOOL="false"
-                    if [ -n "${ZAP_UI_AUTH_PLAN:-}" ]; then
-                        [ -f "${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_PLAN}" ]     || die "ZAP_UI_AUTH_PLAN not found: ${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_PLAN}"
-                        [ -f "${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_ENV_FILE:-.zap-ui-auth.env}" ] || die "ZAP_UI_AUTH_ENV_FILE not found (credentials stay on the agent, never in Git)"
-                        AUTH="automation-framework"; AUTH_BOOL="true"
-                        cp "${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_PLAN}" zap-reports/ui-auth-plan.yaml
-                        chmod 644 zap-reports/ui-auth-plan.yaml
-                        ok "UI scan will AUTHENTICATE through the Automation Framework plan"
-                    else
-                        warn "UI scan runs WITHOUT authentication: login-protected routes are NOT covered. A clean result applies to public routes only."
-                    fi
-                    printf '{"authenticated":%s,"mode":"%s","target":"%s"}\\n' "${AUTH_BOOL}" "${AUTH}" "${UI_TARGET}" > zap-reports/ui-scan-meta.json
-
-                    # Real caps for the ACTIVE scan (the -T flag below is NOT one, see header).
-                    ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_UI_SCAN_MAX_MIN}"
-
-                    docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-                    rm -f zap-reports/ui-scan.json zap-reports/ui-scan.html
-
-                    # Exit codes of zap-full-scan.py: 0 clean, 1 FAIL rules, 2 WARN rules,
-                    # 3 tool error; 124 = our timeout. Findings are never fatal here.
-                    # --shm-size: headless Firefox crashes on Docker's default 64 MB /dev/shm.
-                    # -P: own listener port, distinct from the API scan's 8091.
-                    # -m / -T: spider minutes / ZAP-start+passive-scan wait (minutes).
-                    if [ "${AUTH}" = "none" ]; then
-                        if timeout --kill-after=30s "${ZAP_UI_TIMEOUT}" docker run --rm \
-                                --name "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" \
-                                --network host \
-                                --memory 3g \
-                                --shm-size 1g \
-                                --security-opt no-new-privileges --cap-drop ALL \
-                                -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
-                                "${ZAP_IMAGE}" \
-                                zap-full-scan.py \
-                                -t "${UI_TARGET}" \
-                                -j \
-                                -m "${ZAP_SPIDER_MIN}" \
-                                -T "${ZAP_T_MIN}" \
-                                -P 8092 \
-                                -z "${ZAP_OPTS}" \
-                                -r ui-scan.html \
-                                -J ui-scan.json; then
-                            ZAP_RC=0
-                        else
-                            ZAP_RC=$?
-                        fi
-                    else
-                        # CONFIRM: the plan must write /zap/wrk/ui-scan.json and ui-scan.html and
-                        # reference ${ZAP_UI_USER}/${ZAP_UI_PASS}. Automation Framework exit codes
-                        # (0 ok, 2 plan warnings) are mapped like zap-full-scan's; verify on your image.
-                        if timeout --kill-after=30s "${ZAP_UI_TIMEOUT}" docker run --rm \
-                                --name "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" \
-                                --network host \
-                                --memory 3g \
-                                --shm-size 1g \
-                                --security-opt no-new-privileges --cap-drop ALL \
-                                --env-file "${STABLE_DEPLOY_DIR}/${ZAP_UI_AUTH_ENV_FILE:-.zap-ui-auth.env}" \
-                                -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
-                                "${ZAP_IMAGE}" \
-                                zap.sh -cmd -port 8092 -autorun /zap/wrk/ui-auth-plan.yaml; then
-                            ZAP_RC=0
-                        else
-                            ZAP_RC=$?
-                        fi
-                    fi
-                    docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-
-                    case "${ZAP_RC}" in
-                        0)   ok "ZAP UI finished: no warnings or failures" ;;
-                        1)   warn "ZAP UI finished: at least one FAIL-level rule fired (findings, non-gating)" ;;
-                        2)   log "ZAP UI finished: warnings present (expected)" ;;
-                        124|137) warn "ZAP UI scan timed out after ${ZAP_UI_TIMEOUT}"; TOOL_ERR=1 ;;
-                        *)   warn "ZAP UI exited with ${ZAP_RC} (tool error)"; TOOL_ERR=1 ;;
-                    esac
-
-                    echo "zap ui scan:  ${ZAP_IMAGE} target=${UI_TARGET} auth=${AUTH} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${ZAP_IMAGE}" 2>/dev/null || echo 'digest unknown'))" >> build-info/tools.txt
-
-                    HIGH=0
-                    if [ -s zap-reports/ui-scan.json ] && jq empty zap-reports/ui-scan.json 2>/dev/null; then
-                        HIGH=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' zap-reports/ui-scan.json)
-                        MEDIUM=$(jq '[.site[]?.alerts[]? | select(.riskcode == "2")] | length' zap-reports/ui-scan.json)
-                        log "ZAP UI alert types: High=${HIGH} Medium=${MEDIUM} (auth: ${AUTH})"
-                    else
-                        warn "ui-scan.json missing or invalid; the UI scan did not produce usable results"
-                        TOOL_ERR=1
-                    fi
-
-                    if [ "${GATE_ZAP:-false}" = "true" ] && [ "${HIGH}" -gt 0 ]; then
-                        die "Gate (GATE_ZAP): ${HIGH} High-risk alert type(s) found in the UI scan (not the API scan)"
-                    fi
-                    finish "ZAP UI scan complete"
-                ''')
-            }
-            post {
-                always {
-                    sh 'docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
-                    publishHTML(target: [
-                        allowMissing         : true,
-                        alwaysLinkToLastBuild: true,
-                        keepAll              : true,
-                        reportDir            : 'zap-reports',
-                        reportFiles          : 'ui-scan.html',
-                        reportName           : 'VAPT- ZAP UI Report'
-                    ])
-                    archiveArtifacts artifacts: 'zap-reports/ui-scan*.json,zap-reports/ui-scan*.html,build-info/tools.txt',
-                                     allowEmptyArchive: true
-                }
-            }
-        }
-
-        // ==============================================================
-        // 11. ZAP API Scan
-        //    The API gateway is the DAST target (API_BASE_URL), driven by its
-        //    OpenAPI document (OPENAPI_SPEC). ACTIVE scan: it sends crafted
-        //    requests (including POST/DELETE) to every endpoint.
-        //    CONFIRM before enabling: the CI stack, in particular ai-soc, must
-        //    not be connected to real external systems or paid APIs.
-        //
-        //    Skipped for BUILD_TYPE=Frontend: no backend is (re)deployed.
-        // ==============================================================
-        stage('VAPT- ZAP API Scan') {
-            when {
-                allOf {
-                    expression { params.RUN_SECURITY_SCANS != false }
-                    expression { params.BUILD_TYPE != 'Frontend' }
-                }
-            }
-            options { timeout(time: 60, unit: 'MINUTES') }
-            steps {
-                ciSh('''
-                    section "ZAP API scan"
-                    mkdir -p zap-reports build-info
-                    chmod 777 zap-reports
-
-                    TOOL_ERR=0
-
-                    if [ -z "${API_BASE_URL:-}" ] || [ -z "${OPENAPI_SPEC:-}" ]; then
-                        warn "ZAP is not configured: set API_BASE_URL and OPENAPI_SPEC in the environment block (see CONFIRM). Scan skipped."
-                        TOOL_ERR=1
-                        finish "ZAP API scan skipped"
-                    fi
-
-                    log "Verifying API is reachable: ${API_BASE_URL}${API_HEALTH_PATH:-/health}"
-                    if ! retry 3 curl -ksSf --max-time 10 -o /dev/null "${API_BASE_URL}${API_HEALTH_PATH:-/health}"; then
-                        docker compose -f "${STABLE_COMPOSE_FILE}" logs --no-color --tail=40 dist-api-gateway || true
-                        die "API unreachable"
-                    fi
-                    ok "API reachable"
-
-                    # ---- OpenAPI document: reuse the patched copy while Backend/ is unchanged ----
-                    # Key = git TREE hash of Backend/ (+ API_BASE_URL + OPENAPI_SPEC): identical
-                    # backend sources produce an identical spec. Never reused past
-                    # OPENAPI_REUSE_MAX_AGE_DAYS, so a spec that also depends on runtime config
-                    # cannot go stale for long.
-                    SPEC_CACHE="${CI_STATE_DIR}/openapi"
-                    mkdir -p "${SPEC_CACHE}"
-                    BACKEND_TREE=$(git rev-parse HEAD:Backend 2>/dev/null || echo none)
-                    SPEC_KEY="${BACKEND_TREE}|${API_BASE_URL}|${OPENAPI_SPEC}"
-                    REUSE="false"
-                    if [ "${BACKEND_TREE}" != "none" ] \
-                       && [ -s "${SPEC_CACHE}/openapi-patched.yaml" ] && [ -s "${SPEC_CACHE}/openapi.yaml" ] \
-                       && [ "$(cat "${SPEC_CACHE}/key" 2>/dev/null || true)" = "${SPEC_KEY}" ] \
-                       && [ -z "$(find "${SPEC_CACHE}/key" -mtime "+${OPENAPI_REUSE_MAX_AGE_DAYS}" 2>/dev/null || true)" ]; then
-                        REUSE="true"
-                    fi
-
-                    if [ "${REUSE}" = "true" ]; then
-                        cp "${SPEC_CACHE}/openapi.yaml"         zap-reports/openapi.yaml
-                        cp "${SPEC_CACHE}/openapi-patched.yaml" zap-reports/openapi-patched.yaml
-                        chmod 644 zap-reports/openapi.yaml zap-reports/openapi-patched.yaml
-                        ok "Backend/ unchanged (tree ${BACKEND_TREE:0:10}): reusing the patched OpenAPI spec"
-                    else
-                        log "Fetching the OpenAPI document (${OPENAPI_SPEC})..."
-                        case "${OPENAPI_SPEC}" in
-                            container:*)
-                                SPEC_REST="${OPENAPI_SPEC#container:}"
-                                SPEC_SVC="${SPEC_REST%%:*}"
-                                SPEC_PATH="${SPEC_REST#*:}"
-                                SPEC_CID=$(docker compose -f "${STABLE_COMPOSE_FILE}" ps -q "${SPEC_SVC}")
-                                [ -n "${SPEC_CID}" ] || die "Container for service '${SPEC_SVC}' not found"
-                                docker cp "${SPEC_CID}:${SPEC_PATH}" zap-reports/openapi.yaml
-                                ;;
-                            url:*)
-                                retry 3 curl -ksSf --max-time 30 -o zap-reports/openapi.yaml "${OPENAPI_SPEC#url:}"
-                                ;;
-                            *)
-                                die "OPENAPI_SPEC must start with 'container:' or 'url:' (got: ${OPENAPI_SPEC})"
-                                ;;
-                        esac
-                        chmod 644 zap-reports/openapi.yaml
-                        ok "Spec fetched ($(wc -l < zap-reports/openapi.yaml) lines)"
-
-                        # The spec lists relative / environment-specific server URLs that ZAP
-                        # cannot turn into requests from a file. Point `servers` at the API.
-                        log "Patching servers block to ${API_BASE_URL}..."
-                        docker run --rm \
-                            --user "$(id -u):$(id -g)" \
-                            -v "${WORKSPACE}/zap-reports:/work" \
-                            "${YQ_IMAGE}" \
-                            eval '.servers = [{"url": "'"${API_BASE_URL}"'"}]' \
-                            /work/openapi.yaml > zap-reports/openapi-patched.yaml
-                        chmod 644 zap-reports/openapi-patched.yaml
-                        ok "Patched spec ready"
-
-                        if [ -s zap-reports/openapi-patched.yaml ] && [ "${BACKEND_TREE}" != "none" ]; then
-                            cp zap-reports/openapi.yaml         "${SPEC_CACHE}/openapi.yaml"
-                            cp zap-reports/openapi-patched.yaml "${SPEC_CACHE}/openapi-patched.yaml"
-                            echo "${SPEC_KEY}" > "${SPEC_CACHE}/key"
-                        fi
-                    fi
-
-                    log "ZAP API scan (OpenAPI, patched spec) with ${ZAP_IMAGE}"
-                    docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-
-                    # Real caps for the ACTIVE scan. -T only bounds ZAP start-up + the passive
-                    # scan wait. zap-api-scan.py has NO spider option, so there is no -m here
-                    # (passing it makes the script print usage and exit 3).
-                    ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_API_SCAN_MAX_MIN}"
-
-                    # Exit codes of zap-api-scan.py: 0 clean, 1 FAIL rules, 2 WARN rules,
-                    # 3 tool error; 124 = our timeout. Findings are never fatal here.
-                    # --network host: ZAP reaches the app on localhost; -P keeps ZAP's own
-                    # listener off port 8080.
-                    if timeout --kill-after=30s 45m docker run --rm \
-                            --name "${CI_PREFIX}-zap-${BUILD_NUMBER}" \
-                            --network host \
-                            --memory 3g \
-                            --security-opt no-new-privileges --cap-drop ALL \
-                            -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
-                            "${ZAP_IMAGE}" \
-                            zap-api-scan.py \
-                            -t "/zap/wrk/openapi-patched.yaml" \
-                            -T "${ZAP_T_MIN}" \
-                            -z "${ZAP_OPTS}" \
-                            -f openapi \
-                            -P 8091 \
-                            -r api-scan.html \
-                            -J api-scan.json; then
-                        ZAP_RC=0
-                    else
-                        ZAP_RC=$?
-                    fi
-                    docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true
-
-                    case "${ZAP_RC}" in
-                        0)   ok "ZAP finished: no warnings or failures" ;;
-                        1)   warn "ZAP finished: at least one FAIL-level rule fired (findings, non-gating)" ;;
-                        2)   log "ZAP finished: warnings present (expected)" ;;
-                        124|137) warn "ZAP timed out after 45 minutes"; TOOL_ERR=1 ;;
-                        *)   warn "ZAP exited with ${ZAP_RC} (tool error)"; TOOL_ERR=1 ;;
-                    esac
-
-                    echo "zap image:    ${ZAP_IMAGE} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${ZAP_IMAGE}" 2>/dev/null || echo 'digest unknown'))" >> build-info/tools.txt
-
-                    log "ZAP reports:"
-                    ls -la zap-reports
-
-                    HIGH=0
-                    if [ -s zap-reports/api-scan.json ] && jq empty zap-reports/api-scan.json 2>/dev/null; then
-                        HIGH=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' zap-reports/api-scan.json)
-                        MEDIUM=$(jq '[.site[]?.alerts[]? | select(.riskcode == "2")] | length' zap-reports/api-scan.json)
-                        log "ZAP alert types: High=${HIGH} Medium=${MEDIUM}"
-                    else
-                        warn "api-scan.json missing or invalid; the API scan did not produce usable results"
-                        TOOL_ERR=1
-                    fi
-
-                    if [ "${GATE_ZAP:-false}" = "true" ] && [ "${HIGH}" -gt 0 ]; then
-                        die "Gate (GATE_ZAP): ${HIGH} High-risk alert type(s) found in the API scan"
-                    fi
-                    finish "ZAP API scan complete"
-                ''')
-            }
-            post {
-                always {
-                    sh 'docker rm -f "${CI_PREFIX}-zap-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
-                    publishHTML(target: [
-                        allowMissing         : true,
-                        alwaysLinkToLastBuild: true,
-                        keepAll              : true,
-                        reportDir            : 'zap-reports',
-                        reportFiles          : 'api-scan.html',
-                        reportName           : 'VAPT- ZAP API Report'
-                    ])
-                    archiveArtifacts artifacts: 'zap-reports/*.json,zap-reports/*.html,zap-reports/openapi*.yaml,build-info/tools.txt',
-                                     allowEmptyArchive: true
-                }
-            }
-        }
-    }
+   }
 
     // ==============================================================
-    // post  (same order as tb-SOAR: always -> outcome handlers -> cleanup)
+    // post  (always -> outcome handlers -> cleanup)
     // ==============================================================
     post {
         always {
@@ -2205,6 +2273,12 @@ pipeline {
                         # Remove this product's scanner containers if a stage was aborted mid-run
                         STALE=$(docker ps -aq --filter "name=^${CI_PREFIX}-" || true)
                         if [ -n "${STALE}" ]; then docker rm -f ${STALE} >/dev/null 2>&1 || true; fi
+
+                        # Where did the time go? (one line per ciSh step, parallel steps overlap)
+                        if [ -f build-info/timings.txt ]; then
+                            section "Step timings (wall-clock)"
+                            cat build-info/timings.txt
+                        fi
                         ls -la diagnostics
                     ''')
                     archiveArtifacts artifacts: 'diagnostics/*,build-info/*', allowEmptyArchive: true
@@ -2303,7 +2377,7 @@ pipeline {
                             log "Generating consolidated report..."
                             docker run --rm \
                                 --user "$(id -u):$(id -g)" \
-                                --memory 1g \
+                                --memory 1g --cpus 1 --pids-limit 256 \
                                 --security-opt no-new-privileges --cap-drop ALL \
                                 -e HOME=/tmp \
                                 -v "${WORKSPACE}:/workspace:ro" \
@@ -2373,6 +2447,13 @@ pipeline {
             }
 
             script {
+                // Re-archive the timings so they include the late steps (summary,
+                // report, housekeeping) that ran after the earlier archive.
+                try {
+                    archiveArtifacts artifacts: 'build-info/timings.txt', allowEmptyArchive: true
+                } catch (err) {
+                    echo "⚠️ Could not archive timings: ${err.message}"
+                }
                 // Deleting a large .git history (full clone, needed by Gitleaks) via
                 // the Jenkins cleanWs plugin is extremely slow. Do it natively.
                 sh 'rm -rf .git || true'
