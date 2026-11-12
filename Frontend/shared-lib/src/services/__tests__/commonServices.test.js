@@ -189,19 +189,23 @@ describe('commonServices - Pure Functions', () => {
     it('converts HTML content to CSV format', () => {
       const html = '<p>Hello <strong>World</strong></p>';
       const result = convertCsvContent(html);
-      expect(result).toBe('"Hello World"');
+      expect(result).toBe('Hello World');
     });
 
     it('removes extra whitespace and line breaks', () => {
       const html = '<p>  Multiple   \n\n  spaces  </p>';
       const result = convertCsvContent(html);
-      expect(result).toBe('"Multiple spaces"');
+      expect(result).toBe('Multiple spaces');
     });
 
     it('handles complex HTML structure', () => {
       const html = '<div><h1>Title</h1><p>Content with <a href="#">link</a></p></div>';
       const result = convertCsvContent(html);
-      expect(result).toBe('"Title Content with link"');
+      expect(result).toBe('Title Content with link');
+    });
+
+    it('neutralizes formula-like CSV cell content', () => {
+      expect(convertCsvContent('<p>=2+3</p>')).toBe('"\t=2+3"');
     });
   });
 

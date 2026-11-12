@@ -170,6 +170,7 @@ export {
 } from "./helper/apiInterceptor";
 export { default as api } from "./helper/apiInterceptor";
 export { handleOfflineCSVDownload } from "./helper/downloadCsv";
+export { escapeCsvCell, formatCsvRow, isCsvExportFormulaRisk } from "./helper/csvInjection";
 export {
   getEffectivePermissions,
   hasAnyPermission,

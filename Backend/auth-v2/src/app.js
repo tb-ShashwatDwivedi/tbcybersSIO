@@ -6,6 +6,7 @@ import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
 import routes from './routes/index.js';
 import { setupSwagger } from './swagger.js';
+import { parseCorsOrigins } from './lib/cors-origins.js';
 
 export function createApp() {
   const app = express();
@@ -20,10 +21,7 @@ export function createApp() {
     })
   );
 
-  const corsOrigins = env.corsOrigin
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  const corsOrigins = parseCorsOrigins(env.corsOrigin);
 
   app.use(
     cors({

@@ -797,7 +797,7 @@ function Login(props) {
                       showPasswordToggle
                       showPassword={showPassword}
                       onTogglePassword={() => setShowPassword(!showPassword)}
-                      autoComplete="current-password"
+                      autoComplete="off"
                       disabled={isFormDisabled}
                       className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                     />

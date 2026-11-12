@@ -8,6 +8,7 @@ import {
   getPasswordValidationError,
 } from "../utils/passwordPolicy";
 import { HTTP_HEADER_CONFIG } from "../config/Config";
+import { escapeCsvCell } from "../helper/csvInjection";
 
 export async function fetchRequisitions(requistion_name) {
   try {
@@ -130,16 +131,12 @@ export const removeHTMLTags = (str) => {
 };
 
 export const convertCsvContent = (str) => {
-  // Use the improved removeHTMLTags function for consistent HTML handling
   let stringWithoutHTML = removeHTMLTags(str);
   if (stringWithoutHTML === false) {
-    return '""';
+    return escapeCsvCell('');
   }
-  // Remove line breaks and extra spaces
-  let oneLineString = stringWithoutHTML.replace(/\s+/g, " ");
-  // Encapsulate content with double quotes to preserve line breaks in CSV
-  let csvContent = '"' + oneLineString + '"';
-  return csvContent.toString();
+  const oneLineString = stringWithoutHTML.replace(/\s+/g, ' ');
+  return escapeCsvCell(oneLineString);
 };
 
 export const generateRandomAlphanumericPart = (length) => {

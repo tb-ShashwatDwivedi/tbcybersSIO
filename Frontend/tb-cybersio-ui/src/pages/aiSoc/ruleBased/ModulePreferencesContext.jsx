@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSharedUser } from '@tb/cybersio-platform-shared';
-import { fetchModulePreferences, saveModulePreferences } from './modulePreferencesApi';
 
 const ModulePreferencesContext = createContext(null);
 const cache = new Map();
@@ -43,14 +42,8 @@ export function ModulePreferencesProvider({ children }) {
       if (!userId || !moduleKey) return null;
       const ck = cacheKey(userId, moduleKey);
       if (cache.has(ck)) return cache.get(ck);
-      try {
-        const settings = await fetchModulePreferences(moduleKey);
-        cache.set(ck, settings || {});
-        return settings;
-      } catch {
-        cache.set(ck, {});
-        return null;
-      }
+      cache.set(ck, {});
+      return {};
     },
     [userId],
   );
@@ -88,12 +81,7 @@ export function ModulePreferencesProvider({ children }) {
       const merged = { ...(cache.get(ck) || {}), ...partial };
       cache.set(ck, merged);
       setDraftVersion((v) => v + 1);
-      try {
-        await saveModulePreferences(moduleKey, merged);
-        return { ok: true };
-      } catch {
-        return { ok: false };
-      }
+      return { ok: true };
     },
     [userId],
   );

@@ -3,12 +3,11 @@
  */
 
 const parseAllowedOrigins = (envValue) => {
-  if (envValue && String(envValue).trim()) {
-    return String(envValue)
-      .split(',')
-      .map((o) => o.trim())
-      .filter(Boolean);
-  }
+  const parsed = String(envValue || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter((o) => o && o !== '*');
+  if (parsed.length) return parsed;
   return ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'];
 };
 

@@ -24,6 +24,16 @@ const fetchConfiguration = async () => {
 // const URL = `${process.env.REACT_APP_XMSV2_API}`; 
 const URL = TBXMS_BACKEND_IP
 
+function sealFields(payload, names) {
+  const next = { ...(payload || {}) };
+  for (const name of names) {
+    if (next[name] != null && String(next[name]) !== '') {
+      next[name] = encrypt_Password(String(next[name]));
+    }
+  }
+  return next;
+}
+
 const pamUserLogin = async (user_data, localIP) => {
   const configuration = await fetchConfiguration();
   localStorage.setItem('BACKEND_URL', configuration?.BACKEND_URL);
@@ -61,7 +71,7 @@ const userLogin = async (user_data) => {
   if (useLegacy) {
     const totpRaw =
       user_data?.['guac-totp'] ?? user_data?.guacTotp ?? user_data?.totpCode;
-    const payload = {
+    const payload = sealFields({
       username: String(user_data.username || user_data.email || '').trim(),
       password: user_data.password,
       tenantSlug: user_data.tenantSlug || 'default',
@@ -77,7 +87,7 @@ const userLogin = async (user_data) => {
       ...(totpRaw != null && String(totpRaw).trim() !== ''
         ? { 'guac-totp': String(totpRaw).trim() }
         : {}),
-    };
+    }, ['username', 'password']);
     return axios.post(`${backendUrl}/api/auth/login`, payload, {
       withCredentials: true,
     });
@@ -91,7 +101,11 @@ const userLogin = async (user_data) => {
       loginDomain: user_data.loginDomain,
     });
   }
-  return axios.post(`${backendUrl}/v2/api/auth/login`, user_data, { withCredentials: true });
+  return axios.post(
+    `${backendUrl}/v2/api/auth/login`,
+    sealFields(user_data, ['email', 'username', 'password']),
+    { withCredentials: true }
+  );
 };
 
 const ldapUserLogin = async ({ username, password, providerId, loginDomain }) => {
@@ -101,12 +115,12 @@ const ldapUserLogin = async ({ username, password, providerId, loginDomain }) =>
     throw new Error('BACKEND_URL is not configured');
   }
   localStorage.setItem('BACKEND_URL', backendUrl);
-  const payload = {
+  const payload = sealFields({
     username: String(username || '').trim(),
     password,
     providerId: providerId ? String(providerId).trim() : undefined,
     loginDomain: loginDomain ? String(loginDomain).trim() : undefined,
-  };
+  }, ['username', 'password']);
   return axios.post(`${backendUrl}/v2/api/auth/ldap/login`, payload, { withCredentials: true });
 };
 
@@ -139,7 +153,7 @@ const confirmPasswordReset = async (payload) => {
   if (!backendUrl) {
     throw new Error('BACKEND_URL is not configured');
   }
-  return axios.post(`${backendUrl}/v2/api/auth/password-reset/confirm`, payload, {
+  return axios.post(`${backendUrl}/v2/api/auth/password-reset/confirm`, sealFields(payload, ['password', 'newPassword']), {
     withCredentials: true,
   });
 };

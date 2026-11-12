@@ -41,8 +41,58 @@ function formatCsvRow(values) {
   return values.map((v) => escapeCsvCell(v)).join(',');
 }
 
+/** Parse one RFC 4180-style CSV line into cell strings. */
+function parseCsvLine(line) {
+  const cells = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += c;
+      }
+    } else if (c === '"') {
+      inQuotes = true;
+    } else if (c === ',') {
+      cells.push(cur);
+      cur = '';
+    } else {
+      cur += c;
+    }
+  }
+  cells.push(cur);
+  return cells;
+}
+
+/** Re-escape every cell in a CSV document (proxied downloads, re-export). */
+function sanitizeCsvBody(text) {
+  if (text == null || text === '') return '';
+  return String(text)
+    .split(/\r?\n/)
+    .map((line) => (line.length ? formatCsvRow(parseCsvLine(line)) : ''))
+    .join('\n');
+}
+
+function shouldSanitizeProxiedCsv(req, proxyRes) {
+  const url = req.originalUrl || req.url || '';
+  if (/\/download\/csv/i.test(url)) return true;
+  const ct = proxyRes?.headers?.['content-type'] || '';
+  return /text\/csv/i.test(ct);
+}
+
 module.exports = {
   isCsvExportFormulaRisk,
   escapeCsvCell,
   formatCsvRow,
+  parseCsvLine,
+  sanitizeCsvBody,
+  shouldSanitizeProxiedCsv,
 };

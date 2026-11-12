@@ -6,11 +6,12 @@ const {
 const { createCrossOriginCookieGuard } = require('../middleware/crossOriginCookieGuard');
 
 describe('corsAllowlist', () => {
-  it('parses ALLOWED_ORIGINS', () => {
+  it('parses ALLOWED_ORIGINS and drops a credentialed wildcard', () => {
     expect(parseAllowedOrigins('https://a.test, https://b.test')).toEqual([
       'https://a.test',
       'https://b.test',
     ]);
+    expect(parseAllowedOrigins('*, https://a.test')).toEqual(['https://a.test']);
   });
 
   it('derives origin from Referer when Origin is absent', () => {

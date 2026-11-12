@@ -30,7 +30,7 @@ export const env = {
   passwordResetTtlSeconds: parseInt(process.env.PASSWORD_RESET_TTL_SECONDS || '3600', 10),
   logLevel: process.env.LOG_LEVEL || 'info',
   logDir: process.env.LOG_DIR || 'logs',
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  corsOrigin: process.env.ALLOWED_ORIGINS || process.env.CORS_ORIGIN || 'http://localhost:5173',
   serverType: (process.env.SERVER_TYPE || 'http').toLowerCase(),
   keyPath: process.env.KEY_PATH,
   certPath: process.env.CERT_PATH,
