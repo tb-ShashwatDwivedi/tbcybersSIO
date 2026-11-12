@@ -427,7 +427,7 @@ pipeline {
         // Build notification e-mail (Email Extension; SMTP is configured in Jenkins).
         // The security PDF lists vulnerabilities: keep the recipient list internal,
         // or set EMAIL_ATTACH_REPORT to "false" to send only the link.
-        EMAIL_TO            = "product.CyberSIO@tech-bridge.biz"
+        EMAIL_TO            = "sai.krishna@tech-bridge.biz"
         EMAIL_FROM          = "devops@tech-bridge.biz"
         EMAIL_ATTACH_REPORT = "true"
 
