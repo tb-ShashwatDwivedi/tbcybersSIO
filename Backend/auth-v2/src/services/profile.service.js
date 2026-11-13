@@ -9,6 +9,7 @@ import { extractPaginatedRows } from '../lib/pagination.js';
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
 import * as permissionRepo from '../repositories/permission.repository.js';
+import { assertRoleIdsExcludeSuperAdmin } from '../lib/platform-super-admin.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -22,6 +23,7 @@ async function assertProfileProductAdmin(req, productId, action = 'create') {
 async function assertValidRoleIds(tenantId, roleIds, profileProductId) {
   if (!roleIds?.length) return [];
   const unique = [...new Set(roleIds)];
+  await assertRoleIdsExcludeSuperAdmin(tenantId, unique);
   const roles = await roleRepo.findRolesByIds(tenantId, unique);
   if (roles.length !== unique.length) {
     throw new ValidationError('One or more roleIds are invalid');

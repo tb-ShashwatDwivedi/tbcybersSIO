@@ -59,27 +59,31 @@ export async function insertAuditLog({
 
 export async function listAuditLogs(tenantId, { limit, offset, eventType, actorUserId }) {
   const params = [tenantId];
-  let where = `tenant_id = $1`;
+  let where = `al.tenant_id = $1`;
 
   if (eventType) {
     params.push(eventType);
-    where += ` AND event_type = $${params.length}`;
+    where += ` AND al.event_type = $${params.length}`;
   }
   if (actorUserId) {
     params.push(actorUserId);
-    where += ` AND actor_user_id = $${params.length}`;
+    where += ` AND al.actor_user_id = $${params.length}`;
   }
 
   params.push(limit, offset);
 
   const result = await query(
-    `SELECT id, tenant_id, event_type, actor_user_id, actor_ip,
-            product_code, resource_code, resource_instance_id, action_code,
-            permission_key, decision, reason, occurred_at,
+    `SELECT al.id, al.tenant_id, al.event_type, al.actor_user_id, al.actor_ip,
+            al.product_code, al.resource_code, al.resource_instance_id, al.action_code,
+            al.permission_key, al.decision, al.reason, al.context_snapshot, al.occurred_at,
+            actor_u.username AS actor_username,
+            actor_u.display_name AS actor_display_name,
             COUNT(*) OVER()::int AS total_count
-     FROM ${SCHEMA}.audit_logs
+     FROM ${SCHEMA}.audit_logs al
+     LEFT JOIN ${SCHEMA}.users actor_u
+       ON actor_u.id = al.actor_user_id AND actor_u.tenant_id = al.tenant_id
      WHERE ${where}
-     ORDER BY occurred_at DESC
+     ORDER BY al.occurred_at DESC
      LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
   );

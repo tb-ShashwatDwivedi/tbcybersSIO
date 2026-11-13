@@ -1,4 +1,4 @@
-import { resolveUserPermissions } from './permission.service.js';
+import { resolveUserPermissions, userHasSuperAdminRole } from './permission.service.js';
 import { recordAudit } from './audit.service.js';
 import { ValidationError } from '../lib/app-error.js';
 
@@ -9,7 +9,8 @@ export async function authorize(req, { product, resource, action, resourceInstan
 
   const permissionKey = `${product}.${resource}.${action}`;
   const permissions = await resolveUserPermissions(req.user.id, req.tenantId);
-  const allowed = permissions.has(permissionKey);
+  const isSuperAdmin = await userHasSuperAdminRole(req.user.id, req.tenantId);
+  const allowed = isSuperAdmin || permissions.has(permissionKey);
 
   const decision = allowed ? 'ALLOW' : 'DENY';
 

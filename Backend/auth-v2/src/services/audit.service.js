@@ -2,6 +2,19 @@ import * as auditRepo from '../repositories/audit.repository.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { logger } from '../logger/logger.js';
 
+/** Denormalize actor identity for exports when user row is deleted or list API skips joins. */
+function mergeActorContext(event, req) {
+  const base =
+    event.contextSnapshot && typeof event.contextSnapshot === 'object'
+      ? { ...event.contextSnapshot }
+      : {};
+  const user = req?.user;
+  if (user?.username && base.actorUsername == null) base.actorUsername = user.username;
+  if (user?.displayName && base.actorDisplayName == null) base.actorDisplayName = user.displayName;
+  if (user?.email && base.actorEmail == null) base.actorEmail = user.email;
+  return Object.keys(base).length > 0 ? base : null;
+}
+
 export async function recordAudit(event, req = null) {
   try {
     await auditRepo.insertAuditLog({
@@ -21,7 +34,7 @@ export async function recordAudit(event, req = null) {
       decision: event.decision ?? null,
       policyMatchedId: event.policyMatchedId ?? null,
       reason: event.reason ?? null,
-      contextSnapshot: event.contextSnapshot ?? null,
+      contextSnapshot: mergeActorContext(event, req),
     });
   } catch (err) {
     logger.error('Failed to persist audit log', { error: err.message, eventType: event.eventType });

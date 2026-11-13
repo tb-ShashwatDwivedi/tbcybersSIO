@@ -18,4 +18,15 @@ describe('formatAuditLogMessage', () => {
     });
     expect(msg).toContain('Invalid password');
   });
+
+  test('uses actor from context_snapshot when join username missing', () => {
+    const msg = formatAuditLogMessage({
+      event_type: 'AUTHORIZATION_ALLOWED',
+      resource_code: 'audit_log',
+      action_code: 'export',
+      context_snapshot: { actorUsername: 'exporter1' },
+    });
+    expect(msg).toContain('exporter1');
+    expect(msg).toContain('export');
+  });
 });
