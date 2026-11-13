@@ -1809,15 +1809,21 @@ export const UserProvider = ({ children }) => {
         throw error;
       }
 
+      const lockout = error?.response?.data?.error?.lockout;
+      const baseTitle =
+        error?.response?.data?.error?.message ||
+        error?.response?.data?.message ||
+        error?.response?.data?.data?.message ||
+        error?.message ||
+        "Something went wrong!";
+      const attemptsLeft =
+        lockout?.attemptsRemaining != null
+          ? `Login attempts remaining: ${lockout.attemptsRemaining}.`
+          : "";
       Swal.fire({
         ...TOAST_ERROR_CONFIG,
         icon: "error",
-        title:
-          error?.response?.data?.error?.message ||
-          error?.response?.data?.message ||
-          error?.response?.data?.data?.message ||
-          error?.message ||
-          "Something went wrong!",
+        title: attemptsLeft ? `${baseTitle} ${attemptsLeft}` : baseTitle,
         iconColor: "#ef4444",
         color: "#1f2937",
       });
@@ -1990,28 +1996,41 @@ export const UserProvider = ({ children }) => {
         localStorage.removeItem("BACKEND_URL");
         localStorage.removeItem("PAM_LUNA_URL");
 
+        const lockout = error?.response?.data?.error?.lockout;
+        const attemptsLeft =
+          lockout?.attemptsRemaining != null
+            ? `Login attempts remaining: ${lockout.attemptsRemaining}.`
+            : "";
+        const apiMessage =
+          error?.response?.data?.error?.message ||
+          error?.response?.data?.message;
+
         if (statusCode == 401) {
           console.log("ROPC 401 error");
+          const baseTitle = apiMessage || "Invalid username or password";
           Swal.fire({
             ...TOAST_ERROR_CONFIG,
             icon: "error",
-            title: "Invalid username or password",
+            title: attemptsLeft ? `${baseTitle} ${attemptsLeft}` : baseTitle,
             iconColor: "#ef4444",
             color: "#1f2937",
           });
         } else if (statusCode == 400) {
+          const baseTitle =
+            apiMessage || "Invalid request. Please check your credentials.";
           Swal.fire({
             ...TOAST_ERROR_CONFIG,
             icon: "error",
-            title: "Invalid request. Please check your credentials.",
+            title: attemptsLeft ? `${baseTitle} ${attemptsLeft}` : baseTitle,
             iconColor: "#ef4444",
             color: "#1f2937",
           });
         } else {
+          const baseTitle = apiMessage || error.message || "ROPC login failed";
           Swal.fire({
             ...TOAST_ERROR_CONFIG,
             icon: "error",
-            title: error.message || "ROPC login failed",
+            title: attemptsLeft ? `${baseTitle} ${attemptsLeft}` : baseTitle,
             iconColor: "#ef4444",
             color: "#1f2937",
           });

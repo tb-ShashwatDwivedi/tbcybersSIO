@@ -13,7 +13,7 @@ export const REPORT_CATALOG = [
     description: 'Security alerts and events across entitled SIEM sources for the selected window.',
     category: 'security',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -22,7 +22,7 @@ export const REPORT_CATALOG = [
     description: 'Tactic and technique coverage mapped from detections in your environment.',
     category: 'security',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -31,7 +31,7 @@ export const REPORT_CATALOG = [
     description: 'Failed authentication events across entitled SIEM sources for the selected window.',
     category: 'security',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -40,7 +40,7 @@ export const REPORT_CATALOG = [
     description: 'Successful authentication events across entitled SIEM sources for the selected window.',
     category: 'security',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
 
@@ -66,7 +66,7 @@ export const REPORT_CATALOG = [
     description: 'Malware detections with severity, host, and remediation status.',
     category: 'security',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -75,7 +75,7 @@ export const REPORT_CATALOG = [
     description: 'FIM changes on monitored paths including who changed what and when.',
     category: 'security',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -84,7 +84,7 @@ export const REPORT_CATALOG = [
     description: 'SCA policy checks with results, files, and policy coverage for the selected window.',
     category: 'security',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -109,7 +109,7 @@ export const REPORT_CATALOG = [
     description: 'PCI-DSS requirement-mapped events across entitled SIEM sources.',
     category: 'compliance',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -118,7 +118,7 @@ export const REPORT_CATALOG = [
     description: 'NIST 800-53 control-mapped detections for compliance review.',
     category: 'compliance',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -127,7 +127,7 @@ export const REPORT_CATALOG = [
     description: 'GDPR article-mapped security events for data-protection audits.',
     category: 'compliance',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -136,7 +136,7 @@ export const REPORT_CATALOG = [
     description: 'HIPAA rule-mapped events for healthcare compliance monitoring.',
     category: 'compliance',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   {
@@ -145,7 +145,7 @@ export const REPORT_CATALOG = [
     description: 'GPG 13 requirement-mapped events for protective monitoring compliance.',
     category: 'compliance',
     fields: TOTAL_MAPPING_FIELDS,
-    formats: ['CSV', 'PDF'],
+    formats: ['Excel', 'PDF'],
     pdfColumnLimit: 9,
   },
   // {
@@ -154,7 +154,7 @@ export const REPORT_CATALOG = [
   //   description: 'DPDP Act–mapped security events for data protection compliance.',
   //   category: 'compliance',
   //   fields: TOTAL_MAPPING_FIELDS,
-  //   formats: ['CSV', 'PDF'],
+  //   formats: ['Excel', 'PDF'],
   //   pdfColumnLimit: 9,
   // },
   // {
@@ -163,7 +163,7 @@ export const REPORT_CATALOG = [
   //   description: 'CERT-In guideline–mapped security events for compliance monitoring.',
   //   category: 'compliance',
   //   fields: TOTAL_MAPPING_FIELDS,
-  //   formats: ['CSV', 'PDF'],
+  //   formats: ['Excel', 'PDF'],
   //   pdfColumnLimit: 9,
   // },
 ];
