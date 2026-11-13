@@ -538,7 +538,8 @@ set_service_env() {
   sed -i "/^  ${service}:\$/,/^  [^ #]/ s|^\([[:space:]]*- ${key}=\).*|\1${value}|" "$DOCKER_COMPOSE_FILE"
 }
 
-# Write the generated passwords into tb-rbac-backend (DB_PASSWORD) and dist-api-gateway (PGPASSWORD)
+# Write the generated passwords into tb-rbac-backend (DB_PASSWORD) and
+# dist-api-gateway + auth-v2 (PGPASSWORD) so all three share the DB credentials.
 update_compose_db_passwords() {
   local backup
 
@@ -546,6 +547,7 @@ update_compose_db_passwords() {
     log "WARNING: ${DOCKER_COMPOSE_FILE} not found - update the passwords manually:"
     log "  tb-rbac-backend   DB_PASSWORD=${RBACDB_PASSWORD}"
     log "  dist-api-gateway  PGPASSWORD=${APIDB_PASSWORD}"
+    log "  auth-v2           PGPASSWORD=${APIDB_PASSWORD}"
     return 0
   fi
 
@@ -563,6 +565,13 @@ update_compose_db_passwords() {
     log "Updated dist-api-gateway PGPASSWORD in docker-compose.yaml"
   else
     log "WARNING: dist-api-gateway PGPASSWORD not found in docker-compose.yaml - set it manually to: ${APIDB_PASSWORD}"
+  fi
+
+  # auth-v2 shares the same apidb credentials as the gateway; keep them in lockstep.
+  if set_service_env "auth-v2" "PGPASSWORD" "$APIDB_PASSWORD"; then
+    log "Updated auth-v2 PGPASSWORD in docker-compose.yaml"
+  else
+    log "WARNING: auth-v2 PGPASSWORD not found in docker-compose.yaml - set it manually to: ${APIDB_PASSWORD}"
   fi
 }
 
