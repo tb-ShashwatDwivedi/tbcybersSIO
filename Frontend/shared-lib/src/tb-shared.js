@@ -30,7 +30,7 @@ export const bootstrap = lifecycles.bootstrap;
 export const mount = lifecycles.mount;
 export const unmount = lifecycles.unmount;
 
-export { userLogin, ldapUserLogin, requestEmailLoginOtp, requestPasswordReset, confirmPasswordReset, userLoginWithOtp, v2AuthLogout, fetchCaptcha, getLdapProviders, userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
+export { userLogin, ldapUserLogin, requestEmailLoginOtp, requestPasswordReset, confirmPasswordReset, userLoginWithOtp, v2AuthLogout, fetchCaptcha, getLdapProviders, getLdapProvidersLegacy ,userSignup, mfaFetchEnrollment, mfaFetchQr, mfaVerifyEnrollment, mfaVerifyLogin, mfaAdminEnable, mfaAdminDisable, mfaAdminReset } from "./api/users/usersApi";
 export {
   getTbiamRealms,
   getTbiamAuthUrl,

@@ -14,7 +14,7 @@ import {
   Footer,
   getTbiamRealms,
   getTbiamAuthUrl,
-  getLdapProviders,
+  getLdapProvidersLegacy,
   mfaFetchEnrollment,
   mfaVerifyEnrollment,
   mfaVerifyLogin,
@@ -403,7 +403,7 @@ function Loginv1(props) {
       try {
         setLdapProvidersLoading(true);
         setLdapProvidersError(null);
-        const data = await getLdapProviders();
+        const data = await getLdapProvidersLegacy();
         if (cancelled) return;
         const providers = Array.isArray(data?.providers) ? data.providers : [];
         setLdapProviders(providers);

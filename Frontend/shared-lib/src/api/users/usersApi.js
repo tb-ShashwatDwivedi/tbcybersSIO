@@ -21,6 +21,16 @@ const fetchConfiguration = async () => {
     return backendUrl ? { BACKEND_URL: backendUrl } : {};
   }
 };
+
+const getLdapProvidersLegacy = async () => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  const res = await axios.get(`${backendUrl}/api/auth/ldap-providers`);
+  return res.data;
+};
 // const URL = `${process.env.REACT_APP_XMSV2_API}`; 
 const URL = TBXMS_BACKEND_IP
 
@@ -401,6 +411,7 @@ export {
   userLoginWithOtp,
   fetchCaptcha,
   getLdapProviders,
+  getLdapProvidersLegacy,
   userSignup,
   userROPC,
   ssoLogout,
