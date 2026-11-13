@@ -12,6 +12,7 @@ import {
   fetchWithCredentials,
   getAuthHeaders as getCookieAuthHeaders,
   getUsernameValidationError,
+  hasStoredAuthSession,
 } from "@tb/cybersio-platform-shared";
 import { Plus, Edit, Trash2, UserCheck, UserX, Shield, ShieldOff, RotateCcw, LockOpen } from "lucide-react";
 import Swal from "sweetalert2";
@@ -437,7 +438,7 @@ async function unlockUserAccount(userId, { reason } = {}) {
 
 function mfaAdminAction(userId, action) {
   const token = localStorage.getItem("access_token");
-  if (!token) {
+  if (!token && !hasStoredAuthSession()) {
     return Promise.reject(new Error("Authentication required"));
   }
   if (action === "enable") return mfaAdminEnable(userId, token);

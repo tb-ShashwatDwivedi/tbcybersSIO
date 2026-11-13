@@ -343,13 +343,21 @@ const mfaVerifyOtp = async (mfaToken, otp) => {
   return mfaVerifyLogin(mfaToken, otp);
 };
 
+const mfaAdminAuthHeaders = (accessToken) => {
+  const token =
+    accessToken != null && String(accessToken).trim() !== ''
+      ? accessToken
+      : localStorage.getItem('access_token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 const mfaAdminEnable = async (userId, accessToken) => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
   return axios.put(
     `${backendUrl}/api/auth/mfa/admin/users/${userId}/enable`,
     {},
-    { headers: { Authorization: `Bearer ${accessToken}` }, withCredentials: true }
+    { headers: mfaAdminAuthHeaders(accessToken), withCredentials: true }
   );
 };
 
@@ -359,7 +367,7 @@ const mfaAdminDisable = async (userId, accessToken) => {
   return axios.put(
     `${backendUrl}/api/auth/mfa/admin/users/${userId}/disable`,
     {},
-    { headers: { Authorization: `Bearer ${accessToken}` }, withCredentials: true }
+    { headers: mfaAdminAuthHeaders(accessToken), withCredentials: true }
   );
 };
 
@@ -368,7 +376,7 @@ const mfaAdminReset = async (userId, accessToken) => {
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
   return axios.delete(
     `${backendUrl}/api/auth/mfa/admin/users/${userId}/reset`,
-    { headers: { Authorization: `Bearer ${accessToken}` }, withCredentials: true }
+    { headers: mfaAdminAuthHeaders(accessToken), withCredentials: true }
   );
 };
 
