@@ -1034,8 +1034,9 @@ router.patch('/:userId/status',
     const { userId } = req.params;
     const { status } = req.body;
 
-    // Get token from Authorization header
-    const token = req.headers.authorization?.replace('Bearer ', '');
+    // Header Bearer or HttpOnly cookie (auth-v2 cookie-only sessions)
+    const token =
+      req.headers.authorization?.replace('Bearer ', '') || getAccessTokenFromReq(req);
     if (!token) {
       return res.status(401).json({
         error: 'Authentication token required',
@@ -1092,8 +1093,9 @@ router.put('/:userId',
       groups
     } = req.body;
 
-    // Get token from Authorization header
-    const token = req.headers.authorization?.replace('Bearer ', '');
+    // Header Bearer or HttpOnly cookie (auth-v2 cookie-only sessions)
+    const token =
+      req.headers.authorization?.replace('Bearer ', '') || getAccessTokenFromReq(req);
     if (!token) {
       return res.status(401).json({
         error: 'Authentication token required',

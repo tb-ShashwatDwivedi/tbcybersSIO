@@ -669,6 +669,16 @@ registerProxyRoute({
   healthPath: '/health'
 });
 
+registerProxyRoute({
+  route: '/housekeeping',
+  serviceName: 'Housekeeping',
+  envVarName: 'HOUSEKEEPING_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.63:9011',
+  verifyAuth: true,
+  enableAudit: true,
+  auditServiceName: 'housekeeping',
+  healthPath: '/housekeeping/health'
+});
 /**
  * TBSIEM
  */
