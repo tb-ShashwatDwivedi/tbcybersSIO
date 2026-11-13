@@ -795,6 +795,8 @@ configure_api_gateway_db() {
         echo "=================================================="
         echo "          API GATEWAY DATABASE CONFIGURATION"
         echo "=================================================="
+        echo "NOTE: these settings are also applied to auth-v2."
+        echo ""
 
         if ask_yes_no "Do you want to configure API Gateway Database settings"; then
                 API_DB_USER=$(ask_with_default "Database user" "$DEFAULT_API_DB_USER")
@@ -1657,12 +1659,38 @@ replace_compose_values() {
                 sed -i "s|JWT_SECRET=.*|JWT_SECRET=$RBAC_JWT_SECRET|g" "$DOCKER_COMPOSE_FILE"
         fi
 
-        # API Gateway DB
+        # =====================================================================
+        # API Gateway + auth-v2 DB
+        # ---------------------------------------------------------------------
+        # Both services share the same PG* variable names in docker-compose.yaml.
+        # The global `g` flag on the seds below therefore updates BOTH services
+        # (dist-api-gateway and auth-v2) in a single pass.
+        #
+        # The only value that differs in shape between the two services is
+        # PGHOST:
+        #   - dist-api-gateway : PGHOST=["<ip>", ...]     (array form)
+        #   - auth-v2          : PGHOST=localhost         (scalar form)
+        #
+        # The array form is already handled by the "Replace DB arrays" block
+        # above. The scalar form of auth-v2 is handled explicitly below so it
+        # ends up pointing at the same DB host as the gateway.
+        #
+        # If the user did not provide any DB IPs (DB_HOST_ARRAY == "[]"), we
+        # deliberately leave auth-v2's PGHOST=localhost untouched - it is the
+        # correct fallback for a single-host install.
+        # =====================================================================
         if [[ -n "$API_DB_USER" ]]; then
                 sed -i "s|PGUSER=.*|PGUSER=$API_DB_USER|g" "$DOCKER_COMPOSE_FILE"
                 sed -i "s|PGPASSWORD=.*|PGPASSWORD=$API_DB_PASSWORD|g" "$DOCKER_COMPOSE_FILE"
                 sed -i "s|PGDATABASE=.*|PGDATABASE=$API_DB_NAME|g" "$DOCKER_COMPOSE_FILE"
                 sed -i "s|PGPORT=.*|PGPORT=$API_DB_PORT|g" "$DOCKER_COMPOSE_FILE"
+
+                # Mirror the gateway's DB host into auth-v2 (scalar form only).
+                # The narrow `localhost` match ensures the gateway's array-form
+                # PGHOST=["..."] is never touched here.
+                if [[ -n "$DB_HOST_ARRAY" && "$DB_HOST_ARRAY" != "[]" ]]; then
+                        sed -i "s|PGHOST=localhost|PGHOST=$DB_HOST_ARRAY|g" "$DOCKER_COMPOSE_FILE"
+                fi
         fi
 
         # All Service URLs - properly formatted
