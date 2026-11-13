@@ -54,6 +54,12 @@ const auditMiddleware = ({
                 if (/^\/api\/v1\/rbac\/catalog\/external-user-role-mappings\/role\/[^/]+$/.test(requestPath)) {
                     return;
                 }
+                if (
+                    req.method === 'PUT' &&
+                    /^\/tbsiem\/module-preferences\/[^/?#]+$/.test(requestPath)
+                ) {
+                    return;
+                }
 
                 const isGet = req.method === "GET";
                 const pathStr = (req.originalUrl || req.path || "").toLowerCase();
