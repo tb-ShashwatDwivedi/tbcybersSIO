@@ -163,17 +163,13 @@ async function updateRecipient(id, payload, actorUserId) {
   return result.rows[0];
 }
 
-async function deleteRecipient(id, actorUserId) {
+async function deleteRecipient(id, _actorUserId) {
   const sql = `
-    UPDATE notification_recipients
-    SET deleted_at = NOW(),
-        updated_at = NOW(),
-        updated_by = $2,
-        is_active = FALSE
-    WHERE id = $1 AND deleted_at IS NULL
+    DELETE FROM notification_recipients
+    WHERE id = $1
     RETURNING ${SELECT_COLUMNS}
   `;
-  const result = await query(sql, [id, actorUserId], { isWrite: true });
+  const result = await query(sql, [id], { isWrite: true });
   if (!result.rows[0]) {
     throw notFoundError();
   }
