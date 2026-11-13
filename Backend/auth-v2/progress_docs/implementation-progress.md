@@ -1,6 +1,24 @@
 # CyberSIO Auth/RBAC — Implementation Progress
 
-**Last updated:** 2026-09-23  
+**Last updated:** 2026-11-13  
+
+### 2026-11-13 — Unit test case sheet rechecked
+- Re-ran Jest. 26 suites / 103 tests passed. Suites that import `src/lib/platform-super-admin.js` cannot load because that file is missing (`platform-super-admin`, `profile.service`, `user-get`, `user-update-roles`, `swagger`). `role-system-update` aborts when `role.service` pulls in the database pool.
+- Updated `unit_test_ cases/tb-Cybersio_Unit_Test_Case_21102026.csv`: passing cases are **Done**; rows with no assertion are **Not covered**; rows whose suite cannot run are **Blocked**. Added UTC-101–UTC-140 for super-admin evaluate, audit actor snapshot, and the other passing suites.
+
+### 2026-11-13 — SUPER_ADMIN full catalog + flow notes
+- `SUPER_ADMIN` now receives **all enabled catalog permissions** (all products) on seed + every `syncPlatformSuperAdminPermissions()` run (`grantAllEnabledPermissionsToRole`).
+- `/authorization/evaluate` treats `SUPER_ADMIN` like route middleware (allow any product key).
+- **Flow review (start → end):** Bootstrap order is sound (schema → catalog → license products → platform seed → super-admin sync). Gaps that remain intentional/deferred: ABAC policies and scopes are not enforced at authorize time; `requirePermission` still short-circuits on role name (DB grants should match for `/auth/me`). Login doc diagram still mentions `tenantSlug` but API rejects it (email-only).
+
+### 2026-11-13 — Implicit state machine inventory
+- Documented in agent chat: auth session/refresh/OTP/reset/credential lockout, IAM entity lifecycles, LDAP sync & external identity, license status, and schema-only/deferred FSMs (policy MFA/APPROVAL, `session_status=expired`, token reuse).
+
+### 2026-11-13 — Audit username on export / list
+- Verified: `GET /audit-logs` returned only `actor_user_id` (no join); `recordAudit` did not denormalize username into `context_snapshot` (unlike `license_audit_log`).
+- Fix: join actor user on list; snapshot `actorUsername`/`actorDisplayName`/`actorEmail` from `req.user`; log successful `export`-permission routes on response `finish`; `formatAuditLogMessage` falls back to snapshot actor.
+
+**Last updated (prior):** 2026-09-23  
 **Service:** `cybersio-auth-new` — unified IAM / RBAC backend for CyberSIO SaaS
 
 ---
@@ -103,7 +121,7 @@
 
 - [x] Permission catalog seed from `new_docs/rbac_permissions` (tbSIEM, tbSOAR, CyberSIO + IAM resources under `cybersio`)
 - [x] Platform tenant: `platform` (slug via `PLATFORM_TENANT_SLUG`; legacy `default` still supported for sync)
-- [x] Platform admin: `admin` / `ChangeMe123!` with `SUPER_ADMIN` role + all `cybersio.*` permissions (incl. `cybersio.tenant.*`)
+- [x] Platform admin: `admin` / `ChangeMe123!` with `SUPER_ADMIN` role + **all enabled catalog permissions** (every product)
 - [x] Legacy `tbiam.*` permissions purged on startup
 - [x] Idempotent — safe to run on every server start
 
@@ -127,10 +145,10 @@ Server start (pool.js initReady)
     │
     ├─► seedDefaults()  [only if platform tenant missing]
     │       tenants  slug=platform, settings.is_platform=true
-    │       roles    SUPER_ADMIN → all cybersio.* (incl. cybersio.tenant.*)
+    │       roles    SUPER_ADMIN → all enabled catalog permissions (all products)
     │       users    admin + credentials + user_roles
     │
-    └─► syncPlatformSuperAdminPermissions()  — backfill new cybersio.* on SUPER_ADMIN
+    └─► syncPlatformSuperAdminPermissions()  — backfill new catalog keys on SUPER_ADMIN
 ```
 
 ### 2. Login → session → API (any tenant)
@@ -140,9 +158,9 @@ Every user belongs to **one tenant**. Login uses globally unique **email**; tena
 ```text
 POST /api/auth/login  { email, password }
     │
-    ├─► Resolve tenants by slug ──► reject if missing / not active
+    ├─► Resolve user by global email ──► load tenant from user.tenant_id ──► reject if tenant inactive
     │
-    ├─► Resolve user by global email ──► load tenant from user.tenant_id ──► verify user_credentials
+    ├─► Platform license check (skipped for SUPER_ADMIN) ──► verify user_credentials
     │
     ├─► Create user_sessions + refresh_tokens
     │
@@ -174,8 +192,8 @@ Protected API request  (Authorization: Bearer <accessToken>)
 │ settings.is_platform  │ ───────────────────────►│ TENANT_ADMIN role     │
 ├───────────────────────┤                         ├───────────────────────┤
 │ SUPER_ADMIN           │                         │ users, roles, groups  │
-│  all cybersio.*       │                         │ cybersio.* EXCEPT     │
-│  incl. tenant.*       │                         │  cybersio.tenant.*    │
+│  full catalog (products)│                         │ cybersio.* EXCEPT     │
+│                         │                         │  cybersio.tenant.*    │
 │ user: admin           │                         │ optional bootstrap    │
 └───────────────────────┘                         │ admin on create       │
                                                   └───────────────────────┘
@@ -187,7 +205,7 @@ Protected API request  (Authorization: Bearer <accessToken>)
 SUPER_ADMIN (platform tenant)
     ├─► POST /api/tenants     create/suspend customer tenants
     ├─► GET  /api/tenants     list all tenants
-    └─► full cybersio.* IAM inside platform tenant
+    └─► full IAM + all product permissions inside platform tenant
 
 TENANT_ADMIN (customer tenant)
     ├─► POST /api/users, /roles, /groups, /profiles  (own tenant only)

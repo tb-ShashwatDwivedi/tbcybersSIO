@@ -5,12 +5,16 @@ import { getScopedTenantId } from '../lib/tenant-scope.js';
 export async function list(req, res) {
   const tenantId = getScopedTenantId(req);
   const pagination = parsePagination(req.query);
-  const { items, total } = await userService.listUsers(tenantId, {
-    ...pagination,
-    search: req.query.search,
-    status: req.query.status,
-    source: req.query.source
-  });
+  const { items, total } = await userService.listUsers(
+    tenantId,
+    {
+      ...pagination,
+      search: req.query.search,
+      status: req.query.status,
+      source: req.query.source,
+    },
+    req
+  );
   return sendPaginatedSuccess(res, {
     items,
     total,
@@ -22,7 +26,7 @@ export async function list(req, res) {
 
 export async function get(req, res) {
   const tenantId = getScopedTenantId(req);
-  const data = await userService.getUser(tenantId, req.params.id);
+  const data = await userService.getUser(tenantId, req.params.id, req);
   return sendSuccess(res, data);
 }
 

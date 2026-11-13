@@ -200,7 +200,24 @@ export async function deleteTenant(tenantId, req) {
   }, req);
 }
 
-/** Ensures platform SUPER_ADMIN has all cybersio.* permissions (incl. tenant CRUD). */
+/** Idempotent: SUPER_ADMIN role gets every enabled permission (all products). */
+export async function grantAllEnabledPermissionsToRole(roleId, client = null) {
+  const selectPerms = `SELECT id FROM ${SCHEMA}.permissions WHERE is_enabled = true`;
+  const insertSql = `INSERT INTO ${SCHEMA}.role_permissions (role_id, permission_id)
+     VALUES ($1, $2)
+     ON CONFLICT DO NOTHING`;
+
+  const perms = client ? await client.query(selectPerms) : await query(selectPerms);
+  for (const { id: permissionId } of perms.rows) {
+    if (client) {
+      await client.query(insertSql, [roleId, permissionId]);
+    } else {
+      await query(insertSql, [roleId, permissionId], { isWrite: true });
+    }
+  }
+}
+
+/** Ensures platform SUPER_ADMIN has full catalog (tbsiem.*, tbsoar.*, cybersio.*, …). */
 export async function syncPlatformSuperAdminPermissions() {
   const platformSlug = process.env.PLATFORM_TENANT_SLUG || 'platform';
   const legacySlug = process.env.DEFAULT_TENANT_SLUG || 'default';
@@ -228,20 +245,7 @@ export async function syncPlatformSuperAdminPermissions() {
   );
   if (!roleRes.rows[0]) return;
 
-  const perms = await query(
-    `SELECT id FROM ${SCHEMA}.permissions WHERE permission_key LIKE $1`,
-    [`${IAM_PRODUCT_CODE}.%`]
-  );
-
-  for (const perm of perms.rows) {
-    await query(
-      `INSERT INTO ${SCHEMA}.role_permissions (role_id, permission_id)
-       VALUES ($1, $2)
-       ON CONFLICT DO NOTHING`,
-      [roleRes.rows[0].id, perm.id],
-      { isWrite: true }
-    );
-  }
+  await grantAllEnabledPermissionsToRole(roleRes.rows[0].id);
 }
 
 /** @deprecated Use syncPlatformSuperAdminPermissions */

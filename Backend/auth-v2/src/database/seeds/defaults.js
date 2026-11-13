@@ -5,6 +5,7 @@ import { hashPassword } from '../../lib/password.js';
 import { parseEmailForAuth } from '../../lib/email.js';
 import { IAM_PRODUCT_CODE } from '../../config/constants.js';
 import { getInitialPasswordSettingsForTenant } from '../../lib/password-policy.js';
+import { grantAllEnabledPermissionsToRole } from '../../services/tenant.service.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -58,19 +59,8 @@ export async function seedDefaults() {
     );
     const roleId = roleRes.rows[0].id;
 
-    const perms = await client.query(
-      `SELECT id, permission_key FROM ${SCHEMA}.permissions WHERE permission_key LIKE $1`,
-      [`${IAM_PRODUCT_CODE}.%`]
-    );
-
-    for (const perm of perms.rows) {
-      await client.query(
-        `INSERT INTO ${SCHEMA}.role_permissions (role_id, permission_id)
-         VALUES ($1, $2)
-         ON CONFLICT DO NOTHING`,
-        [roleId, perm.id]
-      );
-    }
+    // SUPER_ADMIN: full permission catalog (all products), not cybersio-only.
+    await grantAllEnabledPermissionsToRole(roleId, client);
 
     const userRes = await client.query(
       `INSERT INTO ${SCHEMA}.users (tenant_id, username, email, display_name, status, identity_source)

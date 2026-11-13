@@ -2,7 +2,12 @@
  * Human-readable one-line summary for dashboard activity feed.
  */
 export function formatAuditLogMessage(row) {
-  const actor = row.actor_display_name || row.actor_username || 'System';
+  const snapshot = row.context_snapshot;
+  const snapshotActor =
+    snapshot && typeof snapshot === 'object'
+      ? snapshot.actorDisplayName || snapshot.actorUsername
+      : null;
+  const actor = row.actor_display_name || row.actor_username || snapshotActor || 'System';
   const targetUser = row.target_user_display_name || row.target_user_username;
   const targetRole = row.target_role_name;
   const policyName = row.target_policy_name;
