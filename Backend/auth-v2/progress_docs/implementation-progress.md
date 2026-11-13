@@ -2,7 +2,11 @@
 
 **Last updated:** 2026-11-13  
 
-### 2026-11-13 — Unit test case sheet rechecked
+### 2026-11-13 — platform-super-admin.js restore
+- Added missing `src/lib/platform-super-admin.js` (SUPER_ADMIN guards for roles/groups/profiles and user visibility).
+- `userHasNamedRole` on user repository; `findRolesByIds` now returns `name` for role-id guard.
+
+ ### 2026-11-13 — Unit test case sheet rechecked
 - Re-ran Jest. 26 suites / 103 tests passed. Suites that import `src/lib/platform-super-admin.js` cannot load because that file is missing (`platform-super-admin`, `profile.service`, `user-get`, `user-update-roles`, `swagger`). `role-system-update` aborts when `role.service` pulls in the database pool.
 - Updated `unit_test_ cases/tb-Cybersio_Unit_Test_Case_21102026.csv`: passing cases are **Done**; rows with no assertion are **Not covered**; rows whose suite cannot run are **Blocked**. Added UTC-101–UTC-140 for super-admin evaluate, audit actor snapshot, and the other passing suites.
 

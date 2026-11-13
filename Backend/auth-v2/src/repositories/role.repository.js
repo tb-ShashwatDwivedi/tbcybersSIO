@@ -145,7 +145,7 @@ export async function findRolesByIds(tenantId, roleIds, client = null) {
   if (!roleIds?.length) return [];
   const q = client ? client.query.bind(client) : query;
   const result = await q(
-    `SELECT id, product_id FROM ${SCHEMA}.roles
+    `SELECT id, product_id, name FROM ${SCHEMA}.roles
      WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
     [tenantId, roleIds]
   );

@@ -3,6 +3,21 @@ import { env } from '../config/env.js';
 
 const SCHEMA = env.pgSchema;
 
+export async function userHasNamedRole(userId, tenantId, roleName) {
+  const result = await query(
+    `SELECT 1p
+     FROM ${SCHEMA}.roles r
+     INNER JOIN ${SCHEMA}.user_roles ur ON ur.role_id = r.id
+     WHERE ur.user_id = $1
+       AND r.tenant_id = $2
+       AND r.name = $3
+       AND r.deleted_at IS NULL
+     LIMIT 1`,
+    [userId, tenantId, roleName]
+  );
+  return result.rows.length > 0;
+}
+
 export async function findById(tenantId, userId) {
   const result = await query(
     `SELECT id, tenant_id, username, email, display_name, organization, status, identity_source,
