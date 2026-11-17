@@ -37,7 +37,6 @@ RUN --mount=type=cache,target=/etc/apk/cache,sharing=locked \
 
 COPY --link --from=builder /app/dist ${WEB_ROOT}/
 COPY --link docker/app.conf.template /etc/nginx/templates/app.conf.template
-COPY --link --chmod=0755 docker/40-validate.sh /docker-entrypoint.d/40-validate.sh
 
 EXPOSE ${APP_PORT}
 # Default ENTRYPOINT/CMD of the nginx image: runs /docker-entrypoint.d/*.sh, then nginx.
