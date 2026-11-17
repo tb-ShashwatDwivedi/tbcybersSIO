@@ -165,6 +165,53 @@ li { margin-bottom: 1.2mm; }
 </tr></table>
 {%- endmacro %}
 
+{# One ZAP scan (API or UI). z = parsed scan, json_name = archived file, scope = intro sentence #}
+{% macro zap_block(z, json_name, scope) -%}
+{% if z.status != 'ok' %}
+{{ unavailable(z) }}
+{% else %}
+<p>
+    {{ scope }}
+    {% if z.targets %}Target: <code>{{ z.targets|join(', ') }}</code>{% if z.targets_more %} <span class="muted">+ {{ z.targets_more }} more origin(s) seen passively</span>{% endif %}.{% endif %}
+    ZAP {{ z.version }}, report generated {{ z.generated }}.
+    {% if z.scan_label %}Scan type: {{ z.scan_label }}.{% endif %}
+</p>
+{% if z.authenticated is sameas false %}
+<div class="callout warn"><strong>Unauthenticated scan.</strong> No login was used, so login-protected routes were not tested. A clean result here applies to public routes only.</div>
+{% endif %}
+{% if z.scan_kind == 'baseline' %}
+<div class="callout"><strong>Passive baseline.</strong> ZAP observed traffic and responses but did not attack the target. Injection and similar issues are only found by an active (full) scan.</div>
+{% endif %}
+{{ stat_row([
+    {'n': z.alert_total, 'l': 'Alert types', 'cls': ''},
+    {'n': z.by_risk.get('High', 0), 'l': 'High', 'cls': 'high'},
+    {'n': z.by_risk.get('Medium', 0), 'l': 'Medium', 'cls': 'medium'},
+    {'n': z.by_risk.get('Low', 0), 'l': 'Low', 'cls': 'low'}
+]) }}
+{{ bar(z.bar) }}
+{% if z.alerts %}
+<table class="data">
+    <thead><tr><th style="width: 12%">Risk</th><th style="width: 20%">Alert</th><th class="num" style="width: 6%">Hits</th><th style="width: 6%">CWE</th><th style="width: 26%">Example</th><th>Recommended fix</th></tr></thead>
+    <tbody>
+    {% for a in z.alerts %}
+        <tr>
+            <td>{{ sev(a.risk) }}<br><span class="small muted">conf. {{ a.confidence }}</span></td>
+            <td><strong>{{ a.name }}</strong></td>
+            <td class="num">{{ a.count }}</td>
+            <td>{{ a.cwe }}</td>
+            <td><code>{{ a.example|softwrap }}</code></td>
+            <td>{{ a.solution }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if z.hidden %}<p class="small muted">+ {{ z.hidden }} more alert type(s) not listed. The full list is in the archived zap-reports/{{ json_name }}.</p>{% endif %}
+{% else %}
+<p class="empty">ZAP reported no alerts.</p>
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
 {% macro unavailable(section) -%}
 <p class="empty">{{ section.detail if section.status == 'error' else 'No report found. The stage did not run or produced no output.' }}</p>
 {%- endmacro %}
@@ -281,47 +328,16 @@ li { margin-bottom: 1.2mm; }
 {% endif %}
 {% endif %}
 
-<!-- ================================= ZAP ================================= -->
+<!-- ============================== ZAP (API) ============================== -->
 <h2><span class="num">2</span>API security scan (OWASP ZAP)</h2>
-{% if zap.status != 'ok' %}
-{{ unavailable(zap) }}
-{% else %}
-<p>
-    OpenAPI-driven scan of the backend.
-    {% if zap.targets %}Target: <code>{{ zap.targets|join(', ') }}</code>.{% endif %}
-    ZAP {{ zap.version }}, report generated {{ zap.generated }}.
-</p>
-{{ stat_row([
-    {'n': zap.alert_total, 'l': 'Alert types', 'cls': ''},
-    {'n': zap.by_risk.get('High', 0), 'l': 'High', 'cls': 'high'},
-    {'n': zap.by_risk.get('Medium', 0), 'l': 'Medium', 'cls': 'medium'},
-    {'n': zap.by_risk.get('Low', 0), 'l': 'Low', 'cls': 'low'}
-]) }}
-{{ bar(zap.bar) }}
-{% if zap.alerts %}
-<table class="data">
-    <thead><tr><th style="width: 12%">Risk</th><th style="width: 20%">Alert</th><th class="num" style="width: 6%">Hits</th><th style="width: 6%">CWE</th><th style="width: 26%">Example</th><th>Recommended fix</th></tr></thead>
-    <tbody>
-    {% for a in zap.alerts %}
-        <tr>
-            <td>{{ sev(a.risk) }}<br><span class="small muted">conf. {{ a.confidence }}</span></td>
-            <td><strong>{{ a.name }}</strong></td>
-            <td class="num">{{ a.count }}</td>
-            <td>{{ a.cwe }}</td>
-            <td><code>{{ a.example|softwrap }}</code></td>
-            <td>{{ a.solution }}</td>
-        </tr>
-    {% endfor %}
-    </tbody>
-</table>
-{% if zap.hidden %}<p class="small muted">+ {{ zap.hidden }} more alert type(s) not listed. The full list is in the archived zap-reports/api-scan.json.</p>{% endif %}
-{% else %}
-<p class="empty">ZAP reported no alerts.</p>
-{% endif %}
-{% endif %}
+{{ zap_block(zap, 'api-scan.json', 'OpenAPI-driven scan of the backend API gateway.') }}
+
+<!-- ============================== ZAP (UI) =============================== -->
+<h2><span class="num">3</span>UI security scan (OWASP ZAP)</h2>
+{{ zap_block(zap_ui, 'ui-scan.json', 'AJAX-spider scan of the single-spa root-config origin (the shell that loads every micro-frontend).') }}
 
 <!-- ============================ Frontend assets ============================ -->
-<h2><span class="num">3</span>Frontend asset exposure</h2>
+<h2><span class="num">4</span>Frontend asset exposure</h2>
 {% if frontend.status != 'ok' %}
 {{ unavailable(frontend) }}
 {% elif frontend.exposed %}
@@ -330,7 +346,7 @@ li { margin-bottom: 1.2mm; }
 {% endif %}
 
 <!-- =============================== SonarQube =============================== -->
-<h2><span class="num">4</span>Static code analysis (SonarQube)</h2>
+<h2><span class="num">5</span>Static code analysis (SonarQube)</h2>
 {% if sonar.status != 'ok' %}
 {{ unavailable(sonar) }}
 {% else %}
@@ -385,7 +401,7 @@ li { margin-bottom: 1.2mm; }
 {% endif %}
 
 <!-- ============================ Secret detection ============================ -->
-<h2><span class="num">5</span>Secret detection (Gitleaks)</h2>
+<h2><span class="num">6</span>Secret detection (Gitleaks)</h2>
 {% if secrets.status != 'ok' %}
 {{ unavailable(secrets) }}
 {% elif secrets.total == 0 %}
@@ -426,7 +442,7 @@ li { margin-bottom: 1.2mm; }
 {% endif %}
 
 <!-- ================================ Unit tests ================================ -->
-<h2><span class="num">6</span>Backend unit tests (Jest)</h2>
+<h2><span class="num">7</span>Backend unit tests (Jest)</h2>
 {% if tests.status != 'ok' %}
 {{ unavailable(tests) }}
 {% else %}
@@ -467,7 +483,8 @@ li { margin-bottom: 1.2mm; }
 <h3>Limitations</h3>
 <ul>
     <li>Trivy scans HIGH and CRITICAL only; Medium and Low findings are not part of this report.</li>
-    <li>ZAP findings come from an automated OpenAPI scan against a test deployment and need triage; they are not confirmed exploits.</li>
+    <li>ZAP findings come from automated scans (an OpenAPI-driven API scan and an AJAX-spider UI scan) against a test deployment and need triage; they are not confirmed exploits.</li>
+    <li>A passive baseline ZAP scan sends no attacks. An unauthenticated UI scan covers public routes only; both are stated next to the result when they apply.</li>
     <li>The SonarQube issue export is capped at 500 issues per project; totals above come from the server and are complete.</li>
     <li>Gitleaks scans committed git history only (not uncommitted files) and can report false positives; allowlist them in .gitleaks.toml. Depth depends on how much history the pipeline fetched.</li>
     <li>Tables list at most {{ top_n }} findings each. Complete data is in the archived JSON reports of this build.</li>
