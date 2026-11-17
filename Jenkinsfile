@@ -1,5 +1,5 @@
 // =============================================================================
-//  tb-CyberSIO CI  —  hardened pipeline (tb-SOAR pattern)  —  fast-path revision 3
+//  tb-CyberSIO CI  —  hardened pipeline
 //
 //  Conventions
 //  -----------
