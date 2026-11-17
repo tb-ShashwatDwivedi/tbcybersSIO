@@ -259,6 +259,31 @@ const getAuthMe = async (accessToken) => {
   });
 };
 
+
+const v1AuthLogout = async (accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  const token =
+    accessToken != null && String(accessToken).trim() !== ''
+      ? accessToken
+      : localStorage.getItem('access_token');
+  const cookieAuth = localStorage.getItem('auth_scheme') === 'v2-cookie';
+  if (!token && !cookieAuth) {
+    return null;
+  }
+  return axios.post(
+    `${backendUrl}/v2/api/auth/logout`,
+    {},
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      withCredentials: true,
+      skipSessionHydration: true,
+    }
+  );
+};
 /** POST /v2/api/auth/logout — Bearer and/or HttpOnly auth cookies. */
 const v2AuthLogout = async (accessToken) => {
   const configuration = await fetchConfiguration();
@@ -418,6 +443,7 @@ export {
   getCurrentUser,
   getAuthMe,
   v2AuthLogout,
+  v1AuthLogout,
   mfaFetchEnrollment,
   mfaFetchQr,
   mfaVerifyEnrollment,

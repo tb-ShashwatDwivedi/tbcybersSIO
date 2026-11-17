@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  AppConfigProvider,
   SharedUserProvider,
   SharedThemeProvider,
   UseLegacyRBACProvider,
@@ -9,12 +10,14 @@ import "./index.css";
 
 export default function Root(props) {
   return (
-    <SharedUserProvider>
-      <UseLegacyRBACProvider>
-        <SharedThemeProvider>
-          <App />
-        </SharedThemeProvider>
-      </UseLegacyRBACProvider>
-    </SharedUserProvider>
+    <AppConfigProvider>
+      <SharedUserProvider>
+        <UseLegacyRBACProvider>
+          <SharedThemeProvider>
+            <App />
+          </SharedThemeProvider>
+        </UseLegacyRBACProvider>
+      </SharedUserProvider>
+    </AppConfigProvider>
   );
 }

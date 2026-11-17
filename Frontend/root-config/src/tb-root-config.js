@@ -32,8 +32,26 @@ applications.forEach(registerApplication);
 //   activeWhen: ["/"],
 // });
 
+async function bootstrapAppConfig() {
+  try {
+    const shared = await import(
+      /* webpackIgnore: true */ "@tb/cybersio-platform-shared"
+    );
+    if (shared?.ensureAppConfigReady) {
+      await shared.ensureAppConfigReady();
+    } else if (shared?.fetchConfig) {
+      await shared.fetchConfig();
+    }
+  } catch (err) {
+    console.error("[root-config] App config preload failed:", err);
+  }
+}
+
 layoutEngine.activate();
-start();
+
+bootstrapAppConfig().finally(() => {
+  start();
+});
 
 function hideBootstrapSplash() {
   if (window.TbAppSplash && typeof window.TbAppSplash.hide === "function") {
