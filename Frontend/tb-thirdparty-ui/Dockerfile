@@ -1,60 +1,43 @@
 # syntax=docker/dockerfile:1.7
+# tb-thirdparty-ui: webpack build -> static bundle served by nginx (alpine-slim).
+# Nothing is installed or copied at container start: config is rendered by the
+# official nginx entrypoint (envsubst on /etc/nginx/templates) from env vars
+# that already exist in docker-compose.yaml (HOST_IP).
+ARG NODE_IMAGE=node:24.5.0-bookworm-slim
+ARG NGINX_IMAGE=nginx:stable-alpine-slim
 
-# ============================================================
-# Stage 1: builder — Node + webpack
-# ============================================================
-FROM node:24.5.0-bookworm-slim AS builder
-
+# ---------------------------------------------------------------- build
+FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
-
-# Layer cache: deps first
 COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     npm ci --legacy-peer-deps --no-audit --no-fund
-
-# Source
 COPY . .
-
-# Plain webpack ignores the HTTPS/SSL_CRT_FILE/SSL_KEY_FILE env vars in this
-# script — those are only read by webpack-dev-server.
+# Plain webpack ignores HTTPS/SSL_* env vars (only webpack-dev-server reads them).
 RUN npm run build:webpack
 
-# ============================================================
-# Stage 2: runtime — nginx
-# ============================================================
-FROM nginx:latest
-
-LABEL maintainer="TechBridge"
-LABEL application="tb-thirdparty-ui"
-
+# ---------------------------------------------------------------- runtime
+FROM ${NGINX_IMAGE} AS runtime
+ARG APP_NAME=tb-thirdparty-ui
+ARG APP_PORT=9005
+LABEL maintainer="TechBridge" application="${APP_NAME}"
 ENV TZ=Asia/Kolkata \
-    DEBIAN_FRONTEND=noninteractive \
-    APP_NAME=tb-thirdparty-ui \
-    APP_PORT=9005 \
-    WEB_ROOT=/var/www/tb-thirdparty-ui
+    APP_NAME=${APP_NAME} \
+    APP_PORT=${APP_PORT}
+# HOST_IP is overridden by docker-compose; "_" keeps nginx valid if it is unset.
+ENV WEB_ROOT=/var/www/${APP_NAME} \
+    HOST_IP=_
 
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && \
-    apt-get install -y --no-install-recommends \
-        rsync bash curl tzdata && \
-    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
-    echo $TZ > /etc/timezone
+RUN --mount=type=cache,target=/etc/apk/cache,sharing=locked \
+    apk add tzdata && \
+    ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime && \
+    echo "${TZ}" > /etc/timezone && \
+    rm -f /etc/nginx/conf.d/default.conf && \
+    mkdir -p "${WEB_ROOT}"
 
-RUN mkdir -p \
-        /etc/nginx/sites-available \
-        /etc/nginx/sites-enabled \
-        /var/www/tb-thirdparty-ui \
-        /run/nginx \
-        /var/log/nginx
+COPY --link --from=builder /app/dist ${WEB_ROOT}/
+COPY --link docker/app.conf.template /etc/nginx/templates/app.conf.template
+COPY --link --chmod=0755 docker/40-validate.sh /docker-entrypoint.d/40-validate.sh
 
-WORKDIR /app
-
-# Freshly built assets from the builder — never from the host
-COPY --from=builder /app/dist ./dist/
-
-COPY tb-thirdparty-ui.sh /usr/local/bin/tb-thirdparty-ui.sh
-RUN chmod +x /usr/local/bin/tb-thirdparty-ui.sh
-
-EXPOSE 9005
-ENTRYPOINT ["/usr/local/bin/tb-thirdparty-ui.sh"]
+EXPOSE ${APP_PORT}
+# Default ENTRYPOINT/CMD of the nginx image: runs /docker-entrypoint.d/*.sh, then nginx.
