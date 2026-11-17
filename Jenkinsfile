@@ -234,28 +234,44 @@ def notifyTeams(String status) {
                     # Headline from the report builder (ratings + counts only). Falls back to
                     # the one-line summary when the report was not produced.
                     POSTURE_FILE="security-report/posture.json"
+                    HAS_REPORT=false
                     if [ -s "${POSTURE_FILE}" ] && jq empty "${POSTURE_FILE}" 2>/dev/null; then
-                        FACTS=$(jq -c '[.rows[] | {title: (.short + " · " + .tool), value: (.metric + "  " + .caption)}]' "${POSTURE_FILE}")
-                        POSTURE=$(jq -r '.posture.label + " (" + .posture.detail + ")"' "${POSTURE_FILE}")
+                        HAS_REPORT=true
+                        ROWS=$(jq -c '[.rows[] | {short: .short, level: .level, metric: .metric}]' "${POSTURE_FILE}")
+                        P_LABEL=$(jq -r '.posture.label' "${POSTURE_FILE}")
+                        P_DETAIL=$(jq -r '.posture.detail' "${POSTURE_FILE}")
+                        P_LEVEL=$(jq -r '.posture.level' "${POSTURE_FILE}")
                     else
-                        FACTS='[]'
-                        POSTURE="${TEAMS_SUMMARY:-not available}"
+                        ROWS='[]'
+                        P_LABEL="Security report not available"
+                        P_DETAIL="${TEAMS_SUMMARY:-the report stage did not run}"
+                        P_LEVEL="na"
                     fi
 
                     jq -n \\
                         --arg style "${STYLE}" \\
-                        --arg title "${ICON} ${JOB_NAME} #${BUILD_NUMBER}: ${TEAMS_STATUS}" \\
+                        --arg icon "${ICON}" \\
+                        --arg status "${TEAMS_STATUS}" \\
+                        --arg job "${JOB_NAME}" \\
+                        --arg number "${BUILD_NUMBER}" \\
                         --arg scope "${BUILD_TYPE:-Default}" \\
                         --arg branch "${BRANCH_NAME:-n/a}" \\
                         --arg result "${TEAMS_RESULT}" \\
                         --arg duration "${TEAMS_DURATION}" \\
                         --arg failed "${TEAMS_FAILED_STAGE}" \\
                         --arg unstable "${TEAMS_UNSTABLE_STAGES}" \\
-                        --arg posture "${POSTURE}" \\
+                        --arg p_label "${P_LABEL}" \\
+                        --arg p_detail "${P_DETAIL}" \\
+                        --arg p_level "${P_LEVEL}" \\
                         --arg build_url "${BUILD_URL}" \\
-                        --arg number "${BUILD_NUMBER}" \\
-                        --argjson facts "${FACTS}" \\
-                        '{
+                        --argjson has_report "${HAS_REPORT}" \\
+                        --argjson rows "${ROWS}" \\
+                        'def dot: ({"action":"🔴","review":"🟠","clean":"🟢"}[.] // "⚪");
+                         def tone: ({"action":"Attention","review":"Warning","clean":"Good"}[.] // "Default");
+                         def stat($label; $value): {type: "Column", width: "stretch", items: [
+                             {type: "TextBlock", text: $label, size: "Small", isSubtle: true, spacing: "None"},
+                             {type: "TextBlock", text: $value, weight: "Bolder", wrap: true, spacing: "None"}]};
+                         {
                            type: "message",
                            attachments: [{
                              contentType: "application/vnd.microsoft.card.adaptive",
@@ -266,25 +282,43 @@ def notifyTeams(String status) {
                                version: "1.4",
                                msteams: {width: "Full"},
                                body: (
-                                 [ {type: "Container", style: $style, bleed: true,
-                                    items: [{type: "TextBlock", text: $title, weight: "Bolder", size: "Medium", wrap: true}]},
-                                   {type: "FactSet", facts: (
-                                       [{title: "Result", value: $result}, {title: "Scope", value: $scope},
-                                        {title: "Branch", value: $branch}, {title: "Duration", value: $duration}]
-                                       + (if $failed != "" then [{title: "Failed in", value: $failed}] else [] end)
-                                       + (if $unstable != "" then [{title: "Unstable in", value: $unstable}] else [] end))} ]
-                                 + (if ($facts | length) > 0 then
-                                      [ {type: "TextBlock", text: ("DevSecOps: " + $posture), weight: "Bolder", wrap: true, spacing: "Medium"},
-                                        {type: "FactSet", facts: $facts} ]
-                                    else
-                                      [ {type: "TextBlock", text: ("Security: " + $posture), wrap: true, spacing: "Medium"} ]
-                                    end)
+                                 [ {type: "Container", style: $style, bleed: true, items: [
+                                     {type: "ColumnSet", columns: [
+                                       {type: "Column", width: "auto", verticalContentAlignment: "Center",
+                                        items: [{type: "TextBlock", text: $icon, size: "ExtraLarge"}]},
+                                       {type: "Column", width: "stretch", verticalContentAlignment: "Center", items: [
+                                        {type: "TextBlock", text: $status, weight: "Bolder", size: "Large", wrap: true, spacing: "None"},
+                                        {type: "TextBlock", text: ($job + "  ·  #" + $number), isSubtle: true, wrap: true, spacing: "None"}]}
+                                     ]}
+                                   ]},
+                                   {type: "ColumnSet", spacing: "Medium", columns: [
+                                     stat("Branch"; $branch), stat("Scope"; $scope), stat("Duration"; $duration)]}
+                                 ]
+                                 + (if $failed != "" then
+                                      [{type: "Container", style: "attention", spacing: "Small", items: [
+                                         {type: "TextBlock", text: ("❌ **Failed in:** " + $failed), wrap: true}]}]
+                                    else [] end)
+                                 + (if $unstable != "" then
+                                      [{type: "Container", style: "warning", spacing: "Small", items: [
+                                         {type: "TextBlock", text: ("⚠️ **Unstable in:** " + $unstable), wrap: true}]}]
+                                    else [] end)
+                                 + [ {type: "TextBlock", text: "DEVSECOPS POSTURE", size: "Small", isSubtle: true, spacing: "Large"},
+                                     {type: "TextBlock", text: (($p_level | dot) + " " + $p_label), weight: "Bolder", size: "Medium",
+                                      color: ($p_level | tone), wrap: true, spacing: "None"},
+                                     {type: "TextBlock", text: $p_detail, size: "Small", isSubtle: true, wrap: true, spacing: "None"} ]
+                                 + [ $rows[] | {type: "ColumnSet", spacing: "Small", separator: true, columns: [
+                                       {type: "Column", width: "auto", items: [{type: "TextBlock", text: (.level | dot)}]},
+                                       {type: "Column", width: 2, items: [{type: "TextBlock", text: .short, weight: "Bolder", wrap: true}]},
+                                       {type: "Column", width: 3, items: [{type: "TextBlock", text: .metric, wrap: true, isSubtle: true}]}
+                                     ]} ]
                                ),
-                               actions: [
-                                 {type: "Action.OpenUrl", title: "Build", url: $build_url},
-                                 {type: "Action.OpenUrl", title: "Console", url: ($build_url + "console")},
-                                 {type: "Action.OpenUrl", title: "Report PDF", url: ($build_url + "artifact/security-report/DevSecOps-Report-" + $number + ".pdf")}
-                               ]
+                               actions: (
+                                 [ {type: "Action.OpenUrl", title: "Build", url: $build_url},
+                                   {type: "Action.OpenUrl", title: "Console", url: ($build_url + "console")} ]
+                                 + (if $has_report then
+                                      [{type: "Action.OpenUrl", title: "Report PDF", url: ($build_url + "artifact/security-report/DevSecOps-Report-" + $number + ".pdf")}]
+                                    else [] end)
+                               )
                              }
                            }]
                          }' > build-info/teams-payload.json
