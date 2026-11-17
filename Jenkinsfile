@@ -2682,7 +2682,6 @@ pipeline {
         }
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
-            script { notifyTeams('Build ABORTED (manual abort or timeout)') }
         }
 
         // cleanup runs AFTER all stage-level post blocks, the report and the
