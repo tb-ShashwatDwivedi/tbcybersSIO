@@ -2762,7 +2762,7 @@ pipeline {
         unstable {
             echo "⚠️ BUILD UNSTABLE — a scanner or check had a tooling problem; see the warnings above"
             // No e-mail (success only); Teams carries the unstable stages.
-            script { notifyTeams('Build UNSTABLE: tooling issue (incomplete results)') }
+            script { notifyTeams('Build UNSTABLE: Tooling Issue (Incomplete Results)') }
         }
         failure {
             echo "❌ BUILD FAILED"
