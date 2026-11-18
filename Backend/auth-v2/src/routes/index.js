@@ -74,11 +74,8 @@ router.get(
   requirePermission('permission', 'read'),
   asyncHandler(permissionController.listActions)
 );
-router.get(
-  '/permissions/meta/products',
-  requirePermission('permission', 'read'),
-  asyncHandler(permissionController.listProducts)
-);
+// Intent: product catalog meta for role/profile UIs — auth only, no permission.read gate
+router.get('/permissions/meta/products', asyncHandler(permissionController.listProducts));
 router.get('/permissions', requirePermission('permission', 'read'), asyncHandler(permissionController.list));
 router.get('/permissions/:id', requirePermission('permission', 'read'), asyncHandler(permissionController.get));
 const createPermissionHandlers = [

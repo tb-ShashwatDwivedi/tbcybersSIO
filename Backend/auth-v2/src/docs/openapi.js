@@ -1763,12 +1763,11 @@ export const openApiSpec = {
       get: {
         tags: ['Permissions'],
         summary: 'List products for permission catalog',
-        description: 'Requires `cybersio.permission.read`.',
+        description: 'Authenticated session required; does not require `cybersio.permission.read`.',
         security: bearerSecurity,
         responses: {
           200: successResponse('#/components/schemas/PermissionMetaProducts'),
           401: errorResponse(401, 'Unauthorized'),
-          403: errorResponse(403, 'Forbidden'),
         },
       },
     },
