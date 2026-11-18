@@ -265,8 +265,8 @@ def notifyTeams(String status) {
                         --arg branch "${BRANCH_NAME:-n/a}" \\
                         --arg result "${TEAMS_RESULT}" \\
                         --arg duration "${TEAMS_DURATION}" \\
-                        --arg failed "${TEAMS_FAILED_STAGE}" \\
-                        --arg unstable "${TEAMS_UNSTABLE_STAGES}" \\
+                        --arg failed "${TEAMS_FAILED_STAGE:-}" \\
+                        --arg unstable "${TEAMS_UNSTABLE_STAGES:-}" \\
                         --arg p_label "${P_LABEL}" \\
                         --arg p_detail "${P_DETAIL}" \\
                         --arg p_level "${P_LEVEL}" \\
