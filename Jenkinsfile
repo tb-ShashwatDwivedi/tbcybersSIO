@@ -237,7 +237,7 @@ def notifyTeams(String status) {
                     HAS_REPORT=false
                     if [ -s "${POSTURE_FILE}" ] && jq empty "${POSTURE_FILE}" 2>/dev/null; then
                         HAS_REPORT=true
-                        ROWS=$(jq -c '[.rows[] | {short: .short, level: .level, metric: .metric}]' "${POSTURE_FILE}")
+                        ROWS=$(jq -c '[.rows[] | {short: .short, level: .level, chat: (.chat // .metric)}]' "${POSTURE_FILE}")
                         P_LABEL=$(jq -r '.posture.label' "${POSTURE_FILE}")
                         P_DETAIL=$(jq -r '.posture.detail' "${POSTURE_FILE}")
                         P_LEVEL=$(jq -r '.posture.level' "${POSTURE_FILE}")
@@ -266,12 +266,15 @@ def notifyTeams(String status) {
                         --arg build_url "${BUILD_URL}" \\
                         --argjson has_report "${HAS_REPORT}" \\
                         --argjson rows "${ROWS}" \\
-                        'def dot: ({"action":"🔴","review":"🟠","clean":"🟢"}[.] // "⚪");
+                        'def icon: ({"action":"❌","review":"⚠️","clean":"✅"}[.] // "➖");
                          def tone: ({"action":"Attention","review":"Warning","clean":"Good"}[.] // "Default");
+                         def rank: ({"action":0,"review":1,"clean":2}[.] // 3);
                          def stat($label; $value): {type: "Column", width: "stretch", items: [
-                             {type: "TextBlock", text: $label, size: "Small", isSubtle: true, spacing: "None"},
+                             {type: "TextBlock", text: $label, size: "Small", isSubtle: true, spacing: "None", wrap: true},
                              {type: "TextBlock", text: $value, weight: "Bolder", wrap: true, spacing: "None"}]};
-                         {
+                         ($rows | sort_by(.level | rank)) as $sorted
+                         | ([$rows[] | select(.level == "action") | .short] | join(", ")) as $attention
+                         | {
                            type: "message",
                            attachments: [{
                              contentType: "application/vnd.microsoft.card.adaptive",
@@ -280,6 +283,7 @@ def notifyTeams(String status) {
                                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                                type: "AdaptiveCard",
                                version: "1.4",
+                               fallbackText: ($status + ": " + $job + " #" + $number),
                                msteams: {width: "Full"},
                                body: (
                                  [ {type: "Container", style: $style, bleed: true, items: [
@@ -302,15 +306,23 @@ def notifyTeams(String status) {
                                       [{type: "Container", style: "warning", spacing: "Small", items: [
                                          {type: "TextBlock", text: ("⚠️ **Unstable in:** " + $unstable), wrap: true}]}]
                                     else [] end)
-                                 + [ {type: "TextBlock", text: "DEVSECOPS POSTURE", size: "Small", isSubtle: true, spacing: "Large"},
-                                     {type: "TextBlock", text: (($p_level | dot) + " " + $p_label), weight: "Bolder", size: "Medium",
+                                 + [ {type: "TextBlock", text: "DEVSECOPS POSTURE", size: "Small", isSubtle: true, spacing: "Large", wrap: true},
+                                     {type: "TextBlock", text: (($p_level | icon) + " " + $p_label), weight: "Bolder", size: "Medium",
                                       color: ($p_level | tone), wrap: true, spacing: "None"},
                                      {type: "TextBlock", text: $p_detail, size: "Small", isSubtle: true, wrap: true, spacing: "None"} ]
-                                 + [ $rows[] | {type: "ColumnSet", spacing: "Small", separator: true, columns: [
-                                       {type: "Column", width: "auto", items: [{type: "TextBlock", text: (.level | dot)}]},
-                                       {type: "Column", width: 2, items: [{type: "TextBlock", text: .short, weight: "Bolder", wrap: true}]},
-                                       {type: "Column", width: 3, items: [{type: "TextBlock", text: .metric, wrap: true, isSubtle: true}]}
-                                     ]} ]
+                                 + (if $attention != "" then
+                                      [{type: "TextBlock", text: ("**Needs attention:** " + $attention), wrap: true, spacing: "Small"}]
+                                    else [] end)
+                                 + (if ($rows | length) > 0 then
+                                      [ {type: "ActionSet", spacing: "Small", actions: [
+                                          {type: "Action.ToggleVisibility", title: "Show / hide security details", targetElements: ["posture_details"]}]},
+                                        {type: "Container", id: "posture_details", isVisible: false, items:
+                                          [ $sorted[] | {type: "ColumnSet", spacing: "Small", separator: true, columns: [
+                                              {type: "Column", width: "auto", items: [{type: "TextBlock", text: (.level | icon)}]},
+                                              {type: "Column", width: 2, items: [{type: "TextBlock", text: .short, weight: "Bolder", wrap: true}]},
+                                              {type: "Column", width: 3, items: [{type: "TextBlock", text: .chat, wrap: true}]}
+                                            ]} ]} ]
+                                    else [] end)
                                ),
                                actions: (
                                  [ {type: "Action.OpenUrl", title: "Build", url: $build_url},
@@ -2716,6 +2728,7 @@ pipeline {
         }
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
+            // script { notifyTeams('Build ABORTED (manual abort or timeout)') }
         }
 
         // cleanup runs AFTER all stage-level post blocks, the report and the
