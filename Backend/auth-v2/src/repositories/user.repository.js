@@ -226,3 +226,18 @@ export async function getUserProfiles(tenantId, userId) {
   );
   return result.rows;
 }
+
+/** Profiles for many users in one query (list users). */
+export async function getProfilesForUserIds(tenantId, userIds) {
+  if (!userIds?.length) return [];
+  const result = await query(
+    `SELECT up.user_id, p.id, p.name, p.description, p.product_id, p.attributes, prod.code AS product_code
+     FROM ${SCHEMA}.user_profiles up
+     INNER JOIN ${SCHEMA}.profiles p ON p.id = up.profile_id
+     LEFT JOIN ${SCHEMA}.products prod ON prod.id = p.product_id
+     WHERE p.tenant_id = $1 AND up.user_id = ANY($2::uuid[])
+     ORDER BY p.name`,
+    [tenantId, userIds]
+  );
+  return result.rows;
+}

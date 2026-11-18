@@ -661,13 +661,29 @@ export const openApiSpec = {
           },
         ],
       },
+      UserListItem: {
+        allOf: [
+          { $ref: '#/components/schemas/User' },
+          {
+            type: 'object',
+            properties: {
+              profiles: { type: 'array', items: { $ref: '#/components/schemas/ProfileRef' } },
+              profileIds: {
+                type: 'array',
+                items: { type: 'string', format: 'uuid' },
+                description: 'Assigned profile ids (same order as profiles).',
+              },
+            },
+          },
+        ],
+      },
       UserList: {
         allOf: [
           { $ref: '#/components/schemas/PaginatedMeta' },
           {
             type: 'object',
             properties: {
-              items: { type: 'array', items: { $ref: '#/components/schemas/User' } },
+              items: { type: 'array', items: { $ref: '#/components/schemas/UserListItem' } },
             },
           },
         ],

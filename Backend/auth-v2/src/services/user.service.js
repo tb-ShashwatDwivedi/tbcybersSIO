@@ -18,7 +18,30 @@ import { assertSuperAdminRetention } from '../lib/platform-super-admin.js';
 
 export async function listUsers(tenantId, filters) {
   const rows = await userRepo.listUsers(tenantId, filters);
-  return extractPaginatedRows(rows);
+  const { items, total } = extractPaginatedRows(rows);
+  if (!items.length) return { items, total };
+
+  const profileRows = await userRepo.getProfilesForUserIds(
+    tenantId,
+    items.map((u) => u.id)
+  );
+  const profilesByUserId = new Map();
+  for (const row of profileRows) {
+    const { user_id, ...profile } = row;
+    if (!profilesByUserId.has(user_id)) profilesByUserId.set(user_id, []);
+    profilesByUserId.get(user_id).push(profile);
+  }
+
+  const enriched = items.map((user) => {
+    const profiles = profilesByUserId.get(user.id) || [];
+    return {
+      ...user,
+      profiles,
+      profileIds: profiles.map((p) => p.id),
+    };
+  });
+
+  return { items: enriched, total };
 }
 
 export async function getUser(tenantId, userId) {
