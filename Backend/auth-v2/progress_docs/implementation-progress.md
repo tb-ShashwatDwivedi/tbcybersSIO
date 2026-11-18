@@ -1,6 +1,15 @@
 # CyberSIO Auth/RBAC — Implementation Progress
 
-**Last updated:** 2026-11-13  
+**Last updated:** 2026-11-17  
+
+### 2026-11-17 — License routes in OpenAPI
+- Added **License** tag, schemas, and all `/v2/api/licenses*` paths to `src/docs/openapi.js` (SUPER_ADMIN + optional `tenantId` query).
+- `swagger.test.js` asserts `/v2/api/licenses` is documented.
+
+### 2026-11-17 — RBAC bugs (excl. permission product filter)
+- **Permissions inactive filter:** `permission.controller.list` uses `parsePermissionIncludeDisabled` (`inactive` → disabled rows).
+- **My Profile roles:** tb-rbac `Profile.jsx` refetches `GET /v2/api/auth/me` on mount.
+- **SUPER_ADMIN lockout:** `assertSuperAdminRetention` on user role/status update + delete (platform tenant); fixed `userHasNamedRole` SQL typo (`SELECT 1p`).
 
 ### 2026-11-13 — platform-super-admin.js restore
 - Added missing `src/lib/platform-super-admin.js` (SUPER_ADMIN guards for roles/groups/profiles and user visibility).

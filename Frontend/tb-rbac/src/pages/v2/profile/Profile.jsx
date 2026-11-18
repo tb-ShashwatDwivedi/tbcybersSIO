@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Loader,
   normalizeRoleNames,
@@ -6,6 +6,7 @@ import {
 } from "@tb/cybersio-platform-shared";
 import PageHeader from "../common/PageHeader";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { getData } from "../../../utils/api/apiHelper";
 
 function formatIdentitySource(source) {
   const labels = {
@@ -37,7 +38,30 @@ function formatStatus(status) {
 export default function Profile() {
   const { user_info, user, loading } = useUser();
   const { tenantName } = useRbacTenant();
-  const sessionUser = user || user_info;
+  const [meLoading, setMeLoading] = useState(true);
+  const [meUser, setMeUser] = useState(null);
+
+  // Session context is hydrated at login; refetch so role/group changes show without re-login.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setMeLoading(true);
+      try {
+        const res = await getData("/v2/api/auth/me");
+        const data = res?.data ?? res;
+        if (!cancelled && data) setMeUser(data);
+      } catch {
+        if (!cancelled) setMeUser(null);
+      } finally {
+        if (!cancelled) setMeLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const sessionUser = meUser || user || user_info;
 
   const display = useMemo(() => {
     if (!sessionUser) {
@@ -78,7 +102,7 @@ export default function Profile() {
     };
   }, [sessionUser, tenantName]);
 
-  if (loading) {
+  if (loading || meLoading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <Loader />

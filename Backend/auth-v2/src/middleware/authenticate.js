@@ -10,6 +10,10 @@ const SCHEMA = env.pgSchema;
 
 export async function authenticate(req, _res, next) {
   try {
+    if (req.serviceKeyAuth) {
+      return next();
+    }
+
     const token = getAccessTokenFromRequest(req);
     if (!token) {
       throw new UnauthorizedError('Missing access token');

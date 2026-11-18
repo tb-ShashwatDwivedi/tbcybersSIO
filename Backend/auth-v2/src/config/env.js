@@ -50,6 +50,8 @@ export const env = {
   defaultProductLicenseStatus: process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued',
   /** false = login/refresh omit accessToken & refreshToken from JSON (HttpOnly cookies only) */
   authReturnTokensInBody: process.env.AUTH_RETURN_TOKENS_IN_BODY === 'true',
+  /** When set, POST /permissions (create) accepts this via x-auth-v2-service-key instead of a user session */
+  permissionCatalogServiceApiKey: process.env.PERMISSION_CATALOG_SERVICE_API_KEY || 'your-long-random-secret',
 };
 
 if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {

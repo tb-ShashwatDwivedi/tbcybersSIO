@@ -3,9 +3,10 @@ import { env } from '../config/env.js';
 
 const SCHEMA = env.pgSchema;
 
-export async function userHasNamedRole(userId, tenantId, roleName) {
-  const result = await query(
-    `SELECT 1p
+export async function userHasNamedRole(userId, tenantId, roleName, client = null) {
+  const q = client ? client.query.bind(client) : query;
+  const result = await q(
+    `SELECT 1
      FROM ${SCHEMA}.roles r
      INNER JOIN ${SCHEMA}.user_roles ur ON ur.role_id = r.id
      WHERE ur.user_id = $1

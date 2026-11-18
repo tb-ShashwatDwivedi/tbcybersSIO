@@ -10,6 +10,9 @@ function permissionSuffix(resource, action) {
 }
 
 export async function userCanAdminProductCatalog(req, productCode, resource, action) {
+  if (req.serviceKeyAuth) {
+    return true;
+  }
   if (await userHasSuperAdminRole(req.user.id, req.tenantId)) {
     return true;
   }
@@ -38,6 +41,9 @@ export function requireCatalogAdmin(resource, action) {
 
   return async (req, _res, next) => {
     try {
+      if (req.serviceKeyAuth) {
+        return next();
+      }
       if (await userHasSuperAdminRole(req.user.id, req.tenantId)) {
         return next();
       }

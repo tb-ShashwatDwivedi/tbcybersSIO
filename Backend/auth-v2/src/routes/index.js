@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { asyncHandler } from '../lib/async-handler.js';
 import { authenticate } from '../middleware/authenticate.js';
+import { tryPermissionCatalogServiceKey } from '../middleware/permission-catalog-service-key.js';
 import { requirePermission } from '../middleware/require-permission.js';
 import { attachScopedTenant } from '../middleware/tenant-context.js';
 import { requireCatalogAdmin } from '../lib/product-catalog-admin.js';
@@ -49,6 +50,7 @@ router.post(
   asyncHandler(authController.confirmPasswordReset)
 );
 
+router.use(tryPermissionCatalogServiceKey);
 router.use(authenticate);
 router.use(attachScopedTenant);
 
@@ -79,7 +81,12 @@ router.get(
 );
 router.get('/permissions', requirePermission('permission', 'read'), asyncHandler(permissionController.list));
 router.get('/permissions/:id', requirePermission('permission', 'read'), asyncHandler(permissionController.get));
-router.post('/permissions', requireCatalogAdmin('permission', 'create'), asyncHandler(permissionController.create));
+const createPermissionHandlers = [
+  requireCatalogAdmin('permission', 'create'),
+  asyncHandler(permissionController.create),
+];
+router.post('/permissions', ...createPermissionHandlers);
+router.post('/permission', ...createPermissionHandlers);
 router.patch(
   '/permissions/:id',
   requireCatalogAdmin('permission', 'update'),

@@ -14,6 +14,7 @@ import {
   adjustSeatsAfterRoleChange,
   getUserRoleIds,
 } from './license/license-enforcement.service.js';
+import { assertSuperAdminRetention } from '../lib/platform-super-admin.js';
 
 export async function listUsers(tenantId, filters) {
   const rows = await userRepo.listUsers(tenantId, filters);
@@ -124,7 +125,12 @@ export async function updateUser(tenantId, userId, data, req) {
       updated = await userRepo.updateUser(tenantId, userId, userFields, client);
       if (!updated) return;
 
+      if (userFields.status === 'inactive') {
+        await assertSuperAdminRetention(tenantId, userId, { nextUserStatus: 'inactive' }, client);
+      }
+
       if (roleIds !== undefined) {
+        await assertSuperAdminRetention(tenantId, userId, { nextRoleIds: roleIds }, client);
         const previousRoleIds = await getUserRoleIds(tenantId, userId, client);
         if (previousRoleIds.length === 0 && roleIds.length > 0) {
           await assertSeatAvailableForNewAssignment(tenantId, roleIds, client);
@@ -162,8 +168,11 @@ export async function updateUser(tenantId, userId, data, req) {
 }
 
 export async function deleteUser(tenantId, userId, req) {
-  const deleted = await userRepo.softDeleteUser(tenantId, userId);
-  if (!deleted) throw new NotFoundError('User not found');
+  await withTransaction(async (client) => {
+    await assertSuperAdminRetention(tenantId, userId, { deleting: true }, client);
+    const deleted = await userRepo.softDeleteUser(tenantId, userId);
+    if (!deleted) throw new NotFoundError('User not found');
+  });
 
   await recordAudit({
     tenantId,

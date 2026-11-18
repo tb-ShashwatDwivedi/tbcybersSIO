@@ -11,6 +11,9 @@ const PLATFORM_TENANT_READ = `${IAM_PRODUCT_CODE}.tenant.read`;
  */
 export async function resolveScopedTenantId(req) {
   const sessionTenantId = req.tenantId;
+  if (req.serviceKeyAuth) {
+    return sessionTenantId;
+  }
   const requested =
     req.query?.tenantId || req.body?.tenantId || req.params?.tenantId || null;
 

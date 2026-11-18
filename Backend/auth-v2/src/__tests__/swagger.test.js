@@ -21,6 +21,7 @@ describe('swagger', () => {
     expect(res.body.paths['/v2/api/auth/login'].post.requestBody).toBeDefined();
     expect(res.body.paths['/v2/api/tenants'].post.requestBody).toBeDefined();
     expect(res.body.paths['/v2/api/tenants'].get.security).toBeDefined();
+    expect(res.body.paths['/v2/api/licenses'].get.tags).toContain('License');
   });
 
   test('serves Swagger UI when not in production', async () => {
