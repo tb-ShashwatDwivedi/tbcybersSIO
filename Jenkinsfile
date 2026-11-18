@@ -1,5 +1,5 @@
 // =============================================================================
-//  tb-CyberSIO CI  —  hardened pipeline (tb-SOAR pattern)  —  fast-path revision 3
+//  tb-CyberSIO CI  —  hardened pipeline
 //
 //  Conventions
 //  -----------
@@ -2270,7 +2270,7 @@ pipeline {
                             printf '{"authenticated":%s,"mode":"%s","target":"%s","scan":"%s"}\\n' "${AUTH_BOOL}" "${AUTH}" "${UI_TARGET}" "${SCAN_KIND}" > zap-reports/ui-scan-meta.json
 
                             # Real caps for the ACTIVE scan (the -T flag below is NOT one, see header).
-                            ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_UI_SCAN_MAX_MIN}"
+                            ZAP_OPTS="-silent -config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_UI_SCAN_MAX_MIN}"
 
                             docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true
                             rm -f zap-reports/ui-scan.json zap-reports/ui-scan.html
@@ -2417,6 +2417,15 @@ pipeline {
                     # cannot go stale for long.
                     SPEC_CACHE="${CI_STATE_DIR}/openapi"
                     mkdir -p "${SPEC_CACHE}"
+
+                    # Number of API paths in an OpenAPI document (JSON or YAML); 0 when the file is
+                    # empty, is HTML, or cannot be parsed. ZAP imports one URL per path+method, so a
+                    # document with 0 paths can only ever give "Number of Imported URLs: 0".
+                    spec_paths() {
+                        local n
+                        n=$(docker run --rm --network none --user "$(id -u):$(id -g)" -v "$(dirname "$1"):/spec:ro" "${YQ_IMAGE}" eval '(.paths // {}) | length' "/spec/$(basename "$1")" 2>/dev/null || true)
+                        case "${n}" in ''|*[!0-9]*) echo 0 ;; *) echo "${n}" ;; esac
+                    }
                     BACKEND_TREE=$(git rev-parse HEAD:Backend 2>/dev/null || echo none)
                     SPEC_KEY="${BACKEND_TREE}|${API_BASE_URL}|${OPENAPI_SPEC}"
                     REUSE="false"
@@ -2425,6 +2434,13 @@ pipeline {
                        && [ "$(cat "${SPEC_CACHE}/key" 2>/dev/null || true)" = "${SPEC_KEY}" ] \
                        && [ -z "$(find "${SPEC_CACHE}/key" -mtime "+${OPENAPI_REUSE_MAX_AGE_DAYS}" 2>/dev/null || true)" ]; then
                         REUSE="true"
+                    fi
+                    # A cached spec is only trusted when it really lists API paths. This heals a cache
+                    # that an earlier run filled with an empty or broken document.
+                    if [ "${REUSE}" = "true" ] && [ "$(spec_paths "${SPEC_CACHE}/openapi-patched.yaml")" -eq 0 ]; then
+                        warn "Cached OpenAPI spec lists no API paths: discarding it and fetching a fresh copy"
+                        rm -f "${SPEC_CACHE}/key" "${SPEC_CACHE}/openapi.yaml" "${SPEC_CACHE}/openapi-patched.yaml"
+                        REUSE="false"
                     fi
 
                     if [ "${REUSE}" = "true" ]; then
@@ -2451,7 +2467,20 @@ pipeline {
                                 ;;
                         esac
                         chmod 644 zap-reports/openapi.yaml
-                        ok "Spec fetched ($(wc -l < zap-reports/openapi.yaml) lines)"
+                        SPEC_BYTES=$(wc -c < zap-reports/openapi.yaml)
+                        SPEC_PATHS=$(spec_paths "${WORKSPACE}/zap-reports/openapi.yaml")
+                        log "Spec fetched: ${SPEC_BYTES} bytes, ${SPEC_PATHS} API path(s)"
+                        if [ "${SPEC_PATHS}" -eq 0 ]; then
+                            warn "The OpenAPI document has no API paths, so ZAP would import 0 URLs. Not scanning."
+                            case "${OPENAPI_SPEC}" in
+                                url:*) warn "Endpoint answered: $(curl -ksS --max-time 10 -o /dev/null -w 'HTTP %{http_code}, content-type %{content_type}' "${OPENAPI_SPEC#url:}" 2>&1 || true)" ;;
+                            esac
+                            warn "First 200 bytes: $(head -c 200 zap-reports/openapi.yaml | tr -c '[:print:]' ' ')"
+                            warn "Open ${OPENAPI_SPEC#url:} from the agent with curl -k and check OPENAPI_SPEC (the path or the container: source)"
+                            rm -f "${SPEC_CACHE}/key"
+                            TOOL_ERR=1
+                            finish "ZAP API scan skipped (no usable OpenAPI spec)"
+                        fi
 
                         # The spec lists relative / environment-specific server URLs that ZAP
                         # cannot turn into requests from a file. Point `servers` at the API.
@@ -2478,7 +2507,7 @@ pipeline {
                     # Real caps for the ACTIVE scan. -T only bounds ZAP start-up + the passive
                     # scan wait. zap-api-scan.py has NO spider option, so there is no -m here
                     # (passing it makes the script print usage and exit 3).
-                    ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_API_SCAN_MAX_MIN}"
+                    ZAP_OPTS="-silent -config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_API_SCAN_MAX_MIN}"
 
                     # ZAP_MODE=baseline: -S (safe mode) skips the active scan, so no crafted
                     # POST/DELETE is sent to the API. Recorded for the PDF.
@@ -2742,7 +2771,7 @@ pipeline {
         }
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
-            script { notifyTeams('Build ABORTED (manual abort or timeout)') }
+            // script { notifyTeams('Build ABORTED (manual abort or timeout)') }
         }
 
         // cleanup runs AFTER all stage-level post blocks, the report and the
