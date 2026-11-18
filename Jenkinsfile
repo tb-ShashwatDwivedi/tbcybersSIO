@@ -1,5 +1,5 @@
 // =============================================================================
-//  tb-CyberSIO CI  —  hardened pipeline
+//  tb-CyberSIO CI  —  hardened pipeline (tb-SOAR pattern)  —  fast-path revision 3
 //
 //  Conventions
 //  -----------
@@ -277,6 +277,9 @@ def notifyTeams(String status) {
                         'def icon: ({"action":"❌","review":"⚠️","clean":"✅"}[.] // "➖");
                          def tone: ({"action":"Attention","review":"Warning","clean":"Good"}[.] // "Default");
                          def rank: ({"action":0,"review":1,"clean":2}[.] // 3);
+                         def toggle: {type: "Action.ToggleVisibility", targetElements: ["details_show", "details_hide", "posture_details"]};
+                         def link($id; $text; $visible): {type: "Container", id: $id, isVisible: $visible, spacing: "Small", selectAction: toggle,
+                             items: [{type: "TextBlock", text: $text, color: "Accent", wrap: true}]};
                          def stat($label; $value): {type: "Column", width: "stretch", items: [
                              {type: "TextBlock", text: $label, size: "Small", isSubtle: true, spacing: "None", wrap: true},
                              {type: "TextBlock", text: $value, weight: "Bolder", wrap: true, spacing: "None"}]};
@@ -322,8 +325,8 @@ def notifyTeams(String status) {
                                       [{type: "TextBlock", text: ("**Needs attention:** " + $attention), wrap: true, spacing: "Small"}]
                                     else [] end)
                                  + (if ($rows | length) > 0 then
-                                      [ {type: "ActionSet", spacing: "Small", actions: [
-                                          {type: "Action.ToggleVisibility", title: "Show / hide security details", targetElements: ["posture_details"]}]},
+                                      [ link("details_show"; "▸ Show security details"; true),
+                                        link("details_hide"; "▾ Hide security details"; false),
                                         {type: "Container", id: "posture_details", isVisible: false, items:
                                           [ $sorted[] | {type: "ColumnSet", spacing: "Small", separator: true, columns: [
                                               {type: "Column", width: "auto", items: [{type: "TextBlock", text: (.level | icon)}]},
@@ -2724,13 +2727,13 @@ pipeline {
             sh 'docker images | grep -E "root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc" || true'
             script {
                 notifyEmail('Build SUCCESSFUL.')
-                notifyTeams('Build successful')
+                notifyTeams('Build SUCCESSFUL')
             }
         }
         unstable {
             echo "⚠️ BUILD UNSTABLE — a scanner or check had a tooling problem; see the warnings above"
             // No e-mail (success only); Teams carries the unstable stages.
-            script { notifyTeams('Build UNSTABLE: a scanner or check had a tooling problem, results are incomplete') }
+            script { notifyTeams('Build UNSTABLE: tooling issue (incomplete results)') }
         }
         failure {
             echo "❌ BUILD FAILED"
@@ -2739,7 +2742,7 @@ pipeline {
         }
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
-            // script { notifyTeams('Build ABORTED (manual abort or timeout)') }
+            script { notifyTeams('Build ABORTED (manual abort or timeout)') }
         }
 
         // cleanup runs AFTER all stage-level post blocks, the report and the
