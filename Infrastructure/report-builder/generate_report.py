@@ -531,6 +531,7 @@ def na_row(short: str, tool: str, section: dict) -> dict:
         "short": short, "tool": tool, "level": "na",
         "headline": section.get("detail") if failed else NOT_RUN,
         "metric": "—", "caption": "unreadable" if failed else "not run",
+        "chat": "Report unreadable" if failed else "Not run",
     }
 
 
@@ -555,6 +556,8 @@ def zap_row(short: str, z: dict) -> dict:
         "short": short, "tool": "OWASP ZAP",
         "level": "action" if high else "review" if med else "clean",
         "headline": headline,
+        "chat": ((f"{high} High · {med} Medium" if high or med else "No High or Medium alerts")
+                 + (" (" + ", ".join(tags) + ")" if tags else "")),
         "metric": f"{high} / {med}",
         "caption": "High / Medium alerts" + (" · " + ", ".join(tags) if tags else ""),
     }
@@ -573,6 +576,7 @@ def build_summary(trivy, zap, zap_ui, frontend, sonar, secrets, tests) -> list:
             "headline": (f"{crit} Critical, {high} High unique vulnerabilities across "
                          f"{len(trivy['images'])} image(s); {trivy['unique_fixable']} have a fix available."),
             "metric": f"{crit} / {high}", "caption": "Critical / High",
+            "chat": f"{crit} Critical · {high} High" if crit or high else "No Critical or High",
         })
     else:
         rows.append(na_row("Container images", "Trivy", trivy))
@@ -587,6 +591,7 @@ def build_summary(trivy, zap, zap_ui, frontend, sonar, secrets, tests) -> list:
             "headline": ("Source map is publicly accessible." if frontend["exposed"]
                          else f"Source map not exposed (HTTP {frontend['http_status']})."),
             "metric": "Exposed" if frontend["exposed"] else "Clean", "caption": "source map",
+            "chat": "Source map exposed" if frontend["exposed"] else "Source map not exposed",
         })
     else:
         rows.append(na_row("Frontend assets", "Asset scan", frontend))
@@ -602,6 +607,9 @@ def build_summary(trivy, zap, zap_ui, frontend, sonar, secrets, tests) -> list:
                 f"{p['label']}: gate {p['gate']}, {p['bug_count']} bugs, {p['vuln_count']} vulnerabilities."
                 for p in readable),
             "metric": f"{failed} / {len(readable)}", "caption": "quality gates failed",
+            "chat": (f"{failed} of {len(readable)} quality gates failed" if failed else
+                     f"All {len(readable)} quality gates passed" if all(g == "OK" for g in gates)
+                     else "Quality gates need review"),
         })
     else:
         rows.append(na_row("Static analysis", "SonarQube", sonar if sonar["status"] != "ok" else {"status": "missing"}))
@@ -615,6 +623,7 @@ def build_summary(trivy, zap, zap_ui, frontend, sonar, secrets, tests) -> list:
                          f"{secrets['rule_total']} rule type(s); values are redacted."
                          if n else "No secrets detected in the scanned git history."),
             "metric": str(n), "caption": "potential secrets",
+            "chat": f"{n} potential secret{'' if n == 1 else 's'}" if n else "No secrets found",
         })
     else:
         rows.append(na_row("Secret detection", "Gitleaks", secrets))
@@ -626,6 +635,8 @@ def build_summary(trivy, zap, zap_ui, frontend, sonar, secrets, tests) -> list:
             "headline": f"{tests['tests']} tests: {tests['passed']} passed, "
                         f"{tests['failed']} failed, {tests['skipped']} skipped.",
             "metric": f"{tests['passed']} / {tests['tests']}", "caption": "tests passed",
+            "chat": (f"{tests['passed']} of {tests['tests']} tests passed" if tests["failed"]
+                     else f"All {tests['tests']} tests passed"),
         })
     else:
         rows.append(na_row("Unit tests", "Jest", tests))
@@ -740,7 +751,8 @@ def main(argv=None) -> int:
         (out / "posture.json").write_text(json.dumps({
             "posture": context["posture"],
             "rows": [{"short": r["short"], "tool": r["tool"], "level": r["level"],
-                      "metric": r["metric"], "caption": r["caption"]} for r in rows],
+                      "metric": r["metric"], "caption": r["caption"],
+                      "chat": r.get("chat", r["metric"])} for r in rows],
         }, ensure_ascii=False), encoding="utf-8")
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️  posture.json failed: {exc.__class__.__name__}: {exc}", file=sys.stderr)
