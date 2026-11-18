@@ -658,7 +658,7 @@ def build_posture(rows: list) -> dict:
     return {
         "level": level,
         "label": label,
-        "detail": f"{counts['action']} need attention · {counts['review']} to review · {counts['na']} not run",
+        "detail": f"{counts['action']} to fix · {counts['review']} to review · {counts['na']} not run",
     }
 
 
