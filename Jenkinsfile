@@ -248,6 +248,13 @@ def notifyTeams(String status) {
                         P_LEVEL="na"
                     fi
 
+                    # "Fix prompt" button: only when something needs action AND the prompt file exists
+                    # (it is archived with the build, so Jenkins' own login protects it).
+                    HAS_PROMPT=false
+                    if [ "${P_LEVEL}" = "action" ] && [ -s "security-report/Cursor-Prompt-${BUILD_NUMBER}.md" ]; then
+                        HAS_PROMPT=true
+                    fi
+
                     jq -n \\
                         --arg style "${STYLE}" \\
                         --arg icon "${ICON}" \\
@@ -265,6 +272,7 @@ def notifyTeams(String status) {
                         --arg p_level "${P_LEVEL}" \\
                         --arg build_url "${BUILD_URL}" \\
                         --argjson has_report "${HAS_REPORT}" \\
+                        --argjson has_prompt "${HAS_PROMPT}" \\
                         --argjson rows "${ROWS}" \\
                         'def icon: ({"action":"❌","review":"⚠️","clean":"✅"}[.] // "➖");
                          def tone: ({"action":"Attention","review":"Warning","clean":"Good"}[.] // "Default");
@@ -329,6 +337,9 @@ def notifyTeams(String status) {
                                    {type: "Action.OpenUrl", title: "Console", url: ($build_url + "console")} ]
                                  + (if $has_report then
                                       [{type: "Action.OpenUrl", title: "Report PDF", url: ($build_url + "artifact/security-report/DevSecOps-Report-" + $number + ".pdf")}]
+                                    else [] end)
+                                 + (if $has_prompt then
+                                      [{type: "Action.OpenUrl", title: "Fix prompt", url: ($build_url + "artifact/security-report/Cursor-Prompt-" + $number + ".md")}]
                                     else [] end)
                                )
                              }
@@ -2728,7 +2739,7 @@ pipeline {
         }
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
-            // script { notifyTeams('Build ABORTED (manual abort or timeout)') }
+            script { notifyTeams('Build ABORTED (manual abort or timeout)') }
         }
 
         // cleanup runs AFTER all stage-level post blocks, the report and the
