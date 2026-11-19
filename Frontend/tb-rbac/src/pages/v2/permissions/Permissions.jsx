@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import RbacConfirmDialog from "../../../components/RbacConfirmDialog";
 import toast from "react-hot-toast";
 import {
-  ConfirmDialog,
   Modal,
   Table,
   SearchInput,
@@ -45,12 +47,13 @@ const EnabledBadge = ({ enabled }) => {
       }`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {isEnabled ? "Enabled" : "Disabled"}
+      {isEnabled ? "Active" : "Inactive"}
     </span>
   );
 };
 
 export default function Permissions() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision } = useRbacTenant();
   const { user_info, user } = useUser();
   const sessionUser = user || user_info;
@@ -68,6 +71,7 @@ export default function Permissions() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
 
@@ -96,7 +100,7 @@ export default function Permissions() {
       savePermission();
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Failed to delete permission.");
+      recordApiError(setDeleteNotice, err, "Failed to delete permission.");
     } finally {
       setDeleting(false);
     }
@@ -155,6 +159,7 @@ export default function Permissions() {
 
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Permissions"
         description="View the full permission catalog. Add or change CyberSIO IAM entries here; other products manage catalog entries in-tool."
@@ -163,9 +168,9 @@ export default function Permissions() {
             <button
               type="button"
               onClick={() => setIsCreateOpen(true)}
-              className="btn-primary flex min-h-[38px] items-center gap-2 px-4 py-2 text-sm font-semibold shadow-sm"
+              className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
             >
-              <Plus size={18} />
+              <Plus size={17} />
               Add permission
             </button>
           ) : null
@@ -204,7 +209,7 @@ export default function Permissions() {
       />
 
       {isCreateOpen && canCreate && (
-        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Add permission" size="md">
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Add permission" size="md" closeOnBackdropClick={false}>
           <CreatePermission onClose={() => setIsCreateOpen(false)} onSave={savePermission} />
         </Modal>
       )}
@@ -215,6 +220,7 @@ export default function Permissions() {
           onClose={() => setEditTarget(null)}
           title="Edit permission"
           size="md"
+          closeOnBackdropClick={false}
         >
           <EditPermission
             permissionId={editTarget.id}
@@ -223,13 +229,14 @@ export default function Permissions() {
             canDelete={canDeletePermission(editTarget)}
             onDelete={() => {
               setDeleteTarget(editTarget);
+                    setDeleteNotice("");
               setEditTarget(null);
             }}
           />
         </Modal>
       )}
 
-      <ConfirmDialog
+      <RbacConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete permission"
         message={`Delete ${deleteTarget?.permission_key || "this permission"}? It will be removed from all roles.`}
@@ -237,8 +244,12 @@ export default function Permissions() {
         loading={deleting}
         loadingText="Deleting..."
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteNotice("");
+          }
         }}
+        notice={deleteNotice}
         onConfirm={confirmDelete}
       />
     </div>

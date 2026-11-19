@@ -4,7 +4,9 @@ import { FormInput, MultiSelectWithApiSearch } from "@tb/cybersio-platform-share
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createGroupSchema, validateForm } from "../../../validation";
-import { getApiErrorMessage } from "./groupUtils";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import { useListEndpointNotice } from "../../../hooks/useListEndpointNotice";
 
 const emptyForm = () => ({
   name: "",
@@ -17,6 +19,16 @@ export default function CreateGroup({ onClose, onSave }) {
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [apiNotice, setApiNotice] = useState("");
+
+  const membersHelp = useListEndpointNotice(
+    Endpoints.USERS,
+    "Could not load users. You may need cybersio.user.read to pick members."
+  );
+  const rolesHelp = useListEndpointNotice(
+    Endpoints.ROLES,
+    "Could not load roles. You may need cybersio.role.read to assign roles."
+  );
 
   const update = (key) => (event) => {
     clearFieldError(setErrors, key);
@@ -24,6 +36,7 @@ export default function CreateGroup({ onClose, onSave }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(createGroupSchema, {
       ...form,
       memberIds: selectedMembers.map((member) => member.value),
@@ -52,7 +65,7 @@ export default function CreateGroup({ onClose, onSave }) {
       setErrors({});
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to create group."));
+      recordApiError(setApiNotice, err, "Failed to create group.");
     } finally {
       setSubmitting(false);
     }
@@ -60,6 +73,7 @@ export default function CreateGroup({ onClose, onSave }) {
 
   return (
     <div className="flex flex-col">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <FormInput
@@ -95,6 +109,7 @@ export default function CreateGroup({ onClose, onSave }) {
           placeholder="Search users…"
           disabled={submitting}
           error={errors.memberIds}
+          helpText={membersHelp || undefined}
         />
 
         <MultiSelectWithApiSearch
@@ -112,6 +127,7 @@ export default function CreateGroup({ onClose, onSave }) {
           placeholder="Search roles…"
           disabled={submitting}
           error={errors.roleIds}
+          helpText={rolesHelp || undefined}
         />
       </div>
 

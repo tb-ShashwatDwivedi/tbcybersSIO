@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import { Plus } from "lucide-react";
 import { Loader, Modal } from "@tb/cybersio-platform-shared";
 import PageHeader from "../common/PageHeader";
@@ -20,6 +22,7 @@ import {
 } from "./licenseUtils";
 
 export default function Licenses() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision, tenantId, tenantName } = useRbacTenant();
   const [activeTab, setActiveTab] = useState("platform");
   const [platformForm, setPlatformForm] = useState(defaultPlatformForm);
@@ -49,7 +52,7 @@ export default function Licenses() {
       }
     } catch (e) {
       if (e?.response?.status !== 404) {
-        toast.error(e?.response?.data?.message || "Failed to load platform license");
+        recordApiError(setApiNotice, e, "Failed to load platform license");
       }
       setPlatformForm(defaultPlatformForm);
     } finally {
@@ -64,7 +67,7 @@ export default function Licenses() {
       const list = Array.isArray(body?.products) ? body.products : [];
       setProducts(list);
     } catch (e) {
-      toast.error(e?.response?.data?.message || "Failed to load products");
+      recordApiError(setApiNotice, e, "Failed to load products");
     }
   }, []);
 
@@ -115,7 +118,7 @@ export default function Licenses() {
     try {
       await savePlatform(platformForm, "Platform license saved");
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save platform license");
+      recordApiError(setApiNotice, err, "Failed to save platform license");
     } finally {
       setSubmittingPlatform(false);
     }
@@ -144,7 +147,7 @@ export default function Licenses() {
       setProductModalOpen(false);
       setProductRefresh((n) => n + 1);
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save product license");
+      recordApiError(setApiNotice, err, "Failed to save product license");
     } finally {
       setSubmittingProduct(false);
     }
@@ -157,7 +160,7 @@ export default function Licenses() {
       toast.success(successMsg);
       setProductRefresh((n) => n + 1);
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Action failed");
+      recordApiError(setApiNotice, err, "Action failed");
     }
   };
 
@@ -165,6 +168,7 @@ export default function Licenses() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Licenses"
         description={`Platform and product entitlements for ${tenantHint}. Use the tenant selector in the header to manage another tenant.`}
@@ -245,6 +249,7 @@ export default function Licenses() {
         }}
         title={selectedLicense ? "Edit product license" : "Issue product license"}
         size="lg"
+        closeOnBackdropClick={false}
       >
         <ProductLicenseForm
           isEdit={Boolean(selectedLicense)}
@@ -270,7 +275,8 @@ export default function Licenses() {
         }}
         title="Product license"
         size="lg"
-      >
+          closeOnBackdropClick={false}
+        >
         <ProductLicenseView license={viewLicense} />
       </Modal>
 

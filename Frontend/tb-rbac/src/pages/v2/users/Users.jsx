@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import RbacConfirmDialog from "../../../components/RbacConfirmDialog";
 import {
-  ConfirmDialog,
   DetailsDrawer,
   Modal,
   FormSelect,
   Table,
   SearchInput,
+  useSharedUser as useUser,
+  hasAnyCybersioPermission,
 } from "@tb/cybersio-platform-shared";
 import { Plus } from "lucide-react";
 import CreateUser from "./CreateUser";
@@ -31,7 +35,14 @@ const sourceOptions = [
 ];
 
 export default function Users() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision } = useRbacTenant();
+  const { user_info, user } = useUser();
+  const sessionUser = user || user_info;
+
+  const canCreate = hasAnyCybersioPermission(sessionUser, ["cybersio.user.create"]);
+  const canUpdate = hasAnyCybersioPermission(sessionUser, ["cybersio.user.update"]);
+  const canDelete = hasAnyCybersioPermission(sessionUser, ["cybersio.user.delete"]);
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
@@ -40,6 +51,7 @@ export default function Users() {
   const [accessUser, setAccessUser] = useState(null);
   const [editUser, setEditUser] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
 
@@ -78,25 +90,29 @@ export default function Users() {
       setEditUser(null);
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Failed to delete user.");
+      recordApiError(setDeleteNotice, err, "Failed to delete user.");
     } finally {
       setDeleting(false);
     }
   };
 
   return (
-    <div>
+    <div className="min-h-full text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Users"
         description="Create and manage user identities, roles, groups, and access status."
         action={
-          <button
-            onClick={() => setDrawer("create")}
-            className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
-          >
-            <Plus size={17} />
-            Create User
-          </button>
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => setDrawer("create")}
+              className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
+            >
+              <Plus size={17} />
+              Create User
+            </button>
+          ) : null
         }
       />
 
@@ -147,31 +163,47 @@ export default function Users() {
         >
           <UserDetails
             user={drawer}
-            onManageAccess={() => setAccessUser(drawer)}
-            onEdit={() => {
-              setEditUser(drawer);
-              setDrawer(null);
-            }}
-            onDelete={() => {
-              setDeleteTarget(drawer);
-              setDrawer(null);
-            }}
+            onManageAccess={
+              canUpdate
+                ? () => {
+                    setAccessUser(drawer);
+                  }
+                : undefined
+            }
+            onEdit={
+              canUpdate
+                ? () => {
+                    setEditUser(drawer);
+                    setDrawer(null);
+                  }
+                : undefined
+            }
+            onDelete={
+              canDelete
+                ? () => {
+                    setDeleteTarget(drawer);
+                    setDeleteNotice("");
+                    setDrawer(null);
+                  }
+                : undefined
+            }
           />
         </DetailsDrawer>
       )}
 
-      {drawer === "create" && (
-        <Modal isOpen onClose={() => setDrawer(null)} title="Create User" size="lg">
+      {drawer === "create" && canCreate && (
+        <Modal isOpen onClose={() => setDrawer(null)} title="Create User" size="lg" closeOnBackdropClick={false}>
           <CreateUser onClose={() => setDrawer(null)} onSave={saveUser} />
         </Modal>
       )}
 
-      {editUser && (
+      {editUser && canUpdate && (
         <Modal
           isOpen
           onClose={() => setEditUser(null)}
           title={`Edit ${editUser.display_name || editUser.username || "user"}`}
           size="lg"
+          closeOnBackdropClick={false}
         >
           <EditUser
             userId={editUser.id}
@@ -184,7 +216,7 @@ export default function Users() {
         </Modal>
       )}
 
-      <ConfirmDialog
+      <RbacConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete user"
         message={`Delete ${deleteTarget?.display_name || deleteTarget?.username || "this user"}? This cannot be undone.`}
@@ -192,12 +224,16 @@ export default function Users() {
         loading={deleting}
         loadingText="Deleting..."
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteNotice("");
+          }
         }}
+        notice={deleteNotice}
         onConfirm={confirmDelete}
       />
 
-      {accessUser && (
+      {accessUser && canUpdate && (
         <ManageAccessModal
           key={`${accessUser.id}-${tenantRevision}`}
           user={accessUser}

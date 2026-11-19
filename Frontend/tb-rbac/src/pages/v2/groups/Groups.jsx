@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import RbacConfirmDialog from "../../../components/RbacConfirmDialog";
 import toast from "react-hot-toast";
 import {
-  ConfirmDialog,
   DetailsDrawer,
   Modal,
   Table,
   SearchInput,
+  useSharedUser as useUser,
+  hasAnyCybersioPermission,
 } from "@tb/cybersio-platform-shared";
 import { Plus, Users as UsersIcon } from "lucide-react";
 import PageHeader from "../common/PageHeader";
@@ -49,13 +53,22 @@ const EnabledBadge = ({ enabled }) => {
 };
 
 export default function Groups() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision, tenantName } = useRbacTenant();
+  const { user_info, user } = useUser();
+  const sessionUser = user || user_info;
+
+  const canCreate = hasAnyCybersioPermission(sessionUser, ["cybersio.group.create"]);
+  const canUpdate = hasAnyCybersioPermission(sessionUser, ["cybersio.group.update"]);
+  const canDelete = hasAnyCybersioPermission(sessionUser, ["cybersio.group.delete"]);
+
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
@@ -144,7 +157,7 @@ export default function Groups() {
       setSelected(null);
       setEditTarget(null);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to delete group."));
+      recordApiError(setDeleteNotice, err, "Failed to delete group.");
     } finally {
       setDeleting(false);
     }
@@ -153,7 +166,8 @@ export default function Groups() {
   const tenantHint = tenantName ? `Tenant: ${tenantName}` : null;
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
+    <div className="min-h-full text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Groups"
         description={
@@ -162,18 +176,20 @@ export default function Groups() {
             : "Map users to roles through shared group membership and inherited permissions."
         }
         action={
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
-          >
-            <Plus size={17} />
-            Create group
-          </button>
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
+            >
+              <Plus size={17} />
+              Create group
+            </button>
+          ) : null
         }
       />
 
-      <div className="users-filter-toolbar">
+      <div className="roles-filter-toolbar mb-6">
         <div className="min-w-0 max-w-md">
           <SearchInput
             value={inputValue}
@@ -184,7 +200,7 @@ export default function Groups() {
             searchHistory="rbacGroupsRecentSearches"
           />
         </div>
-        <div className="users-filter-selects">
+        <div className="roles-filter-selects">
           <ListStatusFilter value={status} onChange={setStatus} />
         </div>
       </div>
@@ -214,20 +230,34 @@ export default function Groups() {
           <GroupDetails
             groupId={selected.id}
             summary={selected}
-            onEdit={() => {
-              setEditTarget(selected);
-            }}
-            onDelete={() => setDeleteTarget(selected)}
+            onEdit={
+              canUpdate
+                ? () => {
+                    setEditTarget(selected);
+                    setSelected(null);
+                  }
+                : undefined
+            }
+            onDelete={
+              canDelete
+                ? () => {
+                    setDeleteTarget(selected);
+                    setDeleteNotice("");
+                    setSelected(null);
+                  }
+                : undefined
+            }
           />
         </DetailsDrawer>
       )}
 
-      {editTarget && (
+      {editTarget && canUpdate && (
         <Modal
           isOpen
           onClose={() => setEditTarget(null)}
           title={`Edit · ${editTarget.name}`}
           size="lg"
+          closeOnBackdropClick={false}
         >
           <EditGroup
             groupId={editTarget.id}
@@ -240,8 +270,8 @@ export default function Groups() {
         </Modal>
       )}
 
-      {showCreate && (
-        <Modal isOpen onClose={() => setShowCreate(false)} title="Create group" size="lg">
+      {showCreate && canCreate && (
+        <Modal isOpen onClose={() => setShowCreate(false)} title="Create group" size="lg" closeOnBackdropClick={false}>
           <CreateGroup
             onClose={() => setShowCreate(false)}
             onSave={() => {
@@ -252,19 +282,25 @@ export default function Groups() {
         </Modal>
       )}
 
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={confirmDelete}
+      <RbacConfirmDialog
+        open={Boolean(deleteTarget)}
         title="Delete group"
         message={
           deleteTarget
             ? `Remove “${deleteTarget.name}”? Members keep their user accounts; only this group and its role mappings are deleted.`
             : ""
         }
-        confirmText="Delete"
+        buttonText="Delete"
         loading={deleting}
-        variant="danger"
+        loadingText="Deleting..."
+        onCancel={() => {
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteNotice("");
+          }
+        }}
+        notice={deleteNotice}
+        onConfirm={confirmDelete}
       />
     </div>
   );

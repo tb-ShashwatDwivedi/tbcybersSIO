@@ -131,8 +131,10 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
             </div>
 
             {/* Actions */}
+            {onManageAccess || onEdit || onDelete ? (
             <div className="flex items-center gap-3">
 
+                {onManageAccess ? (
                 <button
                     type="button"
                     onClick={onManageAccess}
@@ -143,7 +145,9 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
                     <UserRound size={14} />
                     Manage Access
                 </button>
+                ) : null}
 
+                {onEdit ? (
                 <button
                     type="button"
                     onClick={onEdit}
@@ -152,7 +156,9 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
                     <Pencil size={14} />
                     Edit User
                 </button>
+                ) : null}
 
+                {onDelete ? (
                 <button
                     type="button"
                     onClick={onDelete}
@@ -161,8 +167,10 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
                     <Trash2 size={14} />
                     Delete User
                 </button>
+                ) : null}
 
             </div>
+            ) : null}
 
             {/* Identity */}
             <section>

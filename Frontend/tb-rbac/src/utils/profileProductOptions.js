@@ -16,16 +16,16 @@ export function buildProfileProductOptions(items, { productCode } = {}) {
   }
 
   const iamProduct = list.find((p) => String(p.code).toLowerCase() === IAM_PRODUCT_CODE);
-  const options = [{ value: "", label: "Platform-wide (CyberSIO IAM)" }];
-  if (iamProduct) {
-    options.push({
+  if (!iamProduct) return [];
+  // IAM console: CyberSIO product only — no platform-wide profile scope in this UI.
+  return [
+    {
       value: iamProduct.id,
       label: iamProduct.name
         ? `${iamProduct.name} (${iamProduct.code})`
         : iamProduct.code,
-    });
-  }
-  return options;
+    },
+  ];
 }
 
 export function filterIamProfileProducts(items) {

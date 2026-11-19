@@ -10,7 +10,6 @@ import {
   SOAR_REPORT_CONFIG,
   FREQUENCY_OPTIONS,
   MAX_SCHEDULE_RECIPIENT_EMAILS,
-  ADMIN_ROLES,
   buildCronExpression,
   mapRelativeToTimeRangeType,
   normalizeExecutionTime,
@@ -28,6 +27,7 @@ import {
 } from './helper/groupBy';
 import { patchData, deleteData, putData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
+import { canManageScheduledReports } from '../../rbac/cybersioActionAccess';
 
 const PRODUCT_SOURCES = [
   { value: 'siem', label: 'tbSIEM' },
@@ -110,13 +110,9 @@ export default function ScheduledReports() {
 
   const isSiem = productSource === 'siem';
 
-  // Same RBAC gate as SIEM: only admin roles see pause/edit/delete actions.
-  const { user_info, userProfile } = useSharedUser();
-  const roles = userProfile?.catalog_permissions?.map(
-    (itm) => itm?.permission_name?.replace('cyb.', ''),
-  );
-  const userRoles = isNaN(Number(user_info?.roles?.[0])) ? user_info?.roles : roles;
-  const hasPermissions = userRoles?.some((role) => ADMIN_ROLES.includes(role));
+  const { user, user_info, userProfile } = useSharedUser();
+  const sessionUser = user || user_info;
+  const hasPermissions = canManageScheduledReports(sessionUser, userProfile, user_info);
 
   const scheduleApiEndpoint = isSiem
     ? API.SIEM_GET_SCHEDULE_REPORTS

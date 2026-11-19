@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, Loader } from "@tb/cybersio-platform-shared";
 import { getTenantById, patchData } from "../../../utils/api/apiHelper";
@@ -16,7 +18,9 @@ const statusOptions = [
   { value: "inactive", label: "Inactive" },
 ];
 
-export default function EditTenant({ tenantId, onClose, onSave }) {
+export default function EditTenant({
+  tenantId, onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState({ name: "", slug: "", status: "active" });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
@@ -36,7 +40,7 @@ export default function EditTenant({ tenantId, onClose, onSave }) {
           status: tenant.status === "inactive" ? "inactive" : "active",
         });
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, "Failed to load tenant."));
+        if (!cancelled) recordApiError(setApiNotice, err, "Failed to load tenant.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -52,6 +56,7 @@ export default function EditTenant({ tenantId, onClose, onSave }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(editTenantSchema, form);
     if (!validation.success) {
       setErrors(validation.errors);
@@ -71,7 +76,7 @@ export default function EditTenant({ tenantId, onClose, onSave }) {
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to update tenant."));
+      recordApiError(setApiNotice, err, "Failed to update tenant.");
     } finally {
       setSubmitting(false);
     }

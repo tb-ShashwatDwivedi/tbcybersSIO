@@ -29,6 +29,7 @@ import {
 } from './helper/groupBy';
 import { postData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
+import { canGenerateReports } from '../../rbac/cybersioActionAccess';
 
 export default function GenerateReport() {
   const securityReports = REPORT_CATALOG.filter((r) => r.category === 'security');

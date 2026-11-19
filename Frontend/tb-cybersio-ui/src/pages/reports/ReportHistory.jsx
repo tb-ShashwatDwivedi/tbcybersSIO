@@ -166,7 +166,7 @@ import { Table, ConfirmDialog, useSharedUser } from '@tb/cybersio-platform-share
 import toast from 'react-hot-toast';
 import Header from '../../components/header/Header';
 import { reportHistoryHeaderCells } from '../../components/headerCells/ReportsHeaderCells';
-import { ADMIN_ROLES } from './helper/reportsConfig';
+import { canDeleteReportHistory } from '../../rbac/cybersioActionAccess';
 import { handleHistoryDownload } from './helper/reportDownload';
 import { deleteData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
@@ -186,13 +186,9 @@ export default function ReportHistory() {
 
   const isSiem = productSource === 'siem';
 
-  // Same RBAC gate as SIEM: only admin roles see delete.
-  const { user_info, userProfile } = useSharedUser();
-  const roles = userProfile?.catalog_permissions?.map(
-    (itm) => itm?.permission_name?.replace('cyb.', ''),
-  );
-  const userRoles = isNaN(Number(user_info?.roles?.[0])) ? user_info?.roles : roles;
-  const hasPermissions = userRoles?.some((role) => ADMIN_ROLES.includes(role));
+  const { user, user_info, userProfile } = useSharedUser();
+  const sessionUser = user || user_info;
+  const hasPermissions = canDeleteReportHistory(sessionUser, userProfile, user_info);
 
   const historyApiEndpoint = isSiem
     ? API.SIEM_REPORT_HISTORY

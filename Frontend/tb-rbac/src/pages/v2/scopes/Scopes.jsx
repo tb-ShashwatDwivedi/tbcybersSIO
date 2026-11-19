@@ -184,7 +184,7 @@ export default function Scopes() {
       )}
 
       {showCreate && (
-        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Scope" size="md">
+        <Modal isOpen onClose={() => setShowCreate(false)} title="Create Scope" size="md" closeOnBackdropClick={false}>
           <div className="space-y-3">
             <FormInput
               label="Name"

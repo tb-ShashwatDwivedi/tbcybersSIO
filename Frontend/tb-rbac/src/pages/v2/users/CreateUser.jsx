@@ -1,9 +1,12 @@
 import React, { useState } from "react";
+import { recordFormApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, MultiSelectWithApiSearch, encrypt_Password } from "@tb/cybersio-platform-shared";
 import { postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createUserSchema, validateForm } from "../../../validation";
+import { useListEndpointNotice } from "../../../hooks/useListEndpointNotice";
 
 function getApiErrorMessage(err) {
     const data = err?.response?.data;
@@ -37,19 +40,36 @@ const emptyForm = () => ({
     identitySource: "local",
 });
 
-export default function CreateUser({ onClose, onSave }) {
+export default function CreateUser({
+  onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
+    const [passwordHelp, setPasswordHelp] = useState("");
+    const [emailHelp, setEmailHelp] = useState("");
+    const [usernameHelp, setUsernameHelp] = useState("");
     const [form, setForm] = useState(emptyForm);
     const [selectedRoles, setSelectedRoles] = useState([]);
     const [selectedProfiles, setSelectedProfiles] = useState([]);
     const [errors, setErrors] = useState({});
     const [submitting, setSubmitting] = useState(false);
+    const profilesHelp = useListEndpointNotice(
+        Endpoints.PROFILES,
+        "Could not load profiles. You may need cybersio.profile.read to assign profiles."
+    );
 
     const update = (key) => (event) => {
         clearFieldError(setErrors, key);
+        if (key === "password" && passwordHelp) setPasswordHelp("");
+        if (key === "email" && emailHelp) setEmailHelp("");
+        if (key === "username" && usernameHelp) setUsernameHelp("");
+        if (apiNotice) setApiNotice("");
         setForm((current) => ({ ...current, [key]: event.target.value }));
     };
 
     const submit = async () => {
+        setApiNotice("");
+        setPasswordHelp("");
+        setEmailHelp("");
+        setUsernameHelp("");
         const validation = validateForm(createUserSchema, {
             ...form,
             roleIds: selectedRoles.map((role) => role.value),
@@ -81,7 +101,14 @@ export default function CreateUser({ onClose, onSave }) {
             setErrors({});
             onClose?.();
         } catch (err) {
-            toast.error(getApiErrorMessage(err));
+            recordFormApiError(err, "Failed to create user.", {
+                setNotice: setApiNotice,
+                fieldHelps: {
+                    password: setPasswordHelp,
+                    email: setEmailHelp,
+                    username: setUsernameHelp,
+                },
+            });
         } finally {
             setSubmitting(false);
         }
@@ -91,6 +118,7 @@ export default function CreateUser({ onClose, onSave }) {
 
     return (
         <div className="flex flex-col">
+      <FormApiNotice message={apiNotice} className="mb-3" />
             <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                     <FormInput
@@ -111,6 +139,7 @@ export default function CreateUser({ onClose, onSave }) {
                         value={form.username}
                         onChange={update("username")}
                         error={errors.username}
+                        helpText={usernameHelp || undefined}
                         autoComplete="off"
                     />
                     <FormInput
@@ -122,6 +151,7 @@ export default function CreateUser({ onClose, onSave }) {
                         value={form.email}
                         onChange={update("email")}
                         error={errors.email}
+                        helpText={emailHelp || undefined}
                     />
                     <FormSelect
                         size="sm"
@@ -138,10 +168,11 @@ export default function CreateUser({ onClose, onSave }) {
                         label="Password"
                         required={localAccount}
                         type="password"
-                        placeholder={localAccount ? "Minimum 8 characters" : "Not required for federated users"}
+                        placeholder={localAccount ? "Per tenant password policy" : "Not required for federated users"}
                         value={form.password}
                         onChange={update("password")}
                         error={errors.password}
+                        helpText={passwordHelp || undefined}
                         autoComplete="new-password"
                         disabled={!localAccount}
                     />
@@ -180,6 +211,7 @@ export default function CreateUser({ onClose, onSave }) {
                     onChange={setSelectedProfiles}
                     placeholder="Optional profile bundles…"
                     disabled={submitting}
+                    helpText={profilesHelp || undefined}
                 />
             </div>
 

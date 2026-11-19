@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
 import { Table, Loader } from "@tb/cybersio-platform-shared";
 import { getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
@@ -7,6 +6,7 @@ import { useRbacTenant } from "../../../context/RbacTenantContext";
 import { unwrapLicenseApi } from "./licenseUtils";
 import { mapLicenseRowToProductForm } from "./ProductLicenseView";
 import { licenseColumns } from "./licenseColumns";
+import { API_NOTICE_TEXT_CLASS, parseApiErrorMessage } from "../../../utils/apiNotice";
 
 export default function IssuedLicenses({
   refreshToken,
@@ -32,9 +32,7 @@ export default function IssuedLicenses({
       setLicenses(list);
       setProductLicenseIds?.(list.map((l) => l.product_id ?? l.legacy_product_id));
     } catch (e) {
-      const msg = e?.response?.data?.message || "Failed to load product licenses";
-      setError(msg);
-      toast.error(msg);
+      setError(parseApiErrorMessage(e, "Failed to load product licenses"));
     } finally {
       setLoading(false);
     }
@@ -65,7 +63,7 @@ export default function IssuedLicenses({
 
   return (
     <div>
-      {error ? <p className="text-sm text-red-600 dark:text-red-400 mb-3">{error}</p> : null}
+      {error ? <p className={`${API_NOTICE_TEXT_CLASS} mb-3`}>{error}</p> : null}
       <Table
         data={licenses}
         columns={columns}

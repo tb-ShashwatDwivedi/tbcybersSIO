@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, Loader } from "@tb/cybersio-platform-shared";
 import { getData, postData } from "../../../utils/api/apiHelper";
@@ -11,7 +13,9 @@ function getApiErrorMessage(err) {
   return err?.message || "Failed to create permission.";
 }
 
-export default function CreatePermission({ onClose, onSave, productCode = IAM_PRODUCT_CODE }) {
+export default function CreatePermission({
+  onClose, onSave, productCode = IAM_PRODUCT_CODE }) {
+  const [apiNotice, setApiNotice] = useState("");
   const lockedProduct = String(productCode || IAM_PRODUCT_CODE).trim().toLowerCase();
   const [productLabel, setProductLabel] = useState(lockedProduct);
   const [actions, setActions] = useState([]);
@@ -41,7 +45,7 @@ export default function CreatePermission({ onClose, onSave, productCode = IAM_PR
         }
         setActions(actionItems);
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err));
+        if (!cancelled) recordApiError(setApiNotice, err, "Failed to load permission options.");
       } finally {
         if (!cancelled) setLoadingMeta(false);
       }
@@ -57,6 +61,7 @@ export default function CreatePermission({ onClose, onSave, productCode = IAM_PR
   };
 
   const submit = async () => {
+    setApiNotice("");
     const nextErrors = {};
     if (!form.resourceCode.trim()) nextErrors.resourceCode = "Resource is required.";
     if (!form.actionCode) nextErrors.actionCode = "Action is required.";
@@ -77,7 +82,7 @@ export default function CreatePermission({ onClose, onSave, productCode = IAM_PR
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      recordApiError(setApiNotice, err, "Failed to create permission.");
     } finally {
       setSubmitting(false);
     }
@@ -86,6 +91,7 @@ export default function CreatePermission({ onClose, onSave, productCode = IAM_PR
   if (loadingMeta) {
     return (
       <div className="flex min-h-[160px] items-center justify-center">
+      <FormApiNotice message={apiNotice} className="mb-3" />
         <Loader />
       </div>
     );
@@ -95,6 +101,7 @@ export default function CreatePermission({ onClose, onSave, productCode = IAM_PR
 
   return (
     <div className="flex flex-col gap-4">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="grid gap-3 sm:grid-cols-2">
         <FormInput
           size="sm"

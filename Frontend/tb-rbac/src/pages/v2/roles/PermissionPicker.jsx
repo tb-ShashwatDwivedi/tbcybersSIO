@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { API_NOTICE_TEXT_CLASS } from "../../../utils/apiNotice";
 
 const ACTION_ORDER = ["create", "read", "update", "delete", "execute", "connect", "deploy", "rotate"];
 

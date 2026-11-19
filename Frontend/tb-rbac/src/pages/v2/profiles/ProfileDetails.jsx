@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { IdCard, Pencil, Trash2 } from "lucide-react";
 import { getData } from "../../../utils/api/apiHelper";
@@ -34,7 +36,9 @@ function getApiErrorMessage(err, fallback) {
   return err?.message || fallback;
 }
 
-export default function ProfileDetails({ profileId, summary, onEdit, onDelete }) {
+export default function ProfileDetails({
+  profileId, summary, onEdit, onDelete }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [detail, setDetail] = useState(summary || null);
   const [loading, setLoading] = useState(Boolean(profileId));
 
@@ -47,7 +51,7 @@ export default function ProfileDetails({ profileId, summary, onEdit, onDelete })
         const body = await getData(Endpoints.profileById(profileId));
         if (!cancelled) setDetail(body?.data ?? body);
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, "Failed to load profile."));
+        if (!cancelled) recordApiError(setApiNotice, err, "Failed to load profile.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -61,7 +65,13 @@ export default function ProfileDetails({ profileId, summary, onEdit, onDelete })
     return <p className="p-5 text-sm text-slate-500">Loading profile…</p>;
   }
 
-  if (!detail) return null;
+  if (!detail) {
+    return apiNotice ? (
+      <div className="p-5">
+        <FormApiNotice message={apiNotice} />
+      </div>
+    ) : null;
+  }
 
   const roles = detail.roles || [];
   const users = detail.users || [];
@@ -72,6 +82,7 @@ export default function ProfileDetails({ profileId, summary, onEdit, onDelete })
 
   return (
     <div className="space-y-6 p-5 text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="flex items-start gap-4">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-700 dark:text-violet-300">
           <IdCard size={28} strokeWidth={1.75} />

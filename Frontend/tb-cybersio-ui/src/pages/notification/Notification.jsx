@@ -4,7 +4,8 @@ import {
   Pencil, Trash2, Plus, Loader2, Eye, EyeOff,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { Modal } from '@tb/cybersio-platform-shared'
+import { Modal, useSharedUser } from '@tb/cybersio-platform-shared'
+import { canConfigureNotifications, canSendNotifications } from '../../rbac/cybersioActionAccess'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
 import { getData, postData, patchData, deleteData } from '../../components/api/fetchApi'
@@ -83,12 +84,18 @@ function RecipientRow({ idx, icon: Icon, name, sub, active, busy, onToggle, onEd
         <p className="text-sm font-medium theme-text-primary truncate">{name}</p>
         <p className="text-xs theme-text-secondary truncate">{sub}</p>
       </div>
-      <label className="flex items-center gap-2 cursor-pointer shrink-0">
-        <input type="checkbox" checked={active} disabled={busy} onChange={onToggle} className="accent-emerald-500" />
-        <span className={`text-xs ${active ? 'text-emerald-400' : 'theme-text-tertiary'}`}>{active ? 'Active' : 'Inactive'}</span>
-      </label>
-      <button type="button" disabled={busy} onClick={onEdit} className="p-1 theme-text-secondary hover:theme-text-primary disabled:opacity-40"><Pencil className="w-4 h-4" /></button>
-      <button type="button" disabled={busy} onClick={onDelete} className="p-1 theme-text-secondary hover:text-red-400 disabled:opacity-40"><Trash2 className="w-4 h-4" /></button>
+      {allowMutate ? (
+        <>
+          <label className="flex items-center gap-2 cursor-pointer shrink-0">
+            <input type="checkbox" checked={active} disabled={busy} onChange={onToggle} className="accent-emerald-500" />
+            <span className={`text-xs ${active ? 'text-emerald-400' : 'theme-text-tertiary'}`}>{active ? 'Active' : 'Inactive'}</span>
+          </label>
+          <button type="button" disabled={busy} onClick={onEdit} className="p-1 theme-text-secondary hover:theme-text-primary disabled:opacity-40"><Pencil className="w-4 h-4" /></button>
+          <button type="button" disabled={busy} onClick={onDelete} className="p-1 theme-text-secondary hover:text-red-400 disabled:opacity-40"><Trash2 className="w-4 h-4" /></button>
+        </>
+      ) : (
+        <span className={`text-xs shrink-0 ${active ? 'text-emerald-400' : 'theme-text-tertiary'}`}>{active ? 'Active' : 'Inactive'}</span>
+      )}
     </div>
   )
 }
@@ -174,6 +181,11 @@ function mapRecipient(row) {
 }
 
 export default function Notification() {
+  const { user, user_info } = useSharedUser()
+  const sessionUser = user || user_info
+  const canConfigure = canConfigureNotifications(sessionUser)
+  const canMutateRecipients = canSendNotifications(sessionUser)
+
   const [tab, setTab] = useState('emailSetup')
   const [emailSetup, setEmailSetup] = useState(INIT_EMAIL_SETUP)
   const [smsSetup, setSmsSetup] = useState(INIT_SMS_SETUP)
@@ -463,9 +475,11 @@ export default function Notification() {
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                 Reload
               </button>
-              <button type="button" className="btn btn-primary" disabled={loading} onClick={() => openAdd(type)}>
-                <Plus className="w-4 h-4" />Add Recipient
-              </button>
+              {canMutateRecipients ? (
+                <button type="button" className="btn btn-primary" disabled={loading} onClick={() => openAdd(type)}>
+                  <Plus className="w-4 h-4" />Add Recipient
+                </button>
+              ) : null}
             </div>
           </div>
           {loading ? (
@@ -487,6 +501,7 @@ export default function Notification() {
                 onToggle={() => toggleActive(type, r)}
                 onEdit={() => openEdit(type, r)}
                 onDelete={() => deleteRecipient(type, r.id)}
+                allowMutate={canMutateRecipients}
               />
             ))
           )}
@@ -599,10 +614,12 @@ export default function Notification() {
             <button type="button" className="btn btn-outline" onClick={loadEmailSetup} disabled={loadingSetup.email}>
               <RefreshCw className="w-4 h-4" />Reload
             </button>
-            <button type="button" className="btn btn-primary" onClick={saveEmailSetup} disabled={savingSetup.email || loadingSetup.email}>
-              {savingSetup.email ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Save Email Setup
-            </button>
+            {canConfigure ? (
+              <button type="button" className="btn btn-primary" onClick={saveEmailSetup} disabled={savingSetup.email || loadingSetup.email}>
+                {savingSetup.email ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                Save Email Setup
+              </button>
+            ) : null}
           </div>
         </div>
       )}
@@ -640,10 +657,12 @@ export default function Notification() {
             <button type="button" className="btn btn-outline" onClick={loadSmsSetup} disabled={loadingSetup.sms}>
               <RefreshCw className="w-4 h-4" />Reload
             </button>
-            <button type="button" className="btn btn-primary" onClick={saveSmsSetup} disabled={savingSetup.sms || loadingSetup.sms}>
-              {savingSetup.sms ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Save SMS Setup
-            </button>
+            {canConfigure ? (
+              <button type="button" className="btn btn-primary" onClick={saveSmsSetup} disabled={savingSetup.sms || loadingSetup.sms}>
+                {savingSetup.sms ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                Save SMS Setup
+              </button>
+            ) : null}
           </div>
         </div>
       )}

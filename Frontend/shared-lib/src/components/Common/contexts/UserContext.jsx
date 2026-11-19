@@ -1855,7 +1855,10 @@ export const UserProvider = ({ children }) => {
       }
       const challengeId = res.data?.data?.challengeId;
       if (!challengeId) {
-        throw new Error("OTP challenge was not returned");
+        throw new Error(
+          res.data?.message ||
+            "Email address is not registered. Please enter a registered email address."
+        );
       }
       setIsLoading(false);
       return {

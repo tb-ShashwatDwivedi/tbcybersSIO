@@ -169,6 +169,7 @@ const RBAC_SETTINGS_PERM_PREFIXES = [
   "cybersio.authorization.",
   "cybersio.tenant.",
   "cybersio.license.",
+  "cybersio.password_policy.",
 ];
 
 export function hasRbacSettingsPermission(userPermissions) {
@@ -187,6 +188,8 @@ export function hasUserSettingsAccess(user, userProfile, userInfo) {
   if (hasLegacySettingsRoleAccess(user, info, userProfile)) return true;
 
   const userPermissions = getEffectivePermissions(session);
+  // v2 IAM: show User Settings like My Profile — door always open; routes/sidebar gate each section.
+  if (userPermissions.length > 0) return true;
   if (hasRbacSettingsPermission(userPermissions)) return true;
 
   const roleNames = mergeSessionRoleNames(user, info, userProfile);

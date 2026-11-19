@@ -69,7 +69,7 @@ export const menuItems = [
     href: '/cybersio/assets',
     icon: HardDrive,
     roles: ['admin', 'user'],
-    permissions: ['cybersio.dashboard.read'],
+    permissions: ['cybersio.asset.read'],
   },
   {
     id: 31,

@@ -255,10 +255,9 @@ export default function ManageAccessModal({ user, onClose, onSave }) {
             className={`fixed inset-0 z-[110] flex items-center justify-center p-4 transition-opacity duration-200 ${isClosing ? "opacity-0" : "opacity-100"}`}
             role="presentation"
         >
-            <button
-                aria-label="Close manage access dialog"
+            <div
+                aria-hidden
                 className="absolute inset-0 cursor-default bg-slate-950/45 backdrop-blur-sm dark:bg-slate-950/70"
-                onClick={requestClose}
             />
 
             <section

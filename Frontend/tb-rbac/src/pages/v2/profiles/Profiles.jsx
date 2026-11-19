@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import RbacConfirmDialog from "../../../components/RbacConfirmDialog";
 import toast from "react-hot-toast";
 import {
-  ConfirmDialog,
   DetailsDrawer,
   Modal,
   Table,
@@ -40,6 +42,7 @@ function ProductCell({ row }) {
 }
 
 export default function Profiles() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision } = useRbacTenant();
   const { user_info, user } = useUser();
   const sessionUser = user || user_info;
@@ -57,6 +60,7 @@ export default function Profiles() {
   const [selected, setSelected] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
@@ -103,7 +107,7 @@ export default function Profiles() {
       setEditTarget(null);
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Failed to delete profile.");
+      recordApiError(setDeleteNotice, err, "Failed to delete profile.");
     } finally {
       setDeleting(false);
     }
@@ -159,6 +163,7 @@ export default function Profiles() {
 
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       {/* <section className="mb-8 rounded-2xl bg-slate-900 px-6 py-8 text-white dark:bg-slate-950">
         <p className="max-w-2xl text-base leading-relaxed text-slate-300">
           Profiles bundle roles for a product or for the whole platform. Assign them to users alongside
@@ -272,6 +277,7 @@ export default function Profiles() {
               canDeleteProfile(selected)
                 ? () => {
                     setDeleteTarget(selected);
+                    setDeleteNotice("");
                     setSelected(null);
                   }
                 : undefined
@@ -280,8 +286,8 @@ export default function Profiles() {
         </DetailsDrawer>
       )}
 
-      {editTarget && (
-        <Modal isOpen onClose={() => setEditTarget(null)} title={`Edit ${editTarget.name}`} size="lg">
+      {editTarget && canMutateProfile(editTarget) && (
+        <Modal isOpen onClose={() => setEditTarget(null)} title={`Edit ${editTarget.name}`} size="lg" closeOnBackdropClick={false}>
           <EditProfile
             profileId={editTarget.id}
             onClose={() => setEditTarget(null)}
@@ -290,7 +296,7 @@ export default function Profiles() {
         </Modal>
       )}
 
-      <ConfirmDialog
+      <RbacConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete profile"
         message={`Delete ${deleteTarget?.name || "this profile"}? Users keep other role assignments; only this bundle is removed.`}
@@ -298,13 +304,17 @@ export default function Profiles() {
         loading={deleting}
         loadingText="Deleting…"
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteNotice("");
+          }
         }}
+        notice={deleteNotice}
         onConfirm={confirmDelete}
       />
 
       {isCreateOpen && canCreate && (
-        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create profile" size="lg">
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create profile" size="lg" closeOnBackdropClick={false}>
           <CreateProfile onClose={() => setIsCreateOpen(false)} onSave={bumpTable} />
         </Modal>
       )}

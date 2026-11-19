@@ -17,7 +17,8 @@ import SearchByTime from './SearchByTime';
 import ColumnSelector from './ColumnSelector';
 import FilterParameters from './FilterParameters';
 import GroupByParameters from './GroupByParameters';
-import { MAX_SCHEDULE_RECIPIENT_EMAILS, ADMIN_ROLES, SOAR_REPORT_RELATIVE_OPTIONS } from '../helper/reportsConfig';
+import { MAX_SCHEDULE_RECIPIENT_EMAILS, SOAR_REPORT_RELATIVE_OPTIONS } from '../helper/reportsConfig';
+import { canManageScheduledReports } from '../../../rbac/cybersioActionAccess';
 import { TOTAL_MAPPING_FIELDS } from '../helper/allAvailableColumns';
 import { createDefaultGroupBy, sanitizeGroupByForColumns, GROUP_BY_ALLOWED_COLUMNS } from '../helper/groupBy';
 
@@ -98,12 +99,9 @@ function ConfigureReportModal({
     isScheduling = false,
   } = schedule || {};
 
-  const { user_info, userProfile } = useSharedUser();
-  const roles = userProfile?.catalog_permissions?.map(
-    (itm) => itm?.permission_name?.replace('cyb.', ''),
-  );
-  const userRoles = isNaN(Number(user_info?.roles?.[0])) ? user_info?.roles : roles;
-  const hasPermissions = userRoles?.some((role) => ADMIN_ROLES.includes(role));
+  const { user, user_info, userProfile } = useSharedUser();
+  const sessionUser = user || user_info;
+  const hasPermissions = canManageScheduledReports(sessionUser, userProfile, user_info);
 
   const {
     handleStartDateChange = () => { },

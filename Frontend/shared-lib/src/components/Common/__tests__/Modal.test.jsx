@@ -138,6 +138,18 @@ describe('Modal', () => {
       
       expect(mockOnClose).not.toHaveBeenCalled();
     });
+
+    it('does not call onClose on backdrop or Escape when closeOnBackdropClick is false', async () => {
+      const mockOnClose = jest.fn();
+      render(<Modal {...defaultProps} onClose={mockOnClose} closeOnBackdropClick={false} />);
+
+      await userEvent.click(screen.getByTestId('modal-backdrop'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(mockOnClose).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByTestId('close-icon').closest('button'));
+      expect(mockOnClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('Styling and Layout', () => {

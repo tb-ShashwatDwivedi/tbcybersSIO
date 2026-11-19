@@ -188,6 +188,7 @@ export default function UserModal({
             : 'Edit User'
           : 'Add User'
       }
+      closeOnBackdropClick={false}
     >
       <form className="space-y-6" onSubmit={handleSubmit}>
         {isSsoUser && (

@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editProfileSchema, validateForm } from "../../../validation";
 import { buildProfileProductOptions } from "../../../utils/profileProductOptions";
+import { useListEndpointNotice } from "../../../hooks/useListEndpointNotice";
 
 function getApiErrorMessage(err, fallback) {
   const data = err?.response?.data;
@@ -26,7 +29,9 @@ function mapEntities(list, labelKey = "name") {
     .filter(Boolean);
 }
 
-export default function EditProfile({ profileId, onClose, onSave, productCode }) {
+export default function EditProfile({
+  profileId, onClose, onSave, productCode }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState({ name: "", description: "", productId: "" });
   const [productOptions, setProductOptions] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
@@ -34,6 +39,14 @@ export default function EditProfile({ profileId, onClose, onSave, productCode })
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const rolesHelp = useListEndpointNotice(
+    Endpoints.ROLES,
+    "Could not load roles. You may need cybersio.role.read to assign roles."
+  );
+  const usersHelp = useListEndpointNotice(
+    Endpoints.USERS,
+    "Could not load users. You may need cybersio.user.read to assign users."
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -59,7 +72,7 @@ export default function EditProfile({ profileId, onClose, onSave, productCode })
         setSelectedRoles(mapEntities(profile.roles));
         setSelectedUsers(mapEntities(profile.users, "display_name"));
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, "Failed to load profile."));
+        if (!cancelled) recordApiError(setApiNotice, err, "Failed to load profile.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -100,7 +113,7 @@ export default function EditProfile({ profileId, onClose, onSave, productCode })
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to update profile."));
+      recordApiError(setApiNotice, err, "Failed to update profile.");
     } finally {
       setSubmitting(false);
     }
@@ -112,6 +125,7 @@ export default function EditProfile({ profileId, onClose, onSave, productCode })
 
   return (
     <div className="flex flex-col">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <FormInput
@@ -157,7 +171,9 @@ export default function EditProfile({ profileId, onClose, onSave, productCode })
           optionValue="id"
           value={selectedRoles}
           onChange={setSelectedRoles}
+          placeholder="Search roles to include…"
           disabled={submitting}
+          helpText={rolesHelp || undefined}
         />
 
         <MultiSelectWithApiSearch
@@ -168,12 +184,19 @@ export default function EditProfile({ profileId, onClose, onSave, productCode })
           optionValue="id"
           value={selectedUsers}
           onChange={setSelectedUsers}
+          placeholder="Assign users (optional)…"
           disabled={submitting}
+          helpText={usersHelp || undefined}
         />
       </div>
 
       <div className="mt-5 flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-        <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg px-3 py-2 text-sm">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={submitting}
+          className="rounded-lg px-3 py-2 text-sm text-slate-600 dark:text-slate-400"
+        >
           Cancel
         </button>
         <button
