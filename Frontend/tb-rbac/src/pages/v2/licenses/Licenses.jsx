@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Plus } from "lucide-react";
-import { Loader, Modal } from "@tb/cybersio-platform-shared";
+import { Loader, Modal, confirmModal } from "@tb/cybersio-platform-shared";
 import PageHeader from "../common/PageHeader";
 import { getData, postData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
@@ -16,6 +16,7 @@ import {
   extractPlatformLicense,
   mapLicenseToPlatformForm,
   toNonNegativeIntOrUndefined,
+  localDateTimeInputToUtcIso,
   unwrapLicenseApi,
 } from "./licenseUtils";
 
@@ -89,11 +90,11 @@ export default function Licenses() {
   }, [products, alreadyAddedProductIds, selectedLicense]);
 
   const buildPlatformPayload = (form) => ({
-    end_date: form.end_date,
+    end_date: localDateTimeInputToUtcIso(form.end_date),
     max_users: toNonNegativeIntOrUndefined(form.max_users),
     max_assets: toNonNegativeIntOrUndefined(form.max_assets),
     max_admins: toNonNegativeIntOrUndefined(form.max_admins),
-    start_date: form.start_date,
+    start_date: localDateTimeInputToUtcIso(form.start_date),
     status: form.status || undefined,
     license_key: form.license_key.trim(),
     metadata: { mfa_capability: Boolean(form.mfa_capability) },
@@ -150,7 +151,9 @@ export default function Licenses() {
     }
   };
 
-  const patchLicenseAction = async (row, pathFn, successMsg) => {
+  const patchLicenseAction = async (row, pathFn, successMsg, confirmTitle, confirmText) => {
+    const confirmed = await confirmModal(confirmTitle, confirmText);
+    if (!confirmed?.isConfirmed) return;
     const id = row.license_id ?? row.id;
     try {
       await patchData(pathFn(id), {});
@@ -229,9 +232,23 @@ export default function Licenses() {
               setSelectedLicense(form);
               setProductModalOpen(true);
             }}
-            onActivate={(row) => patchLicenseAction(row, Endpoints.licenseActivate, "License activated")}
+            onActivate={(row) =>
+              patchLicenseAction(
+                row,
+                Endpoints.licenseActivate,
+                "License activated",
+                "Activate license?",
+                "Are you sure you want to activate this license?"
+              )
+            }
             onDeactivate={(row) =>
-              patchLicenseAction(row, Endpoints.licenseDeactivate, "License deactivated")
+              patchLicenseAction(
+                row,
+                Endpoints.licenseDeactivate,
+                "License deactivated",
+                "Deactivate license?",
+                "Are you sure you want to deactivate this license?"
+              )
             }
           />
         )}

@@ -118,19 +118,25 @@ export async function refresh(refreshToken, req) {
 
   const stored = await refreshRepo.findByTokenHash(hashToken(refreshToken));
   if (!stored || stored.is_used || new Date(stored.expires_at) < new Date()) {
+    console.log('refresh token failed : stored not found', stored);
     throw new UnauthorizedError('Invalid refresh token');
   }
 
   const user = await userRepo.findById(stored.tenant_id, stored.user_id);
-  if (!user) throw new UnauthorizedError('Invalid refresh token');
+  if (!user) {
+    console.log('refresh token failed : user not found', user);
+    throw new UnauthorizedError('Invalid refresh token');
+  }
 
   const session = await sessionRepo.findSessionById(stored.session_id);
   if (!session || session.status !== 'active') {
+    console.log('refresh token failed : session not active', session.status);
     throw new UnauthorizedError('Invalid refresh token');
   }
-  if (new Date(session.expires_at) < new Date()) {
-    throw new UnauthorizedError('Invalid refresh token');
-  }
+  // if (new Date(session.expires_at) < new Date()) {
+  //   console.log('refresh token failed : session expired', session.expires_at);
+  //   throw new UnauthorizedError('Invalid refresh token');
+  // }
 
   const tenant = await tenantRepo.findById(stored.tenant_id);
   await assertSessionNotIdle(session, tenant?.settings);

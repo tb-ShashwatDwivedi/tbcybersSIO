@@ -1,6 +1,6 @@
 import { withTransaction, query } from '../database/pool.js';
 import { env } from '../config/env.js';
-import { IAM_PRODUCT_CODE, IAM_ADMIN_RESOURCES } from '../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE, CYBERSIO_ADMIN_RESOURCES } from '../config/constants.js';
 import * as tenantRepo from '../repositories/tenant.repository.js';
 import * as userRepo from '../repositories/user.repository.js';
 import * as credentialRepo from '../repositories/credential.repository.js';
@@ -31,7 +31,7 @@ function validateSlug(slug) {
 async function seedTenantAdminRole(client, tenantId) {
   const iamProduct = await client.query(
     `SELECT id FROM ${SCHEMA}.products WHERE code = $1 LIMIT 1`,
-    [IAM_PRODUCT_CODE]
+    [CYBERSIO_PRODUCT_CODE]
   );
   const iamProductId = iamProduct.rows[0]?.id ?? null;
 
@@ -48,7 +48,7 @@ async function seedTenantAdminRole(client, tenantId) {
      WHERE permission_key LIKE $1
        AND permission_key NOT LIKE $2
        AND split_part(permission_key, '.', 2) = ANY($3::text[])`,
-    [`${IAM_PRODUCT_CODE}.%`, `${IAM_PRODUCT_CODE}.tenant.%`, IAM_ADMIN_RESOURCES]
+    [`${CYBERSIO_PRODUCT_CODE}.%`, `${CYBERSIO_PRODUCT_CODE}.tenant.%`, CYBERSIO_ADMIN_RESOURCES]
   );
 
   for (const perm of perms.rows) {
@@ -264,7 +264,7 @@ export async function syncTenantAdminPermissions() {
      WHERE permission_key LIKE $1
        AND permission_key NOT LIKE $2
        AND split_part(permission_key, '.', 2) = ANY($3::text[])`,
-    [`${IAM_PRODUCT_CODE}.%`, `${IAM_PRODUCT_CODE}.tenant.%`, IAM_ADMIN_RESOURCES]
+    [`${CYBERSIO_PRODUCT_CODE}.%`, `${CYBERSIO_PRODUCT_CODE}.tenant.%`, CYBERSIO_ADMIN_RESOURCES]
   );
 
   for (const { id: roleId } of roles.rows) {

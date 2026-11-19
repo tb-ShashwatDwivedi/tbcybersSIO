@@ -1,4 +1,5 @@
 import { METADATA_FIELDS } from '../../config/license-product-config.js';
+import { ValidationError } from '../../lib/app-error.js';
 
 export function parseStorageToMB(value) {
   if (value == null || value === '') return 0;
@@ -11,7 +12,7 @@ export function parseStorageToMB(value) {
     const asNum = parseInt(v, 10);
     if (!Number.isNaN(asNum)) return asNum * 1024;
   }
-  throw new Error('Invalid storage_value format. Use MB or GB.');
+  throw new ValidationError('Invalid storage_value format. Use MB or GB.');
 }
 
 export function storageMBToGB(value) {

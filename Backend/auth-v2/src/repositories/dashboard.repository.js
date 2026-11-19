@@ -1,6 +1,6 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
-import { IAM_PRODUCT_CODE } from '../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../config/constants.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -24,7 +24,7 @@ export async function getTenantKpiCounts(tenantId) {
         WHERE tenant_id = $1 AND status = 'active') AS policies_active,
        (SELECT COUNT(*)::int FROM ${SCHEMA}.groups
         WHERE tenant_id = $1) AS groups`,
-    [tenantId, IAM_PRODUCT_CODE]
+    [tenantId, CYBERSIO_PRODUCT_CODE]
   );
   return result.rows[0];
 }

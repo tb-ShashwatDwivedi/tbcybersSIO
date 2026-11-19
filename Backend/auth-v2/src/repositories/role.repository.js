@@ -172,6 +172,16 @@ export async function findPermissionIdsForProduct(permissionIds, productId) {
   return result.rows.map((row) => row.id);
 }
 
+export async function findPermissionKeysByIds(permissionIds) {
+  if (!permissionIds?.length) return [];
+  const result = await query(
+    `SELECT permission_key FROM ${SCHEMA}.permissions
+     WHERE id = ANY($1::uuid[])`,
+    [permissionIds]
+  );
+  return result.rows.map((row) => row.permission_key);
+}
+
 export async function setRolePermissions(tenantId, roleId, permissionIds, assignedBy) {
   await query(
     `DELETE FROM ${SCHEMA}.role_permissions

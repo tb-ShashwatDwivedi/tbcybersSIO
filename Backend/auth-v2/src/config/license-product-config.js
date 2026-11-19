@@ -1,4 +1,5 @@
 /** Product license field rules (ported from legacy gateway). */
+import { ValidationError } from '../lib/app-error.js';
 
 export const LEGACY_PRODUCT_ID_MAP = {
   1: 'TBSIEM',
@@ -121,8 +122,6 @@ export function validateProductLicensePayload(productId, productName, productCod
     }
   }
   if (errors.length) {
-    const err = new Error(errors.join('; '));
-    err.statusCode = 400;
-    throw err;
+    throw new ValidationError(errors.join('; '));
   }
 }

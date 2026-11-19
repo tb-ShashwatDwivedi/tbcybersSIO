@@ -25,6 +25,11 @@ export function errorHandler(err, req, res, _next) {
     return sendError(res, 'Resource already exists', 409, 'CONFLICT');
   }
 
+  if (typeof err.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600) {
+    logger.warn('Operational error (legacy)', { message: err.message, path: req.path });
+    return sendError(res, err.message || 'Request failed', err.statusCode, err.code || 'VALIDATION_ERROR');
+  }
+
   logError(err, { path: req.path, method: req.method });
 
   return sendError(res, 'Internal server error', 500, 'INTERNAL_ERROR');

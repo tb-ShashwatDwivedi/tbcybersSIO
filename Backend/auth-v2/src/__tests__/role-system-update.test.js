@@ -15,6 +15,8 @@ jest.unstable_mockModule('../repositories/role.repository.js', () => ({
   findPermissionIds,
   setRolePermissions,
   getRolePermissions,
+  setRolePermissions,
+  getRolePermissions,
 }));
 jest.unstable_mockModule('../services/audit.service.js', () => ({
   recordAudit,

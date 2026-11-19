@@ -15,7 +15,7 @@ function groupPermissions(permissions) {
   const products = new Map();
 
   permissions
-    .filter((p) => p.is_enabled !== false)
+    .filter((p) => p.is_enabled !== false && isAssignableToCustomRole(p))
     .forEach((permission) => {
       const productKey = permission.product_code || "other";
       if (!products.has(productKey)) {

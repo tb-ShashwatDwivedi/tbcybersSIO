@@ -18,7 +18,7 @@ export async function listRoles(tenantId, filters) {
   return extractPaginatedRows(rows);
 }
 
-export async function getRole(tenantId, roleId) {
+export async function getRole(tenantId, roleId, req) {
   const role = await roleRepo.findById(tenantId, roleId);
   if (!role) throw new NotFoundError('Role not found');
   const permissions = await roleRepo.getRolePermissions(tenantId, roleId);
@@ -32,6 +32,7 @@ export async function createRole(tenantId, data, req) {
 
   const productId = await resolveProductId(data, { required: true });
   await assertPermissionsForProduct(productId, data.permissionIds);
+  await assertAssignableRolePermissions(data.name, data.permissionIds);
 
   const role = await roleRepo.createRole(tenantId, { ...data, productId });
 
@@ -47,7 +48,7 @@ export async function createRole(tenantId, data, req) {
     actionCode: 'create',
   }, req);
 
-  return getRole(tenantId, role.id);
+  return getRole(tenantId, role.id, req);
 }
 
 export async function updateRole(tenantId, roleId, data, req) {
@@ -63,6 +64,7 @@ export async function updateRole(tenantId, roleId, data, req) {
       : existing.product_id;
 
   await assertPermissionsForProduct(productId, data.permissionIds);
+  await assertAssignableRolePermissions(existing.name, data.permissionIds);
 
   if (existing.is_system) {
     if (data.name != null && data.name !== existing.name) {
@@ -104,7 +106,7 @@ export async function updateRole(tenantId, roleId, data, req) {
     actionCode: 'update',
   }, req);
 
-  return getRole(tenantId, roleId);
+  return getRole(tenantId, roleId, req);
 }
 
 export async function deleteRole(tenantId, roleId, req) {

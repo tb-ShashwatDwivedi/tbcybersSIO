@@ -1,5 +1,5 @@
 import { ForbiddenError } from '../lib/app-error.js';
-import { IAM_PRODUCT_CODE } from '../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../config/constants.js';
 import {
   resolveUserPermissions,
   userHasSuperAdminRole,
@@ -28,7 +28,18 @@ function attachExportAuditOnFinish(req, res, { resource, action, productCode, pe
   });
 }
 
-export function requirePermission(resource, action, productCode = IAM_PRODUCT_CODE) {
+/** Intent: IAM routes also gate on product-console keys (e.g. tbsiem.role.read). */
+function resolveMatchingPermissionKey(permissions, resource, action, productCode) {
+  const primaryKey = `${productCode}.${resource}.${action}`;
+  if (permissions.has(primaryKey)) return primaryKey;
+  const suffix = `.${resource}.${action}`;
+  for (const key of permissions) {
+    if (key.endsWith(suffix) && key.length > suffix.length) return key;
+  }
+  return null;
+}
+
+export function requirePermission(resource, action, productCode = CYBERSIO_PRODUCT_CODE) {
   const permissionKey = `${productCode}.${resource}.${action}`;
   const auditExport = action === 'export';
 
@@ -43,6 +54,41 @@ export function requirePermission(resource, action, productCode = IAM_PRODUCT_CO
         throw new ForbiddenError(`Missing permission: ${permissionKey}`);
       }
       if (auditExport) attachExportAuditOnFinish(req, res, { resource, action, productCode, permissionKey });
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+/** Accept cybersio.{resource}.{action} or any {product}.{resource}.{action} (e.g. tbsiem.role.read). */
+export function requirePermissionAnyProduct(resource, action) {
+  const auditExport = action === 'export';
+
+  return async (req, res, next) => {
+    try {
+      if (await userHasSuperAdminRole(req.user.id, req.tenantId)) {
+        if (auditExport) {
+          attachExportAuditOnFinish(req, res, {
+            resource,
+            action,
+            productCode: CYBERSIO_PRODUCT_CODE,
+            permissionKey: `${CYBERSIO_PRODUCT_CODE}.${resource}.${action}`,
+          });
+        }
+        return next();
+      }
+      const permissions = await resolveUserPermissions(req.user.id, req.tenantId);
+      const matchedKey = resolveMatchingPermissionKey(permissions, resource, action, CYBERSIO_PRODUCT_CODE);
+      if (!matchedKey) {
+        throw new ForbiddenError(
+          `Missing permission: ${CYBERSIO_PRODUCT_CODE}.${resource}.${action} or *.${resource}.${action}`
+        );
+      }
+      if (auditExport) {
+        const productCode = matchedKey.slice(0, matchedKey.length - `.${resource}.${action}`.length);
+        attachExportAuditOnFinish(req, res, { resource, action, productCode, permissionKey: matchedKey });
+      }
       next();
     } catch (err) {
       next(err);

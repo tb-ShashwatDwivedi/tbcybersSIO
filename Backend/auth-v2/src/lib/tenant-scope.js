@@ -1,9 +1,9 @@
 import { ForbiddenError, NotFoundError } from './app-error.js';
-import { IAM_PRODUCT_CODE } from '../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../config/constants.js';
 import { resolveUserPermissions } from '../services/permission.service.js';
 import * as tenantRepo from '../repositories/tenant.repository.js';
 
-const PLATFORM_TENANT_READ = `${IAM_PRODUCT_CODE}.tenant.read`;
+const PLATFORM_TENANT_READ = `${CYBERSIO_PRODUCT_CODE}.tenant.read`;
 
 /**
  * Resolves which tenant_id tenant-scoped IAM APIs should use.

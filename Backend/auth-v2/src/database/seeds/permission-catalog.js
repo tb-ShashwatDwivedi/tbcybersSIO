@@ -1,7 +1,7 @@
 import { query } from '../pool.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../logger/logger.js';
-import { IAM_PRODUCT_CODE } from '../../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../../config/constants.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -139,7 +139,7 @@ const CATALOG = [
     ],
   },
   {
-    product: IAM_PRODUCT_CODE,
+    product: CYBERSIO_PRODUCT_CODE,
     resources: [
       { name: 'dashboard', permissions: ['Read'] },
       { name: 'ai_soc', permissions: ['Read'] },

@@ -18,6 +18,29 @@ export const toDateTimeLocalValue = (value) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/** datetime-local wall time in the browser TZ -> UTC ISO for the API */
+export const localDateTimeInputToUtcIso = (value) => {
+  if (value == null || value === '') return value
+  const s = String(value).trim()
+  if (/[zZ]$/.test(s) || /[+-]\d{2}:\d{2}$/.test(s)) {
+    const d = new Date(s)
+    return Number.isNaN(d.getTime()) ? value : d.toISOString()
+  }
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/)
+  if (!m) return value
+  const local = new Date(
+    Number(m[1]),
+    Number(m[2]) - 1,
+    Number(m[3]),
+    Number(m[4]),
+    Number(m[5]),
+    Number(m[6] || 0),
+    0
+  )
+  if (Number.isNaN(local.getTime())) return value
+  return local.toISOString()
+}
+
 const extractPlatformLicense = (payload) => {
   if (!payload || typeof payload !== 'object') return null
   if (payload.license && typeof payload.license === 'object') return payload.license
@@ -81,18 +104,18 @@ const buildProductLicensePayload = (form) => {
   const payload = {
     product_id: Number(form.product_id),
     license_key: String(form.license_key || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase(),
-    end_date: form.end_date,
-    start_date: form.start_date,
+    end_date: localDateTimeInputToUtcIso(form.end_date),
+    start_date: localDateTimeInputToUtcIso(form.start_date),
   }
 
   if (form.support_start_date) {
-    payload.support_start_date = form.support_start_date
+    payload.support_start_date = localDateTimeInputToUtcIso(form.support_start_date)
   } else if (form.support_start_date === '') {
     payload.support_start_date = null
   }
 
   if (form.support_end_date) {
-    payload.support_end_date = form.support_end_date
+    payload.support_end_date = localDateTimeInputToUtcIso(form.support_end_date)
   } else if (form.support_end_date === '') {
     payload.support_end_date = null
   }
@@ -195,11 +218,11 @@ function Administrations() {
   }, [fetchProducts])
 
   const buildPlatformPayload = (form) => ({
-    end_date: form.end_date,
+    end_date: localDateTimeInputToUtcIso(form.end_date),
     max_users: toNonNegativeIntOrUndefined(form.max_users),
     max_assets: toNonNegativeIntOrUndefined(form.max_assets),
     max_admins: toNonNegativeIntOrUndefined(form.max_admins),
-    start_date: form.start_date,
+    start_date: localDateTimeInputToUtcIso(form.start_date),
     status: form.status || undefined,
     license_key: form.license_key.trim(),
     metadata: {
