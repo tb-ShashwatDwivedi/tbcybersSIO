@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Consolidated DevSecOps report builder for the tb-CyberSIO pipeline.
 
-Reads the reports the pipeline already produces (Trivy, ZAP, frontend asset
-scan, SonarQube export, Jest JUnit) and renders ONE PDF: an executive summary
+Reads the reports the pipeline already produces (Trivy, ZAP API scan, ZAP UI
+scan, frontend asset scan, SonarQube export, Gitleaks, Jest JUnit) and renders ONE PDF: an executive summary
 followed by the top findings per tool.
 
 Design rules:
@@ -36,12 +36,19 @@ TOOLS = [
 TRIVY_RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
 SONAR_RANK = {"BLOCKER": 0, "CRITICAL": 1, "MAJOR": 2, "MINOR": 3, "INFO": 4}
 ZAP_RISKS = {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}
+# How the pipeline ran ZAP (written to zap-reports/<scan>-meta.json by the Jenkinsfile).
+ZAP_SCAN_LABELS = {
+    "full": "Active scan (full)",
+    "baseline": "Passive baseline scan (no active attacks were sent)",
+    "plan": "Automation Framework plan (scan depth is defined by the plan file)",
+}
 ZAP_CONFIDENCE = {"0": "False positive", "1": "Low", "2": "Medium", "3": "High", "4": "Confirmed"}
 SONAR_LABELS = {
     # Backends
     "cybersio-dist-api-gateway": "dist-api-gateway",
     "cybersio-tb-rbac-backend":  "tb-rbac-backend",
     "cybersio-ai-soc":           "ai-soc",
+    "cybersio-auth-v2":          "auth-v2",
     # Frontends
     "cybersio-shared-lib":       "shared-lib",
     "cybersio-root-config":      "root-config",
@@ -192,8 +199,24 @@ def build_trivy(ws: Path, top_n: int) -> dict:
 # ----------------------------------------------------------------------------
 # ZAP (API scan) and frontend asset scan
 # ----------------------------------------------------------------------------
-def build_zap(ws: Path, top_n: int) -> dict:
-    data, err = load_json(ws / "zap-reports" / "api-scan.json")
+def _zap_meta(ws: Path, stem: str) -> dict:
+    """Optional <stem>-meta.json: how the scan ran (full/baseline/plan, authenticated)."""
+    data, err = load_json(ws / "zap-reports" / f"{stem}-meta.json")
+    if err or not isinstance(data, dict):
+        return {}
+    scan = str(data.get("scan") or "")
+    auth = data.get("authenticated")
+    return {
+        "scan_kind": scan if scan in ZAP_SCAN_LABELS else "",
+        "scan_label": ZAP_SCAN_LABELS.get(scan, ""),
+        "authenticated": auth if isinstance(auth, bool) else None,
+    }
+
+
+def _build_zap_report(ws: Path, top_n: int, stem: str) -> dict:
+    """Parse zap-reports/<stem>.json (the ZAP traditional JSON report). The API
+    scan (stem 'api-scan') and the UI scan (stem 'ui-scan') share this format."""
+    data, err = load_json(ws / "zap-reports" / f"{stem}.json")
     if err == "missing":
         return {"status": "missing"}
     if err or not isinstance(data, dict):
@@ -224,20 +247,35 @@ def build_zap(ws: Path, top_n: int) -> dict:
 
     alerts.sort(key=lambda a: (-a["risk_code"], -a["count"], a["name"]))
     by_risk = Counter(a["risk"] for a in alerts)
-    return {
+    unique_targets = sorted(set(targets))
+    result = {
         "status": "ok",
         "version": data.get("@version") or "n/a",
         "generated": data.get("@generated") or "n/a",
-        "targets": sorted(set(targets)),
+        "targets": unique_targets[:6],
+        "targets_more": max(0, len(unique_targets) - 6),
         "by_risk": dict(by_risk),
         "alert_total": len(alerts),
         "alerts": alerts[:top_n],
         "hidden": max(0, len(alerts) - top_n),
+        "scan_kind": "", "scan_label": "", "authenticated": None,
         "bar": [seg("High", by_risk.get("High", 0), "high"),
                 seg("Medium", by_risk.get("Medium", 0), "medium"),
                 seg("Low", by_risk.get("Low", 0), "low"),
                 seg("Informational", by_risk.get("Informational", 0), "info")],
     }
+    result.update(_zap_meta(ws, stem))
+    return result
+
+
+def build_zap(ws: Path, top_n: int) -> dict:
+    """ZAP API scan (OpenAPI driven)."""
+    return _build_zap_report(ws, top_n, "api-scan")
+
+
+def build_zap_ui(ws: Path, top_n: int) -> dict:
+    """ZAP UI scan (AJAX spider against the single-spa root-config origin)."""
+    return _build_zap_report(ws, top_n, "ui-scan")
 
 
 def build_frontend(ws: Path) -> dict:
@@ -493,10 +531,39 @@ def na_row(short: str, tool: str, section: dict) -> dict:
         "short": short, "tool": tool, "level": "na",
         "headline": section.get("detail") if failed else NOT_RUN,
         "metric": "—", "caption": "unreadable" if failed else "not run",
+        "chat": "Report unreadable" if failed else "Not run",
     }
 
 
-def build_summary(trivy, zap, frontend, sonar, secrets, tests) -> list:
+def zap_row(short: str, z: dict) -> dict:
+    """Summary row for one ZAP scan. The rating follows the findings only; how
+    the scan ran (unauthenticated / passive) is stated next to it, so a clean
+    result never reads as more coverage than the scan really had."""
+    if z["status"] != "ok":
+        return na_row(short, "OWASP ZAP", z)
+    risk = z["by_risk"]
+    high, med = risk.get("High", 0), risk.get("Medium", 0)
+    unauth = z.get("authenticated") is False
+    passive = z.get("scan_kind") == "baseline"
+    tags = [t for t, on in (("unauthenticated", unauth), ("passive", passive)) if on]
+    headline = (f"{high} High, {med} Medium, {risk.get('Low', 0)} Low, "
+                f"{risk.get('Informational', 0)} Informational alert type(s).")
+    if z.get("scan_label"):
+        headline += f" {z['scan_label']}."
+    if unauth:
+        headline += " Login-protected routes are not covered: a clean result applies to public routes only."
+    return {
+        "short": short, "tool": "OWASP ZAP",
+        "level": "action" if high else "review" if med else "clean",
+        "headline": headline,
+        "chat": ((f"{high} High · {med} Medium" if high or med else "No High or Medium alerts")
+                 + (" (" + ", ".join(tags) + ")" if tags else "")),
+        "metric": f"{high} / {med}",
+        "caption": "High / Medium alerts" + (" · " + ", ".join(tags) if tags else ""),
+    }
+
+
+def build_summary(trivy, zap, zap_ui, frontend, sonar, secrets, tests) -> list:
     """One row per area: a rating, a one-line headline and a big 'metric'
     number/word that the dashboard cards on page 1 show."""
     rows = []
@@ -509,21 +576,13 @@ def build_summary(trivy, zap, frontend, sonar, secrets, tests) -> list:
             "headline": (f"{crit} Critical, {high} High unique vulnerabilities across "
                          f"{len(trivy['images'])} image(s); {trivy['unique_fixable']} have a fix available."),
             "metric": f"{crit} / {high}", "caption": "Critical / High",
+            "chat": f"{crit} Critical · {high} High" if crit or high else "No Critical or High",
         })
     else:
         rows.append(na_row("Container images", "Trivy", trivy))
 
-    if zap["status"] == "ok":
-        risk = zap["by_risk"]
-        rows.append({
-            "short": "API security", "tool": "OWASP ZAP",
-            "level": "action" if risk.get("High") else "review" if risk.get("Medium") else "clean",
-            "headline": (f"{risk.get('High', 0)} High, {risk.get('Medium', 0)} Medium, "
-                         f"{risk.get('Low', 0)} Low, {risk.get('Informational', 0)} Informational alert type(s)."),
-            "metric": f"{risk.get('High', 0)} / {risk.get('Medium', 0)}", "caption": "High / Medium alerts",
-        })
-    else:
-        rows.append(na_row("API security", "OWASP ZAP", zap))
+    rows.append(zap_row("API security", zap))
+    rows.append(zap_row("UI security", zap_ui))
 
     if frontend["status"] == "ok":
         rows.append({
@@ -532,6 +591,7 @@ def build_summary(trivy, zap, frontend, sonar, secrets, tests) -> list:
             "headline": ("Source map is publicly accessible." if frontend["exposed"]
                          else f"Source map not exposed (HTTP {frontend['http_status']})."),
             "metric": "Exposed" if frontend["exposed"] else "Clean", "caption": "source map",
+            "chat": "Source map exposed" if frontend["exposed"] else "Source map not exposed",
         })
     else:
         rows.append(na_row("Frontend assets", "Asset scan", frontend))
@@ -547,6 +607,9 @@ def build_summary(trivy, zap, frontend, sonar, secrets, tests) -> list:
                 f"{p['label']}: gate {p['gate']}, {p['bug_count']} bugs, {p['vuln_count']} vulnerabilities."
                 for p in readable),
             "metric": f"{failed} / {len(readable)}", "caption": "quality gates failed",
+            "chat": (f"{failed} of {len(readable)} quality gates failed" if failed else
+                     f"All {len(readable)} quality gates passed" if all(g == "OK" for g in gates)
+                     else "Quality gates need review"),
         })
     else:
         rows.append(na_row("Static analysis", "SonarQube", sonar if sonar["status"] != "ok" else {"status": "missing"}))
@@ -560,6 +623,7 @@ def build_summary(trivy, zap, frontend, sonar, secrets, tests) -> list:
                          f"{secrets['rule_total']} rule type(s); values are redacted."
                          if n else "No secrets detected in the scanned git history."),
             "metric": str(n), "caption": "potential secrets",
+            "chat": f"{n} potential secret{'' if n == 1 else 's'}" if n else "No secrets found",
         })
     else:
         rows.append(na_row("Secret detection", "Gitleaks", secrets))
@@ -571,6 +635,8 @@ def build_summary(trivy, zap, frontend, sonar, secrets, tests) -> list:
             "headline": f"{tests['tests']} tests: {tests['passed']} passed, "
                         f"{tests['failed']} failed, {tests['skipped']} skipped.",
             "metric": f"{tests['passed']} / {tests['tests']}", "caption": "tests passed",
+            "chat": (f"{tests['passed']} of {tests['tests']} tests passed" if tests["failed"]
+                     else f"All {tests['tests']} tests passed"),
         })
     else:
         rows.append(na_row("Unit tests", "Jest", tests))
@@ -592,7 +658,7 @@ def build_posture(rows: list) -> dict:
     return {
         "level": level,
         "label": label,
-        "detail": f"{counts['action']} need attention · {counts['review']} to review · {counts['na']} not run",
+        "detail": f"{counts['action']} to fix · {counts['review']} to review · {counts['na']} not run",
     }
 
 
@@ -604,6 +670,7 @@ def inventory(ws: Path) -> list:
         ("Secret detection", "secret-reports/gitleaks.json"),
         ("Frontend asset scan", "zap-reports/frontend-assets.json"),
         ("ZAP API scan", "zap-reports/api-scan.json"),
+        ("ZAP UI scan", "zap-reports/ui-scan.json"),
     ]
     return [{"label": label, "pattern": pattern, "count": len(list(ws.glob(pattern)))}
             for label, pattern in wanted]
@@ -635,16 +702,18 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     trivy = safe_build("Trivy", build_trivy, ws, args.top_n)
-    zap = safe_build("ZAP", build_zap, ws, args.top_n)
+    zap = safe_build("ZAP API", build_zap, ws, args.top_n)
+    zap_ui = safe_build("ZAP UI", build_zap_ui, ws, args.top_n)
     frontend = safe_build("Frontend", build_frontend, ws)
     sonar = safe_build("SonarQube", build_sonar, ws, args.top_n)
     secrets = safe_build("Secrets", build_secrets, ws, args.top_n)
     tests = safe_build("Unit tests", build_unit_tests, ws)
-    rows = build_summary(trivy, zap, frontend, sonar, secrets, tests)
+    rows = build_summary(trivy, zap, zap_ui, frontend, sonar, secrets, tests)
 
     tools = [{"name": n, "image": i} for n, i in TOOLS]
-    if zap.get("status") == "ok":
-        tools[1]["image"] += f" (ZAP {zap['version']})"
+    zap_version = next((z["version"] for z in (zap, zap_ui) if z.get("status") == "ok"), None)
+    if zap_version:
+        tools[1]["image"] += f" (ZAP {zap_version})"
 
     context = {
         "product": args.product,
@@ -659,7 +728,7 @@ def main(argv=None) -> int:
         "rows": rows,
         "posture": build_posture(rows),
         "level_counts": Counter(r["level"] for r in rows),
-        "trivy": trivy, "zap": zap, "frontend": frontend, "sonar": sonar,
+        "trivy": trivy, "zap": zap, "zap_ui": zap_ui, "frontend": frontend, "sonar": sonar,
         "secrets": secrets, "tests": tests,
         "tools": tools,
         "inputs": inventory(ws),
@@ -675,6 +744,18 @@ def main(argv=None) -> int:
     html_path = base.with_suffix(".html")
     html_path.write_text(html_text, encoding="utf-8")
     print(f"📄 HTML written: {html_path}")
+
+    # Machine-readable headline for the Jenkins notifications (Teams card). Counts
+    # and ratings only: no finding text, so it is safe to post to a chat channel.
+    try:
+        (out / "posture.json").write_text(json.dumps({
+            "posture": context["posture"],
+            "rows": [{"short": r["short"], "tool": r["tool"], "level": r["level"],
+                      "metric": r["metric"], "caption": r["caption"],
+                      "chat": r.get("chat", r["metric"])} for r in rows],
+        }, ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  posture.json failed: {exc.__class__.__name__}: {exc}", file=sys.stderr)
 
     # Markdown fix-prompt for Cursor. Written before PDF rendering and isolated in
     # try/except, so neither a PDF failure nor a prompt bug can block the other.

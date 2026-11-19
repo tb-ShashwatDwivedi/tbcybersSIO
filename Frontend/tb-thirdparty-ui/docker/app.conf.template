@@ -1,0 +1,57 @@
+# Rendered at container start by the nginx entrypoint (envsubst on /etc/nginx/templates).
+# Substituted: ${APP_PORT} ${HOST_IP} ${WEB_ROOT}. nginx variables such as $uri are left untouched.
+# NOTE: do not add add_header inside a location block - it would drop every header inherited
+# from this server block (nginx add_header inheritance rule).
+server {
+    listen ${APP_PORT} ssl;
+    server_name ${HOST_IP};
+
+    ssl_certificate     /opt/certificate.pem;
+    ssl_certificate_key /opt/key.pem;
+
+    # VAPT: disable legacy TLS and weak ciphers
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+
+    root ${WEB_ROOT};
+    index index.html;
+
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    types {
+        text/javascript mjs;
+    }
+
+    client_max_body_size 50m;
+    server_tokens off;
+
+    add_header Access-Control-Allow-Origin "*" always;
+    add_header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, PATCH, OPTIONS" always;
+    add_header Access-Control-Allow-Headers "X-Requested-With, Content-Type, Authorization" always;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # connect-src follows HOST_IP (already set by install.sh) instead of a hardcoded org hostname.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://${HOST_IP}:9007; object-src 'none'; base-uri 'self'; frame-ancestors 'self';" always;
+
+    location / {
+        try_files $uri /index.html;
+    }
+
+    # Static assets must exist (no SPA fallback).
+    location ~* \.(?:js|mjs|css|png|jpg|jpeg|gif|svg|ico|woff2?)$ {
+        expires 7d;
+        access_log off;
+        try_files $uri =404;
+    }
+
+    # default_type, not add_header Content-Type: keeps the inherited security headers.
+    location = /healthz {
+        default_type text/plain;
+        return 200 "ok";
+    }
+}
+

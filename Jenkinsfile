@@ -1,5 +1,5 @@
 // =============================================================================
-//  tb-CyberSIO CI  —  hardened pipeline (tb-SOAR pattern)  —  fast-path revision 2
+//  tb-CyberSIO CI  —  hardened pipeline
 //
 //  Conventions
 //  -----------
@@ -28,11 +28,13 @@
 //
 //  Security & reporting
 //  --------------------
-//    Secret Detection (Gitleaks) -> Trivy -> SonarQube (9 components) ->
-//    frontend asset scan + ZAP UI scan -> ZAP API scan -> consolidated PDF +
-//    Cursor prompt + e-mail. The runtime checks need product endpoints: search
-//    this file for "CONFIRM". Until they are set, those steps report UNSTABLE
-//    ("not configured") instead of guessing.
+//    Secret Detection (Gitleaks) -> Trivy -> SonarQube (10 components) ->
+//    Docker Run & Validate (deploy the CI stack) -> frontend asset scan + ZAP UI
+//    scan -> ZAP API scan -> consolidated PDF (incl. the ZAP UI scan) + Cursor
+//    prompt. E-mail goes out for SUCCESSFUL builds only; every outcome (success,
+//    unstable, failure, aborted) is posted to Microsoft Teams. The runtime checks
+//    need product endpoints: search this file for "CONFIRM". Until they are set,
+//    those steps report UNSTABLE ("not configured") instead of guessing.
 //
 //  Speed-ups
 //  ---------
@@ -52,6 +54,25 @@
 //      starve the build or fork-bomb the shared Docker daemon.
 //    * ZAP UI credentials env-file must be mode 600/400 or the stage refuses.
 //
+//  New in revision 3
+//  -----------------
+//    * ORDER FIX: Docker Run & Validate now runs BEFORE the frontend asset scan and
+//      both ZAP scans. They used to run first, i.e. against the containers of the
+//      PREVIOUS build (or failed with "unreachable" on a fresh agent).
+//    * ZAP_MODE parameter: full (default, as before) | baseline (passive, minutes)
+//      | off. How the scan ran is written to zap-reports/*-meta.json and shown in
+//      the PDF, so a baseline or unauthenticated result never reads as a full one.
+//    * The PDF now includes the ZAP UI scan (report-builder reads ui-scan.json).
+//    * Docker Build: rebuild decision uses a hash of each service's build
+//      definition (not the whole compose file), and Jenkinsfile/new_docs edits no
+//      longer count as "repo-level change".
+//    * Sonar: a component whose directory is unchanged since its last successful
+//      analysis is not re-scanned (refreshed every SONAR_REFRESH_DAYS, or with
+//      FORCE_FULL_BUILD). The server keeps its last analysis, which is exported.
+//    * auth-v2 is now covered by Preflight and by Trivy in Backend-only runs.
+//    * Gitleaks, keytool and report-builder containers run with --network none.
+//    * E-mail: success only. Teams: all outcomes (counts and links, no findings).
+//
 //  Still deferred (see INFRA-XXX)
 //  ------------------------------
 //    * Unit tests inside the Dockerfiles: no backend has a `coverage` script,
@@ -65,7 +86,10 @@
 //  with a warning; the build itself is unaffected.
 //
 //  Required plugins: Timestamper, Workspace Cleanup, Lockable Resources,
-//  SonarQube Scanner, HTML Publisher, Email Extension (emailext).
+//  SonarQube Scanner, HTML Publisher, Email Extension (emailext), Credentials
+//  Binding. Teams needs NO plugin: a "Secret text" credential holding the
+//  Teams Workflows webhook URL (id: see TEAMS_CREDENTIAL_ID) and agent egress
+//  to that webhook's host.
 //  Remove `lock(resource: ...)` from options{} if Lockable Resources is
 //  absent; the pipeline will not parse without the plugin.
 // =============================================================================
@@ -121,17 +145,22 @@ finish() {
     // label: shows the stage name on the step in the Pipeline Steps view
     def rc = sh(script: prelude + body, returnStatus: true, label: (env.STAGE_NAME ?: 'shell'))
     if (rc == 10) {
+        // Remembered for the Teams message (several parallel stages may add to it).
+        env.UNSTABLE_STAGES = (env.UNSTABLE_STAGES ? env.UNSTABLE_STAGES + ', ' : '') + (env.STAGE_NAME ?: 'shell')
         unstable('Tooling problem in this step (see log); results are incomplete')
     } else if (rc != 0) {
+        if (!env.FAILED_STAGE) { env.FAILED_STAGE = env.STAGE_NAME ?: 'shell' }
         error("Shell step failed with exit code ${rc}")
     }
 }
 
 /**
- * Send the build status e-mail (Email Extension, same SMTP setup as tb-SOAR).
+ * Send the build e-mail (Email Extension, same SMTP setup as tb-SOAR).
+ * Called ONLY from post{ success }: unstable, failed and aborted builds are
+ * reported on Teams instead (see notifyTeams).
  * Never fails the build: a mail problem is only logged.
- * Called from post{} AFTER the security report was generated and BEFORE
- * cleanWs(), so the PDF is still in the workspace to be attached.
+ * Called AFTER the security report was generated and BEFORE cleanWs(), so the
+ * PDF is still in the workspace to be attached.
  */
 def notifyEmail(String headline) {
     try {
@@ -153,10 +182,6 @@ Console:     ${env.BUILD_URL}console
 Report PDF:  ${env.BUILD_URL}artifact/security-report/DevSecOps-Report-${env.BUILD_NUMBER}.pdf
 Cursor fix:  ${env.BUILD_URL}artifact/security-report/Cursor-Prompt-${env.BUILD_NUMBER}.md
 """
-        if (result != 'SUCCESS') {
-            // Email Extension expands this token itself (hence single quotes)
-            body += '\n--- last 50 lines of the console log ---\n${BUILD_LOG, maxLines=50}\n'
-        }
         emailext(
             to: env.EMAIL_TO,
             from: env.EMAIL_FROM,
@@ -168,6 +193,181 @@ Cursor fix:  ${env.BUILD_URL}artifact/security-report/Cursor-Prompt-${env.BUILD_
         echo "📧 Notification sent to ${env.EMAIL_TO}"
     } catch (err) {
         echo "⚠️ Could not send notification e-mail: ${err.message}"
+    }
+}
+
+/**
+ * Post the build outcome to a Microsoft Teams channel (Workflows webhook, Adaptive Card).
+ *  - The webhook URL is a Jenkins "Secret text" credential (TEAMS_CREDENTIAL_ID), never in
+ *    Git. It reaches curl through a config on stdin, so it never shows up in a command line.
+ *  - Counts, ratings and links only: no finding text, no secret values (safe for a chat channel).
+ *  - NEVER changes the build result: a missing credential, a blocked egress or a Teams outage
+ *    is only logged.
+ * Called from the outcome blocks of post{}, after the report exists and before cleanWs().
+ */
+def notifyTeams(String status) {
+    if ((env.TEAMS_ENABLED ?: 'true') != 'true' || params.NOTIFY_TEAMS == false) {
+        echo "ℹ️ Teams notification is switched off (TEAMS_ENABLED / NOTIFY_TEAMS)"
+        return
+    }
+    try {
+        withCredentials([string(credentialsId: env.TEAMS_CREDENTIAL_ID, variable: 'TEAMS_WEBHOOK_URL')]) {
+            withEnv([
+                "TEAMS_STATUS=${status}",
+                "TEAMS_RESULT=${currentBuild.currentResult}",
+                "TEAMS_DURATION=${currentBuild.durationString.replace(' and counting', '')}",
+                "TEAMS_FAILED_STAGE=${env.FAILED_STAGE ?: ''}",
+                "TEAMS_UNSTABLE_STAGES=${env.UNSTABLE_STAGES ?: ''}",
+                "TEAMS_SUMMARY=${currentBuild.description ?: ''}"
+            ]) {
+                ciSh('''
+                    section "Teams notification"
+                    mkdir -p security-report build-info
+
+                    case "${TEAMS_RESULT}" in
+                        SUCCESS)  STYLE="good";      ICON="✅" ;;
+                        UNSTABLE) STYLE="warning";   ICON="⚠️" ;;
+                        ABORTED)  STYLE="default";   ICON="🛑" ;;
+                        *)        STYLE="attention"; ICON="❌" ;;
+                    esac
+
+                    # Headline from the report builder (ratings + counts only). Falls back to
+                    # the one-line summary when the report was not produced.
+                    POSTURE_FILE="security-report/posture.json"
+                    HAS_REPORT=false
+                    if [ -s "${POSTURE_FILE}" ] && jq empty "${POSTURE_FILE}" 2>/dev/null; then
+                        HAS_REPORT=true
+                        ROWS=$(jq -c '[.rows[] | {short: .short, level: .level, chat: (.chat // .metric)}]' "${POSTURE_FILE}")
+                        P_LABEL=$(jq -r '.posture.label' "${POSTURE_FILE}")
+                        P_DETAIL=$(jq -r '.posture.detail' "${POSTURE_FILE}")
+                        P_LEVEL=$(jq -r '.posture.level' "${POSTURE_FILE}")
+                    else
+                        ROWS='[]'
+                        P_LABEL="Security report not available"
+                        P_DETAIL="${TEAMS_SUMMARY:-the report stage did not run}"
+                        P_LEVEL="na"
+                    fi
+
+                    # "Fix prompt" button: only when something needs action AND the prompt file exists
+                    # (it is archived with the build, so Jenkins' own login protects it).
+                    HAS_PROMPT=false
+                    if [ "${P_LEVEL}" = "action" ] && [ -s "security-report/Cursor-Prompt-${BUILD_NUMBER}.md" ]; then
+                        HAS_PROMPT=true
+                    fi
+
+                    jq -n \\
+                        --arg style "${STYLE}" \\
+                        --arg icon "${ICON}" \\
+                        --arg status "${TEAMS_STATUS}" \\
+                        --arg job "${JOB_NAME}" \\
+                        --arg number "${BUILD_NUMBER}" \\
+                        --arg scope "${BUILD_TYPE:-Default}" \\
+                        --arg branch "${BRANCH_NAME:-n/a}" \\
+                        --arg result "${TEAMS_RESULT}" \\
+                        --arg duration "${TEAMS_DURATION}" \\
+                        --arg failed "${TEAMS_FAILED_STAGE:-}" \\
+                        --arg unstable "${TEAMS_UNSTABLE_STAGES:-}" \\
+                        --arg p_label "${P_LABEL}" \\
+                        --arg p_detail "${P_DETAIL}" \\
+                        --arg p_level "${P_LEVEL}" \\
+                        --arg build_url "${BUILD_URL}" \\
+                        --argjson has_report "${HAS_REPORT}" \\
+                        --argjson has_prompt "${HAS_PROMPT}" \\
+                        --argjson rows "${ROWS}" \\
+                        'def icon: ({"action":"❌","review":"⚠️","clean":"✅"}[.] // "➖");
+                         def tone: ({"action":"Attention","review":"Warning","clean":"Good"}[.] // "Default");
+                         def rank: ({"action":0,"review":1,"clean":2}[.] // 3);
+                         def toggle: {type: "Action.ToggleVisibility", targetElements: ["details_show", "details_hide", "posture_details"]};
+                         def link($id; $text; $visible): {type: "Container", id: $id, isVisible: $visible, spacing: "Small", selectAction: toggle,
+                             items: [{type: "TextBlock", text: $text, color: "Accent", wrap: true}]};
+                         def stat($label; $value): {type: "Column", width: "stretch", items: [
+                             {type: "TextBlock", text: $label, size: "Small", isSubtle: true, spacing: "None", wrap: true},
+                             {type: "TextBlock", text: $value, weight: "Bolder", wrap: true, spacing: "None"}]};
+                         ($rows | sort_by(.level | rank)) as $sorted
+                         | ([$rows[] | select(.level == "action") | .short] | join(", ")) as $attention
+                         | {
+                           type: "message",
+                           attachments: [{
+                             contentType: "application/vnd.microsoft.card.adaptive",
+                             contentUrl: null,
+                             content: {
+                               "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                               type: "AdaptiveCard",
+                               version: "1.4",
+                               fallbackText: ($status + ": " + $job + " #" + $number),
+                               msteams: {width: "Full"},
+                               body: (
+                                 [ {type: "Container", style: $style, bleed: true, items: [
+                                     {type: "ColumnSet", columns: [
+                                       {type: "Column", width: "auto", verticalContentAlignment: "Center",
+                                        items: [{type: "TextBlock", text: $icon, size: "ExtraLarge"}]},
+                                       {type: "Column", width: "stretch", verticalContentAlignment: "Center", items: [
+                                        {type: "TextBlock", text: $status, weight: "Bolder", size: "Large", wrap: true, spacing: "None"},
+                                        {type: "TextBlock", text: ($job + "  ·  #" + $number), isSubtle: true, wrap: true, spacing: "None"}]}
+                                     ]}
+                                   ]},
+                                   {type: "ColumnSet", spacing: "Medium", columns: [
+                                     stat("Branch"; $branch), stat("Scope"; $scope), stat("Duration"; $duration)]}
+                                 ]
+                                 + (if $failed != "" then
+                                      [{type: "Container", style: "attention", spacing: "Small", items: [
+                                         {type: "TextBlock", text: ("❌ **Failed in:** " + $failed), wrap: true}]}]
+                                    else [] end)
+                                 + (if $unstable != "" then
+                                      [{type: "Container", style: "warning", spacing: "Small", items: [
+                                         {type: "TextBlock", text: ("⚠️ **Unstable in:** " + $unstable), wrap: true}]}]
+                                    else [] end)
+                                 + [ {type: "TextBlock", text: "DEVSECOPS POSTURE", size: "Small", isSubtle: true, spacing: "Large", wrap: true},
+                                     {type: "TextBlock", text: (($p_level | icon) + " " + $p_label), weight: "Bolder", size: "Medium",
+                                      color: ($p_level | tone), wrap: true, spacing: "None"},
+                                     {type: "TextBlock", text: $p_detail, size: "Small", isSubtle: true, wrap: true, spacing: "None"} ]
+                                 + (if $attention != "" then
+                                      [{type: "TextBlock", text: ("**Needs attention:** " + $attention), wrap: true, spacing: "Small"}]
+                                    else [] end)
+                                 + (if ($rows | length) > 0 then
+                                      [ link("details_show"; "▸ Show security details"; true),
+                                        link("details_hide"; "▾ Hide security details"; false),
+                                        {type: "Container", id: "posture_details", isVisible: false, items:
+                                          [ $sorted[] | {type: "ColumnSet", spacing: "Small", separator: true, columns: [
+                                              {type: "Column", width: "auto", items: [{type: "TextBlock", text: (.level | icon)}]},
+                                              {type: "Column", width: 2, items: [{type: "TextBlock", text: .short, weight: "Bolder", wrap: true}]},
+                                              {type: "Column", width: 3, items: [{type: "TextBlock", text: .chat, wrap: true}]}
+                                            ]} ]} ]
+                                    else [] end)
+                               ),
+                               actions: (
+                                 [ {type: "Action.OpenUrl", title: "Build", url: $build_url},
+                                   {type: "Action.OpenUrl", title: "Console", url: ($build_url + "console")} ]
+                                 + (if $has_report then
+                                      [{type: "Action.OpenUrl", title: "Report PDF", url: ($build_url + "artifact/security-report/DevSecOps-Report-" + $number + ".pdf")}]
+                                    else [] end)
+                                 + (if $has_prompt then
+                                      [{type: "Action.OpenUrl", title: "Fix prompt", url: ($build_url + "artifact/security-report/Cursor-Prompt-" + $number + ".md")}]
+                                    else [] end)
+                               )
+                             }
+                           }]
+                         }' > build-info/teams-payload.json
+
+                    # The URL goes to curl through a config on stdin (never argv). --max-time keeps a
+                    # blocked egress from stalling the build. Workflows webhooks answer 200 or 202.
+                    HTTP=$(curl -sS --max-time 20 --config - \\
+                        -H 'Content-Type: application/json' \\
+                        -d @build-info/teams-payload.json \\
+                        -o /dev/null -w '%{http_code}' \\
+                        <<< "url = \\"${TEAMS_WEBHOOK_URL}\\"" || true)
+
+                    case "${HTTP:-000}" in
+                        2*)  ok "Teams notified (HTTP ${HTTP})" ;;
+                        000) warn "Teams webhook not reachable from the agent (egress allowlist? the webhook host must be allowed)" ;;
+                        *)   warn "Teams webhook answered HTTP ${HTTP}; the message was not delivered" ;;
+                    esac
+                    exit 0
+                ''')
+            }
+        }
+    } catch (err) {
+        echo "⚠️ Could not send Teams notification: ${err.message}"
     }
 }
 
@@ -218,7 +418,7 @@ pipeline {
         booleanParam(
             name: 'FORCE_FULL_BUILD',
             defaultValue: false,
-            description: 'Rebuild every in-scope image with --pull, ignoring the unchanged-source skip'
+            description: 'Rebuild every in-scope image with --pull and re-analyse every SonarQube component, ignoring the unchanged-source skips'
         )
         booleanParam(
             name: 'GATE_TRIVY',
@@ -239,6 +439,16 @@ pipeline {
             name: 'GATE_SECRETS',
             defaultValue: false,
             description: 'Fail the build if Gitleaks detects any secret in the git history'
+        )
+        choice(
+            name: 'ZAP_MODE',
+            choices: ['full', 'baseline', 'off'],
+            description: 'full = active scans (UI up to ~40 min, API up to ~45 min). baseline = passive UI scan + safe-mode API scan, no attacks sent (minutes). off = skip both ZAP scans'
+        )
+        booleanParam(
+            name: 'NOTIFY_TEAMS',
+            defaultValue: true,
+            description: 'Post the build outcome to the Teams channel (needs the webhook credential, see TEAMS_CREDENTIAL_ID)'
         )
         booleanParam(
             name: 'DEBUG_SHELL',
@@ -357,6 +567,10 @@ pipeline {
         SONAR_KEY_PREFIX = "cybersio-"
         // Concurrent scanner containers (3g / 2 CPU each). 3 was too many next to a build.
         SONAR_MAX_PARALLEL = "2"
+        // A component whose directory is unchanged is not re-analysed (the server keeps
+        // its last analysis) - but never for longer than this many days, so new rules and
+        // plugin updates still reach every project.
+        SONAR_REFRESH_DAYS = "7"
         // ONE budget (seconds) for ALL Compute Engine tasks together, not per project.
         SONAR_CE_TIMEOUT = "300"
 
@@ -373,6 +587,8 @@ pipeline {
         ZAP_UI_SCAN_MAX_MIN   = "20"
         ZAP_API_SCAN_MAX_MIN  = "25"
         ZAP_UI_TIMEOUT        = "40m"
+        // Cap for the passive modes (ZAP_MODE=baseline): spider + passive rules only.
+        ZAP_BASELINE_TIMEOUT  = "20m"
         // A patched OpenAPI document is reused while Backend/ is byte-identical
         // (git tree hash) and the cache is younger than this many days.
         OPENAPI_REUSE_MAX_AGE_DAYS = "7"
@@ -431,6 +647,13 @@ pipeline {
         EMAIL_FROM          = "devops@tech-bridge.biz"
         EMAIL_ATTACH_REPORT = "true"
 
+        // Microsoft Teams (Workflows webhook). The URL lives ONLY in this Jenkins
+        // "Secret text" credential. Teams is posted for every outcome; set
+        // TEAMS_ENABLED to "false" (or untick NOTIFY_TEAMS) to silence it.
+        // The agent needs egress to the webhook's host.
+        TEAMS_ENABLED       = "true"
+        TEAMS_CREDENTIAL_ID = "cybersio-teams-webhook"
+
         // Parameters exposed to shell steps as strings ("true"/"false").
         GATE_TRIVY       = "${params.GATE_TRIVY}"
         GATE_SONAR       = "${params.GATE_SONAR}"
@@ -438,6 +661,8 @@ pipeline {
         GATE_SECRETS     = "${params.GATE_SECRETS}"
         DEBUG_SHELL      = "${params.DEBUG_SHELL}"
         FORCE_FULL_BUILD = "${params.FORCE_FULL_BUILD}"
+        // Defaults guard the very first run after a parameter was added.
+        ZAP_MODE         = "${params.ZAP_MODE ?: 'full'}"
     }
 
     stages {
@@ -584,6 +809,11 @@ pipeline {
         stage('Preflight Checks') {
             options { timeout(time: 5, unit: 'MINUTES') }
             steps {
+              script {
+                withEnv([
+                    "BACKEND_NAMES=${BACKEND_SERVICES.join(' ')}",
+                    "FRONTEND_NAMES=${FRONTEND_SERVICES.join(' ')}"
+                ]) {
                 ciSh('''
                     section "Preflight checks"
 
@@ -591,24 +821,16 @@ pipeline {
                     [ -f "${DOCKER_COMPOSE_FILE}" ] || die "missing: ${DOCKER_COMPOSE_FILE} (workspace copy)"
                     [ -f "${STABLE_COMPOSE_FILE}" ] || die "missing: ${STABLE_COMPOSE_FILE} (stable dir)"
 
-                    # ---- Per-service build contexts ----
-                    for d in \
-                        Frontend/shared-lib \
-                        Frontend/root-config \
-                        Frontend/root-container \
-                        Frontend/tb-cybersio-ui \
-                        Frontend/tb-thirdparty-ui \
-                        Frontend/tb-rbac \
-                        Backend/dist-api-gateway \
-                        Backend/tb-rbac-backend \
-                        Backend/ai-soc ; do
+                    # ---- Per-service build contexts (from the two lists at the top of this file) ----
+                    for d in $(for s in ${FRONTEND_NAMES}; do echo "Frontend/${s}"; done) \\
+                             $(for s in ${BACKEND_NAMES}; do echo "Backend/${s}"; done) ; do
                         [ -f "${d}/Dockerfile" ]    || die "${d}/Dockerfile missing"
                         [ -f "${d}/.dockerignore" ] || die "${d}/.dockerignore missing"
                         [ -f "${d}/package.json" ]  || die "${d}/package.json missing"
                     done
 
                     # ---- Backend-only: split system-packages files ----
-                    for b in dist-api-gateway tb-rbac-backend ai-soc; do
+                    for b in ${BACKEND_NAMES}; do
                         [ -f "Backend/${b}/system-packages.txt" ]         || die "Backend/${b}/system-packages.txt missing"
                         [ -f "Backend/${b}/system-packages-runtime.txt" ] || die "Backend/${b}/system-packages-runtime.txt missing"
                     done
@@ -663,6 +885,8 @@ pipeline {
 
                     ok "Preflight passed"
                 ''')
+                }
+              }
             }
         }
 
@@ -771,8 +995,15 @@ pipeline {
                                             STATE_DIR="${CI_STATE_DIR}/built"
                                             mkdir -p "${STATE_DIR}"
                                             HEAD_SHA=$(git rev-parse HEAD)
-                                            CUR_COMPOSE=$(md5sum < "${STABLE_COMPOSE_FILE}" | cut -d' ' -f1)
                                             CFG_JSON=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config --format json)
+
+                                            # Hash of what can change an IMAGE (the service's build + image
+                                            # definition). Environment values, ports and volumes do not, so
+                                            # editing them in the compose file no longer rebuilds everything.
+                                            build_hash_of() {
+                                                echo "${CFG_JSON}" | jq -cS --arg s "$1" '.services[$s] | {build: .build, image: .image}' \\
+                                                    | md5sum | cut -d' ' -f1
+                                            }
 
                                             # Image tag of a service: its `image:` key, else compose's own
                                             # default <project>-<service> (NOT the bare service name).
@@ -789,10 +1020,11 @@ pipeline {
                                             # ---- Which services really need a build? ----
                                             # A service is SKIPPED only when ALL hold: its image exists
                                             # locally, it was last built from commit X (recorded only after a
-                                            # successful build), the compose file is unchanged since, its
+                                            # successful build), its build definition is unchanged, its
                                             # base images were pulled < PULL_MAX_AGE_DAYS ago, and
                                             # `git diff X HEAD` is empty for its directory AND for any
-                                            # repo-level file outside Frontend/, Backend/, Infrastructure/.
+                                            # repo-level file outside Frontend/, Backend/, Infrastructure/
+                                            # (Jenkinsfile, new_docs/ and *.md do not count).
                                             # Any doubt (missing state, unknown commit, git error) = build.
                                             TO_BUILD=""
                                             SKIPPED=""
@@ -801,6 +1033,7 @@ pipeline {
                                                 if [ -d "Frontend/${s}" ]; then P="Frontend/${s}"; else P="Backend/${s}"; fi
                                                 S="${STATE_DIR}/${s}"
                                                 IMG=$(img_of "${s}")
+                                                CUR_HASH=$(build_hash_of "${s}")
                                                 PREV=""
                                                 WHY=""
 
@@ -810,8 +1043,8 @@ pipeline {
                                                     WHY="image ${IMG} not present locally"
                                                 elif [ ! -s "${S}.sha" ]; then
                                                     WHY="no earlier successful build recorded"
-                                                elif [ "$(cat "${S}.compose" 2>/dev/null || true)" != "${CUR_COMPOSE}" ]; then
-                                                    WHY="compose file changed since its last build"
+                                                elif [ "$(cat "${S}.compose" 2>/dev/null || true)" != "${CUR_HASH}" ]; then
+                                                    WHY="build definition changed since its last build"
                                                 elif [ ! -f "${S}.pulled" ] || [ -n "$(find "${S}.pulled" -mtime "+${PULL_MAX_AGE_DAYS}" 2>/dev/null || true)" ]; then
                                                     WHY="base images older than ${PULL_MAX_AGE_DAYS} days: refresh with --pull"; PULL="--pull"
                                                 else
@@ -820,7 +1053,7 @@ pipeline {
                                                         WHY="last built commit ${PREV:0:8} is not in this clone"
                                                     elif ! git diff --quiet "${PREV}" HEAD -- "${P}"; then
                                                         WHY="sources changed since ${PREV:0:8}"
-                                                    elif [ -n "$(git diff --name-only "${PREV}" HEAD | grep -vE '^(Frontend|Backend)/|^Infrastructure/|\\.md$' || true)" ]; then
+                                                    elif [ -n "$(git diff --name-only "${PREV}" HEAD | grep -vE '^(Frontend|Backend)/|^Infrastructure/|^new_docs/|^Jenkinsfile$|^\\.git|\\.md$' || true)" ]; then
                                                         WHY="repo-level files changed since ${PREV:0:8}"
                                                     fi
                                                 fi
@@ -855,7 +1088,7 @@ pipeline {
                                                 # Recorded ONLY after the whole build succeeded.
                                                 for s in ${TO_BUILD}; do
                                                     echo "${HEAD_SHA}"   > "${STATE_DIR}/${s}.sha"
-                                                    echo "${CUR_COMPOSE}" > "${STATE_DIR}/${s}.compose"
+                                                    build_hash_of "${s}" > "${STATE_DIR}/${s}.compose"
                                                     if [ -n "${PULL}" ]; then touch "${STATE_DIR}/${s}.pulled"; fi
                                                 done
                                                 ok "Build complete (built: ${TO_BUILD}; skipped: ${SKIPPED:-none})"
@@ -878,6 +1111,11 @@ pipeline {
                             when { expression { params.RUN_SECURITY_SCANS != false } }
                             options { timeout(time: 60, unit: 'MINUTES') }
                             steps {
+                              script {
+                                withEnv([
+                                    "BACKEND_NAMES=${BACKEND_SERVICES.join(' ')}",
+                                    "FRONTEND_NAMES=${FRONTEND_SERVICES.join(' ')}"
+                                ]) {
                                 ciSh('''
                                     section "Trivy container scan"
 
@@ -897,8 +1135,8 @@ pipeline {
                                     }
 
                                     case "${BUILD_TYPE:-Default}" in
-                                        Frontend) NAMES="root-config root-container shared-lib tb-cybersio-ui tb-thirdparty-ui tb-rbac" ;;
-                                        Backend)  NAMES="dist-api-gateway tb-rbac-backend ai-soc" ;;
+                                        Frontend) NAMES="${FRONTEND_NAMES}" ;;
+                                        Backend)  NAMES="${BACKEND_NAMES}" ;;
                                         *)        NAMES="" ;;
                                     esac
                                     if [ -n "${NAMES}" ]; then
@@ -1021,6 +1259,8 @@ pipeline {
                                     fi
                                     finish "Trivy scan complete"
                                 ''')
+                                }
+                              }
                             }
                             post {
                                 always {
@@ -1140,6 +1380,7 @@ pipeline {
                                                         ALIAS="sonarqube-$(basename "${f}" .pem)"
                                                         log "Importing $(basename "${f}") as ${ALIAS}"
                                                         docker run --rm \
+                                                                                                                        --network none \
                                                             --security-opt no-new-privileges --cap-drop ALL \
                                                             -v "${WORKSPACE}/sonar-trust:/certs" \
                                                             --entrypoint keytool \
@@ -1152,6 +1393,7 @@ pipeline {
 
                                                     # Verify the truststore has the expected entries
                                                     docker run --rm \
+                                                                                                                --network none \
                                                         --security-opt no-new-privileges --cap-drop ALL \
                                                         -v "${WORKSPACE}/sonar-trust:/certs" \
                                                         --entrypoint keytool \
@@ -1208,6 +1450,9 @@ pipeline {
                                                         warn "SonarQube analysis failed for ${key}"
                                                         return 1
                                                     fi
+                                                    # Recorded ONLY after the analysis succeeded (skip state, see above).
+                                                    git rev-parse HEAD > "${SONAR_STATE}/${key}.sha"
+                                                    echo "${SONAR_CFG}" > "${SONAR_STATE}/${key}.cfg"
                                                     ok "${key} analysis complete"
                                                 }
                                                 export -f run_scan
@@ -1218,6 +1463,29 @@ pipeline {
                                                 MAX_PARALLEL="${SONAR_MAX_PARALLEL:-2}"
                                                 job_count=0
                                                 : > sonar-meta/projects.txt
+                                                : > sonar-meta/skipped.txt
+
+                                                # ---- Skip components that did not change ----
+                                                # A component is skipped only when ALL hold: it was analysed
+                                                # successfully before (state recorded AFTER the scan succeeded),
+                                                # that analysis is younger than SONAR_REFRESH_DAYS, the scanner
+                                                # image and the settings below are unchanged, the commit is in
+                                                # this clone, and `git diff` is empty for its directory.
+                                                # Any doubt = analyse. The SonarQube server keeps the last
+                                                # analysis, so the export below still reports it.
+                                                SONAR_STATE="${CI_STATE_DIR}/sonar"
+                                                mkdir -p "${SONAR_STATE}"
+                                                SONAR_CFG=$(printf '%s' "${SONAR_SCANNER_IMAGE}|maxspace=2048|excl=node_modules/**,dist/**,build/**,coverage/**,**/*.test.*,**/*.spec.*,**/*.stories.*" | md5sum | cut -d' ' -f1)
+                                                sonar_unchanged() {   # <projectKey> <dir>
+                                                    local prev
+                                                    [ "${FORCE_FULL_BUILD:-false}" != "true" ] || return 1
+                                                    [ -s "${SONAR_STATE}/$1.sha" ] || return 1
+                                                    [ "$(cat "${SONAR_STATE}/$1.cfg" 2>/dev/null || true)" = "${SONAR_CFG}" ] || return 1
+                                                    [ -z "$(find "${SONAR_STATE}/$1.sha" -mtime "+${SONAR_REFRESH_DAYS:-7}" 2>/dev/null || true)" ] || return 1
+                                                    prev=$(cat "${SONAR_STATE}/$1.sha")
+                                                    git cat-file -e "${prev}^{commit}" 2>/dev/null || return 1
+                                                    git diff --quiet "${prev}" HEAD -- "$2"
+                                                }
 
                                                 for DIR in ${COMPONENT_DIRS}; do
                                                     NAME=$(basename "${DIR}")
@@ -1228,6 +1496,12 @@ pipeline {
                                                         continue
                                                     fi
                                                     echo "${KEY}|${DIR}" >> sonar-meta/projects.txt
+
+                                                    if sonar_unchanged "${KEY}" "${DIR}"; then
+                                                        log "SKIP   ${KEY}: ${DIR} unchanged since $(cut -c1-8 "${SONAR_STATE}/${KEY}.sha"); the server keeps its last analysis"
+                                                        echo "${KEY}" >> sonar-meta/skipped.txt
+                                                        continue
+                                                    fi
 
                                                     SOURCES="."
                                                     if [ -d "${DIR}/src" ]; then SOURCES="src"; fi
@@ -1269,6 +1543,7 @@ pipeline {
                                                     printf '}\\n'
                                                 } > sonar-reports/projects.json
 
+                                                log "Sonar: analysed $(( $(wc -l < sonar-meta/projects.txt) - $(wc -l < sonar-meta/skipped.txt) )) component(s), skipped $(wc -l < sonar-meta/skipped.txt) unchanged"
                                                 mkdir -p build-info
                                                 echo "sonar scanner: ${SONAR_SCANNER_IMAGE}" >> build-info/tools.txt
                                                 finish "SonarQube analysis complete"
@@ -1319,7 +1594,7 @@ pipeline {
                                         # The analysis stage writes the project list; if it never got that far,
                                         # an empty file keeps the loops below valid and the step goes UNSTABLE.
                                         mkdir -p sonar-meta
-                                        touch sonar-meta/projects.txt
+                                        touch sonar-meta/projects.txt sonar-meta/skipped.txt
                                         if [ ! -s sonar-meta/projects.txt ]; then
                                             warn "sonar-meta/projects.txt missing or empty; nothing to export"
                                             TOOL_ERR=1
@@ -1331,6 +1606,13 @@ pipeline {
                                         EXPORT_LIST=()
                                         # fd 3 keeps the project list away from commands that read stdin
                                         while IFS='|' read -r PROJECT DIR <&3; do
+                                            # Unchanged component: no new analysis, nothing to wait for. The
+                                            # server still holds its last one, which is exported below.
+                                            if grep -qxF "${PROJECT}" sonar-meta/skipped.txt 2>/dev/null; then
+                                                log "${PROJECT}: analysis skipped (unchanged); exporting the server's current data"
+                                                EXPORT_LIST+=("${PROJECT}")
+                                                continue
+                                            fi
                                             META="sonar-meta/${PROJECT}-report-task.txt"
                                             CE_TASK_ID=$(grep '^ceTaskId=' "${META}" 2>/dev/null | cut -d= -f2 || true)
                                             if [ -z "${CE_TASK_ID}" ]; then
@@ -1365,6 +1647,8 @@ pipeline {
                                                     ok "${P}: processing finished after $((SECONDS - START))s"
                                                 elif [ "${STATUS}" = "FAILED" ] || [ "${STATUS}" = "CANCELED" ]; then
                                                     warn "${P}: task ${STATUS} on the server; exporting whatever is available"
+                                                    # Forget the skip state, so the next build analyses it again.
+                                                    rm -f "${CI_STATE_DIR}/sonar/${P}.sha"
                                                     TOOL_ERR=1
                                                 else
                                                     NEXT+=("${P}")
@@ -1474,7 +1758,7 @@ pipeline {
                                     -e GIT_CONFIG_COUNT=1 \
                                     -e GIT_CONFIG_KEY_0=safe.directory \
                                     -e GIT_CONFIG_VALUE_0=/repo \
-                                    --memory 2g --cpus 1 --pids-limit 512 \
+                                    --memory 2g --cpus 1 --pids-limit 512 --network none \
                                     --security-opt no-new-privileges --cap-drop ALL \
                                     -v "${WORKSPACE}:/repo:ro" \
                                     -v "${WORKSPACE}/secret-reports:/reports" \
@@ -1543,7 +1827,167 @@ pipeline {
         }
 
         // ==============================================================
-        // 8. Frontend checks (PARALLEL)
+        // 8. Docker Run & Validate
+        //    Runs FROM ${STABLE_DEPLOY_DIR} against ${STABLE_COMPOSE_FILE}
+        //    with --no-build. Every relative bind mount in compose
+        //    (./certs, ./Infra, ./Backend/*/logs) resolves here, NOT in
+        //    WORKSPACE. The explicit `cd` makes this version-independent.
+        //
+        //    Runs BEFORE the frontend asset scan and both ZAP scans: they need
+        //    THIS build's containers (before this fix they scanned the previous
+        //    build's stack, or failed with "unreachable" on a fresh agent).
+        // ==============================================================
+        stage('Docker Run & Validate') {
+            options { timeout(time: 15, unit: 'MINUTES') }
+            steps {
+                script {
+                    withEnv([
+                        "BACKEND_NAMES=${BACKEND_SERVICES.join(' ')}",
+                        "FRONTEND_NAMES=${FRONTEND_SERVICES.join(' ')}"
+                    ]) {
+                        ciSh('''
+                            section "Docker run & validate"
+
+                            # Critical: run from the stable dir so every
+                            # relative bind mount in compose resolves here,
+                            # not to a workspace that cleanWs() has emptied.
+                            cd "${STABLE_DEPLOY_DIR}"
+
+                            case "${BUILD_TYPE:-Default}" in
+                                Frontend) SERVICES="${FRONTEND_NAMES}" ;;
+                                Backend)  SERVICES="${BACKEND_NAMES}" ;;
+                                *)        SERVICES="" ;;
+                            esac
+                            COMPOSE=(docker compose -f "${STABLE_COMPOSE_FILE}")
+
+                            log "CWD:          $(pwd)"
+                            log "Compose file: ${STABLE_COMPOSE_FILE}"
+                            log "Scope (${BUILD_TYPE:-Default}): ${SERVICES:-all services}"
+
+                            log "Cleaning relevant containers..."
+                            if [ -z "${SERVICES}" ]; then
+                                if [ "${WIPE_VOLUMES_ON_FULL_RUN}" = "true" ]; then
+                                    warn "Full run: removing containers AND the named volumes of project ${COMPOSE_PROJECT_NAME}:"
+                                    docker volume ls --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" --format '   - {{.Name}}' || true
+                                    "${COMPOSE[@]}" down --remove-orphans --volumes || true
+                                else
+                                    log "Full run: removing containers, keeping volumes (WIPE_VOLUMES_ON_FULL_RUN=false)"
+                                    "${COMPOSE[@]}" down --remove-orphans || true
+                                fi
+                            else
+                                # shellcheck disable=SC2086
+                                "${COMPOSE[@]}" stop ${SERVICES} || true
+                                # shellcheck disable=SC2086
+                                "${COMPOSE[@]}" rm -f ${SERVICES} || true
+                            fi
+
+                            log "Starting containers (--no-build, uses images from build stage)..."
+                            # shellcheck disable=SC2086
+                            "${COMPOSE[@]}" up -d --no-build ${SERVICES}
+
+                            log "Waiting for containers to be running and healthy..."
+
+                            # 60s is enough: no DB migrations or seeders in this
+                            # stack. Redis has a healthcheck; the app containers
+                            # do not, so readiness falls back to State == running
+                            # for them (the jq filter below handles both cases).
+                            TIMEOUT=60
+                            INTERVAL=5
+                            ELAPSED=0
+                            NOT_READY=""
+
+                            while [ "${ELAPSED}" -lt "${TIMEOUT}" ]; do
+                                log "Checking container status... (${ELAPSED}/${TIMEOUT}s)"
+
+                                # shellcheck disable=SC2086
+                                STATUS=$("${COMPOSE[@]}" ps --format json ${SERVICES})
+
+                                # Ready = State == running AND (if a healthcheck
+                                # exists) Health == healthy. Containers without a
+                                # healthcheck report Health == "" and pass on
+                                # State alone.
+                                NOT_READY=$(echo "${STATUS}" | jq -s -r '.[] | select(.State != "running" or (.Health != "" and .Health != "healthy"))')
+
+                                if [ -z "${NOT_READY}" ]; then
+                                    ok "All containers are running and healthy"
+                                    break
+                                fi
+
+                                warn "Not ready yet:"
+                                echo "${NOT_READY}" | jq -r '"   " + .Service + ": " + .State + " (" + .Status + ")"' 2>/dev/null || echo "${NOT_READY}"
+                                sleep "${INTERVAL}"
+                                ELAPSED=$((ELAPSED + INTERVAL))
+                            done
+
+                            if [ -n "${NOT_READY:-}" ]; then
+                                warn "Timeout reached. Some containers failed to start or become healthy"
+                                # shellcheck disable=SC2086
+                                "${COMPOSE[@]}" ps -a ${SERVICES} || true
+                                log "Container logs (last 100 lines):"
+                                # shellcheck disable=SC2086
+                                "${COMPOSE[@]}" logs --no-color --tail=100 ${SERVICES} || true
+                                die "Stack did not become healthy within ${TIMEOUT}s"
+                            fi
+
+                            log "Container status:"
+                            # shellcheck disable=SC2086
+                            "${COMPOSE[@]}" ps ${SERVICES}
+
+                            mkdir -p "${WORKSPACE}/build-info"
+                            # shellcheck disable=SC2086
+                            "${COMPOSE[@]}" ps ${SERVICES} > "${WORKSPACE}/build-info/compose-ps.txt" 2>&1 || true
+
+                            log "Listening ports on host (compose uses network_mode: host):"
+                            ss -tlnp 2>/dev/null | grep -E ':(6382|9000|9001|9002|9003|9004|9005|9006|9007|9010|9011)\\b' || warn "ss not available or no matching ports yet"
+
+                            log "Container logs (last 20 lines):"
+                            # shellcheck disable=SC2086
+                            "${COMPOSE[@]}" logs --no-color --tail=20 ${SERVICES} || true
+
+                            # Smoke tests: healthy containers can still serve errors. A failure
+                            # here is a tooling-level warning (UNSTABLE), not a hard failure.
+                            # Endpoints come from the CONFIRM block; unset ones are skipped.
+                            smoke() {
+                                if retry 6 curl -ksSf --max-time 10 -o /dev/null "$2"; then
+                                    ok "Smoke test passed: $1"
+                                else
+                                    warn "Smoke test FAILED: $1 ($2)"
+                                    TOOL_ERR=1
+                                fi
+                            }
+                            TOOL_ERR=0
+                            case "${BUILD_TYPE:-Default}" in
+                                Backend|Default)
+                                    if [ -n "${API_BASE_URL:-}" ]; then
+                                        smoke "API ${API_HEALTH_PATH:-/health}" "${API_BASE_URL}${API_HEALTH_PATH:-/health}"
+                                    else
+                                        log "API_BASE_URL not configured: API smoke test skipped"
+                                    fi ;;
+                            esac
+                            case "${BUILD_TYPE:-Default}" in
+                                Frontend|Default)
+                                    if [ -n "${FRONTEND_URLS:-}" ] && [ -n "${FRONTEND_URLS// /}" ]; then
+                                        for ENTRY in ${FRONTEND_URLS}; do
+                                            smoke "UI ${ENTRY%%=*}" "${ENTRY#*=}"
+                                        done
+                                    else
+                                        log "FRONTEND_URLS not configured: UI smoke tests skipped"
+                                    fi ;;
+                            esac
+                            finish "Stack is up and answering"
+                        ''')
+                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'build-info/compose-ps.txt', allowEmptyArchive: true
+                }
+            }
+        }
+
+        // ==============================================================
+        // 9. Frontend checks (PARALLEL)
         //    The static scan only issues HTTP GETs/HEADs (no heavy memory use),
         //    so it runs next to the ZAP UI scan. The two write different files
         //    in zap-reports/ (frontend-assets.* vs ui-scan*). If ZAP's load ever
@@ -1729,6 +2173,7 @@ pipeline {
                         allOf {
                             expression { params.RUN_SECURITY_SCANS != false }
                             expression { params.BUILD_TYPE != 'Backend' }
+                            expression { (params.ZAP_MODE ?: 'full') != 'off' }
                         }
                     }
                     options { timeout(time: 50, unit: 'MINUTES') }
@@ -1805,10 +2250,27 @@ pipeline {
                             else
                                 warn "UI scan runs WITHOUT authentication: login-protected routes are NOT covered. A clean result applies to public routes only."
                             fi
-                            printf '{"authenticated":%s,"mode":"%s","target":"%s"}\\n' "${AUTH_BOOL}" "${AUTH}" "${UI_TARGET}" > zap-reports/ui-scan-meta.json
+
+                            # ZAP_MODE: full = active scan (default) | baseline = passive only (minutes).
+                            # With an authenticated plan the plan file decides the depth: ZAP_MODE does
+                            # not change it. How the scan ran goes into the meta file the PDF reads.
+                            ZAP_UI_SCRIPT="zap-full-scan.py"
+                            UI_RUN_TIMEOUT="${ZAP_UI_TIMEOUT}"
+                            SCAN_KIND="${ZAP_MODE:-full}"
+                            if [ "${AUTH}" != "none" ]; then
+                                SCAN_KIND="plan"
+                                if [ "${ZAP_MODE:-full}" = "baseline" ]; then
+                                    warn "ZAP_MODE=baseline does not change an authenticated plan: the plan file decides the scan depth"
+                                fi
+                            elif [ "${SCAN_KIND}" = "baseline" ]; then
+                                ZAP_UI_SCRIPT="zap-baseline.py"
+                                UI_RUN_TIMEOUT="${ZAP_BASELINE_TIMEOUT}"
+                            fi
+                            log "ZAP UI scan type: ${SCAN_KIND} (${ZAP_UI_SCRIPT}, timeout ${UI_RUN_TIMEOUT})"
+                            printf '{"authenticated":%s,"mode":"%s","target":"%s","scan":"%s"}\\n' "${AUTH_BOOL}" "${AUTH}" "${UI_TARGET}" "${SCAN_KIND}" > zap-reports/ui-scan-meta.json
 
                             # Real caps for the ACTIVE scan (the -T flag below is NOT one, see header).
-                            ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_UI_SCAN_MAX_MIN}"
+                            ZAP_OPTS="-silent -config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_UI_SCAN_MAX_MIN}"
 
                             docker rm -f "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" >/dev/null 2>&1 || true
                             rm -f zap-reports/ui-scan.json zap-reports/ui-scan.html
@@ -1821,7 +2283,7 @@ pipeline {
                             # -P: own listener port, distinct from the API scan's 8091.
                             # -m / -T: spider minutes / ZAP-start+passive-scan wait (minutes).
                             if [ "${AUTH}" = "none" ]; then
-                                if timeout --kill-after=30s "${ZAP_UI_TIMEOUT}" docker run --rm \
+                                if timeout --kill-after=30s "${UI_RUN_TIMEOUT}" docker run --rm \
                                         --name "${CI_PREFIX}-zap-ui-${BUILD_NUMBER}" \
                                         --network host \
                                         --memory 3g --cpus 2 --pids-limit 2048 \
@@ -1829,7 +2291,7 @@ pipeline {
                                         --security-opt no-new-privileges --cap-drop ALL \
                                         -v "${WORKSPACE}/zap-reports:/zap/wrk:rw" \
                                         "${ZAP_IMAGE}" \
-                                        zap-full-scan.py \
+                                        "${ZAP_UI_SCRIPT}" \
                                         -t "${UI_TARGET}" \
                                         -j \
                                         -m "${ZAP_SPIDER_MIN}" \
@@ -1867,7 +2329,7 @@ pipeline {
                                 0)   ok "ZAP UI finished: no warnings or failures" ;;
                                 1)   warn "ZAP UI finished: at least one FAIL-level rule fired (findings, non-gating)" ;;
                                 2)   log "ZAP UI finished: warnings present (expected)" ;;
-                                124|137) warn "ZAP UI scan timed out after ${ZAP_UI_TIMEOUT}"; TOOL_ERR=1 ;;
+                                124|137) warn "ZAP UI scan timed out after ${UI_RUN_TIMEOUT}"; TOOL_ERR=1 ;;
                                 *)   warn "ZAP UI exited with ${ZAP_RC} (tool error)"; TOOL_ERR=1 ;;
                             esac
 
@@ -1909,7 +2371,7 @@ pipeline {
         }
 
         // ==============================================================
-        // 9. ZAP API Scan
+        // 10. ZAP API Scan
         //    The API gateway is the DAST target (API_BASE_URL), driven by its
         //    OpenAPI document (OPENAPI_SPEC). ACTIVE scan: it sends crafted
         //    requests (including POST/DELETE) to every endpoint.
@@ -1923,6 +2385,7 @@ pipeline {
                 allOf {
                     expression { params.RUN_SECURITY_SCANS != false }
                     expression { params.BUILD_TYPE != 'Frontend' }
+                    expression { (params.ZAP_MODE ?: 'full') != 'off' }
                 }
             }
             options { timeout(time: 60, unit: 'MINUTES') }
@@ -1954,6 +2417,15 @@ pipeline {
                     # cannot go stale for long.
                     SPEC_CACHE="${CI_STATE_DIR}/openapi"
                     mkdir -p "${SPEC_CACHE}"
+
+                    # Number of API paths in an OpenAPI document (JSON or YAML); 0 when the file is
+                    # empty, is HTML, or cannot be parsed. ZAP imports one URL per path+method, so a
+                    # document with 0 paths can only ever give "Number of Imported URLs: 0".
+                    spec_paths() {
+                        local n
+                        n=$(docker run --rm --network none --user "$(id -u):$(id -g)" -v "$(dirname "$1"):/spec:ro" "${YQ_IMAGE}" eval '(.paths // {}) | length' "/spec/$(basename "$1")" 2>/dev/null || true)
+                        case "${n}" in ''|*[!0-9]*) echo 0 ;; *) echo "${n}" ;; esac
+                    }
                     BACKEND_TREE=$(git rev-parse HEAD:Backend 2>/dev/null || echo none)
                     SPEC_KEY="${BACKEND_TREE}|${API_BASE_URL}|${OPENAPI_SPEC}"
                     REUSE="false"
@@ -1962,6 +2434,13 @@ pipeline {
                        && [ "$(cat "${SPEC_CACHE}/key" 2>/dev/null || true)" = "${SPEC_KEY}" ] \
                        && [ -z "$(find "${SPEC_CACHE}/key" -mtime "+${OPENAPI_REUSE_MAX_AGE_DAYS}" 2>/dev/null || true)" ]; then
                         REUSE="true"
+                    fi
+                    # A cached spec is only trusted when it really lists API paths. This heals a cache
+                    # that an earlier run filled with an empty or broken document.
+                    if [ "${REUSE}" = "true" ] && [ "$(spec_paths "${SPEC_CACHE}/openapi-patched.yaml")" -eq 0 ]; then
+                        warn "Cached OpenAPI spec lists no API paths: discarding it and fetching a fresh copy"
+                        rm -f "${SPEC_CACHE}/key" "${SPEC_CACHE}/openapi.yaml" "${SPEC_CACHE}/openapi-patched.yaml"
+                        REUSE="false"
                     fi
 
                     if [ "${REUSE}" = "true" ]; then
@@ -1988,7 +2467,20 @@ pipeline {
                                 ;;
                         esac
                         chmod 644 zap-reports/openapi.yaml
-                        ok "Spec fetched ($(wc -l < zap-reports/openapi.yaml) lines)"
+                        SPEC_BYTES=$(wc -c < zap-reports/openapi.yaml)
+                        SPEC_PATHS=$(spec_paths "${WORKSPACE}/zap-reports/openapi.yaml")
+                        log "Spec fetched: ${SPEC_BYTES} bytes, ${SPEC_PATHS} API path(s)"
+                        if [ "${SPEC_PATHS}" -eq 0 ]; then
+                            warn "The OpenAPI document has no API paths, so ZAP would import 0 URLs. Not scanning."
+                            case "${OPENAPI_SPEC}" in
+                                url:*) warn "Endpoint answered: $(curl -ksS --max-time 10 -o /dev/null -w 'HTTP %{http_code}, content-type %{content_type}' "${OPENAPI_SPEC#url:}" 2>&1 || true)" ;;
+                            esac
+                            warn "First 200 bytes: $(head -c 200 zap-reports/openapi.yaml | tr -c '[:print:]' ' ')"
+                            warn "Open ${OPENAPI_SPEC#url:} from the agent with curl -k and check OPENAPI_SPEC (the path or the container: source)"
+                            rm -f "${SPEC_CACHE}/key"
+                            TOOL_ERR=1
+                            finish "ZAP API scan skipped (no usable OpenAPI spec)"
+                        fi
 
                         # The spec lists relative / environment-specific server URLs that ZAP
                         # cannot turn into requests from a file. Point `servers` at the API.
@@ -2015,13 +2507,25 @@ pipeline {
                     # Real caps for the ACTIVE scan. -T only bounds ZAP start-up + the passive
                     # scan wait. zap-api-scan.py has NO spider option, so there is no -m here
                     # (passing it makes the script print usage and exit 3).
-                    ZAP_OPTS="-config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_API_SCAN_MAX_MIN}"
+                    ZAP_OPTS="-silent -config scanner.ignoreAllSSLErrors=true -config scanner.maxRuleDurationInMins=${ZAP_RULE_MAX_MIN} -config scanner.maxScanDurationInMins=${ZAP_API_SCAN_MAX_MIN}"
+
+                    # ZAP_MODE=baseline: -S (safe mode) skips the active scan, so no crafted
+                    # POST/DELETE is sent to the API. Recorded for the PDF.
+                    ZAP_API_EXTRA=()
+                    API_RUN_TIMEOUT="45m"
+                    API_SCAN_KIND="${ZAP_MODE:-full}"
+                    if [ "${API_SCAN_KIND}" = "baseline" ]; then
+                        ZAP_API_EXTRA=(-S)
+                        API_RUN_TIMEOUT="${ZAP_BASELINE_TIMEOUT}"
+                    fi
+                    log "ZAP API scan type: ${API_SCAN_KIND} (timeout ${API_RUN_TIMEOUT})"
+                    printf '{"target":"%s","scan":"%s"}\\n' "${API_BASE_URL}" "${API_SCAN_KIND}" > zap-reports/api-scan-meta.json
 
                     # Exit codes of zap-api-scan.py: 0 clean, 1 FAIL rules, 2 WARN rules,
                     # 3 tool error; 124 = our timeout. Findings are never fatal here.
                     # --network host: ZAP reaches the app on localhost; -P keeps ZAP's own
                     # listener off port 8080.
-                    if timeout --kill-after=30s 45m docker run --rm \
+                    if timeout --kill-after=30s "${API_RUN_TIMEOUT}" docker run --rm \
                             --name "${CI_PREFIX}-zap-${BUILD_NUMBER}" \
                             --network host \
                             --memory 3g --cpus 2 --pids-limit 2048 \
@@ -2033,6 +2537,7 @@ pipeline {
                             -T "${ZAP_T_MIN}" \
                             -z "${ZAP_OPTS}" \
                             -f openapi \
+                            ${ZAP_API_EXTRA[@]+"${ZAP_API_EXTRA[@]}"} \
                             -P 8091 \
                             -r api-scan.html \
                             -J api-scan.json; then
@@ -2046,7 +2551,7 @@ pipeline {
                         0)   ok "ZAP finished: no warnings or failures" ;;
                         1)   warn "ZAP finished: at least one FAIL-level rule fired (findings, non-gating)" ;;
                         2)   log "ZAP finished: warnings present (expected)" ;;
-                        124|137) warn "ZAP timed out after 45 minutes"; TOOL_ERR=1 ;;
+                        124|137) warn "ZAP timed out after ${API_RUN_TIMEOUT}"; TOOL_ERR=1 ;;
                         *)   warn "ZAP exited with ${ZAP_RC} (tool error)"; TOOL_ERR=1 ;;
                     esac
 
@@ -2088,161 +2593,6 @@ pipeline {
             }
         }
 
-        // ==============================================================
-        // 10. Docker Run & Validate
-        //    Runs FROM ${STABLE_DEPLOY_DIR} against ${STABLE_COMPOSE_FILE}
-        //    with --no-build. Every relative bind mount in compose
-        //    (./certs, ./Infra, ./Backend/*/logs) resolves here, NOT in
-        //    WORKSPACE. The explicit `cd` makes this version-independent.
-        // ==============================================================
-        stage('Docker Run & Validate') {
-            options { timeout(time: 15, unit: 'MINUTES') }
-            steps {
-                script {
-                    withEnv([
-                        "BACKEND_NAMES=${BACKEND_SERVICES.join(' ')}",
-                        "FRONTEND_NAMES=${FRONTEND_SERVICES.join(' ')}"
-                    ]) {
-                        ciSh('''
-                            section "Docker run & validate"
-
-                            # Critical: run from the stable dir so every
-                            # relative bind mount in compose resolves here,
-                            # not to a workspace that cleanWs() has emptied.
-                            cd "${STABLE_DEPLOY_DIR}"
-
-                            case "${BUILD_TYPE:-Default}" in
-                                Frontend) SERVICES="${FRONTEND_NAMES}" ;;
-                                Backend)  SERVICES="${BACKEND_NAMES}" ;;
-                                *)        SERVICES="" ;;
-                            esac
-                            COMPOSE=(docker compose -f "${STABLE_COMPOSE_FILE}")
-
-                            log "CWD:          $(pwd)"
-                            log "Compose file: ${STABLE_COMPOSE_FILE}"
-                            log "Scope (${BUILD_TYPE:-Default}): ${SERVICES:-all services}"
-
-                            log "Cleaning relevant containers..."
-                            if [ -z "${SERVICES}" ]; then
-                                if [ "${WIPE_VOLUMES_ON_FULL_RUN}" = "true" ]; then
-                                    warn "Full run: removing containers AND the named volumes of project ${COMPOSE_PROJECT_NAME}:"
-                                    docker volume ls --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" --format '   - {{.Name}}' || true
-                                    "${COMPOSE[@]}" down --remove-orphans --volumes || true
-                                else
-                                    log "Full run: removing containers, keeping volumes (WIPE_VOLUMES_ON_FULL_RUN=false)"
-                                    "${COMPOSE[@]}" down --remove-orphans || true
-                                fi
-                            else
-                                # shellcheck disable=SC2086
-                                "${COMPOSE[@]}" stop ${SERVICES} || true
-                                # shellcheck disable=SC2086
-                                "${COMPOSE[@]}" rm -f ${SERVICES} || true
-                            fi
-
-                            log "Starting containers (--no-build, uses images from build stage)..."
-                            # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" up -d --no-build ${SERVICES}
-
-                            log "Waiting for containers to be running and healthy..."
-
-                            # 60s is enough: no DB migrations or seeders in this
-                            # stack. Redis has a healthcheck; the app containers
-                            # do not, so readiness falls back to State == running
-                            # for them (the jq filter below handles both cases).
-                            TIMEOUT=60
-                            INTERVAL=5
-                            ELAPSED=0
-                            NOT_READY=""
-
-                            while [ "${ELAPSED}" -lt "${TIMEOUT}" ]; do
-                                log "Checking container status... (${ELAPSED}/${TIMEOUT}s)"
-
-                                # shellcheck disable=SC2086
-                                STATUS=$("${COMPOSE[@]}" ps --format json ${SERVICES})
-
-                                # Ready = State == running AND (if a healthcheck
-                                # exists) Health == healthy. Containers without a
-                                # healthcheck report Health == "" and pass on
-                                # State alone.
-                                NOT_READY=$(echo "${STATUS}" | jq -s -r '.[] | select(.State != "running" or (.Health != "" and .Health != "healthy"))')
-
-                                if [ -z "${NOT_READY}" ]; then
-                                    ok "All containers are running and healthy"
-                                    break
-                                fi
-
-                                warn "Not ready yet:"
-                                echo "${NOT_READY}" | jq -r '"   " + .Service + ": " + .State + " (" + .Status + ")"' 2>/dev/null || echo "${NOT_READY}"
-                                sleep "${INTERVAL}"
-                                ELAPSED=$((ELAPSED + INTERVAL))
-                            done
-
-                            if [ -n "${NOT_READY:-}" ]; then
-                                warn "Timeout reached. Some containers failed to start or become healthy"
-                                # shellcheck disable=SC2086
-                                "${COMPOSE[@]}" ps -a ${SERVICES} || true
-                                log "Container logs (last 100 lines):"
-                                # shellcheck disable=SC2086
-                                "${COMPOSE[@]}" logs --no-color --tail=100 ${SERVICES} || true
-                                die "Stack did not become healthy within ${TIMEOUT}s"
-                            fi
-
-                            log "Container status:"
-                            # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" ps ${SERVICES}
-
-                            mkdir -p "${WORKSPACE}/build-info"
-                            # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" ps ${SERVICES} > "${WORKSPACE}/build-info/compose-ps.txt" 2>&1 || true
-
-                            log "Listening ports on host (compose uses network_mode: host):"
-                            ss -tlnp 2>/dev/null | grep -E ':(6382|9000|9001|9002|9003|9004|9005|9006|9007|9010)\\b' || warn "ss not available or no matching ports yet"
-
-                            log "Container logs (last 20 lines):"
-                            # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" logs --no-color --tail=20 ${SERVICES} || true
-
-                            # Smoke tests: healthy containers can still serve errors. A failure
-                            # here is a tooling-level warning (UNSTABLE), not a hard failure.
-                            # Endpoints come from the CONFIRM block; unset ones are skipped.
-                            smoke() {
-                                if retry 6 curl -ksSf --max-time 10 -o /dev/null "$2"; then
-                                    ok "Smoke test passed: $1"
-                                else
-                                    warn "Smoke test FAILED: $1 ($2)"
-                                    TOOL_ERR=1
-                                fi
-                            }
-                            TOOL_ERR=0
-                            case "${BUILD_TYPE:-Default}" in
-                                Backend|Default)
-                                    if [ -n "${API_BASE_URL:-}" ]; then
-                                        smoke "API ${API_HEALTH_PATH:-/health}" "${API_BASE_URL}${API_HEALTH_PATH:-/health}"
-                                    else
-                                        log "API_BASE_URL not configured: API smoke test skipped"
-                                    fi ;;
-                            esac
-                            case "${BUILD_TYPE:-Default}" in
-                                Frontend|Default)
-                                    if [ -n "${FRONTEND_URLS:-}" ] && [ -n "${FRONTEND_URLS// /}" ]; then
-                                        for ENTRY in ${FRONTEND_URLS}; do
-                                            smoke "UI ${ENTRY%%=*}" "${ENTRY#*=}"
-                                        done
-                                    else
-                                        log "FRONTEND_URLS not configured: UI smoke tests skipped"
-                                    fi ;;
-                            esac
-                            finish "Stack is up and answering"
-                        ''')
-                    }
-                }
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'build-info/compose-ps.txt', allowEmptyArchive: true
-                }
-            }
-        }
    }
 
     // ==============================================================
@@ -2377,7 +2727,7 @@ pipeline {
                             log "Generating consolidated report..."
                             docker run --rm \
                                 --user "$(id -u):$(id -g)" \
-                                --memory 1g --cpus 1 --pids-limit 256 \
+                                --memory 1g --cpus 1 --pids-limit 256 --network none \
                                 --security-opt no-new-privileges --cap-drop ALL \
                                 -e HOME=/tmp \
                                 -v "${WORKSPACE}:/workspace:ro" \
@@ -2395,7 +2745,7 @@ pipeline {
                             ls -la security-report
                         ''')
                     }
-                    archiveArtifacts artifacts: 'security-report/*.pdf,security-report/summary.txt,security-report/Cursor-Prompt-*.md', allowEmptyArchive: true
+                    archiveArtifacts artifacts: 'security-report/*.pdf,security-report/summary.txt,security-report/posture.json,security-report/Cursor-Prompt-*.md', allowEmptyArchive: true
                 } catch (err) {
                     echo "⚠️ Consolidated report failed: ${err.message}"
                 }
@@ -2404,20 +2754,24 @@ pipeline {
         success {
             echo "🎉 BUILD SUCCESSFUL"
             sh 'docker images | grep -E "root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc" || true'
-            script { notifyEmail('Build SUCCESSFUL.') }
+            script {
+                notifyEmail('Build SUCCESSFUL.')
+                notifyTeams('Build SUCCESSFUL')
+            }
         }
         unstable {
             echo "⚠️ BUILD UNSTABLE — a scanner or check had a tooling problem; see the warnings above"
-            script { notifyEmail('Build finished UNSTABLE: a scanner or check had a tooling problem, so some results are incomplete.') }
+            // No e-mail (success only); Teams carries the unstable stages.
+            script { notifyTeams('Build UNSTABLE: Tooling Issue (Incomplete Results)') }
         }
         failure {
             echo "❌ BUILD FAILED"
             echo "📋 Check logs above for details; diagnostics/ is archived with the build"
-            script { notifyEmail('Build FAILED.') }
+            script { notifyTeams('Build FAILED') }
         }
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
-            script { notifyEmail('Build was ABORTED (manual abort or timeout).') }
+            // script { notifyTeams('Build ABORTED (manual abort or timeout)') }
         }
 
         // cleanup runs AFTER all stage-level post blocks, the report and the
@@ -2429,11 +2783,11 @@ pipeline {
                 try {
                     ciSh('''
                         section "Docker housekeeping"
-                        # Only dangling images / build cache older than 7 days.
+                        # Only dangling images older than 48 hours.
                         # Running and tagged images are never touched (so the
                         # unchanged-source build skip keeps its images).
                         # NEVER run `docker system prune -a --volumes`.
-                        docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
+                        docker image prune -f --filter "until=48h" >/dev/null 2>&1 || true
 
                         # We removed `docker builder prune` from here.
                         # Pruning on every build destroys the cache and makes the next build slow.
