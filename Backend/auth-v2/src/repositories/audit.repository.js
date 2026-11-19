@@ -74,14 +74,32 @@ export async function listAuditLogs(tenantId, { limit, offset, eventType, actorU
 
   const result = await query(
     `SELECT al.id, al.tenant_id, al.event_type, al.actor_user_id, al.actor_ip,
+            al.target_user_id, al.target_role_id, al.target_policy_id, al.policy_matched_id,
             al.product_code, al.resource_code, al.resource_instance_id, al.action_code,
             al.permission_key, al.decision, al.reason, al.context_snapshot, al.occurred_at,
+            tn.name AS tenant_name,
             actor_u.username AS actor_username,
             actor_u.display_name AS actor_display_name,
+            target_u.username AS target_user_username,
+            target_u.display_name AS target_user_display_name,
+            tr.name AS target_role_name,
+            tp.name AS target_policy_name,
+            pm.name AS policy_matched_name,
+            prod.name AS product_name,
             COUNT(*) OVER()::int AS total_count
      FROM ${SCHEMA}.audit_logs al
+     LEFT JOIN ${SCHEMA}.tenants tn ON tn.id = al.tenant_id
      LEFT JOIN ${SCHEMA}.users actor_u
        ON actor_u.id = al.actor_user_id AND actor_u.tenant_id = al.tenant_id
+     LEFT JOIN ${SCHEMA}.users target_u
+       ON target_u.id = al.target_user_id AND target_u.tenant_id = al.tenant_id
+     LEFT JOIN ${SCHEMA}.roles tr
+       ON tr.id = al.target_role_id AND tr.tenant_id = al.tenant_id
+     LEFT JOIN ${SCHEMA}.policies tp
+       ON tp.id = al.target_policy_id AND tp.tenant_id = al.tenant_id
+     LEFT JOIN ${SCHEMA}.policies pm
+       ON pm.id = al.policy_matched_id AND pm.tenant_id = al.tenant_id
+     LEFT JOIN ${SCHEMA}.products prod ON prod.code = al.product_code
      WHERE ${where}
      ORDER BY al.occurred_at DESC
      LIMIT $${params.length - 1} OFFSET $${params.length}`,

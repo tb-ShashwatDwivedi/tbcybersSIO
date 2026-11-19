@@ -1,5 +1,6 @@
 import * as auditRepo from '../repositories/audit.repository.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
+import { formatAuditLogMessage } from '../lib/audit-log-message.js';
 import { logger } from '../logger/logger.js';
 
 /** Denormalize actor identity for exports when user row is deleted or list API skips joins. */
@@ -43,5 +44,12 @@ export async function recordAudit(event, req = null) {
 
 export async function listAuditLogs(tenantId, filters) {
   const rows = await auditRepo.listAuditLogs(tenantId, filters);
-  return extractPaginatedRows(rows);
+  const { items, total } = extractPaginatedRows(rows);
+  return {
+    items: items.map((row) => ({
+      ...row,
+      message: formatAuditLogMessage(row),
+    })),
+    total,
+  };
 }
