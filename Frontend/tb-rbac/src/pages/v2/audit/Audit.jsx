@@ -64,11 +64,26 @@ const columns = [
     renderCell: ({ value }) => <EventBadge value={value} />,
   },
   {
-    key: "actor_user_id",
+    key: "actor_display_name",
     header: "Actor",
-    renderCell: ({ value }) => (
-      <span className="font-mono text-xs text-slate-600 dark:text-slate-300">
-        {value ? String(value).slice(0, 8) + "…" : "—"}
+    renderCell: ({ value, row }) => {
+      const label =
+        value ??
+        row?.actor_display_name ??
+        row?.actorDisplayName ??
+        row?.actor_username ??
+        row?.actorUsername;
+      return (
+        <span className="text-xs text-slate-700 dark:text-slate-200">{label || "System"}</span>
+      );
+    },
+  },
+  {
+    key: "message",
+    header: "Summary",
+    renderCell: ({ value, row }) => (
+      <span className="line-clamp-2 max-w-md text-xs text-slate-600 dark:text-slate-300">
+        {value || row?.reason || "—"}
       </span>
     ),
   },

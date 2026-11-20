@@ -3,6 +3,7 @@ import axios from "axios";
 import { TBXMS_BACKEND_IP } from "../../config/Config";
 import { fetchConfig } from '../../config';
 import { getBackendAPI } from '../../config/getBackendAPI';
+import api from '../../helper/apiInterceptor';
 import { encrypt_Password } from '../../services/commonServices';
 
 const fetchConfiguration = async () => {
@@ -251,14 +252,40 @@ const getAuthMe = async (accessToken) => {
   const token =
     accessToken != null && String(accessToken).trim() !== ''
       ? accessToken
-      : localStorage.getItem('access_token');
-  return axios.get(`${backendUrl}/v2/api/auth/me`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    withCredentials: true,
+      : null;
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return api.get(`${backendUrl}/v2/api/auth/me`, {
+    headers,
     skipSessionHydration: true,
+    showErrorMessage: false,
   });
 };
 
+
+const v1AuthLogout = async (accessToken) => {
+  const configuration = await fetchConfiguration();
+  const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
+  if (!backendUrl) {
+    throw new Error('BACKEND_URL is not configured');
+  }
+  const token =
+    accessToken != null && String(accessToken).trim() !== ''
+      ? accessToken
+      : localStorage.getItem('access_token');
+  const cookieAuth = localStorage.getItem('auth_scheme') === 'v2-cookie';
+  if (!token && !cookieAuth) {
+    return null;
+  }
+  return axios.post(
+    `${backendUrl}/v2/api/auth/logout`,
+    {},
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      withCredentials: true,
+      skipSessionHydration: true,
+    }
+  );
+};
 /** POST /v2/api/auth/logout — Bearer and/or HttpOnly auth cookies. */
 const v2AuthLogout = async (accessToken) => {
   const configuration = await fetchConfiguration();
@@ -418,6 +445,7 @@ export {
   getCurrentUser,
   getAuthMe,
   v2AuthLogout,
+  v1AuthLogout,
   mfaFetchEnrollment,
   mfaFetchQr,
   mfaVerifyEnrollment,

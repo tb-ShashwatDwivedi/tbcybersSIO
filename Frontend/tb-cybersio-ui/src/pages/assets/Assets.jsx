@@ -10,7 +10,14 @@ import {
   Modal,
   SearchInput,
   Table,
+  useSharedUser,
 } from '@tb/cybersio-platform-shared'
+import {
+  canBulkImportAssets,
+  canCreateAssets,
+  canDeleteAssets,
+  canUpdateAssets,
+} from '../../rbac/cybersioActionAccess'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
 import {
@@ -134,6 +141,13 @@ function Assets() {
     }
   }
 
+  const { user, user_info } = useSharedUser()
+  const sessionUser = user || user_info
+  const canBulkImport = canBulkImportAssets(sessionUser)
+  const canCreate = canCreateAssets(sessionUser)
+  const canDelete = canDeleteAssets(sessionUser)
+  const canUpdate = canUpdateAssets(sessionUser)
+
   const handleDeleteAssets = async () => {
     if (!selectedRows.length) return
     const confirmed = window.confirm(
@@ -165,22 +179,26 @@ function Assets() {
             description="Manage system assets and add new nodes."
           />
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsBulkUploadModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
-            >
-              <Upload className="w-4 h-4" />
-              Upload CSV
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenAddNode}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              Add Node
-            </button>
+            {canBulkImport ? (
+              <button
+                type="button"
+                onClick={() => setIsBulkUploadModalOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
+              >
+                <Upload className="w-4 h-4" />
+                Upload CSV
+              </button>
+            ) : null}
+            {canCreate ? (
+              <button
+                type="button"
+                onClick={handleOpenAddNode}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                Add Node
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -195,30 +213,32 @@ function Assets() {
               searchHistory="assetsRecentSearches"
             />
           </div>
-          <button
-            type="button"
-            onClick={handleDeleteAssets}
-            disabled={selectedRows.length === 0 || deleteLoading}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-b from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 border border-red-400/90 shadow-md shadow-red-500/30 dark:shadow-red-900/40 dark:border-red-400/50 transition-all shrink-0 disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none"
-          >
-            <Trash2 className="w-4 h-4" strokeWidth={2.25} />
-            {deleteLoading ? 'Deleting…' : 'Delete'}
-          </button>
+          {canDelete ? (
+            <button
+              type="button"
+              onClick={handleDeleteAssets}
+              disabled={selectedRows.length === 0 || deleteLoading}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-b from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 border border-red-400/90 shadow-md shadow-red-500/30 dark:shadow-red-900/40 dark:border-red-400/50 transition-all shrink-0 disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none"
+            >
+              <Trash2 className="w-4 h-4" strokeWidth={2.25} />
+              {deleteLoading ? 'Deleting…' : 'Delete'}
+            </button>
+          ) : null}
         </div>
 
         <Table
           apiEndpoint={API.ASSETS}
-          columns={assetHeaderCells(handleEditAsset, handleViewAsset)}
+          columns={assetHeaderCells(handleEditAsset, handleViewAsset, canUpdate)}
           searchQuery={searchQuery}
           refreshTrigger={refreshTrigger}
           max={50}
-          enableRowSelection
+          enableRowSelection={canDelete}
           selectedRows={selectedRows}
           setSelectedRows={setSelectedRows}
           rowIdKey="asset_id"
           showColumnSelector={false}
           pagination
-          showTotal={true}
+          showTotal
           totalLabel="Total Assets"
           emptyMessage="No assets found."
         />

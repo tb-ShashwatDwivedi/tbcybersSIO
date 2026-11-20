@@ -4,6 +4,8 @@ import { assertNotOpenApiPlaceholder } from '../lib/openapi-placeholder.js';
 import { resolveProductId } from '../lib/resolve-product-id.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
+import { assertNonSuperAdminRolePermissionKeys } from '../lib/super-admin-only-permissions.js';
+import { SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 async function assertPermissionsForProduct(productId, permissionIds) {
   if (!permissionIds?.length || !productId) return;
@@ -13,14 +15,25 @@ async function assertPermissionsForProduct(productId, permissionIds) {
   }
 }
 
+async function assertAssignableRolePermissions(roleName, permissionIds) {
+  if (!permissionIds?.length) return;
+  const keys = await roleRepo.findPermissionKeysByIds(permissionIds);
+  assertNonSuperAdminRolePermissionKeys(keys, roleName);
+}
+
 export async function listRoles(tenantId, filters) {
   const rows = await roleRepo.listRoles(tenantId, filters);
   return extractPaginatedRows(rows);
 }
 
-export async function getRole(tenantId, roleId) {
+function assertRoleVisible(role) {
+  if (role?.name === SUPER_ADMIN_ROLE_NAME) throw new NotFoundError('Role not found');
+}
+
+export async function getRole(tenantId, roleId, req) {
   const role = await roleRepo.findById(tenantId, roleId);
   if (!role) throw new NotFoundError('Role not found');
+  assertRoleVisible(role);
   const permissions = await roleRepo.getRolePermissions(tenantId, roleId);
   return { ...role, permissions };
 }
@@ -32,6 +45,7 @@ export async function createRole(tenantId, data, req) {
 
   const productId = await resolveProductId(data, { required: true });
   await assertPermissionsForProduct(productId, data.permissionIds);
+  await assertAssignableRolePermissions(data.name, data.permissionIds);
 
   const role = await roleRepo.createRole(tenantId, { ...data, productId });
 
@@ -47,7 +61,7 @@ export async function createRole(tenantId, data, req) {
     actionCode: 'create',
   }, req);
 
-  return getRole(tenantId, role.id);
+  return getRole(tenantId, role.id, req);
 }
 
 export async function updateRole(tenantId, roleId, data, req) {
@@ -56,6 +70,7 @@ export async function updateRole(tenantId, roleId, data, req) {
 
   const existing = await roleRepo.findById(tenantId, roleId);
   if (!existing) throw new NotFoundError('Role not found');
+  assertRoleVisible(existing);
 
   const productId =
     data.productId !== undefined || data.product_id !== undefined
@@ -63,6 +78,7 @@ export async function updateRole(tenantId, roleId, data, req) {
       : existing.product_id;
 
   await assertPermissionsForProduct(productId, data.permissionIds);
+  await assertAssignableRolePermissions(existing.name, data.permissionIds);
 
   if (existing.is_system) {
     if (data.name != null && data.name !== existing.name) {
@@ -104,7 +120,7 @@ export async function updateRole(tenantId, roleId, data, req) {
     actionCode: 'update',
   }, req);
 
-  return getRole(tenantId, roleId);
+  return getRole(tenantId, roleId, req);
 }
 
 export async function deleteRole(tenantId, roleId, req) {

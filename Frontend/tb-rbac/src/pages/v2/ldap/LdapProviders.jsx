@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import RbacConfirmDialog from "../../../components/RbacConfirmDialog";
 import toast from "react-hot-toast";
 import {
-  ConfirmDialog,
   DetailsDrawer,
   Modal,
   Table,
@@ -52,6 +54,7 @@ function unwrapProviders(body) {
 }
 
 export default function LdapProviders() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision } = useRbacTenant();
   const { user_info, user } = useUser();
   const sessionUser = user || user_info;
@@ -68,6 +71,7 @@ export default function LdapProviders() {
   const [selected, setSelected] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -81,7 +85,7 @@ export default function LdapProviders() {
       setLdapConfigured(parsed.ldapConfigured);
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Failed to load LDAP providers.");
+      recordApiError(setApiNotice, err, "Failed to load LDAP providers.");
       setItems([]);
     } finally {
       setLoading(false);
@@ -113,7 +117,7 @@ export default function LdapProviders() {
       setEditTarget(null);
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Failed to delete provider.");
+      recordApiError(setDeleteNotice, err, "Failed to delete provider.");
     } finally {
       setDeleting(false);
     }
@@ -188,6 +192,7 @@ export default function LdapProviders() {
 
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="AD / LDAP"
         description={
@@ -231,7 +236,7 @@ export default function LdapProviders() {
           data={filteredItems}
           columns={columns}
           max={15}
-          pagination
+          pagination ={false}
           showColumnSelector={false}
           onRowClick={setSelected}
         />
@@ -261,6 +266,7 @@ export default function LdapProviders() {
               canDelete
                 ? () => {
                     setDeleteTarget(selected);
+                    setDeleteNotice("");
                     setSelected(null);
                   }
                 : undefined
@@ -276,6 +282,7 @@ export default function LdapProviders() {
           onClose={() => setEditTarget(null)}
           title={`Edit ${editTarget.name || "provider"}`}
           size="lg"
+          closeOnBackdropClick={false}
         >
           <EditLdapProvider
             providerId={editTarget.id}
@@ -285,7 +292,7 @@ export default function LdapProviders() {
         </Modal>
       )}
 
-      <ConfirmDialog
+      <RbacConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete LDAP provider"
         message={`Delete ${deleteTarget?.name || deleteTarget?.configKey || "this provider"}? LDAP-only users tied solely to it may be soft-deleted.`}
@@ -293,13 +300,17 @@ export default function LdapProviders() {
         loading={deleting}
         loadingText="Deleting..."
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteNotice("");
+          }
         }}
+        notice={deleteNotice}
         onConfirm={confirmDelete}
       />
 
       {isCreateOpen && canCreate && (
-        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Add LDAP provider" size="lg">
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Add LDAP provider" size="lg" closeOnBackdropClick={false}>
           <CreateLdapProvider onClose={() => setIsCreateOpen(false)} onSave={saveProvider} />
         </Modal>
       )}

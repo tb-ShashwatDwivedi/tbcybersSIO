@@ -2,7 +2,8 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { asyncHandler } from '../lib/async-handler.js';
 import { authenticate } from '../middleware/authenticate.js';
-import { requirePermission } from '../middleware/require-permission.js';
+import { tryPermissionCatalogServiceKey } from '../middleware/permission-catalog-service-key.js';
+import { requirePermission, requirePermissionAnyProduct } from '../middleware/require-permission.js';
 import { attachScopedTenant } from '../middleware/tenant-context.js';
 import { requireCatalogAdmin } from '../lib/product-catalog-admin.js';
 
@@ -49,45 +50,48 @@ router.post(
   asyncHandler(authController.confirmPasswordReset)
 );
 
+router.use(tryPermissionCatalogServiceKey);
 router.use(authenticate);
 router.use(attachScopedTenant);
 
 router.post('/auth/logout', asyncHandler(authController.logout));
 router.get('/auth/me', asyncHandler(authController.me));
 
-router.get('/users', requirePermission('user', 'read'), asyncHandler(userController.list));
-router.get('/users/:id', requirePermission('user', 'read'), asyncHandler(userController.get));
-router.post('/users', decryptTransportFields(['password']), requirePermission('user', 'create'), asyncHandler(userController.create));
-router.patch('/users/:id', decryptTransportFields(['password']), requirePermission('user', 'update'), asyncHandler(userController.update));
-router.delete('/users/:id', requirePermission('user', 'delete'), asyncHandler(userController.remove));
+router.get('/users', requirePermissionAnyProduct('user' || 'users', 'read'), asyncHandler(userController.list));
+router.get('/users/:id', requirePermissionAnyProduct('user' || 'users', 'read'), asyncHandler(userController.get));
+router.post('/users', decryptTransportFields(['password']), requirePermissionAnyProduct('user' || 'users', 'create'), asyncHandler(userController.create));
+router.patch('/users/:id', decryptTransportFields(['password']), requirePermissionAnyProduct('user' || 'users', 'update'), asyncHandler(userController.update));
+router.delete('/users/:id', requirePermissionAnyProduct('user' || 'users', 'delete'), asyncHandler(userController.remove));
 
-router.get('/roles', requirePermission('role', 'read'), asyncHandler(roleController.list));
-router.get('/roles/:id', requirePermission('role', 'read'), asyncHandler(roleController.get));
-router.post('/roles', requirePermission('role', 'create'), asyncHandler(roleController.create));
-router.patch('/roles/:id', requirePermission('role', 'update'), asyncHandler(roleController.update));
-router.delete('/roles/:id', requirePermission('role', 'delete'), asyncHandler(roleController.remove));
+router.get('/roles', requirePermissionAnyProduct('role' || 'roles', 'read'), asyncHandler(roleController.list));
+router.get('/roles/:id', requirePermissionAnyProduct('role' || 'roles', 'read'), asyncHandler(roleController.get));
+router.post('/roles', requirePermissionAnyProduct('role' || 'roles', 'create'), asyncHandler(roleController.create));
+router.patch('/roles/:id', requirePermissionAnyProduct('role' || 'roles', 'update'), asyncHandler(roleController.update));
+router.delete('/roles/:id', requirePermissionAnyProduct('role' || 'roles', 'delete'), asyncHandler(roleController.remove));
 
 router.get(
   '/permissions/meta/actions',
   requirePermission('permission', 'read'),
   asyncHandler(permissionController.listActions)
 );
-router.get(
-  '/permissions/meta/products',
-  requirePermission('permission', 'read'),
-  asyncHandler(permissionController.listProducts)
-);
-router.get('/permissions', requirePermission('permission', 'read'), asyncHandler(permissionController.list));
-router.get('/permissions/:id', requirePermission('permission', 'read'), asyncHandler(permissionController.get));
-router.post('/permissions', requireCatalogAdmin('permission', 'create'), asyncHandler(permissionController.create));
+// Intent: product catalog meta for role/profile UIs — auth only, no permission.read gate
+router.get('/permissions/meta/products', asyncHandler(permissionController.listProducts));
+router.get('/permissions', requirePermissionAnyProduct('permission' || 'permissions', 'read'), asyncHandler(permissionController.list));
+router.get('/permissions/:id', requirePermissionAnyProduct('permission' || 'permissions', 'read'), asyncHandler(permissionController.get));
+const createPermissionHandlers = [
+  requireCatalogAdmin('permission' || 'permissions', 'create'),
+  asyncHandler(permissionController.create),
+];
+router.post('/permissions', ...createPermissionHandlers);
+router.post('/permission', ...createPermissionHandlers);
 router.patch(
   '/permissions/:id',
-  requireCatalogAdmin('permission', 'update'),
+  requireCatalogAdmin('permission' || 'permissions', 'update'),
   asyncHandler(permissionController.update)
 );
 router.delete(
   '/permissions/:id',
-  requireCatalogAdmin('permission', 'delete'),
+  requireCatalogAdmin('permission' || 'permissions', 'delete'),
   asyncHandler(permissionController.remove)
 );
 
@@ -103,11 +107,11 @@ router.post('/groups', requirePermission('group', 'create'), asyncHandler(groupC
 router.patch('/groups/:id', requirePermission('group', 'update'), asyncHandler(groupController.update));
 router.delete('/groups/:id', requirePermission('group', 'delete'), asyncHandler(groupController.remove));
 
-router.get('/profiles', requirePermission('profile', 'read'), asyncHandler(profileController.list));
-router.get('/profiles/:id', requirePermission('profile', 'read'), asyncHandler(profileController.get));
-router.post('/profiles', requireCatalogAdmin('profile', 'create'), asyncHandler(profileController.create));
-router.patch('/profiles/:id', requireCatalogAdmin('profile', 'update'), asyncHandler(profileController.update));
-router.delete('/profiles/:id', requireCatalogAdmin('profile', 'delete'), asyncHandler(profileController.remove));
+router.get('/profiles', requirePermissionAnyProduct('profile' || 'profiles', 'read'), asyncHandler(profileController.list));
+router.get('/profiles/:id', requirePermissionAnyProduct('profile' || 'profiles', 'read'), asyncHandler(profileController.get));
+router.post('/profiles', requireCatalogAdmin('profile' || 'profiles', 'create'), asyncHandler(profileController.create));
+router.patch('/profiles/:id', requireCatalogAdmin('profile' || 'profiles', 'update'), asyncHandler(profileController.update));
+router.delete('/profiles/:id', requireCatalogAdmin('profile' || 'profiles', 'delete'), asyncHandler(profileController.remove));
 
 router.get('/scopes', requirePermission('scope', 'read'), asyncHandler(scopeController.list));
 router.get('/scopes/:id', requirePermission('scope', 'read'), asyncHandler(scopeController.get));
@@ -140,6 +144,11 @@ router.get(
   asyncHandler(dashboardController.auditLogs)
 );
 
+router.get(
+  '/audit-logs/export',
+  requirePermission('audit_log', 'export'),
+  asyncHandler(auditController.exportLogs)
+);
 router.get('/audit-logs', requirePermission('audit_log', 'read'), asyncHandler(auditController.list));
 
 router.get(

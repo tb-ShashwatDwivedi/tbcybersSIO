@@ -1,3 +1,5 @@
+import { AUDIT_EXPORT_COLUMN_KEYS } from '../lib/audit-export.js';
+
 const API_PREFIX = '/v2/api';
 
 const bearerSecurity = [{ bearerAuth: [] }];
@@ -194,6 +196,11 @@ export const openApiSpec = {
     { name: 'Policies' },
     { name: 'Authorization' },
     { name: 'Audit' },
+    {
+      name: 'License',
+      description:
+        'Platform and product licenses. Requires SUPER_ADMIN in the session tenant. Use optional tenantId query to target another tenant when permitted.',
+    },
   ],
   components: {
     securitySchemes: {
@@ -656,13 +663,29 @@ export const openApiSpec = {
           },
         ],
       },
+      UserListItem: {
+        allOf: [
+          { $ref: '#/components/schemas/User' },
+          {
+            type: 'object',
+            properties: {
+              profiles: { type: 'array', items: { $ref: '#/components/schemas/ProfileRef' } },
+              profileIds: {
+                type: 'array',
+                items: { type: 'string', format: 'uuid' },
+                description: 'Assigned profile ids (same order as profiles).',
+              },
+            },
+          },
+        ],
+      },
       UserList: {
         allOf: [
           { $ref: '#/components/schemas/PaginatedMeta' },
           {
             type: 'object',
             properties: {
-              items: { type: 'array', items: { $ref: '#/components/schemas/User' } },
+              items: { type: 'array', items: { $ref: '#/components/schemas/UserListItem' } },
             },
           },
         ],
@@ -838,9 +861,11 @@ export const openApiSpec = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           tenant_id: { type: 'string', format: 'uuid' },
+          tenant_name: { type: 'string', nullable: true },
           product_id: { type: 'string', format: 'uuid', nullable: true },
           product_code: { type: 'string', nullable: true },
-          name: { type: 'string' },
+          product_name: { type: 'string', nullable: true },
+          name: { type: 'string', description: 'Role name' },
           description: { type: 'string', nullable: true },
           status: { type: 'string', enum: ['active', 'inactive'] },
           is_system: { type: 'boolean' },
@@ -1221,17 +1246,30 @@ export const openApiSpec = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           tenant_id: { type: 'string', format: 'uuid' },
+          tenant_name: { type: 'string', nullable: true },
           event_type: { type: 'string', example: 'USER_CREATED' },
+          message: { type: 'string', description: 'Human-readable summary for UI' },
           actor_user_id: { type: 'string', format: 'uuid', nullable: true },
+          actor_username: { type: 'string', nullable: true },
+          actor_display_name: { type: 'string', nullable: true },
           actor_ip: { type: 'string', nullable: true },
           target_user_id: { type: 'string', format: 'uuid', nullable: true },
+          target_user_username: { type: 'string', nullable: true },
+          target_user_display_name: { type: 'string', nullable: true },
+          target_role_id: { type: 'string', format: 'uuid', nullable: true },
+          target_role_name: { type: 'string', nullable: true },
+          target_policy_id: { type: 'string', format: 'uuid', nullable: true },
+          target_policy_name: { type: 'string', nullable: true },
+          policy_matched_id: { type: 'string', format: 'uuid', nullable: true },
+          policy_matched_name: { type: 'string', nullable: true },
           product_code: { type: 'string', nullable: true },
+          product_name: { type: 'string', nullable: true },
           resource_code: { type: 'string', nullable: true },
           action_code: { type: 'string', nullable: true },
           permission_key: { type: 'string', nullable: true },
           decision: { type: 'string', nullable: true },
           reason: { type: 'string', nullable: true },
-          created_at: { type: 'string', format: 'date-time' },
+          occurred_at: { type: 'string', format: 'date-time' },
         },
       },
       AuditLogList: {
@@ -1300,6 +1338,211 @@ export const openApiSpec = {
             },
           },
         ],
+      },
+      LicenseCatalogProduct: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          code: { type: 'string', example: 'siem' },
+          name: { type: 'string', example: 'SIEM' },
+          legacy_product_id: { type: 'integer', example: 1 },
+        },
+      },
+      LicenseProductCatalog: {
+        type: 'object',
+        properties: {
+          products: { type: 'array', items: { $ref: '#/components/schemas/LicenseCatalogProduct' } },
+        },
+      },
+      PlatformLicense: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          license_key: { type: 'string' },
+          start_date: { type: 'string', format: 'date-time' },
+          end_date: { type: 'string', format: 'date-time', nullable: true },
+          grace_days: { type: 'integer', example: 7 },
+          max_users: { type: 'integer' },
+          current_users: { type: 'integer' },
+          max_admins: { type: 'integer' },
+          current_admins: { type: 'integer' },
+          max_assets: { type: 'integer', nullable: true },
+          current_assets: { type: 'integer' },
+          status: {
+            type: 'string',
+            enum: ['issued', 'active', 'validated', 'expired', 'revoked'],
+          },
+          enforcement_mode: { type: 'string', enum: ['hard', 'soft'], example: 'hard' },
+          metadata: { type: 'object', additionalProperties: true },
+          renewal_count: { type: 'integer' },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      SavePlatformLicenseRequest: {
+        type: 'object',
+        required: ['license_key'],
+        properties: {
+          license_key: { type: 'string' },
+          start_date: { type: 'string', format: 'date-time' },
+          end_date: { type: 'string', format: 'date-time', nullable: true },
+          grace_days: { type: 'integer' },
+          max_users: { type: 'integer' },
+          max_admins: { type: 'integer' },
+          max_assets: { type: 'integer' },
+          current_users: { type: 'integer' },
+          current_admins: { type: 'integer' },
+          current_assets: { type: 'integer' },
+          status: {
+            type: 'string',
+            enum: ['issued', 'active', 'validated', 'expired', 'revoked'],
+          },
+          enforcement_mode: { type: 'string', enum: ['hard', 'soft'] },
+          metadata: { type: 'object', additionalProperties: true },
+        },
+      },
+      PlatformLicenseEnvelope: {
+        type: 'object',
+        properties: {
+          license: { $ref: '#/components/schemas/PlatformLicense' },
+          message: { type: 'string', example: 'Platform license saved successfully' },
+        },
+      },
+      ProductLicense: {
+        type: 'object',
+        description: 'Product license row plus formatted legacy product_id and storage_value_gb',
+        properties: {
+          license_id: { type: 'string', format: 'uuid' },
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          license_key: { type: 'string' },
+          product_id: { type: 'integer', description: 'Legacy product id for clients' },
+          product_code: { type: 'string' },
+          product_name: { type: 'string' },
+          start_date: { type: 'string', format: 'date-time' },
+          end_date: { type: 'string', format: 'date-time', nullable: true },
+          grace_days: { type: 'integer' },
+          status: {
+            type: 'string',
+            enum: ['issued', 'active', 'inactive', 'validated', 'expired', 'revoked'],
+          },
+          enforcement_mode: { type: 'string', enum: ['hard', 'soft'] },
+          eps_value: { type: 'number', nullable: true },
+          storage_value_gb: { type: 'number', nullable: true },
+          max_users: { type: 'integer', nullable: true },
+          max_assets: { type: 'integer', nullable: true },
+          asset_scope: { type: 'string', nullable: true },
+          domain_name: { type: 'string', nullable: true },
+          metadata: { type: 'object', additionalProperties: true },
+          renewal_count: { type: 'integer' },
+          revoked_reason: { type: 'string', nullable: true },
+        },
+        additionalProperties: true,
+      },
+      ProductLicenseList: {
+        type: 'object',
+        properties: {
+          licenses: { type: 'array', items: { $ref: '#/components/schemas/ProductLicense' } },
+        },
+      },
+      CreateProductLicenseRequest: {
+        type: 'object',
+        required: ['license_key'],
+        properties: {
+          product_id: { type: 'integer', description: 'Legacy product id (or use product_code)' },
+          product_code: { type: 'string' },
+          license_key: { type: 'string' },
+          start_date: { type: 'string', format: 'date-time' },
+          end_date: { type: 'string', format: 'date-time' },
+          grace_days: { type: 'integer' },
+          status: {
+            type: 'string',
+            enum: ['issued', 'active', 'inactive', 'validated', 'expired', 'revoked'],
+          },
+          enforcement_mode: { type: 'string', enum: ['hard', 'soft'] },
+          eps_value: { type: 'number' },
+          storage_value: {
+            type: 'string',
+            description: 'Numeric MB/GB string or number (GB) — normalized server-side',
+          },
+          max_assets: { type: 'integer' },
+          max_users: { type: 'integer' },
+          asset_scope: { type: 'string' },
+          domain_name: { type: 'string' },
+          support_start_date: { type: 'string', format: 'date-time', nullable: true },
+          support_end_date: { type: 'string', format: 'date-time', nullable: true },
+          metadata: { type: 'object', additionalProperties: true },
+        },
+      },
+      ProductLicenseMutationResponse: {
+        type: 'object',
+        properties: {
+          message: { type: 'string' },
+          license: { $ref: '#/components/schemas/ProductLicense' },
+        },
+      },
+      RenewProductLicenseRequest: {
+        type: 'object',
+        description: 'At least one field required; product-specific rules apply via license-product-config',
+        properties: {
+          start_date: { type: 'string', format: 'date-time' },
+          end_date: { type: 'string', format: 'date-time' },
+          eps_value: { type: 'number' },
+          storage_value: { type: 'string' },
+          status: {
+            type: 'string',
+            enum: ['issued', 'active', 'inactive', 'validated', 'expired', 'revoked'],
+          },
+          max_assets: { type: 'integer' },
+          max_users: { type: 'integer' },
+          asset_scope: { type: 'string' },
+          support_start_date: { type: 'string', format: 'date-time', nullable: true },
+          support_end_date: { type: 'string', format: 'date-time', nullable: true },
+        },
+        additionalProperties: true,
+      },
+      RevokeProductLicenseRequest: {
+        type: 'object',
+        properties: {
+          reason: { type: 'string' },
+        },
+      },
+      ValidateProductLicenseRequest: {
+        type: 'object',
+        required: ['product_id', 'license_key'],
+        properties: {
+          product_id: { type: 'integer' },
+          license_key: { type: 'string' },
+        },
+      },
+      ValidateProductLicenseResponse: {
+        type: 'object',
+        properties: {
+          valid: { type: 'boolean', example: true },
+          license: { $ref: '#/components/schemas/ProductLicense' },
+        },
+      },
+      LicenseAuditEntry: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          tenant_id: { type: 'string', format: 'uuid' },
+          product_license_id: { type: 'string', format: 'uuid', nullable: true },
+          product_id: { type: 'string', format: 'uuid', nullable: true },
+          action: { type: 'string', example: 'ACTIVATE_PRODUCT_LICENSE' },
+          performed_by: { type: 'string', format: 'uuid', nullable: true },
+          username: { type: 'string', nullable: true },
+          details: { type: 'object', additionalProperties: true },
+          ip_address: { type: 'string', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      LicenseAuditList: {
+        type: 'object',
+        properties: {
+          logs: { type: 'array', items: { $ref: '#/components/schemas/LicenseAuditEntry' } },
+        },
       },
     },
   },
@@ -1537,12 +1780,11 @@ export const openApiSpec = {
       get: {
         tags: ['Permissions'],
         summary: 'List products for permission catalog',
-        description: 'Requires `cybersio.permission.read`.',
+        description: 'Authenticated session required; does not require `cybersio.permission.read`.',
         security: bearerSecurity,
         responses: {
           200: successResponse('#/components/schemas/PermissionMetaProducts'),
           401: errorResponse(401, 'Unauthorized'),
-          403: errorResponse(403, 'Forbidden'),
         },
       },
     },
@@ -1580,7 +1822,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Create permission catalog entry',
         description:
-          'Creates `{productCode}.{resource}.{action}`. Requires `cybersio.permission.create` for `cybersio`, or `{product}.permission.create` for that product.',
+          'Creates `{productCode}.{resource}.{action}`. Requires `cybersio.permission.create` for `cybersio`, or `{product}.permission.create` for that product. Backend callers may use header `x-auth-v2-service-key` with `PERMISSION_CATALOG_SERVICE_API_KEY` (no bearer) on POST `/permissions` or `/permission`.',
         security: bearerSecurity,
         requestBody: jsonBody('#/components/schemas/CreatePermissionRequest'),
         responses: {
@@ -1866,6 +2108,48 @@ export const openApiSpec = {
         },
       },
     },
+    [`${API_PREFIX}/audit-logs/export`]: {
+      get: {
+        tags: ['Audit'],
+        summary: 'Export audit logs as CSV or PDF',
+        description:
+          'Requires `cybersio.audit_log.export`. `columns` is a comma-separated list of keys; omit it to include every column. At most 5000 rows are exported (newest first). `X-Export-Truncated: true` when more rows exist.',
+        security: bearerSecurity,
+        parameters: [
+          tenantScopeQuery,
+          {
+            name: 'format',
+            in: 'query',
+            required: true,
+            schema: { type: 'string', enum: ['csv', 'pdf'] },
+          },
+          {
+            name: 'columns',
+            in: 'query',
+            schema: { type: 'string' },
+            description: `Comma-separated column keys. Allowed: ${AUDIT_EXPORT_COLUMN_KEYS.join(', ')}`,
+          },
+          { name: 'eventType', in: 'query', schema: { type: 'string' } },
+          { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          200: {
+            description: 'File download',
+            headers: {
+              'Content-Disposition': { schema: { type: 'string' } },
+              'X-Export-Truncated': { schema: { type: 'string', enum: ['true'] } },
+            },
+            content: {
+              'text/csv': { schema: { type: 'string', format: 'binary' } },
+              'application/pdf': { schema: { type: 'string', format: 'binary' } },
+            },
+          },
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
     [`${API_PREFIX}/audit-logs`]: {
       get: {
         tags: ['Audit'],
@@ -1978,6 +2262,218 @@ export const openApiSpec = {
             },
           },
           400: errorResponse(400, 'Validation error'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/products`]: {
+      get: {
+        tags: ['License'],
+        summary: 'List licenseable products (catalog)',
+        security: bearerSecurity,
+        responses: {
+          200: successResponse('#/components/schemas/LicenseProductCatalog'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+        },
+      },
+      post: {
+        tags: ['License'],
+        summary: 'Create a product license for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        requestBody: jsonBody('#/components/schemas/CreateProductLicenseRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/ProductLicenseMutationResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/platform`]: {
+      get: {
+        tags: ['License'],
+        summary: 'Get latest platform license for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/PlatformLicenseEnvelope'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+          404: errorResponse(404, 'Platform license not found'),
+        },
+      },
+      post: {
+        tags: ['License'],
+        summary: 'Create or upsert platform license for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        requestBody: jsonBody('#/components/schemas/SavePlatformLicenseRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/PlatformLicenseEnvelope'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/utilization`]: {
+      get: {
+        tags: ['License'],
+        summary: 'List product licenses (utilization view)',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/audit`]: {
+      get: {
+        tags: ['License'],
+        summary: 'License audit log for scoped tenant',
+        security: bearerSecurity,
+        parameters: [
+          tenantScopeQuery,
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 } },
+          { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+        ],
+        responses: {
+          200: successResponse('#/components/schemas/LicenseAuditList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/my`]: {
+      get: {
+        tags: ['License'],
+        summary: 'Active/validated product licenses for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/validate`]: {
+      post: {
+        tags: ['License'],
+        summary: 'Validate product license key for a legacy product id',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        requestBody: jsonBody('#/components/schemas/ValidateProductLicenseRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/ValidateProductLicenseResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+          404: errorResponse(404, 'License not valid'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses`]: {
+      get: {
+        tags: ['License'],
+        summary: 'List all product licenses for scoped tenant',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery],
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseList'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/{id}`]: {
+      get: {
+        tags: ['License'],
+        summary: 'Get product license by id',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseMutationResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/{id}/activate`]: {
+      patch: {
+        tags: ['License'],
+        summary: 'Activate product license',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseMutationResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/{id}/deactivate`]: {
+      patch: {
+        tags: ['License'],
+        summary: 'Deactivate product license',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseMutationResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/{id}/renew`]: {
+      patch: {
+        tags: ['License'],
+        summary: 'Renew or patch product license fields',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        requestBody: jsonBody('#/components/schemas/RenewProductLicenseRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseMutationResponse'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/{id}/revoke`]: {
+      patch: {
+        tags: ['License'],
+        summary: 'Revoke product license',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        requestBody: jsonBody('#/components/schemas/RevokeProductLicenseRequest', false),
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseMutationResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
+          404: errorResponse(404, 'Not found'),
+        },
+      },
+    },
+    [`${API_PREFIX}/licenses/{id}/expire`]: {
+      patch: {
+        tags: ['License'],
+        summary: 'Mark product license as expired',
+        security: bearerSecurity,
+        parameters: [tenantScopeQuery, idParam],
+        responses: {
+          200: successResponse('#/components/schemas/ProductLicenseMutationResponse'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Super admin required'),
           404: errorResponse(404, 'Not found'),
         },
       },

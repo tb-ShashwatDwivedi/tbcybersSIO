@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { X, RefreshCw, AlertTriangle, CheckCircle2, Clock, Ban, Shield } from 'lucide-react';
 import { fetchConfig } from '../../../config';
+import {
+  getLicensePanelPaths,
+  licenseTenantQueryParams,
+  resolveLicenseRequestTenantId,
+  unwrapLicenseEnvelope,
+  useLegacyLicenseApi,
+} from '../../../api/license/licenseApiPaths';
+import api from '../../../helper/apiInterceptor';
+import { getBackendAPI } from '../../../config/getBackendAPI';
 import { useUser } from '../contexts/UserContext';
 import { getLicenseStatus } from './getLicenseStatus';
 import { getLicenseDetailRows, getCapacityDisplayItems } from './licenseProductFields';
@@ -41,6 +50,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   const [products, setProducts] = useState([]);
   const [liveMetricsByProductId, setLiveMetricsByProductId] = useState({});
   const [utilizationMap, setUtilizationMap] = useState({});
+  const [legacyLicenseApi, setLegacyLicenseApi] = useState(true);
   const fetchConfigData = async () => {
     try {
       const configData = await fetchConfig();
@@ -253,7 +263,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     const accessToken = localStorage.getItem("access_token");
     const restProductIds = getRestUtilizationProductIds(licenses);
 
-    if (!baseUrl || !hasStoredAuthSession() || restProductIds.length === 0) {
+    if (!legacyLicenseApi || !baseUrl || !hasStoredAuthSession() || restProductIds.length === 0) {
       return undefined;
     }
 
@@ -262,7 +272,9 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
     const pollUtilization = async (productId) => {
       try {
-        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), {
+        const url = buildUtilizationRestUrl(baseUrl, productId, legacyLicenseApi);
+        if (!url) return;
+        const res = await fetch(url, {
           headers,
           credentials: 'include',
         });
@@ -291,7 +303,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       cancelled = true;
       intervals.forEach((id) => clearInterval(id));
     };
-  }, [licenses]);
+  }, [licenses, legacyLicenseApi]);
 
   useEffect(() => {
     let cancelled = false;
@@ -392,37 +404,38 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     setError(null);
     try {
       const cfg = await fetchConfig();
-      const baseUrl = cfg?.BACKEND_URL?.replace(/\/$/, '') || '';
-      const licensesUrl = `${baseUrl}/api/v1/license${isAdmin ? '' : '/my/licenses'}`;
-      const platformUrl = `${baseUrl}/api/v1/license/platform-license`;
-      const utilizationUrl = `${baseUrl}/api/v1/license/utilization`;
+      const baseUrl = String((await getBackendAPI()) || cfg?.BACKEND_URL || '').replace(/\/$/, '');
+      const legacy = await useLegacyLicenseApi();
+      setLegacyLicenseApi(legacy);
+      const paths = getLicensePanelPaths(isAdmin, legacy);
+      // Query tenant when RBAC interceptor is not active; interceptor skips if params.tenantId is set
+      const tenantParams = licenseTenantQueryParams(resolveLicenseRequestTenantId(user, userProfile));
 
       const possibleProductId = (typeof window !== 'undefined' && window?.config?.PRODUCT_ID) || cfg?.PRODUCT_ID || localStorage.getItem('PRODUCT_ID');
 
-      const headers = {
-        'Content-Type': 'application/json',
+      const requestConfig = {
+        params: tenantParams,
+        headers: {},
       };
-      if (possibleProductId) headers['x-product-id'] = `${possibleProductId}`;
+      if (possibleProductId) requestConfig.headers['x-product-id'] = `${possibleProductId}`;
 
-      const fetchOpts = { headers, credentials: 'include' };
       const [licensesResult, platformResult, utilizationResult] = await Promise.allSettled([
-        fetch(licensesUrl, fetchOpts),
-        fetch(platformUrl, fetchOpts),
-        fetch(utilizationUrl, fetchOpts),
+        api.get(`${baseUrl}${paths.licenses}`, requestConfig),
+        api.get(`${baseUrl}${paths.platform}`, requestConfig),
+        api.get(`${baseUrl}${paths.utilization}`, requestConfig),
       ]);
-      const res = licensesResult.status === 'fulfilled' ? licensesResult.value : null;
-      const platformRes = platformResult.status === 'fulfilled' ? platformResult.value : null;
-      const utilizationRes = utilizationResult.status === 'fulfilled' ? utilizationResult.value : null;
 
-      if (!res || !res.ok) {
-        const text = res ? await res.text() : '';
-        throw new Error(text || `Request failed with ${res?.status || 'network error'}`);
+      if (licensesResult.status !== 'fulfilled') {
+        const err = licensesResult.reason;
+        throw new Error(
+          err?.response?.data?.message || err?.message || 'Request failed',
+        );
       }
-      const data = await res.json();
+      const data = unwrapLicenseEnvelope(licensesResult.value?.data);
       setLicenses(Array.isArray(data?.licenses) ? data.licenses : []);
 
-      if (utilizationRes?.ok) {
-        const utilData = await utilizationRes.json();
+      if (utilizationResult.status === 'fulfilled' && utilizationResult.value?.status < 400) {
+        const utilData = unwrapLicenseEnvelope(utilizationResult.value.data);
         const map = {};
         (utilData?.utilization || []).forEach((item) => {
           map[item.license_id] = item;
@@ -432,8 +445,8 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         setUtilizationMap({});
       }
 
-      if (platformRes?.ok) {
-        const platformData = await platformRes.json();
+      if (platformResult.status === 'fulfilled' && platformResult.value?.status < 400) {
+        const platformData = unwrapLicenseEnvelope(platformResult.value.data);
         setPlatformLicense(platformData?.license || null);
       } else {
         setPlatformLicense(null);

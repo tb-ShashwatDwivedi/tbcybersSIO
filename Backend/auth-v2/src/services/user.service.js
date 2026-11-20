@@ -14,15 +14,47 @@ import {
   adjustSeatsAfterRoleChange,
   getUserRoleIds,
 } from './license/license-enforcement.service.js';
+import { assertSuperAdminRetention } from '../lib/platform-super-admin.js';
+import { SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 export async function listUsers(tenantId, filters) {
   const rows = await userRepo.listUsers(tenantId, filters);
-  return extractPaginatedRows(rows);
+  const { items, total } = extractPaginatedRows(rows);
+  if (!items.length) return { items, total };
+
+  const profileRows = await userRepo.getProfilesForUserIds(
+    tenantId,
+    items.map((u) => u.id)
+  );
+  const profilesByUserId = new Map();
+  for (const row of profileRows) {
+    const { user_id, ...profile } = row;
+    if (!profilesByUserId.has(user_id)) profilesByUserId.set(user_id, []);
+    profilesByUserId.get(user_id).push(profile);
+  }
+
+  const enriched = items.map((user) => {
+    const profiles = profilesByUserId.get(user.id) || [];
+    return {
+      ...user,
+      profiles,
+      profileIds: profiles.map((p) => p.id),
+    };
+  });
+
+  return { items: enriched, total };
+}
+
+async function assertUserVisible(tenantId, userId) {
+  if (await userRepo.userHasNamedRole(userId, tenantId, SUPER_ADMIN_ROLE_NAME)) {
+    throw new NotFoundError('User not found');
+  }
 }
 
 export async function getUser(tenantId, userId) {
   const user = await userRepo.findById(tenantId, userId);
   if (!user) throw new NotFoundError('User not found');
+  await assertUserVisible(tenantId, userId);
 
   const roles = await userRepo.getUserRoles(tenantId, userId);
   const groups = await userRepo.getUserGroups(tenantId, userId);
@@ -102,6 +134,7 @@ async function assignUserRoles(tenantId, userId, roleIds, assignedBy, client = n
 }
 
 export async function updateUser(tenantId, userId, data, req) {
+  await assertUserVisible(tenantId, userId);
   const payload = omitTenantIdField(data);
   const { roleIds, profileIds, ...userFields } = payload;
 
@@ -124,7 +157,12 @@ export async function updateUser(tenantId, userId, data, req) {
       updated = await userRepo.updateUser(tenantId, userId, userFields, client);
       if (!updated) return;
 
+      if (userFields.status === 'inactive') {
+        await assertSuperAdminRetention(tenantId, userId, { nextUserStatus: 'inactive' }, client);
+      }
+
       if (roleIds !== undefined) {
+        await assertSuperAdminRetention(tenantId, userId, { nextRoleIds: roleIds }, client);
         const previousRoleIds = await getUserRoleIds(tenantId, userId, client);
         if (previousRoleIds.length === 0 && roleIds.length > 0) {
           await assertSeatAvailableForNewAssignment(tenantId, roleIds, client);
@@ -162,8 +200,12 @@ export async function updateUser(tenantId, userId, data, req) {
 }
 
 export async function deleteUser(tenantId, userId, req) {
-  const deleted = await userRepo.softDeleteUser(tenantId, userId);
-  if (!deleted) throw new NotFoundError('User not found');
+  await assertUserVisible(tenantId, userId);
+  await withTransaction(async (client) => {
+    await assertSuperAdminRetention(tenantId, userId, { deleting: true }, client);
+    const deleted = await userRepo.softDeleteUser(tenantId, userId);
+    if (!deleted) throw new NotFoundError('User not found');
+  });
 
   await recordAudit({
     tenantId,

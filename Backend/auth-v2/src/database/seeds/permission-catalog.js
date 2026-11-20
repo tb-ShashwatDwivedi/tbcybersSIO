@@ -1,7 +1,7 @@
 import { query } from '../pool.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../logger/logger.js';
-import { IAM_PRODUCT_CODE } from '../../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../../config/constants.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -139,14 +139,15 @@ const CATALOG = [
     ],
   },
   {
-    product: IAM_PRODUCT_CODE,
+    product: CYBERSIO_PRODUCT_CODE,
     resources: [
       { name: 'dashboard', permissions: ['Read'] },
       { name: 'ai_soc', permissions: ['Read'] },
       { name: 'audit_log', permissions: ['Read', 'Export'] },
-      { name: 'report', permissions: ['CRUD'] },
+      { name: 'report', permissions: ['Read', 'Update', 'Delete', 'Export'] },
       { name: 'schedule_report', permissions: ['CRUD', 'Toggle Status'] },
-      { name: 'report_history', permissions: ['Read', 'Delete'] },
+      { name: 'report_history', permissions: ['Read', 'Delete', 'Export'] },
+      { name: 'asset', permissions: ['CRUD'] },
       { name: 'user', permissions: ['CRUD'] },
       { name: 'role', permissions: ['CRUD'] },
       { name: 'permission', permissions: ['CRUD'] },
@@ -155,7 +156,7 @@ const CATALOG = [
       { name: 'scope', permissions: ['CRUD'] },
       { name: 'policy', permissions: ['CRUD'] },
       { name: 'tenant', permissions: ['CRUD'] },
-      { name: 'notification', permissions: ['Read', 'Configure', 'Send'] },
+      { name: 'notification', permissions: ['Read', 'Configure'] },
       { name: 'ldap', permissions: ['CRUD'] },
       { name: 'authorization', permissions: ['Read'] },
     ],

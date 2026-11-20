@@ -26,3 +26,9 @@
 ## 2026-11-13 — User management vs tbPAM (doc for user)
 
 - Documented: gateway Postgres is source of truth; tb-rbac → `/api/auth/*`; tbPAM sync via `TBPAM_SERVICE_URL` internal upsert/delete; login fetches Guacamole token; frontend `TB_PAM_*` config; full TBPAM env var list from code defaults.
+
+## 2026-11-17 — RBAC Licenses shows “old” data (validity review)
+
+- New tb-rbac v2 `Licenses` page reads live `GET/POST /v2/api/licenses/*` (auth-v2 `cybersio.platform_licenses` / `product_licenses`); no license list in localStorage.
+- Redeploying RBAC UI does not reset DB — reused Postgres ⇒ expected to show existing rows; not a stale-cache bug unless wrong `BACKEND_URL` or `rbac_selected_tenant_id`.
+- Separate legacy stack: gateway `/api/v1/license` + `public.product_licenses` (LicensePanel).

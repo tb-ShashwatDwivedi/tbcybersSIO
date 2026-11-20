@@ -24,13 +24,6 @@ function passwordRules(data, ctx, { requireLocalPassword }) {
       message: "Password is required for Local DB users.",
     });
   }
-  if (data.password.trim() && data.password.length < 8) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["password"],
-      message: "Password must be at least 8 characters.",
-    });
-  }
 }
 
 export const createUserSchema = z

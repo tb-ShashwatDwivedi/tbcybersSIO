@@ -118,7 +118,7 @@ const OS_VALUES = new Set([
   'OTHER',
 ])
 
-export const assetHeaderCells = (onEdit, onView) => [
+export const assetHeaderCells = (onEdit, onView, canUpdate = true) => [
   {
     header: 'User',
     key: 'user_name',
@@ -167,18 +167,20 @@ export const assetHeaderCells = (onEdit, onView) => [
           <Eye className="w-3.5 h-3.5" />
           View
         </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onEdit?.(row)
-          }}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-500/40 bg-blue-500/5 hover:bg-blue-500/15 transition-colors"
-          title="Edit asset"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-          Edit
-        </button>
+        {canUpdate ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onEdit?.(row)
+            }}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-500/40 bg-blue-500/5 hover:bg-blue-500/15 transition-colors"
+            title="Edit asset"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            Edit
+          </button>
+        ) : null}
       </div>
     ),
   },

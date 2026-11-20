@@ -65,7 +65,9 @@ export const scheduledReportsHeaderCells = (
   onToggleStatus,
   onDelete,
   onEdit,
-  hasPermissions,
+  canToggle,
+  canDelete,
+  canUpdate,
   toggleLoadingId,
   source = 'siem',
 ) => [
@@ -125,56 +127,64 @@ export const scheduledReportsHeaderCells = (
     header: 'Created By',
     renderCell: (item) => item?.row?.created_by || '-',
   },
-  ...(hasPermissions ? [
-    {
-      key: 'actions',
-      header: 'Actions',
-      flex: 1,
-      renderCell: (item) => {
-        const status = String(item?.row?.status || '').toLowerCase();
-        const isActive = status === 'active';
-        const rowId = item?.row?.id ?? item?.row?.uuid;
-        const isToggleLoading =
-          toggleLoadingId != null && String(toggleLoadingId) === String(rowId);
+  ...(canToggle || canDelete || canUpdate
+    ? [
+        {
+          key: 'actions',
+          header: 'Actions',
+          flex: 1,
+          renderCell: (item) => {
+            const status = String(item?.row?.status || '').toLowerCase();
+            const isActive = status === 'active';
+            const rowId = item?.row?.id ?? item?.row?.uuid;
+            const isToggleLoading =
+              toggleLoadingId != null && String(toggleLoadingId) === String(rowId);
 
-        return (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={isToggleLoading}
-              onClick={() => onToggleStatus && onToggleStatus(item.row)}
-              className="p-1 rounded text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50 disabled:pointer-events-none"
-              title={isActive ? 'Pause schedule' : 'Resume schedule'}
-            >
-              {isToggleLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
-              ) : isActive ? (
-                <PauseCircle className="w-4 h-4" />
-              ) : (
-                <PlayCircle className="w-4 h-4" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete && onDelete(item.row)}
-              className="p-1 rounded text-red-600 hover:text-red-800 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-              title="Delete schedule"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onEdit && onEdit(item.row)}
-              className="p-1 rounded text-yellow-600 hover:text-yellow-800 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
-              title="Edit schedule"
-            >
-              <Edit className="w-4 h-4" />
-            </button>
-          </div>
-        );
-      },
-    },
-  ] : []),
+            return (
+              <div className="flex items-center gap-2">
+                {canToggle ? (
+                  <button
+                    type="button"
+                    disabled={isToggleLoading}
+                    onClick={() => onToggleStatus && onToggleStatus(item.row)}
+                    className="p-1 rounded text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                    title={isActive ? 'Pause schedule' : 'Resume schedule'}
+                  >
+                    {isToggleLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+                    ) : isActive ? (
+                      <PauseCircle className="w-4 h-4" />
+                    ) : (
+                      <PlayCircle className="w-4 h-4" />
+                    )}
+                  </button>
+                ) : null}
+                {canDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => onDelete && onDelete(item.row)}
+                    className="p-1 rounded text-red-600 hover:text-red-800 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                    title="Delete schedule"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                ) : null}
+                {canUpdate ? (
+                  <button
+                    type="button"
+                    onClick={() => onEdit && onEdit(item.row)}
+                    className="p-1 rounded text-yellow-600 hover:text-yellow-800 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
+                    title="Edit schedule"
+                  >
+                    <Edit className="w-4 h-4" />
+                  </button>
+                ) : null}
+              </div>
+            );
+          },
+        },
+      ]
+    : []),
 ];
 
 const historyStatusIcon = (status) => {
@@ -216,7 +226,8 @@ const historyRowId = (row) => row?.uuid || row?.id || row?._id;
 export const reportHistoryHeaderCells = (
   onDownload,
   onDelete,
-  hasPermissions,
+  canExport,
+  canDelete,
   loadingById,
   source = 'siem',
 ) => {
@@ -288,47 +299,53 @@ export const reportHistoryHeaderCells = (
         );
       },
     },
-    {
-      key: 'actions',
-      header: 'Actions',
-      flex: 1,
-      renderCell: (params) => {
-        const row = params?.row || {};
-        const status = row.status || 'unknown';
-        const reportId = historyRowId(row);
-        const isLoading = Boolean(loadingById?.[reportId]);
-        const downloadDisabled = isLoading || !isHistoryDownloadable(status);
+    ...(canExport || canDelete
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            flex: 1,
+            renderCell: (params) => {
+              const row = params?.row || {};
+              const status = row.status || 'unknown';
+              const reportId = historyRowId(row);
+              const isLoading = Boolean(loadingById?.[reportId]);
+              const downloadDisabled = isLoading || !isHistoryDownloadable(status);
 
-        return (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onDownload && onDownload(row)}
-              disabled={downloadDisabled}
-              className="p-2 rounded-md bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Download Report"
-            >
-              {isLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
-              ) : (
-                <Download className="w-4 h-4" />
-              )}
-            </button>
-            {hasPermissions && (
-              <button
-                type="button"
-                onClick={() => onDelete && onDelete(reportId)}
-                disabled={isLoading}
-                className="p-2 rounded-md bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                title="Delete Report"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        );
-      },
-    },
+              return (
+                <div className="flex items-center gap-2">
+                  {canExport ? (
+                    <button
+                      type="button"
+                      onClick={() => onDownload && onDownload(row)}
+                      disabled={downloadDisabled}
+                      className="p-2 rounded-md bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      title="Download Report"
+                    >
+                      {isLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+                      ) : (
+                        <Download className="w-4 h-4" />
+                      )}
+                    </button>
+                  ) : null}
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => onDelete && onDelete(reportId)}
+                      disabled={isLoading}
+                      className="p-2 rounded-md bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      title="Delete Report"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 };
 

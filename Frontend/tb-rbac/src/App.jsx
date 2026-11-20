@@ -16,6 +16,7 @@ import {
   readStoredUserInfo,
   UseLegacyRBACProvider,
   useLegacyRBACContext,
+  AppConfigProvider,
 } from "@tb/cybersio-platform-shared";
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import {
@@ -56,6 +57,7 @@ import LdapProviders from "./pages/v2/ldap/LdapProviders";
 import Licenses from "./pages/v2/licenses/Licenses";
 import { RbacTenantProvider } from "./context/RbacTenantContext";
 import TenantNavbarControl from "./components/TenantNavbarControl";
+import { PASSWORD_POLICY_READ_PERMS } from "./utils/passwordPolicyAccess";
 import Settings from "./pages/Settings";
 import LegacyPolicies from "./pages/Policies";
 
@@ -118,7 +120,13 @@ const navigation = [
       { id: "permissions", name: "Permissions", href: "/settings/permissions", icon: KeyRound, permissions: ["cybersio.permission.read"] },
       // TODO: Scopes are not supported yet
       // { id: "scopes", name: "Scopes", href: "/settings/scopes", icon: Target, permissions: ["cybersio.scope.read"] },
-      { id: "policies", name: "Policies", href: "/settings/policies", icon: FileText, permissions: ["cybersio.policy.read"] },
+      {
+        id: "policies",
+        name: "Policies",
+        href: "/settings/policies",
+        icon: FileText,
+        permissions: PASSWORD_POLICY_READ_PERMS,
+      },
     ],
   },
   // {
@@ -130,20 +138,20 @@ const navigation = [
   //     { id: "requests", name: "Access Requests", href: "/settings/requests", icon: ClipboardList, permissions: ["cybersio.authorization.read"] },
   //   ],
   // },
-  {
-    id: "audit",
-    keyparameter: "Audit",
-    defaultOpen: true,
-    childList: [
-      { id: "audit", name: "Audit logs", href: "/settings/audit", icon: History, permissions: ["cybersio.audit_log.read"] },
-    ],
-  },
+  // {
+  //   id: "audit",
+  //   keyparameter: "Audit",
+  //   defaultOpen: true,
+  //   childList: [
+  //     { id: "audit", name: "Audit logs", href: "/settings/audit", icon: History, permissions: ["cybersio.audit_log.read"] },
+  //   ],
+  // },
   {
     id: "profile",
     name: "My Profile",
     href: "/settings/profile",
     icon: UserCircle,
-    permissions: ["cybersio.profile.read"],
+    // Always shown in Settings — session self-view; not cybersio.profile.read (admin Profiles).
   },
 ];
 
@@ -158,7 +166,7 @@ const ROUTE_PERMISSIONS = {
   "/settings/roles": ["cybersio.role.read"],
   "/settings/permissions": ["cybersio.permission.read"],
   "/settings/scopes": ["cybersio.scope.read"],
-  "/settings/policies": ["cybersio.policy.read"],
+  "/settings/policies": PASSWORD_POLICY_READ_PERMS,
   "/settings/evaluation": ["cybersio.authorization.read"],
   "/settings/requests": ["cybersio.authorization.read"],
   "/settings/audit": ["cybersio.audit_log.read"],
@@ -238,11 +246,10 @@ function LegacyLayoutWithContext({ children }) {
 }
 
 function getFirstAllowedSettingsPath(sessionUser) {
-  return (
-    Object.keys(ROUTE_PERMISSIONS).find((path) =>
-      hasAnyCybersioPermission(sessionUser, ROUTE_PERMISSIONS[path])
-    ) || "/settings/profile"
+  const matched = Object.keys(ROUTE_PERMISSIONS).find((path) =>
+    hasAnyCybersioPermission(sessionUser, ROUTE_PERMISSIONS[path])
   );
+  return matched || "/settings/profile";
 }
 
 function SettingsRedirect() {
@@ -267,6 +274,10 @@ function Guard({ children }) {
 
   if (SUPER_ADMIN_ROUTES.has(location.pathname)) {
     return <SuperAdminGuard>{children}</SuperAdminGuard>;
+  }
+
+  if (location.pathname === "/settings/profile") {
+    return children;
   }
 
   const required = ROUTE_PERMISSIONS[location.pathname];
@@ -422,6 +433,7 @@ function AppRoutesSwitcher() {
 function App() {
   return (
     <SharedThemeProvider>
+      <AppConfigProvider>
       <SharedUserProvider>
         <UseLegacyRBACProvider>
           <SharedConfigProvider>
@@ -442,6 +454,7 @@ function App() {
           </SharedConfigProvider>
         </UseLegacyRBACProvider>
       </SharedUserProvider>
+      </AppConfigProvider>
     </SharedThemeProvider>
   );
 }

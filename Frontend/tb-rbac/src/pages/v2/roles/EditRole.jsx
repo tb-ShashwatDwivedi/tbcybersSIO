@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
@@ -47,7 +49,9 @@ function mapPermissionIds(role) {
     .filter(Boolean);
 }
 
-export default function EditRole({ roleId, onClose, onSave }) {
+export default function EditRole({
+  roleId, onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState({
     name: "",
     description: "",
@@ -87,7 +91,7 @@ export default function EditRole({ roleId, onClose, onSave }) {
         setSelectedPermissionIds(mapPermissionIds(role));
       } catch (err) {
         if (!cancelled) {
-          toast.error(getApiErrorMessage(err, "Failed to load role."));
+          recordApiError(setApiNotice, err, "Failed to load role.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -114,6 +118,7 @@ export default function EditRole({ roleId, onClose, onSave }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(editRoleSchema, {
       ...form,
       permissionIds: selectedPermissionIds,
@@ -140,7 +145,7 @@ export default function EditRole({ roleId, onClose, onSave }) {
       onSave?.(body?.data ?? { ...payload, id: roleId });
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to update role."));
+      recordApiError(setApiNotice, err, "Failed to update role.");
     } finally {
       setSubmitting(false);
     }
@@ -155,6 +160,7 @@ export default function EditRole({ roleId, onClose, onSave }) {
 
   return (
     <div className="flex flex-col">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <FormInput

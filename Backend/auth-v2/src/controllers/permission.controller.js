@@ -2,6 +2,7 @@ import * as permissionService from '../services/permission.service.js';
 import * as permissionAdminService from '../services/permission-admin.service.js';
 import { sendPaginatedSuccess, sendSuccess, parsePagination } from '../lib/http-response.js';
 import { readListProductId } from '../lib/resolve-product-id.js';
+import { parsePermissionIncludeDisabled } from '../lib/permission-list-query.js';
 
 function parsePermissionsListLimit(query) {
   if (query.all === 'true') return 10000;
@@ -22,8 +23,7 @@ export async function list(req, res) {
     search: req.query.search,
     limit,
     offset,
-    includeDisabled:
-      req.query.status === 'all' ? 'all' : req.query.status === 'disabled' ? 'disabled' : false,
+      includeDisabled: parsePermissionIncludeDisabled(req.query.status),
   });
   return sendPaginatedSuccess(res, {
     items,

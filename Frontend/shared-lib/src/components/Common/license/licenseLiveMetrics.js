@@ -8,7 +8,7 @@
  * - SIEM (1) / SYSLOG (2): EPS SSE in LicensePanel (unchanged).
  * - NAC (7): SSE dashboard_status.
  * - Tool REST: PRODUCT_LIVE_REST — one or more endpoints per product.
- * - Fallback: GET /api/v1/license/utilization/:productId
+ * - Fallback (legacy only): GET /api/v1/license/utilization/:productId
  */
 
 export const LICENSE_UTILIZATION_REST_PATH = '/api/v1/license/utilization';
@@ -159,7 +159,9 @@ export function getToolLiveRestPollTargets(licenses = []) {
   return targets;
 }
 
-export function buildUtilizationRestUrl(baseUrl, productId) {
+/** auth-v2 has no per-product utilization route — skip REST poll when legacy is false. */
+export function buildUtilizationRestUrl(baseUrl, productId, legacy = true) {
+  if (!legacy) return null;
   const root = String(baseUrl || '').replace(/\/$/, '');
   return `${root}${LICENSE_UTILIZATION_REST_PATH}/${Number(productId)}`;
 }

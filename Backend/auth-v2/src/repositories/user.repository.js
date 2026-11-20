@@ -1,11 +1,13 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
+import { sqlUserHoldsSuperAdmin } from '../lib/super-admin-sql.js';
 
 const SCHEMA = env.pgSchema;
 
-export async function userHasNamedRole(userId, tenantId, roleName) {
-  const result = await query(
-    `SELECT 1p
+export async function userHasNamedRole(userId, tenantId, roleName, client = null) {
+  const q = client ? client.query.bind(client) : query;
+  const result = await q(
+    `SELECT 1
      FROM ${SCHEMA}.roles r
      INNER JOIN ${SCHEMA}.user_roles ur ON ur.role_id = r.id
      WHERE ur.user_id = $1
@@ -74,7 +76,7 @@ export async function findByEmail(email) {
 
 export async function listUsers(tenantId, { search, status, source, limit, offset }) {
   const params = [tenantId];
-  let where = 'tenant_id = $1 AND deleted_at IS NULL';
+  let where = `users.tenant_id = $1 AND users.deleted_at IS NULL AND NOT ${sqlUserHoldsSuperAdmin('users.id', 'users.tenant_id')}`;
 
   
   if (search) {
@@ -222,6 +224,21 @@ export async function getUserProfiles(tenantId, userId) {
      LEFT JOIN ${SCHEMA}.products prod ON prod.id = p.product_id
      WHERE up.user_id = $1 AND p.tenant_id = $2`,
     [userId, tenantId]
+  );
+  return result.rows;
+}
+
+/** Profiles for many users in one query (list users). */
+export async function getProfilesForUserIds(tenantId, userIds) {
+  if (!userIds?.length) return [];
+  const result = await query(
+    `SELECT up.user_id, p.id, p.name, p.description, p.product_id, p.attributes, prod.code AS product_code
+     FROM ${SCHEMA}.user_profiles up
+     INNER JOIN ${SCHEMA}.profiles p ON p.id = up.profile_id
+     LEFT JOIN ${SCHEMA}.products prod ON prod.id = p.product_id
+     WHERE p.tenant_id = $1 AND up.user_id = ANY($2::uuid[])
+     ORDER BY p.name`,
+    [tenantId, userIds]
   );
   return result.rows;
 }

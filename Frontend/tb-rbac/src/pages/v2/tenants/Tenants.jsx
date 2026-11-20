@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import RbacConfirmDialog from "../../../components/RbacConfirmDialog";
 import toast from "react-hot-toast";
 import {
-  ConfirmDialog,
   DetailsDrawer,
   Modal,
   Table,
@@ -47,6 +49,7 @@ const StatusBadge = ({ status }) => {
 };
 
 export default function Tenants() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision } = useRbacTenant();
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -54,6 +57,7 @@ export default function Tenants() {
   const [selected, setSelected] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
@@ -81,7 +85,7 @@ export default function Tenants() {
       setEditTarget(null);
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Failed to delete tenant.");
+      recordApiError(setDeleteNotice, err, "Failed to delete tenant.");
     } finally {
       setDeleting(false);
     }
@@ -144,6 +148,7 @@ export default function Tenants() {
 
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Tenants"
         description="Create and manage organizations, slugs, and tenant-level settings."
@@ -204,6 +209,7 @@ export default function Tenants() {
             }}
             onDelete={() => {
               setDeleteTarget(selected);
+                    setDeleteNotice("");
               setSelected(null);
             }}
           />
@@ -216,6 +222,7 @@ export default function Tenants() {
           onClose={() => setEditTarget(null)}
           title={`Edit ${editTarget.name || "tenant"}`}
           size="lg"
+          closeOnBackdropClick={false}
         >
           <EditTenant
             tenantId={editTarget.id}
@@ -225,7 +232,7 @@ export default function Tenants() {
         </Modal>
       )}
 
-      <ConfirmDialog
+      <RbacConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete tenant"
         message={`Delete ${deleteTarget?.name || deleteTarget?.slug || "this tenant"}? This cannot be undone.`}
@@ -233,13 +240,17 @@ export default function Tenants() {
         loading={deleting}
         loadingText="Deleting..."
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteNotice("");
+          }
         }}
+        notice={deleteNotice}
         onConfirm={confirmDelete}
       />
 
       {isCreateOpen && (
-        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create tenant" size="lg">
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create tenant" size="lg" closeOnBackdropClick={false}>
           <CreateTenant onClose={() => setIsCreateOpen(false)} onSave={saveTenant} />
         </Modal>
       )}

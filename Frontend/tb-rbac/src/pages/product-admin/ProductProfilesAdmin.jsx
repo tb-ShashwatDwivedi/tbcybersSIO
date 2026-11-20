@@ -232,7 +232,7 @@ export default function ProductProfilesAdmin({ productCode, title, description }
       )}
 
       {editTarget && (
-        <Modal isOpen onClose={() => setEditTarget(null)} title={`Edit ${editTarget.name}`} size="lg">
+        <Modal isOpen onClose={() => setEditTarget(null)} title={`Edit ${editTarget.name}`} size="lg" closeOnBackdropClick={false}>
           <EditProfile
             profileId={editTarget.id}
             productCode={normalizedCode}
@@ -249,6 +249,7 @@ export default function ProductProfilesAdmin({ productCode, title, description }
         buttonText="Delete"
         loading={deleting}
         loadingText="Deleting…"
+        closeOnBackdropClick={false}
         onCancel={() => {
           if (!deleting) setDeleteTarget(null);
         }}
@@ -256,7 +257,7 @@ export default function ProductProfilesAdmin({ productCode, title, description }
       />
 
       {isCreateOpen && canCreate && (
-        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create profile" size="lg">
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create profile" size="lg" closeOnBackdropClick={false}>
           <CreateProfile
             productCode={normalizedCode}
             onClose={() => setIsCreateOpen(false)}

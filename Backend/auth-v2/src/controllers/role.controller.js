@@ -23,7 +23,7 @@ export async function list(req, res) {
 }
 
 export async function get(req, res) {
-  const data = await roleService.getRole(tenantIdFrom(req), req.params.id);
+  const data = await roleService.getRole(tenantIdFrom(req), req.params.id, req);
   return sendSuccess(res, data);
 }
 

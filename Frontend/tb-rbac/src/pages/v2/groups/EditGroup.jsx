@@ -4,7 +4,10 @@ import { FormInput, FormSelect, MultiSelectWithApiSearch, Loader } from "@tb/cyb
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editGroupSchema, validateForm } from "../../../validation";
-import { getApiErrorMessage, isDirectoryManagedGroup, unwrapEntity } from "./groupUtils";
+import { isDirectoryManagedGroup, unwrapEntity } from "./groupUtils";
+import { API_NOTICE_TEXT_CLASS, parseApiErrorMessage, recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import { useListEndpointNotice } from "../../../hooks/useListEndpointNotice";
 
 const enabledOptions = [
   { value: "true", label: "Enabled" },
@@ -26,13 +29,24 @@ function mapRoles(roles = []) {
 }
 
 export default function EditGroup({ groupId, onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState({ name: "", description: "", isEnabled: true });
   const [selectedMembers, setSelectedMembers] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [directoryManaged, setDirectoryManaged] = useState(false);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadNotice, setLoadNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const membersHelp = useListEndpointNotice(
+    Endpoints.USERS,
+    "Could not load users. You may need cybersio.user.read to pick members."
+  );
+  const rolesHelp = useListEndpointNotice(
+    Endpoints.ROLES,
+    "Could not load roles. You may need cybersio.role.read to assign roles."
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -51,7 +65,9 @@ export default function EditGroup({ groupId, onClose, onSave }) {
         setSelectedMembers(mapMembers(group.members));
         setSelectedRoles(mapRoles(group.roles));
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, "Failed to load group."));
+        if (!cancelled) {
+          setLoadNotice(parseApiErrorMessage(err, "Failed to load group."));
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -67,6 +83,7 @@ export default function EditGroup({ groupId, onClose, onSave }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(editGroupSchema, {
       ...form,
       isEnabled: form.isEnabled === true || form.isEnabled === "true",
@@ -93,7 +110,7 @@ export default function EditGroup({ groupId, onClose, onSave }) {
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to update group."));
+      recordApiError(setApiNotice, err, "Failed to update group.");
     } finally {
       setSubmitting(false);
     }
@@ -109,6 +126,7 @@ export default function EditGroup({ groupId, onClose, onSave }) {
 
   return (
     <div className="flex flex-col">
+      <FormApiNotice message={loadNotice || apiNotice} className="mb-3" />
       {directoryManaged ? (
         <p className="mb-4 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
           This group is synced from a directory. You can adjust members and role mappings; name and
@@ -161,6 +179,7 @@ export default function EditGroup({ groupId, onClose, onSave }) {
           placeholder="Search users…"
           disabled={submitting}
           error={errors.memberIds}
+          helpText={membersHelp || undefined}
         />
 
         <MultiSelectWithApiSearch
@@ -178,6 +197,7 @@ export default function EditGroup({ groupId, onClose, onSave }) {
           placeholder="Search roles…"
           disabled={submitting}
           error={errors.roleIds}
+          helpText={rolesHelp || undefined}
         />
       </div>
 

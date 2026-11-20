@@ -1,4 +1,6 @@
 import { Pool } from "pg";
+import { fileMigrations } from "./migrations/index.js";
+import { logger } from "../logger/logger.js";
 
 const HOSTS = (process.env.PGHOST || '').split(',').map((h) => h.trim()).filter(Boolean);
 const CYBERSIO_API_GATEWAY_HOSTS = (process.env.CYBERSIO_API_GATEWAY_PGHOST || '')
@@ -1091,6 +1093,15 @@ const createTable = async () => {
             await query(qualifySchema(migration, PGSCHEMA), [], { isWrite: true });
         } catch (error) {
             console.error(`------ERROR EXECUTING MIGRATION-----------`, error.message);
+        }
+    }
+
+    for (const migration of fileMigrations) {
+        try {
+            const res = await query(qualifySchema(migration, PGSCHEMA), [], { isWrite: true });
+            logger.info('File migration applied', { rowCount: res.rowCount ?? 0 });
+        } catch (error) {
+            logger.error('File migration failed', { message: error.message });
         }
     }
 

@@ -1,7 +1,7 @@
 import * as profileRepo from '../repositories/profile.repository.js';
 import * as roleRepo from '../repositories/role.repository.js';
 import { NotFoundError, ValidationError } from '../lib/app-error.js';
-import { IAM_PRODUCT_CODE } from '../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../config/constants.js';
 import { assertProductCatalogAdmin } from '../lib/product-catalog-admin.js';
 import { assertNotOpenApiPlaceholder } from '../lib/openapi-placeholder.js';
 import { resolveProductId } from '../lib/resolve-product-id.js';
@@ -16,7 +16,7 @@ const SCHEMA = env.pgSchema;
 async function assertProfileProductAdmin(req, productId, action = 'create') {
   const products = await permissionRepo.listProducts();
   const product = products.find((p) => p.id === productId);
-  const productCode = product?.code ?? IAM_PRODUCT_CODE;
+  const productCode = product?.code ?? CYBERSIO_PRODUCT_CODE;
   await assertProductCatalogAdmin(req, productCode, 'profile', action);
 }
 
@@ -123,7 +123,7 @@ export async function updateProfile(tenantId, profileId, data, req) {
 export async function deleteProfile(tenantId, profileId, req) {
   const existing = await profileRepo.findById(tenantId, profileId);
   if (!existing) throw new NotFoundError('Profile not found');
-  await assertProductCatalogAdmin(req, existing.product_code ?? IAM_PRODUCT_CODE, 'profile', 'delete');
+  await assertProductCatalogAdmin(req, existing.product_code ?? CYBERSIO_PRODUCT_CODE, 'profile', 'delete');
   const deleted = await profileRepo.deleteProfile(tenantId, profileId);
   if (!deleted) throw new NotFoundError('Profile not found');
 }

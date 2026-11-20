@@ -1,5 +1,6 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
+import { sqlUserHoldsSuperAdmin, SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -24,8 +25,15 @@ export async function listProfiles(tenantId, { search, productId, limit, offset 
     `SELECT p.id, p.tenant_id, p.product_id, p.name, p.description, p.attributes, p.created_at, p.updated_at,
             prod.code AS product_code,
             prod.name AS product_name,
-            (SELECT COUNT(*)::int FROM ${SCHEMA}.user_profiles up WHERE up.profile_id = p.id) AS user_count,
-            (SELECT COUNT(*)::int FROM ${SCHEMA}.profile_roles pr WHERE pr.profile_id = p.id AND pr.tenant_id = p.tenant_id) AS role_count,
+            (SELECT COUNT(*)::int FROM ${SCHEMA}.user_profiles up
+             WHERE up.profile_id = p.id
+               AND NOT ${sqlUserHoldsSuperAdmin('up.user_id', 'p.tenant_id')}) AS user_count,
+            (SELECT COUNT(*)::int FROM ${SCHEMA}.profile_roles pr
+             WHERE pr.profile_id = p.id AND pr.tenant_id = p.tenant_id
+               AND NOT EXISTS (
+                 SELECT 1 FROM ${SCHEMA}.roles hidden_sa_role
+                 WHERE hidden_sa_role.id = pr.role_id AND hidden_sa_role.name = '${SUPER_ADMIN_ROLE_NAME}'
+               )) AS role_count,
             COUNT(*) OVER()::int AS total_count
      FROM ${SCHEMA}.profiles p
      LEFT JOIN ${SCHEMA}.products prod ON prod.id = p.product_id
@@ -134,6 +142,7 @@ export async function getProfileRoles(tenantId, profileId) {
      INNER JOIN ${SCHEMA}.roles r ON r.id = pr.role_id
      LEFT JOIN ${SCHEMA}.products prod ON prod.id = r.product_id
      WHERE pr.profile_id = $1 AND pr.tenant_id = $2 AND r.deleted_at IS NULL
+       AND r.name <> '${SUPER_ADMIN_ROLE_NAME}'
      ORDER BY r.name ASC`,
     [profileId, tenantId]
   );
@@ -147,6 +156,7 @@ export async function getProfileUsers(tenantId, profileId) {
      INNER JOIN ${SCHEMA}.users u ON u.id = up.user_id
      INNER JOIN ${SCHEMA}.profiles p ON p.id = up.profile_id
      WHERE up.profile_id = $1 AND p.tenant_id = $2 AND u.deleted_at IS NULL
+       AND NOT ${sqlUserHoldsSuperAdmin('u.id', 'p.tenant_id')}
      ORDER BY COALESCE(u.display_name, u.username) ASC`,
     [profileId, tenantId]
   );

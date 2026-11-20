@@ -167,6 +167,8 @@ export const API = {
     SYSLOG_GET_DASHBOARD_SUMMARY: '/syslog/dashboard/summary',
     VERSION: '/cybersio/version',
     AUDIT_LOGS: '/api/auditLogs',
+    AUDIT_LOGS_V2: '/v2/api/audit-logs',
+    AUDIT_LOGS_V2_EXPORT: '/v2/api/audit-logs/export',
     ASSETS: '/api/assets/getAssets',
     CREATE_ASSETS: '/api/assets/create',
     UPDATE_ASSET: (assetId) =>

@@ -17,6 +17,7 @@ jest.unstable_mockModule('../repositories/user.repository.js', () => ({
   getUserRoles,
   getUserGroups,
   getUserProfiles,
+  userHasNamedRole: jest.fn().mockResolvedValue(false),
 }));
 jest.unstable_mockModule('../repositories/role.repository.js', () => ({
   findRolesByIds,
@@ -25,9 +26,11 @@ jest.unstable_mockModule('../repositories/role.repository.js', () => ({
 jest.unstable_mockModule('../repositories/credential.repository.js', () => ({
   updatePassword,
 }));
+const poolQuery = jest.fn().mockResolvedValue({ rows: [] });
+
 jest.unstable_mockModule('../database/pool.js', () => ({
   withTransaction,
-  query: jest.fn(),
+  query: poolQuery,
 }));
 jest.unstable_mockModule('../services/audit.service.js', () => ({
   recordAudit,
@@ -41,7 +44,6 @@ jest.unstable_mockModule('../services/license/license-enforcement.service.js', (
   adjustSeatsAfterRoleChange: jest.fn().mockResolvedValue(undefined),
   assertSeatAvailableForNewAssignment: jest.fn().mockResolvedValue(undefined),
 }));
-
 const { updateUser: updateUserService } = await import('../services/user.service.js');
 
 describe('user update roleIds', () => {
@@ -49,7 +51,10 @@ describe('user update roleIds', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    withTransaction.mockImplementation(async (fn) => fn({}));
+    poolQuery.mockResolvedValue({ rows: [] });
+    withTransaction.mockImplementation(async (fn) =>
+      fn({ query: jest.fn().mockResolvedValue({ rows: [] }) })
+    );
     updateUser.mockResolvedValue({ id: 'u1', username: 'a' });
     findById.mockResolvedValue({ id: 'u1', username: 'a' });
     getUserRoles.mockResolvedValue([{ id: 'r1', name: 'A' }, { id: 'r2', name: 'B' }]);
@@ -67,7 +72,13 @@ describe('user update roleIds', () => {
       req
     );
 
-    expect(setUserRoles).toHaveBeenCalledWith('tenant-1', 'u1', ['r1', 'r2'], 'actor-1', {});
+    expect(setUserRoles).toHaveBeenCalledWith(
+      'tenant-1',
+      'u1',
+      ['r1', 'r2'],
+      'actor-1',
+      expect.objectContaining({ query: expect.any(Function) })
+    );
     expect(result.roles).toHaveLength(2);
   });
 });

@@ -9,7 +9,7 @@ import * as userRepo from '../repositories/user.repository.js';
 import * as externalIdentityRepo from '../repositories/external-identity.repository.js';
 import * as roleRepo from '../repositories/role.repository.js';
 import * as permissionRepo from '../repositories/permission.repository.js';
-import { IAM_PRODUCT_CODE } from '../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../config/constants.js';
 import * as sessionRepo from '../repositories/session.repository.js';
 
 const FORBIDDEN_DEFAULT_ROLES = new Set(['SUPER_ADMIN']);
@@ -28,7 +28,7 @@ function deriveEmail(ldapUser, provider, username) {
 
 async function ensureDefaultRole(tenantId, userId, roleName) {
   if (!roleName || FORBIDDEN_DEFAULT_ROLES.has(roleName)) return;
-  const iamProduct = await permissionRepo.findProductByCode(IAM_PRODUCT_CODE);
+  const iamProduct = await permissionRepo.findProductByCode(CYBERSIO_PRODUCT_CODE);
   const role = await roleRepo.findByName(tenantId, roleName, iamProduct?.id);
   if (!role || role.status !== 'active') return;
   await roleRepo.assignUserRole(userId, role.id, null);

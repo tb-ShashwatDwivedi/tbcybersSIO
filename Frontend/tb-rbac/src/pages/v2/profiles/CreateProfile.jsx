@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, MultiSelectWithApiSearch } from "@tb/cybersio-platform-shared";
 import { getData, postData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, createProfileSchema, validateForm } from "../../../validation";
 import { buildProfileProductOptions } from "../../../utils/profileProductOptions";
+import { useListEndpointNotice } from "../../../hooks/useListEndpointNotice";
 
 function getApiErrorMessage(err) {
   const data = err?.response?.data;
@@ -19,13 +22,23 @@ const emptyForm = () => ({
   productId: "",
 });
 
-export default function CreateProfile({ onClose, onSave, productCode }) {
+export default function CreateProfile({
+  onClose, onSave, productCode }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState(emptyForm);
   const [productOptions, setProductOptions] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const rolesHelp = useListEndpointNotice(
+    Endpoints.ROLES,
+    "Could not load roles. You may need cybersio.role.read to assign roles."
+  );
+  const usersHelp = useListEndpointNotice(
+    Endpoints.USERS,
+    "Could not load users. You may need cybersio.user.read to assign users."
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +67,7 @@ export default function CreateProfile({ onClose, onSave, productCode }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(createProfileSchema, {
       ...form,
       roleIds: selectedRoles.map((r) => r.value),
@@ -79,7 +93,7 @@ export default function CreateProfile({ onClose, onSave, productCode }) {
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      recordApiError(setApiNotice, err, "Failed to create profile.");
     } finally {
       setSubmitting(false);
     }
@@ -87,6 +101,7 @@ export default function CreateProfile({ onClose, onSave, productCode }) {
 
   return (
     <div className="flex flex-col">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <FormInput
@@ -128,6 +143,7 @@ export default function CreateProfile({ onClose, onSave, productCode }) {
           onChange={setSelectedRoles}
           placeholder="Search roles to include…"
           disabled={submitting}
+          helpText={rolesHelp || undefined}
         />
 
         <MultiSelectWithApiSearch
@@ -140,6 +156,7 @@ export default function CreateProfile({ onClose, onSave, productCode }) {
           onChange={setSelectedUsers}
           placeholder="Assign users now (optional)…"
           disabled={submitting}
+          helpText={usersHelp || undefined}
         />
       </div>
 

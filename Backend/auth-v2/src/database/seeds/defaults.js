@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import { logger } from '../../logger/logger.js';
 import { hashPassword } from '../../lib/password.js';
 import { parseEmailForAuth } from '../../lib/email.js';
-import { IAM_PRODUCT_CODE } from '../../config/constants.js';
+import { CYBERSIO_PRODUCT_CODE } from '../../config/constants.js';
 import { getInitialPasswordSettingsForTenant } from '../../lib/password-policy.js';
 import { grantAllEnabledPermissionsToRole } from '../../services/tenant.service.js';
 
@@ -47,7 +47,7 @@ export async function seedDefaults() {
 
     const iamProduct = await client.query(
       `SELECT id FROM ${SCHEMA}.products WHERE code = $1 LIMIT 1`,
-      [IAM_PRODUCT_CODE]
+      [CYBERSIO_PRODUCT_CODE]
     );
     const iamProductId = iamProduct.rows[0]?.id ?? null;
 

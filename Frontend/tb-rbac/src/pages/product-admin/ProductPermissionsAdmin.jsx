@@ -207,7 +207,7 @@ export default function ProductPermissionsAdmin({ productCode, title, descriptio
       />
 
       {isCreateOpen && canCreate && (
-        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Add permission" size="md">
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Add permission" size="md" closeOnBackdropClick={false}>
           <CreatePermission
             productCode={normalizedCode}
             onClose={() => setIsCreateOpen(false)}
@@ -217,7 +217,7 @@ export default function ProductPermissionsAdmin({ productCode, title, descriptio
       )}
 
       {editTarget && canUpdate && (
-        <Modal isOpen onClose={() => setEditTarget(null)} title="Edit permission" size="md">
+        <Modal isOpen onClose={() => setEditTarget(null)} title="Edit permission" size="md" closeOnBackdropClick={false}>
           <EditPermission
             permissionId={editTarget.id}
             onClose={() => setEditTarget(null)}
@@ -238,6 +238,7 @@ export default function ProductPermissionsAdmin({ productCode, title, descriptio
         buttonText="Delete"
         loading={deleting}
         loadingText="Deleting..."
+        closeOnBackdropClick={false}
         onCancel={() => {
           if (!deleting) setDeleteTarget(null);
         }}

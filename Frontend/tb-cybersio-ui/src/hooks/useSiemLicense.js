@@ -1,11 +1,14 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   useFetchData,
   useSharedUser,
   readStoredUserProfile,
   userProfileHasTbsiem,
+  getLicenseAdminApi,
+  resolveLicenseTenantId,
+  unwrapLicenseEnvelope,
+  withLicenseTenantQuery,
 } from '@tb/cybersio-platform-shared';
-import { API } from '../components/api/main';
 
 const TBSIEM_PRODUCT_ID = 1;
 
@@ -21,7 +24,8 @@ function licensesIncludeSiem(licenses) {
 }
 
 export function useSiemLicense() {
-  const { userProfile } = useSharedUser();
+  const { userProfile, user, user_info } = useSharedUser();
+  const licenseTenantId = resolveLicenseTenantId(user, user_info);
   const profile = userProfile ?? readStoredUserProfile();
 
   const hasSiemFromProfile = useMemo(
@@ -29,14 +33,33 @@ export function useSiemLicense() {
     [profile],
   );
 
-  const licensesUrl = hasSiemFromProfile ? null : API.GET_ALL_LICENSES;
+  const [licensesUrl, setLicensesUrl] = useState(null);
+  useEffect(() => {
+    if (hasSiemFromProfile) {
+      setLicensesUrl(null);
+      return;
+    }
+    getLicenseAdminApi()
+      .then((api) => {
+        const path = api.GET_ALL_LICENSES;
+        setLicensesUrl(
+          path
+            ? withLicenseTenantQuery(path, licenseTenantId, { method: 'GET' })
+            : null,
+        );
+      })
+      .catch(() => setLicensesUrl(null));
+  }, [hasSiemFromProfile, licenseTenantId]);
+
   const { data, loading: licenseFetchLoading } = useFetchData(licensesUrl, [
     hasSiemFromProfile,
+    licensesUrl,
   ]);
 
   const hasSiemFromLicense = useMemo(() => {
     try {
-      const licenses = Array.isArray(data?.licenses) ? data.licenses : [];
+      const body = unwrapLicenseEnvelope(data);
+      const licenses = Array.isArray(body?.licenses) ? body.licenses : [];
       return licensesIncludeSiem(licenses);
     } catch {
       return false;

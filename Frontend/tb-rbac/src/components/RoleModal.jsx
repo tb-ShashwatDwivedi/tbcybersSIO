@@ -281,6 +281,7 @@ export default function RoleModal({
         onClose()
       }}
       title={editRole ? 'Edit Role' : 'Add Role'}
+      closeOnBackdropClick={false}
     >
       <form className="space-y-6" onSubmit={handleSubmit}>
         <FormInput

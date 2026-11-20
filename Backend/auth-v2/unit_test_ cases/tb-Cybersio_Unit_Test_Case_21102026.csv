@@ -55,7 +55,7 @@ UTC-053,Tenant,Lib,tenant-scope,getScopedTenantId prefers scopedTenantId,req.sco
 UTC-054,Tenant,Lib,tenant-scope,Requested tenant equal to session skips cross-tenant check,query.tenantId=session-1,req.tenantId=session-1,Returns session-1 without resolveUserPermissions,Equal-id query not asserted; omitted query is covered by UTC-049,Not covered,No
 UTC-055,Authorization,Middleware,requirePermission,Allows request when permission present,user.read,resolveUserPermissions has cybersio.user.read,next() called,No Jest assertion,Not covered,No
 UTC-056,Authorization,Middleware,requirePermission,Denies when permission missing,user.delete,Empty permission set,ForbiddenError Missing permission,No Jest assertion,Not covered,No
-UTC-057,Authorization,Middleware,requirePermission,Uses IAM product code in key,role.read,constants IAM_PRODUCT_CODE,Key cybersio.role.read checked,No Jest assertion,Not covered,No
+UTC-057,Authorization,Middleware,requirePermission,Uses IAM product code in key,role.read,constants CYBERSIO_PRODUCT_CODE,Key cybersio.role.read checked,No Jest assertion,Not covered,No
 UTC-058,Authorization,Middleware,requirePermission,Passes errors from permission service,any,resolveUserPermissions throws,Error forwarded via next(err),No Jest assertion,Not covered,No
 UTC-059,Core,Lib,app-error,NotFoundError has status 404,new NotFoundError(),None,statusCode=404; code=NOT_FOUND,statusCode 404; code NOT_FOUND,Done,Yes
 UTC-060,Core,Lib,app-error,ValidationError has status 400,new ValidationError(msg),None,statusCode=400; code=VALIDATION_ERROR,Class exists; status code not asserted in app-error.test.js,Not covered,No

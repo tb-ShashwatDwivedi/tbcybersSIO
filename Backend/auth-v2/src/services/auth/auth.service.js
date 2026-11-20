@@ -20,7 +20,7 @@ import { PasswordExpiredError, UnauthorizedError, ValidationError } from '../../
 import { parseEmailForAuth } from '../../lib/email.js';
 import { openTransportBody } from '../../lib/password-transport.js';
 import { recordAudit } from '../audit.service.js';
-import { getEffectivePermissionsForUser } from '../permission.service.js';
+import { getEffectivePermissionsForUser, userHasSuperAdminRole } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
 import { issueAuthTokens } from './session-issue.js';
 import { assertSessionNotIdle } from '../../lib/session-guard.js';
@@ -95,8 +95,10 @@ export async function login(body, req) {
   }
 
   if (user.identity_source === 'local') {
+    // Intent: tenant password rotation applies to local users only, not platform SUPER_ADMIN.
     const rotationPolicy = getPasswordPolicyFromTenantSettings(tenant.settings).rotation;
-    if (isPasswordExpired(credential, rotationPolicy)) {
+    const superAdmin = await userHasSuperAdminRole(user.id, tenant.id);
+    if (!superAdmin && isPasswordExpired(credential, rotationPolicy)) {
       await recordAudit({
         tenantId: tenant.id,
         eventType: 'LOGIN_DENIED_PASSWORD_EXPIRED',
@@ -118,19 +120,25 @@ export async function refresh(refreshToken, req) {
 
   const stored = await refreshRepo.findByTokenHash(hashToken(refreshToken));
   if (!stored || stored.is_used || new Date(stored.expires_at) < new Date()) {
+    console.log('refresh token failed : stored not found', stored);
     throw new UnauthorizedError('Invalid refresh token');
   }
 
   const user = await userRepo.findById(stored.tenant_id, stored.user_id);
-  if (!user) throw new UnauthorizedError('Invalid refresh token');
+  if (!user) {
+    console.log('refresh token failed : user not found', user);
+    throw new UnauthorizedError('Invalid refresh token');
+  }
 
   const session = await sessionRepo.findSessionById(stored.session_id);
   if (!session || session.status !== 'active') {
+    console.log('refresh token failed : session not active', session.status);
     throw new UnauthorizedError('Invalid refresh token');
   }
-  if (new Date(session.expires_at) < new Date()) {
-    throw new UnauthorizedError('Invalid refresh token');
-  }
+  // if (new Date(session.expires_at) < new Date()) {
+  //   console.log('refresh token failed : session expired', session.expires_at);
+  //   throw new UnauthorizedError('Invalid refresh token');
+  // }
 
   const tenant = await tenantRepo.findById(stored.tenant_id);
   await assertSessionNotIdle(session, tenant?.settings);

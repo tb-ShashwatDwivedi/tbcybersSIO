@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
-import { FormInput, Loader, useSharedUser as useUser, hasAnyCybersioPermission } from "@tb/cybersio-platform-shared";
+import { FormInput, Loader, useSharedUser as useUser } from "@tb/cybersio-platform-shared";
 import { KeyRound, RefreshCw } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import {
+  canReadPasswordPolicy,
+  canUpdatePasswordPolicy,
+} from "../../../utils/passwordPolicyAccess";
 
 function Toggle({ label, checked, onChange, disabled }) {
   return (
@@ -27,11 +33,32 @@ function unwrapPolicy(body) {
   return inner?.effective ?? inner;
 }
 
+/** type=text + digits only — avoids number input leading-zero / backspace quirks. */
+function policyIntegerInputProps(value, onSet) {
+  return {
+    type: "text",
+    inputMode: "numeric",
+    autoComplete: "off",
+    value: value === undefined || value === null ? "" : String(value),
+    onChange: (e) => {
+      const raw = e.target.value.trim();
+      if (raw === "") {
+        onSet(undefined);
+        return;
+      }
+      if (!/^\d+$/.test(raw)) return;
+      onSet(Number(raw));
+    },
+  };
+}
+
 export default function Policies() {
+  const [apiNotice, setApiNotice] = useState("");
   const { user, user_info } = useUser();
   const sessionUser = user || user_info;
   const { tenantRevision, tenantName, canSwitchTenant } = useRbacTenant();
-  const canUpdate = hasAnyCybersioPermission(sessionUser, ["cybersio.policy.update"]);
+  const canRead = canReadPasswordPolicy(sessionUser);
+  const canUpdate = canUpdatePasswordPolicy(sessionUser);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [complexity, setComplexity] = useState({});
@@ -45,15 +72,19 @@ export default function Policies() {
       setComplexity(policy.complexity || {});
       setRotation(policy.rotation || {});
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to load password policies.");
+      recordApiError(setApiNotice, err, "Failed to load password policies.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (!canRead) {
+      setLoading(false);
+      return;
+    }
     load();
-  }, [load, tenantRevision]);
+  }, [load, tenantRevision, canRead]);
 
   const save = async () => {
     setSaving(true);
@@ -64,7 +95,7 @@ export default function Policies() {
       setRotation(policy.rotation || {});
       toast.success("Password policies saved.");
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save password policies.");
+      recordApiError(setApiNotice, err, "Failed to save password policies.");
     } finally {
       setSaving(false);
     }
@@ -74,6 +105,17 @@ export default function Policies() {
     return (
       <div className="flex min-h-[240px] items-center justify-center">
         <Loader />
+      </div>
+    );
+  }
+
+  if (!canRead) {
+    return (
+      <div className="min-h-full text-slate-700 dark:text-slate-300">
+        <PageHeader
+          title="Policies"
+          description="You do not have permission to view password policies for this tenant."
+        />
       </div>
     );
   }
@@ -105,14 +147,10 @@ export default function Policies() {
             <FormInput
               size="sm"
               label="Minimum length"
-              type="number"
-              min={8}
-              max={128}
-              value={complexity.min_length ?? ""}
-              onChange={(e) =>
-                setComplexity((c) => ({ ...c, min_length: parseInt(e.target.value, 10) || 0 }))
-              }
               disabled={!canUpdate}
+              {...policyIntegerInputProps(complexity.min_length, (min_length) =>
+                setComplexity((c) => ({ ...c, min_length }))
+              )}
             />
             <Toggle
               label="Require uppercase"
@@ -147,14 +185,10 @@ export default function Policies() {
             <FormInput
               size="sm"
               label="Password history (reuse last N passwords, 0 = off)"
-              type="number"
-              min={0}
-              max={24}
-              value={complexity.history_count ?? ""}
-              onChange={(e) =>
-                setComplexity((c) => ({ ...c, history_count: parseInt(e.target.value, 10) || 0 }))
-              }
               disabled={!canUpdate}
+              {...policyIntegerInputProps(complexity.history_count, (history_count) =>
+                setComplexity((c) => ({ ...c, history_count }))
+              )}
             />
           </div>
         </section>
@@ -174,27 +208,18 @@ export default function Policies() {
             <FormInput
               size="sm"
               label="Max password age (days)"
-              type="number"
-              min={1}
-              value={rotation.max_age_days ?? ""}
-              onChange={(e) =>
-                setRotation((r) => ({ ...r, max_age_days: parseInt(e.target.value, 10) || 0 }))
-              }
               disabled={!canUpdate || !rotation.enabled}
+              {...policyIntegerInputProps(rotation.max_age_days, (max_age_days) =>
+                setRotation((r) => ({ ...r, max_age_days }))
+              )}
             />
             <FormInput
               size="sm"
               label="Warn before expiry (days, audit/logging in v1)"
-              type="number"
-              min={0}
-              value={rotation.warn_before_days ?? ""}
-              onChange={(e) =>
-                setRotation((r) => ({
-                  ...r,
-                  warn_before_days: parseInt(e.target.value, 10) || 0,
-                }))
-              }
               disabled={!canUpdate || !rotation.enabled}
+              {...policyIntegerInputProps(rotation.warn_before_days, (warn_before_days) =>
+                setRotation((r) => ({ ...r, warn_before_days }))
+              )}
             />
             <p className="text-xs text-slate-500">
               When rotation is enabled, expired passwords block login until the user completes email reset.

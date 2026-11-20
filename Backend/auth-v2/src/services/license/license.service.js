@@ -8,7 +8,7 @@ import {
   formatProductLicense,
   parseStorageToMB,
 } from './license-format.js';
-import { isWithinLicenseWindow } from '../../lib/license-dates.js';
+import { assertLicenseDateRange, isWithinLicenseWindow, parseLicenseTimestamp } from '../../lib/license-dates.js';
 
 function normalizeOptionalDate(value) {
   if (value === undefined) return undefined;
@@ -113,6 +113,7 @@ async function resolveProductRef(body) {
 
 export async function createProductLicense(tenantId, body, req) {
   const product = await resolveProductRef(body);
+  assertLicenseDateRange(body.start_date || new Date(), body.end_date);
   validateProductLicensePayload(
     product.legacy_product_id,
     product.name,
@@ -123,11 +124,13 @@ export async function createProductLicense(tenantId, body, req) {
     body.storage_value != null && body.storage_value !== '' ? parseStorageToMB(body.storage_value) : 0;
   const metadata = buildProductLicenseMetadata(body);
   const defaultStatus = env.defaultProductLicenseStatus || 'issued';
+  const startDate = body.start_date != null && body.start_date !== '' ? parseLicenseTimestamp(body.start_date, 'start_date') : new Date();
+  const endDate = parseLicenseTimestamp(body.end_date, 'end_date');
   const row = await licenseRepo.insertProductLicense(tenantId, {
     product_id: product.id,
     license_key: body.license_key,
-    start_date: body.start_date || new Date(),
-    end_date: body.end_date,
+    start_date: startDate,
+    end_date: endDate,
     grace_days: body.grace_days,
     status: body.status || defaultStatus,
     enforcement_mode: body.enforcement_mode,
@@ -188,6 +191,10 @@ export async function activateProductLicense(tenantId, licenseId, req) {
 
 export async function deactivateProductLicense(tenantId, licenseId, req) {
   const existing = await licenseRepo.getProductLicenseById(tenantId, licenseId);
+  if (!existing) throw new NotFoundError('License not found');
+  if (!['active', 'validated'].includes(existing.status)) {
+    throw new ValidationError('Only active licenses can be deactivated');
+  }
   const updated = await licenseRepo.updateProductLicense(
     tenantId,
     licenseId,
