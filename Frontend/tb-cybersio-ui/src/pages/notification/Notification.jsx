@@ -75,7 +75,7 @@ function SecretInput({ value, onChange, placeholder, mono }) {
   )
 }
 
-function RecipientRow({ idx, icon: Icon, name, sub, active, busy, onToggle, onEdit, onDelete }) {
+function RecipientRow({ idx, icon: Icon, name, sub, active, busy, allowMutate, onToggle, onEdit, onDelete }) {
   return (
     <div className="flex items-center gap-3 py-3 border-b theme-border-primary last:border-0">
       <span className="text-xs theme-text-tertiary w-4">{idx}</span>

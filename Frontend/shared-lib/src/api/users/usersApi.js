@@ -3,6 +3,7 @@ import axios from "axios";
 import { TBXMS_BACKEND_IP } from "../../config/Config";
 import { fetchConfig } from '../../config';
 import { getBackendAPI } from '../../config/getBackendAPI';
+import api from '../../helper/apiInterceptor';
 import { encrypt_Password } from '../../services/commonServices';
 
 const fetchConfiguration = async () => {
@@ -251,11 +252,12 @@ const getAuthMe = async (accessToken) => {
   const token =
     accessToken != null && String(accessToken).trim() !== ''
       ? accessToken
-      : localStorage.getItem('access_token');
-  return axios.get(`${backendUrl}/v2/api/auth/me`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    withCredentials: true,
+      : null;
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return api.get(`${backendUrl}/v2/api/auth/me`, {
+    headers,
     skipSessionHydration: true,
+    showErrorMessage: false,
   });
 };
 

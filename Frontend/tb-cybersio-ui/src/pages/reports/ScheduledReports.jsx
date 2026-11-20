@@ -27,7 +27,11 @@ import {
 } from './helper/groupBy';
 import { patchData, deleteData, putData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
-import { canManageScheduledReports } from '../../rbac/cybersioActionAccess';
+import {
+  canDeleteScheduledReports,
+  canToggleScheduledReports,
+  canUpdateScheduledReports,
+} from '../../rbac/cybersioActionAccess';
 
 const PRODUCT_SOURCES = [
   { value: 'siem', label: 'tbSIEM' },
@@ -112,7 +116,9 @@ export default function ScheduledReports() {
 
   const { user, user_info, userProfile } = useSharedUser();
   const sessionUser = user || user_info;
-  const hasPermissions = canManageScheduledReports(sessionUser, userProfile, user_info);
+  const canToggle = canToggleScheduledReports(sessionUser, userProfile, user_info);
+  const canDelete = canDeleteScheduledReports(sessionUser, userProfile, user_info);
+  const canUpdate = canUpdateScheduledReports(sessionUser, userProfile, user_info);
 
   const scheduleApiEndpoint = isSiem
     ? API.SIEM_GET_SCHEDULE_REPORTS
@@ -456,7 +462,9 @@ export default function ScheduledReports() {
           handleToggleStatus,
           onDeleteClick,
           handleEdit,
-          hasPermissions,
+          canToggle,
+          canDelete,
+          canUpdate,
           toggleLoadingId,
           productSource,
         )}

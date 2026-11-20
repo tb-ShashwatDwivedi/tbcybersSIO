@@ -166,7 +166,10 @@ import { Table, ConfirmDialog, useSharedUser } from '@tb/cybersio-platform-share
 import toast from 'react-hot-toast';
 import Header from '../../components/header/Header';
 import { reportHistoryHeaderCells } from '../../components/headerCells/ReportsHeaderCells';
-import { canDeleteReportHistory } from '../../rbac/cybersioActionAccess';
+import {
+  canDeleteReportHistory,
+  canExportReportHistory,
+} from '../../rbac/cybersioActionAccess';
 import { handleHistoryDownload } from './helper/reportDownload';
 import { deleteData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
@@ -188,7 +191,8 @@ export default function ReportHistory() {
 
   const { user, user_info, userProfile } = useSharedUser();
   const sessionUser = user || user_info;
-  const hasPermissions = canDeleteReportHistory(sessionUser, userProfile, user_info);
+  const canDelete = canDeleteReportHistory(sessionUser, userProfile, user_info);
+  const canExport = canExportReportHistory(sessionUser);
 
   const historyApiEndpoint = isSiem
     ? API.SIEM_REPORT_HISTORY
@@ -285,7 +289,8 @@ export default function ReportHistory() {
         columns={reportHistoryHeaderCells(
           handleDownload,
           onDeleteClick,
-          hasPermissions,
+          canExport,
+          canDelete,
           loadingById,
           productSource,
         )}

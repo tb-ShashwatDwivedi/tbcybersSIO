@@ -29,12 +29,19 @@ import {
 } from './helper/groupBy';
 import { postData } from '../../components/api/fetchApi';
 import { API } from '../../components/api/main';
-import { canGenerateReports } from '../../rbac/cybersioActionAccess';
+import {
+  canGenerateReports,
+  canCreateScheduledReports,
+} from '../../rbac/cybersioActionAccess';
 
 export default function GenerateReport() {
   const securityReports = REPORT_CATALOG.filter((r) => r.category === 'security');
   const complianceReports = REPORT_CATALOG.filter((r) => r.category === 'compliance');
-  const { user_info } = useSharedUser();
+  const { user, user_info, userProfile } = useSharedUser();
+  const sessionUser = user || user_info;
+  const canGenerate = canGenerateReports(sessionUser, userProfile, user_info);
+  const canSchedule = canCreateScheduledReports(sessionUser, userProfile, user_info);
+  const canOpenReportModal = canGenerate || canSchedule;
 
   const [isPopupOpen, setIsPopupOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState(null);
@@ -63,6 +70,7 @@ export default function GenerateReport() {
   });
 
   const handleSelectReport = (report) => {
+    if (!canOpenReportModal) return;
     const config = REPORT_CONFIG[report.id];
     if (!config) {
       toast('This report is not available yet.', { id: 'report-unavailable' });
@@ -448,38 +456,46 @@ export default function GenerateReport() {
         description="Select a report from the catalog. Only reports for products your organization has purchased are shown."
       />
 
-      <ReportSummaryCards summary={REPORT_SUMMARY} />
+      {canOpenReportModal ? (
+        <>
+          <ReportSummaryCards summary={REPORT_SUMMARY} />
 
-      <div>
-        <h2 className="text-[11px] font-semibold tracking-wider uppercase theme-text-secondary mb-3">
-          Security & Operational
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {securityReports.map((report) => (
-            <ReportCard
-              key={report.id}
-              report={report}
-              onSelect={handleSelectReport}
-            />
-          ))}
-        </div>
-      </div>
-
-      {complianceReports.length > 0 && (
-        <div>
-          <h2 className="text-[11px] font-semibold tracking-wider uppercase theme-text-secondary mb-3">
-            Compliance
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {complianceReports.map((report) => (
-              <ReportCard
-                key={report.id}
-                report={report}
-                onSelect={handleSelectReport}
-              />
-            ))}
+          <div>
+            <h2 className="text-[11px] font-semibold tracking-wider uppercase theme-text-secondary mb-3">
+              Security & Operational
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {securityReports.map((report) => (
+                <ReportCard
+                  key={report.id}
+                  report={report}
+                  onSelect={handleSelectReport}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+
+          {complianceReports.length > 0 && (
+            <div>
+              <h2 className="text-[11px] font-semibold tracking-wider uppercase theme-text-secondary mb-3">
+                Compliance
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {complianceReports.map((report) => (
+                  <ReportCard
+                    key={report.id}
+                    report={report}
+                    onSelect={handleSelectReport}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="rounded-xl border theme-border-primary theme-bg-primary px-4 py-8 text-center text-sm theme-text-secondary">
+          You do not have permission to generate or schedule reports on this page.
+        </p>
       )}
 
       <Modal

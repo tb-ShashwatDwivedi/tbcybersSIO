@@ -185,7 +185,7 @@ export default function Roles() {
       <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Roles"
-        description="View all roles. When creating or editing, assign CyberSIO permissions only from IAM; other product permissions stay on roles but are managed per tool."
+        description="Manage roles and their permissions."
         action={
           canCreate ? (
             <button

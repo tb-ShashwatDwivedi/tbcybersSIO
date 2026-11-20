@@ -173,7 +173,7 @@ export default function Profiles() {
 
       <PageHeader
         title="Profiles"
-        description="View all profile kits. Create or change CyberSIO IAM profiles here; other products manage profiles in-tool."
+        description="Manage profiles and their roles."
         action={
           canCreate ? (
             <button
@@ -200,7 +200,7 @@ export default function Profiles() {
         >
           All
         </button>
-        <button
+        {/* <button
           type="button"
           onClick={() => setProductFilter("platform")}
           className={`rounded-lg px-3 py-1.5 text-sm transition ${
@@ -210,7 +210,7 @@ export default function Profiles() {
           }`}
         >
           Platform-wide
-        </button>
+        </button> */}
         {products.map((p) => (
           <button
             key={p.id}

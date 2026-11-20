@@ -103,7 +103,7 @@ export default function EditPermission({
         />
       </div>
       <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
-        {canDelete && onDelete ? (
+        {/* {canDelete && onDelete ? (
           <button
             type="button"
             onClick={onDelete}
@@ -113,7 +113,7 @@ export default function EditPermission({
           </button>
         ) : (
           <span />
-        )}
+        )} */}
         <div className="flex gap-2">
         <button
           type="button"

@@ -28,11 +28,44 @@ export function canExportAuditLogs(sessionUser) {
 
 export function canGenerateReports(sessionUser, userProfile, user_info) {
   if (usesV2CybersioRbac(sessionUser)) {
-    return hasAnyCybersioPermission(sessionUser, ['cybersio.report.create', 'cybersio.report.update']);
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.report.export']);
   }
   return true;
 }
 
+function scheduledReportLegacyMutate(userProfile, user_info) {
+  return legacyReportAdminAccess(userProfile, user_info);
+}
+
+export function canCreateScheduledReports(sessionUser, userProfile, user_info) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.schedule_report.create']);
+  }
+  return scheduledReportLegacyMutate(userProfile, user_info);
+}
+
+export function canUpdateScheduledReports(sessionUser, userProfile, user_info) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.schedule_report.update']);
+  }
+  return scheduledReportLegacyMutate(userProfile, user_info);
+}
+
+export function canDeleteScheduledReports(sessionUser, userProfile, user_info) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.schedule_report.delete']);
+  }
+  return scheduledReportLegacyMutate(userProfile, user_info);
+}
+
+export function canToggleScheduledReports(sessionUser, userProfile, user_info) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.schedule_report.toggle_status']);
+  }
+  return scheduledReportLegacyMutate(userProfile, user_info);
+}
+
+/** Any schedule mutation (create/update/delete/toggle) — not for per-action UI gates. */
 export function canManageScheduledReports(sessionUser, userProfile, user_info) {
   if (usesV2CybersioRbac(sessionUser)) {
     return hasAnyCybersioPermission(sessionUser, [
@@ -42,7 +75,7 @@ export function canManageScheduledReports(sessionUser, userProfile, user_info) {
       'cybersio.schedule_report.toggle_status',
     ]);
   }
-  return legacyReportAdminAccess(userProfile, user_info);
+  return scheduledReportLegacyMutate(userProfile, user_info);
 }
 
 export function canDeleteReportHistory(sessionUser, userProfile, user_info) {
@@ -50,6 +83,13 @@ export function canDeleteReportHistory(sessionUser, userProfile, user_info) {
     return hasAnyCybersioPermission(sessionUser, ['cybersio.report_history.delete']);
   }
   return legacyReportAdminAccess(userProfile, user_info);
+}
+
+export function canExportReportHistory(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.report_history.export']);
+  }
+  return true;
 }
 
 export function canConfigureNotifications(sessionUser) {

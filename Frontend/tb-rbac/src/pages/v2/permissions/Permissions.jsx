@@ -163,18 +163,18 @@ export default function Permissions() {
       <PageHeader
         title="Permissions"
         description="View the full permission catalog. Add or change CyberSIO IAM entries here; other products manage catalog entries in-tool."
-        action={
-          canCreate ? (
-            <button
-              type="button"
-              onClick={() => setIsCreateOpen(true)}
-              className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
-            >
-              <Plus size={17} />
-              Add permission
-            </button>
-          ) : null
-        }
+        // action={
+        //   canCreate ? (
+        //     <button
+        //       type="button"
+        //       onClick={() => setIsCreateOpen(true)}
+        //       className="btn-primary flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm"
+        //     >
+        //       <Plus size={17} />
+        //       Add permission
+        //     </button>
+        //   ) : null
+        // }
       />
 
       <div className="permissions-filter-toolbar mb-6">
