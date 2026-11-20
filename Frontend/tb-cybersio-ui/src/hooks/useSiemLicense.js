@@ -1,11 +1,12 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   useFetchData,
   useSharedUser,
   readStoredUserProfile,
   userProfileHasTbsiem,
+  getLicenseAdminApi,
+  unwrapLicenseEnvelope,
 } from '@tb/cybersio-platform-shared';
-import { API } from '../components/api/main';
 
 const TBSIEM_PRODUCT_ID = 1;
 
@@ -29,14 +30,26 @@ export function useSiemLicense() {
     [profile],
   );
 
-  const licensesUrl = hasSiemFromProfile ? null : API.GET_ALL_LICENSES;
+  const [licensesUrl, setLicensesUrl] = useState(null);
+  useEffect(() => {
+    if (hasSiemFromProfile) {
+      setLicensesUrl(null);
+      return;
+    }
+    getLicenseAdminApi()
+      .then((api) => setLicensesUrl(api.GET_ALL_LICENSES))
+      .catch(() => setLicensesUrl(null));
+  }, [hasSiemFromProfile]);
+
   const { data, loading: licenseFetchLoading } = useFetchData(licensesUrl, [
     hasSiemFromProfile,
+    licensesUrl,
   ]);
 
   const hasSiemFromLicense = useMemo(() => {
     try {
-      const licenses = Array.isArray(data?.licenses) ? data.licenses : [];
+      const body = unwrapLicenseEnvelope(data);
+      const licenses = Array.isArray(body?.licenses) ? body.licenses : [];
       return licensesIncludeSiem(licenses);
     } catch {
       return false;

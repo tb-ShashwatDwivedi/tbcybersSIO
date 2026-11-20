@@ -266,6 +266,13 @@ export {
   primeBootstrapSettingsBody,
 } from "./config";
 export {
+  getLicenseAdminApi,
+  getLicensePanelPaths,
+  getLicenseListPath,
+  unwrapLicenseEnvelope,
+  useLegacyLicenseApi,
+} from "./api/license/licenseApiPaths";
+export {
   isAiSocProductName,
   readStoredUserProfile,
   collectProfileProductKeys,

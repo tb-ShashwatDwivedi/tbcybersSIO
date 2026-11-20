@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { X, RefreshCw, AlertTriangle, CheckCircle2, Clock, Ban, Shield } from 'lucide-react';
 import { fetchConfig } from '../../../config';
+import {
+  getLicensePanelPaths,
+  unwrapLicenseEnvelope,
+  useLegacyLicenseApi,
+} from '../../../api/license/licenseApiPaths';
 import { useUser } from '../contexts/UserContext';
 import { getLicenseStatus } from './getLicenseStatus';
 import { getLicenseDetailRows, getCapacityDisplayItems } from './licenseProductFields';
@@ -41,6 +46,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
   const [products, setProducts] = useState([]);
   const [liveMetricsByProductId, setLiveMetricsByProductId] = useState({});
   const [utilizationMap, setUtilizationMap] = useState({});
+  const [legacyLicenseApi, setLegacyLicenseApi] = useState(true);
   const fetchConfigData = async () => {
     try {
       const configData = await fetchConfig();
@@ -253,7 +259,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     const accessToken = localStorage.getItem("access_token");
     const restProductIds = getRestUtilizationProductIds(licenses);
 
-    if (!baseUrl || !hasStoredAuthSession() || restProductIds.length === 0) {
+    if (!legacyLicenseApi || !baseUrl || !hasStoredAuthSession() || restProductIds.length === 0) {
       return undefined;
     }
 
@@ -262,7 +268,9 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
 
     const pollUtilization = async (productId) => {
       try {
-        const res = await fetch(buildUtilizationRestUrl(baseUrl, productId), {
+        const url = buildUtilizationRestUrl(baseUrl, productId, legacyLicenseApi);
+        if (!url) return;
+        const res = await fetch(url, {
           headers,
           credentials: 'include',
         });
@@ -291,7 +299,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       cancelled = true;
       intervals.forEach((id) => clearInterval(id));
     };
-  }, [licenses]);
+  }, [licenses, legacyLicenseApi]);
 
   useEffect(() => {
     let cancelled = false;
@@ -393,9 +401,12 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
     try {
       const cfg = await fetchConfig();
       const baseUrl = cfg?.BACKEND_URL?.replace(/\/$/, '') || '';
-      const licensesUrl = `${baseUrl}/api/v1/license${isAdmin ? '' : '/my/licenses'}`;
-      const platformUrl = `${baseUrl}/api/v1/license/platform-license`;
-      const utilizationUrl = `${baseUrl}/api/v1/license/utilization`;
+      const legacy = await useLegacyLicenseApi();
+      setLegacyLicenseApi(legacy);
+      const paths = getLicensePanelPaths(isAdmin, legacy);
+      const licensesUrl = `${baseUrl}${paths.licenses}`;
+      const platformUrl = `${baseUrl}${paths.platform}`;
+      const utilizationUrl = `${baseUrl}${paths.utilization}`;
 
       const possibleProductId = (typeof window !== 'undefined' && window?.config?.PRODUCT_ID) || cfg?.PRODUCT_ID || localStorage.getItem('PRODUCT_ID');
 
@@ -418,11 +429,11 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
         const text = res ? await res.text() : '';
         throw new Error(text || `Request failed with ${res?.status || 'network error'}`);
       }
-      const data = await res.json();
+      const data = unwrapLicenseEnvelope(await res.json());
       setLicenses(Array.isArray(data?.licenses) ? data.licenses : []);
 
       if (utilizationRes?.ok) {
-        const utilData = await utilizationRes.json();
+        const utilData = unwrapLicenseEnvelope(await utilizationRes.json());
         const map = {};
         (utilData?.utilization || []).forEach((item) => {
           map[item.license_id] = item;
@@ -433,7 +444,7 @@ export default function LicensePanel({ isOpen, onClose, setIsBreached, setIsExpi
       }
 
       if (platformRes?.ok) {
-        const platformData = await platformRes.json();
+        const platformData = unwrapLicenseEnvelope(await platformRes.json());
         setPlatformLicense(platformData?.license || null);
       } else {
         setPlatformLicense(null);

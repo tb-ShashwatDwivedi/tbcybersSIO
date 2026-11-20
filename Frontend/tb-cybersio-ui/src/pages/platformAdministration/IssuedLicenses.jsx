@@ -1,10 +1,10 @@
 import React from 'react'
-import { Table, useFetchData } from '@tb/cybersio-platform-shared'
-import { API } from '../../components/api/main'
+import { Table, useFetchData, unwrapLicenseEnvelope } from '@tb/cybersio-platform-shared'
 import { licenseHeaderCells } from '../../components/headerCells/LicenseHeaderCells'
 import { mapLicenseRowToProductForm } from './ProductLicenseView'
 
 function IssuedLicenses({
+  licensesUrl,
   refresh,
   setIsEditLicenseModalOpen,
   setSelectedLicense,
@@ -13,14 +13,16 @@ function IssuedLicenses({
   onActivateLicense,
   onDeactivateLicense,
 }) {
-  const { data, loading, error } = useFetchData(API.GET_ALL_LICENSES, [refresh])
-  const licenses = React.useMemo(
-    () => (Array.isArray(data?.licenses) ? data.licenses : []),
-    [data]
-  )
+  const { data, loading, error } = useFetchData(licensesUrl, [refresh, licensesUrl])
+  const licenses = React.useMemo(() => {
+    const body = unwrapLicenseEnvelope(data)
+    return Array.isArray(body?.licenses) ? body.licenses : []
+  }, [data])
 
   React.useEffect(() => {
-    setProductLicenseIds(licenses.map((license) => license.product_id))
+    setProductLicenseIds(
+      licenses.map((license) => license.product_id ?? license.legacy_product_id)
+    )
   }, [licenses, setProductLicenseIds])
 
   const handleEditLicense = (row) => {

@@ -1,13 +1,18 @@
 import React from 'react'
 import toast from 'react-hot-toast'
 import Header from '../../components/header/Header'
-import { API } from '../../components/api/main'
 import { getData, postData, patchData } from '../../components/api/fetchApi'
 import { PlatformLicenseForm, ProductLicenseForm } from './LicenseForms'
 import IssuedLicenses from './IssuedLicenses'
 import ProductLicenseView from './ProductLicenseView'
 import { getDefaultProductFieldValues } from './licenseProductFields'
-import { useFetchData, Loader, Modal, confirmModal } from '@tb/cybersio-platform-shared'
+import {
+  useFetchData,
+  Loader,
+  Modal,
+  confirmModal,
+  getLicenseAdminApi,
+} from '@tb/cybersio-platform-shared'
 
 /** ISO / date string -> value for <input type="datetime-local" /> in browser local time */
 export const toDateTimeLocalValue = (value) => {
@@ -156,11 +161,28 @@ const defaultProductForm = {
 }
 
 function Administrations() {
+  const [licenseApi, setLicenseApi] = React.useState(null)
   const [refreshProductLicenses, setRefreshProductLicenses] = React.useState(false)
   const [refreshPlatformLicense, setRefreshPlatformLicense] = React.useState(false)
+
+  React.useEffect(() => {
+    let active = true
+    getLicenseAdminApi()
+      .then((paths) => {
+        if (active) setLicenseApi(paths)
+      })
+      .catch(() => {
+        if (active) setLicenseApi(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const platformLicenseUrl = licenseApi?.GET_PLATFORM_LICENSE
   const { loading: loadingPlatformLicense, data: platformLicense, error: errorPlatformLicense } = useFetchData(
-    API.GET_PLATFORM_LICENSE,
-    [refreshPlatformLicense]
+    platformLicenseUrl,
+    [refreshPlatformLicense, platformLicenseUrl]
   )
   const [activeTab, setActiveTab] = React.useState('platform')
   const [products, setProducts] = React.useState([])
@@ -197,21 +219,22 @@ function Administrations() {
 
     return baseProducts
       .map((item) => ({
-        value: String(item?.product_id ?? item?.id ?? ''),
-        label: item?.product_name || item?.name || `Product ${item?.product_id ?? item?.id}`,
+        value: String(item?.legacy_product_id ?? item?.product_id ?? item?.id ?? ''),
+        label: item?.product_name || item?.name || `Product ${item?.legacy_product_id ?? item?.product_id ?? item?.id}`,
       }))
       .filter((item) => item.value)
   }, [products, alreadyAddedProductLicenseIds, selectedLicense])
 
   const fetchProducts = React.useCallback(async () => {
+    if (!licenseApi?.LICENSE_PRODUCTS) return
     try {
-      const response = await getData(API.LICENSE_PRODUCTS)
+      const response = await getData(licenseApi.LICENSE_PRODUCTS)
       const list = Array.isArray(response?.products) ? response.products : (Array.isArray(response) ? response : [])
       setProducts(list)
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Failed to fetch products')
     }
-  }, [])
+  }, [licenseApi])
 
   React.useEffect(() => {
     fetchProducts()
@@ -233,7 +256,7 @@ function Administrations() {
   const savePlatformLicense = async (form, successMessage) => {
     const payload = buildPlatformPayload(form)
     setSubmittingPlatform(true)
-    await postData(API.CREATE_PLATFORM_LICENSE, payload)
+    await postData(licenseApi.CREATE_PLATFORM_LICENSE, payload)
     if (successMessage) {
       toast.success(successMessage)
     }
@@ -298,9 +321,9 @@ function Administrations() {
       setSubmittingProduct(true)
       if (selectedLicense) {
         const { license_key, product_id, ...updatePayload } = payload
-        await patchData(API.UPDATE_PRODUCT_LICENSES(selectedLicense.id), updatePayload)
+        await patchData(licenseApi.UPDATE_PRODUCT_LICENSES(selectedLicense.id), updatePayload)
       } else {
-        await postData(API.CREATE_PRODUCT_LICENSES, payload)
+        await postData(licenseApi.CREATE_PRODUCT_LICENSES, payload)
       }
 
       toast.success(selectedLicense ? 'Product license updated successfully' : 'Product license created successfully')
@@ -334,7 +357,8 @@ function Administrations() {
     if (!confirmed?.isConfirmed) return
 
     try {
-      await patchData(API.ACTIVATE_PRODUCT_LICENSE(row.license_id))
+      const licenseId = row.license_id ?? row.id
+      await patchData(licenseApi.ACTIVATE_PRODUCT_LICENSE(licenseId))
       toast.success('License activated')
       setRefreshProductLicenses((v) => !v)
     } catch (error) {
@@ -350,12 +374,21 @@ function Administrations() {
     if (!confirmed?.isConfirmed) return
 
     try {
-      await patchData(API.DEACTIVATE_PRODUCT_LICENSE(row.license_id))
+      const licenseId = row.license_id ?? row.id
+      await patchData(licenseApi.DEACTIVATE_PRODUCT_LICENSE(licenseId))
       toast.success('License deactivated')
       setRefreshProductLicenses((v) => !v)
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Failed to deactivate license')
     }
+  }
+
+  if (!licenseApi) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader />
+      </div>
+    )
   }
 
   return (
@@ -404,6 +437,7 @@ function Administrations() {
         )}
         {activeTab === 'issued' && (
           <IssuedLicenses
+            licensesUrl={licenseApi.GET_ALL_LICENSES}
             refresh={refreshProductLicenses}
             setIsEditLicenseModalOpen={setIsAddProductModalOpen}
             setSelectedLicense={setSelectedLicense}
