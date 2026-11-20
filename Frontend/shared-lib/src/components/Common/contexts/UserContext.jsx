@@ -964,6 +964,7 @@ export const UserProvider = ({ children }) => {
     const enablePam = async () => {
       try {
         const res = await fetchConfig();
+        console.log('res', res)
         const arr = parseConfiguration(res, []);
         const isPamEnabled = Array.isArray(arr) && arr.some((item) => {
           item.pam === '1'
@@ -1719,27 +1720,27 @@ export const UserProvider = ({ children }) => {
       useLegacyRBAC = configuration?.USE_LEGACY_RBAC === true;
       const loginPayload = useLegacyRBAC
         ? {
-            username: identifier,
-            password,
-            tenantSlug: "default",
-            ...captchaFields(inputCaptcha, captchaId),
-            ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
-            ...(totpCode ? { "guac-totp": totpCode } : {}),
-          }
+          username: identifier,
+          password,
+          tenantSlug: "default",
+          ...captchaFields(inputCaptcha, captchaId),
+          ...(useLdap ? { useLdap: true, ldapProviderId } : {}),
+          ...(totpCode ? { "guac-totp": totpCode } : {}),
+        }
         : useLdap
           ? null
           : {
-              email: identifier,
-              password,
-              ...captchaFields(inputCaptcha, captchaId),
-            };
+            email: identifier,
+            password,
+            ...captchaFields(inputCaptcha, captchaId),
+          };
 
       if (enabled) {
         res = totpCode
           ? await pamUserLogin(
-              { username: identifier, password, totpCode },
-              localIP
-            )
+            { username: identifier, password, totpCode },
+            localIP
+          )
           : await pamUserLogin({ username: identifier, password }, localIP);
         setErrorMessage?.(res);
         if (!res.data?.authToken) {
@@ -2165,21 +2166,21 @@ export const UserProvider = ({ children }) => {
         }
       }
 
-      if (accessToken && backendUrl) {
-        try {
-          await axios.post(
-            `${backendUrl}/api/auth/logout`,
-            {},
-            {
-              headers: { Authorization: `Bearer ${accessToken}` },
-              withCredentials: true,
-              timeout: 8000,
-            }
-          );
-        } catch (error) {
-          console.error("api/auth/logout failed:", error);
-        }
+
+      try {
+        await axios.post(
+          `${backendUrl}/api/auth/logout`,
+          {},
+          {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            withCredentials: true,
+            timeout: 8000,
+          }
+        );
+      } catch (error) {
+        console.error("api/auth/logout failed:", error);
       }
+
 
       const pamToken = localStorage.getItem("pam_token");
       if (pamToken && backendUrl) {

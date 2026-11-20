@@ -13,6 +13,7 @@ import {
   SharedUserProvider as UserProvider,
   useSharedUser as useUser,
   SharedConfigProvider as ConfigProvider,
+  AppConfigProvider,
   Loader,
   NotFound,
   CommonLayout,
@@ -324,6 +325,7 @@ function App() {
 
   return (
     <CustomThemeProvider>
+      <AppConfigProvider>
       <UserProvider>
         <ConfigProvider>
           <Router>
@@ -341,6 +343,7 @@ function App() {
           />
         </ConfigProvider>
       </UserProvider>
+      </AppConfigProvider>
     </CustomThemeProvider>
   );
 }

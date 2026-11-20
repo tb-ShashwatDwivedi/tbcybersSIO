@@ -103,6 +103,11 @@ export {
   UseLegacyRBACProvider,
   useLegacyRBACContext,
 } from "./components/Common/contexts/UselegacyContext";
+export {
+  AppConfigProvider,
+  useAppConfig,
+  useOptionalAppConfig,
+} from "./components/Common/contexts/AppConfigProvider";
 
 // Config exports
 export * from "./config/Config";
@@ -249,7 +254,17 @@ export { NAC_API } from "./pages/NAC/common/api";
 export { default as LinearIndeterminate } from "./pages/progressBar/ProgressBar";
 
 // config.js exports
-export { fetchConfig, parseConfiguration } from "./config";
+export {
+  fetchConfig,
+  parseConfiguration,
+  fetchRemoteSettings,
+  loadStaticConfigFromFiles,
+  CLIENT_SETTINGS_API_PATH,
+  ensureAppConfigReady,
+  isAppConfigReady,
+  getAppConfig,
+  primeBootstrapSettingsBody,
+} from "./config";
 export {
   isAiSocProductName,
   readStoredUserProfile,

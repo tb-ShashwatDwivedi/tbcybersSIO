@@ -16,6 +16,7 @@ import {
   readStoredUserInfo,
   UseLegacyRBACProvider,
   useLegacyRBACContext,
+  AppConfigProvider,
 } from "@tb/cybersio-platform-shared";
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import {
@@ -432,6 +433,7 @@ function AppRoutesSwitcher() {
 function App() {
   return (
     <SharedThemeProvider>
+      <AppConfigProvider>
       <SharedUserProvider>
         <UseLegacyRBACProvider>
           <SharedConfigProvider>
@@ -452,6 +454,7 @@ function App() {
           </SharedConfigProvider>
         </UseLegacyRBACProvider>
       </SharedUserProvider>
+      </AppConfigProvider>
     </SharedThemeProvider>
   );
 }
