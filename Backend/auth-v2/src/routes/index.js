@@ -57,11 +57,11 @@ router.use(attachScopedTenant);
 router.post('/auth/logout', asyncHandler(authController.logout));
 router.get('/auth/me', asyncHandler(authController.me));
 
-router.get('/users', requirePermission('user', 'read'), asyncHandler(userController.list));
-router.get('/users/:id', requirePermission('user', 'read'), asyncHandler(userController.get));
-router.post('/users', decryptTransportFields(['password']), requirePermission('user', 'create'), asyncHandler(userController.create));
-router.patch('/users/:id', decryptTransportFields(['password']), requirePermission('user', 'update'), asyncHandler(userController.update));
-router.delete('/users/:id', requirePermission('user', 'delete'), asyncHandler(userController.remove));
+router.get('/users', requirePermissionAnyProduct('user' || 'users', 'read'), asyncHandler(userController.list));
+router.get('/users/:id', requirePermissionAnyProduct('user' || 'users', 'read'), asyncHandler(userController.get));
+router.post('/users', decryptTransportFields(['password']), requirePermissionAnyProduct('user' || 'users', 'create'), asyncHandler(userController.create));
+router.patch('/users/:id', decryptTransportFields(['password']), requirePermissionAnyProduct('user' || 'users', 'update'), asyncHandler(userController.update));
+router.delete('/users/:id', requirePermissionAnyProduct('user' || 'users', 'delete'), asyncHandler(userController.remove));
 
 router.get('/roles', requirePermissionAnyProduct('role' || 'roles', 'read'), asyncHandler(roleController.list));
 router.get('/roles/:id', requirePermissionAnyProduct('role' || 'roles', 'read'), asyncHandler(roleController.get));

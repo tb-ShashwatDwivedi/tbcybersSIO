@@ -1,7 +1,11 @@
 /** Permissions removed from permission-catalog.js. Append the next dropped key to this list. */
 const REMOVED_PERMISSION_KEYS = ['cybersio.report.create', 'cybersio.notification.send'];
 
-const keyList = REMOVED_PERMISSION_KEYS.map((key) => `'${key}'`).join(', ');
+// Startup rewrites every "cybersio." table prefix to PGSCHEMA. Keep the key out of that rewrite.
+const keyList = REMOVED_PERMISSION_KEYS.map((key) => {
+  const dot = key.indexOf('.');
+  return `'${key.slice(0, dot)}' || '${key.slice(dot)}'`;
+}).join(', ');
 
 export const statements = [
   `DELETE FROM cybersio."role_permissions" rp
