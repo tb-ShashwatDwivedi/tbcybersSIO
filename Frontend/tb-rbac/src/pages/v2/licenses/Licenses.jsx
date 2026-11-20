@@ -37,6 +37,7 @@ export default function Licenses() {
   const [viewModalOpen, setViewModalOpen] = useState(false);
   const [selectedLicense, setSelectedLicense] = useState(null);
   const [viewLicense, setViewLicense] = useState(null);
+  const [licenseActionLoading, setLicenseActionLoading] = useState(null);
   const currentProductForm = selectedLicense || productForm;
 
   const loadPlatform = useCallback(async () => {
@@ -153,14 +154,18 @@ export default function Licenses() {
     }
   };
 
-  const patchLicenseAction = async (row, pathFn, successMsg) => {
+  const patchLicenseAction = async (row, pathFn, successMsg, action) => {
     const id = row.license_id ?? row.id;
+    if (!id) return;
+    setLicenseActionLoading({ id, action });
     try {
       await patchData(pathFn(id), {});
       toast.success(successMsg);
       setProductRefresh((n) => n + 1);
     } catch (err) {
       recordApiError(setApiNotice, err, "Action failed");
+    } finally {
+      setLicenseActionLoading(null);
     }
   };
 
@@ -233,9 +238,17 @@ export default function Licenses() {
               setSelectedLicense(form);
               setProductModalOpen(true);
             }}
-            onActivate={(row) => patchLicenseAction(row, Endpoints.licenseActivate, "License activated")}
+            licenseActionLoading={licenseActionLoading}
+            onActivate={(row) =>
+              patchLicenseAction(row, Endpoints.licenseActivate, "License activated", "activate")
+            }
             onDeactivate={(row) =>
-              patchLicenseAction(row, Endpoints.licenseDeactivate, "License deactivated")
+              patchLicenseAction(
+                row,
+                Endpoints.licenseDeactivate,
+                "License deactivated",
+                "deactivate"
+              )
             }
           />
         )}

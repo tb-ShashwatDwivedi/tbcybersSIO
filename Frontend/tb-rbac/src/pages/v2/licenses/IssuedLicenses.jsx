@@ -14,6 +14,7 @@ export default function IssuedLicenses({
   onView,
   onActivate,
   onDeactivate,
+  licenseActionLoading,
   setProductLicenseIds,
 }) {
   const { tenantRevision, tenantId } = useRbacTenant();
@@ -49,8 +50,9 @@ export default function IssuedLicenses({
         onEdit: (row) => onEdit(mapLicenseRowToProductForm(row)),
         onActivate,
         onDeactivate,
+        licenseActionLoading,
       }),
-    [onView, onEdit, onActivate, onDeactivate]
+    [onView, onEdit, onActivate, onDeactivate, licenseActionLoading]
   );
 
   if (loading) {
