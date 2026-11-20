@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { fileMigrations } from "./migrations/index.js";
 
 const HOSTS = (process.env.PGHOST || '').split(',').map((h) => h.trim()).filter(Boolean);
 const CYBERSIO_API_GATEWAY_HOSTS = (process.env.CYBERSIO_API_GATEWAY_PGHOST || '')
@@ -1086,7 +1087,7 @@ const createTable = async () => {
         }
     }
 
-    for (const migration of migrations) {
+    for (const migration of [...migrations, ...fileMigrations]) {
         try {
             await query(qualifySchema(migration, PGSCHEMA), [], { isWrite: true });
         } catch (error) {
