@@ -59,15 +59,21 @@ jest.unstable_mockModule('../services/permission.service.js', () => ({
 jest.unstable_mockModule('../services/license/license-enforcement.service.js', () => ({
   assertTenantPlatformLicenseForLogin: jest.fn().mockResolvedValue(null),
 }));
+const userHasSuperAdminRole = jest.fn();
+jest.unstable_mockModule('../services/permission.service.js', () => ({
+  getEffectivePermissionsForUser: jest.fn(),
+  userHasSuperAdminRole,
+}));
 
 const { login } = await import('../services/auth/auth.service.js');
-const { ValidationError, UnauthorizedError } = await import('../lib/app-error.js');
+const { ValidationError, UnauthorizedError, PasswordExpiredError } = await import('../lib/app-error.js');
 
 describe('auth login', () => {
   const req = { ip: '127.0.0.1', headers: {} };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    userHasSuperAdminRole.mockResolvedValue(false);
     withTransaction.mockImplementation(async (fn) => {
       const client = { query: jest.fn() };
       return fn(client);
@@ -116,5 +122,57 @@ describe('auth login', () => {
     await expect(login({ email: 'nope@x.co', password: 'secret' }, req)).rejects.toBeInstanceOf(
       UnauthorizedError
     );
+  });
+
+  test('rejects expired password for local users when rotation is enabled', async () => {
+    findByEmail.mockResolvedValue({
+      id: 'u1',
+      tenant_id: 't1',
+      username: 'user',
+      status: 'active',
+      identity_source: 'local',
+    });
+    findById.mockResolvedValue({
+      id: 't1',
+      status: 'active',
+      settings: { password: { rotation: { enabled: true, max_age_days: 90 } } },
+    });
+    findByUserId.mockResolvedValue({
+      password_hash: 'hash',
+      locked_until: null,
+      password_changed_at: new Date('2020-01-01').toISOString(),
+    });
+    verifyPassword.mockResolvedValue(true);
+
+    await expect(login({ email: 'user@x.co', password: 'secret' }, req)).rejects.toBeInstanceOf(
+      PasswordExpiredError
+    );
+  });
+
+  test('allows expired password for SUPER_ADMIN when rotation is enabled', async () => {
+    userHasSuperAdminRole.mockResolvedValue(true);
+    findByEmail.mockResolvedValue({
+      id: 'u1',
+      tenant_id: 't1',
+      username: 'admin',
+      status: 'active',
+      identity_source: 'local',
+    });
+    findById.mockResolvedValue({
+      id: 't1',
+      status: 'active',
+      settings: { password: { rotation: { enabled: true, max_age_days: 90 } } },
+    });
+    findByUserId.mockResolvedValue({
+      password_hash: 'hash',
+      locked_until: null,
+      password_changed_at: new Date('2020-01-01').toISOString(),
+    });
+    verifyPassword.mockResolvedValue(true);
+
+    const result = await login({ email: 'admin@platform.co', password: 'secret' }, req);
+
+    expect(result.accessToken).toBe('access.jwt.token');
+    expect(userHasSuperAdminRole).toHaveBeenCalledWith('u1', 't1');
   });
 });

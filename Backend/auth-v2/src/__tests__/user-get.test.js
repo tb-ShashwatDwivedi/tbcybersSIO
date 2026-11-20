@@ -4,12 +4,14 @@ const findById = jest.fn();
 const getUserRoles = jest.fn();
 const getUserGroups = jest.fn();
 const getUserProfiles = jest.fn();
+const userHasNamedRole = jest.fn();
 
 jest.unstable_mockModule('../repositories/user.repository.js', () => ({
   findById,
   getUserRoles,
   getUserGroups,
   getUserProfiles,
+  userHasNamedRole,
 }));
 
 jest.unstable_mockModule('../database/pool.js', () => ({
@@ -33,6 +35,7 @@ describe('getUser', () => {
     getUserProfiles.mockResolvedValue([
       { id: 'p1', name: 'SIEM User', product_id: 'prod-1', product_code: 'tbsiem' },
     ]);
+    userHasNamedRole.mockResolvedValue(false);
   });
 
   test('includes profiles and profileIds', async () => {
@@ -43,5 +46,10 @@ describe('getUser', () => {
     expect(user.profiles[0].name).toBe('SIEM User');
     expect(user.profileIds).toEqual(['p1']);
     expect(user.roleIds).toEqual(['r1']);
+  });
+
+  test('hides a user who holds SUPER_ADMIN', async () => {
+    userHasNamedRole.mockResolvedValue(true);
+    await expect(getUser('t1', 'u1')).rejects.toMatchObject({ statusCode: 404 });
   });
 });

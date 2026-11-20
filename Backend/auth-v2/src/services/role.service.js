@@ -5,6 +5,7 @@ import { resolveProductId } from '../lib/resolve-product-id.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { assertNonSuperAdminRolePermissionKeys } from '../lib/super-admin-only-permissions.js';
+import { SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 async function assertPermissionsForProduct(productId, permissionIds) {
   if (!permissionIds?.length || !productId) return;
@@ -25,9 +26,14 @@ export async function listRoles(tenantId, filters) {
   return extractPaginatedRows(rows);
 }
 
+function assertRoleVisible(role) {
+  if (role?.name === SUPER_ADMIN_ROLE_NAME) throw new NotFoundError('Role not found');
+}
+
 export async function getRole(tenantId, roleId, req) {
   const role = await roleRepo.findById(tenantId, roleId);
   if (!role) throw new NotFoundError('Role not found');
+  assertRoleVisible(role);
   const permissions = await roleRepo.getRolePermissions(tenantId, roleId);
   return { ...role, permissions };
 }
@@ -64,6 +70,7 @@ export async function updateRole(tenantId, roleId, data, req) {
 
   const existing = await roleRepo.findById(tenantId, roleId);
   if (!existing) throw new NotFoundError('Role not found');
+  assertRoleVisible(existing);
 
   const productId =
     data.productId !== undefined || data.product_id !== undefined

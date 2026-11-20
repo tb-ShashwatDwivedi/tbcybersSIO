@@ -1,5 +1,6 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
+import { SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -17,7 +18,7 @@ const roleFrom = `
 
 export async function listRoles(tenantId, { search, status, productId, limit, offset }) {
   const params = [tenantId];
-  let where = 'r.tenant_id = $1 AND r.deleted_at IS NULL';
+  let where = `r.tenant_id = $1 AND r.deleted_at IS NULL AND r.name <> '${SUPER_ADMIN_ROLE_NAME}'`;
 
   if (search) {
     params.push(`%${search}%`);

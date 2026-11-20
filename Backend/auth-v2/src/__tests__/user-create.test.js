@@ -5,6 +5,7 @@ const findById = jest.fn();
 const getUserRoles = jest.fn();
 const getUserGroups = jest.fn();
 const getUserProfiles = jest.fn();
+const userHasNamedRole = jest.fn();
 const createCredential = jest.fn();
 const setUserRoles = jest.fn();
 const findRolesByIds = jest.fn();
@@ -19,6 +20,7 @@ jest.unstable_mockModule('../repositories/user.repository.js', () => ({
   getUserRoles,
   getUserGroups,
   getUserProfiles,
+  userHasNamedRole,
 }));
 jest.unstable_mockModule('../repositories/credential.repository.js', () => ({
   createCredential,
@@ -72,6 +74,7 @@ describe('user create roleIds', () => {
     getUserRoles.mockResolvedValue([]);
     getUserGroups.mockResolvedValue([]);
     getUserProfiles.mockResolvedValue([]);
+    userHasNamedRole.mockResolvedValue(false);
   });
 
   test('create without roleIds does not assign roles', async () => {

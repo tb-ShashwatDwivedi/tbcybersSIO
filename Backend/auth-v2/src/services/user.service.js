@@ -15,6 +15,7 @@ import {
   getUserRoleIds,
 } from './license/license-enforcement.service.js';
 import { assertSuperAdminRetention } from '../lib/platform-super-admin.js';
+import { SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 export async function listUsers(tenantId, filters) {
   const rows = await userRepo.listUsers(tenantId, filters);
@@ -44,9 +45,16 @@ export async function listUsers(tenantId, filters) {
   return { items: enriched, total };
 }
 
+async function assertUserVisible(tenantId, userId) {
+  if (await userRepo.userHasNamedRole(userId, tenantId, SUPER_ADMIN_ROLE_NAME)) {
+    throw new NotFoundError('User not found');
+  }
+}
+
 export async function getUser(tenantId, userId) {
   const user = await userRepo.findById(tenantId, userId);
   if (!user) throw new NotFoundError('User not found');
+  await assertUserVisible(tenantId, userId);
 
   const roles = await userRepo.getUserRoles(tenantId, userId);
   const groups = await userRepo.getUserGroups(tenantId, userId);
@@ -126,6 +134,7 @@ async function assignUserRoles(tenantId, userId, roleIds, assignedBy, client = n
 }
 
 export async function updateUser(tenantId, userId, data, req) {
+  await assertUserVisible(tenantId, userId);
   const payload = omitTenantIdField(data);
   const { roleIds, profileIds, ...userFields } = payload;
 
@@ -191,6 +200,7 @@ export async function updateUser(tenantId, userId, data, req) {
 }
 
 export async function deleteUser(tenantId, userId, req) {
+  await assertUserVisible(tenantId, userId);
   await withTransaction(async (client) => {
     await assertSuperAdminRetention(tenantId, userId, { deleting: true }, client);
     const deleted = await userRepo.softDeleteUser(tenantId, userId);

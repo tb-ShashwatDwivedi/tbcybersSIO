@@ -1,5 +1,6 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
+import { sqlUserHoldsSuperAdmin, SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -21,8 +22,15 @@ export async function listGroups(tenantId, { search, status, limit, offset }) {
 
   const result = await query(
     `SELECT g.id, g.tenant_id, g.name, g.description, g.source, g.is_enabled, g.created_at, g.updated_at,
-            (SELECT COUNT(*)::int FROM ${SCHEMA}.user_groups ug WHERE ug.group_id = g.id) AS member_count,
-            (SELECT COUNT(*)::int FROM ${SCHEMA}.group_roles gr WHERE gr.group_id = g.id) AS role_count,
+            (SELECT COUNT(*)::int FROM ${SCHEMA}.user_groups ug
+             WHERE ug.group_id = g.id
+               AND NOT ${sqlUserHoldsSuperAdmin('ug.user_id', 'g.tenant_id')}) AS member_count,
+            (SELECT COUNT(*)::int FROM ${SCHEMA}.group_roles gr
+             WHERE gr.group_id = g.id
+               AND NOT EXISTS (
+                 SELECT 1 FROM ${SCHEMA}.roles hidden_sa_role
+                 WHERE hidden_sa_role.id = gr.role_id AND hidden_sa_role.name = '${SUPER_ADMIN_ROLE_NAME}'
+               )) AS role_count,
             COUNT(*) OVER()::int AS total_count
      FROM ${SCHEMA}.groups g
      WHERE ${where}
@@ -84,6 +92,7 @@ export async function getGroupRoles(tenantId, groupId) {
      FROM ${SCHEMA}.group_roles gr
      INNER JOIN ${SCHEMA}.roles r ON r.id = gr.role_id AND r.tenant_id = gr.tenant_id
      WHERE gr.group_id = $1 AND gr.tenant_id = $2 AND r.deleted_at IS NULL
+       AND r.name <> '${SUPER_ADMIN_ROLE_NAME}'
      ORDER BY r.name ASC`,
     [groupId, tenantId]
   );
@@ -96,7 +105,8 @@ export async function getMembers(tenantId, groupId) {
      FROM ${SCHEMA}.user_groups ug
      INNER JOIN ${SCHEMA}.users u ON u.id = ug.user_id
      INNER JOIN ${SCHEMA}.groups g ON g.id = ug.group_id
-     WHERE ug.group_id = $1 AND g.tenant_id = $2 AND u.deleted_at IS NULL`,
+     WHERE ug.group_id = $1 AND g.tenant_id = $2 AND u.deleted_at IS NULL
+       AND NOT ${sqlUserHoldsSuperAdmin('u.id', 'g.tenant_id')}`,
     [groupId, tenantId]
   );
   return result.rows;

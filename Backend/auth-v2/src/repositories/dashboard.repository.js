@@ -1,18 +1,21 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
 import { CYBERSIO_PRODUCT_CODE } from '../config/constants.js';
+import { sqlUserHoldsSuperAdmin, SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
 
 const SCHEMA = env.pgSchema;
 
 export async function getTenantKpiCounts(tenantId) {
   const result = await query(
     `SELECT
-       (SELECT COUNT(*)::int FROM ${SCHEMA}.users
-        WHERE tenant_id = $1 AND deleted_at IS NULL) AS users_total,
-       (SELECT COUNT(*)::int FROM ${SCHEMA}.users
-        WHERE tenant_id = $1 AND deleted_at IS NULL AND status = 'active') AS users_active,
+       (SELECT COUNT(*)::int FROM ${SCHEMA}.users u
+        WHERE u.tenant_id = $1 AND u.deleted_at IS NULL
+          AND NOT ${sqlUserHoldsSuperAdmin('u.id', 'u.tenant_id')}) AS users_total,
+       (SELECT COUNT(*)::int FROM ${SCHEMA}.users u
+        WHERE u.tenant_id = $1 AND u.deleted_at IS NULL AND u.status = 'active'
+          AND NOT ${sqlUserHoldsSuperAdmin('u.id', 'u.tenant_id')}) AS users_active,
        (SELECT COUNT(*)::int FROM ${SCHEMA}.roles
-        WHERE tenant_id = $1 AND deleted_at IS NULL) AS roles,
+        WHERE tenant_id = $1 AND deleted_at IS NULL AND name <> '${SUPER_ADMIN_ROLE_NAME}') AS roles,
        (SELECT COUNT(*)::int FROM ${SCHEMA}.permissions p
         INNER JOIN ${SCHEMA}.products prod ON prod.id = p.product_id
         WHERE prod.code = $2 AND p.is_enabled = true) AS permissions,

@@ -20,7 +20,7 @@ import { PasswordExpiredError, UnauthorizedError, ValidationError } from '../../
 import { parseEmailForAuth } from '../../lib/email.js';
 import { openTransportBody } from '../../lib/password-transport.js';
 import { recordAudit } from '../audit.service.js';
-import { getEffectivePermissionsForUser } from '../permission.service.js';
+import { getEffectivePermissionsForUser, userHasSuperAdminRole } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
 import { issueAuthTokens } from './session-issue.js';
 import { assertSessionNotIdle } from '../../lib/session-guard.js';
@@ -95,8 +95,10 @@ export async function login(body, req) {
   }
 
   if (user.identity_source === 'local') {
+    // Intent: tenant password rotation applies to local users only, not platform SUPER_ADMIN.
     const rotationPolicy = getPasswordPolicyFromTenantSettings(tenant.settings).rotation;
-    if (isPasswordExpired(credential, rotationPolicy)) {
+    const superAdmin = await userHasSuperAdminRole(user.id, tenant.id);
+    if (!superAdmin && isPasswordExpired(credential, rotationPolicy)) {
       await recordAudit({
         tenantId: tenant.id,
         eventType: 'LOGIN_DENIED_PASSWORD_EXPIRED',

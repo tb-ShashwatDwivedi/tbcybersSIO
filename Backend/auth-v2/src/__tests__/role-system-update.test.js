@@ -28,7 +28,7 @@ jest.unstable_mockModule('../database/pool.js', () => ({
 }));
 
 const { updateRole: updateRoleService } = await import('../services/role.service.js');
-const { ValidationError } = await import('../lib/app-error.js');
+const { ValidationError, NotFoundError } = await import('../lib/app-error.js');
 
 describe('system role PATCH', () => {
   const req = { user: { id: 'actor-1' } };
@@ -68,6 +68,15 @@ describe('system role PATCH', () => {
       updateRoleService('tenant-b', 'role-1', { permissionIds: ['p1'] }, req)
     ).rejects.toBeInstanceOf(ValidationError);
     expect(setRolePermissions).not.toHaveBeenCalled();
+  });
+
+  test('hides SUPER_ADMIN from role update', async () => {
+    findById.mockResolvedValue({ ...systemRole, name: 'SUPER_ADMIN' });
+    await expect(
+      updateRoleService('tenant-b', 'role-1', { description: 'nope' }, req)
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(setRolePermissions).not.toHaveBeenCalled();
+    expect(updateRoleDescription).not.toHaveBeenCalled();
   });
 
   test('rejects system role rename', async () => {

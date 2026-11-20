@@ -1,5 +1,6 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
+import { sqlUserHoldsSuperAdmin } from '../lib/super-admin-sql.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -75,7 +76,7 @@ export async function findByEmail(email) {
 
 export async function listUsers(tenantId, { search, status, source, limit, offset }) {
   const params = [tenantId];
-  let where = 'tenant_id = $1 AND deleted_at IS NULL';
+  let where = `users.tenant_id = $1 AND users.deleted_at IS NULL AND NOT ${sqlUserHoldsSuperAdmin('users.id', 'users.tenant_id')}`;
 
   
   if (search) {
