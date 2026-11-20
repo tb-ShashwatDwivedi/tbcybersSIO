@@ -4,6 +4,7 @@ import { assertNotOpenApiPlaceholder } from '../lib/openapi-placeholder.js';
 import { resolveProductId } from '../lib/resolve-product-id.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
+import { assertNonSuperAdminRolePermissionKeys } from '../lib/super-admin-only-permissions.js';
 
 async function assertPermissionsForProduct(productId, permissionIds) {
   if (!permissionIds?.length || !productId) return;
@@ -11,6 +12,12 @@ async function assertPermissionsForProduct(productId, permissionIds) {
   if (found.length !== permissionIds.length) {
     throw new ValidationError('One or more permissionIds are invalid for this productId');
   }
+}
+
+async function assertAssignableRolePermissions(roleName, permissionIds) {
+  if (!permissionIds?.length) return;
+  const keys = await roleRepo.findPermissionKeysByIds(permissionIds);
+  assertNonSuperAdminRolePermissionKeys(keys, roleName);
 }
 
 export async function listRoles(tenantId, filters) {

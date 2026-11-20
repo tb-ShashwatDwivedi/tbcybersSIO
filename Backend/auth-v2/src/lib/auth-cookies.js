@@ -61,7 +61,7 @@ export function setAuthCookies(res, { accessToken, refreshToken }) {
   if (accessToken) {
     appendSetCookie(
       res,
-      serialize(ACCESS_COOKIE, accessToken, baseAttrs({ maxAgeSeconds: env.jwtAccessTtlSeconds }))
+      serialize(ACCESS_COOKIE, accessToken, baseAttrs({ maxAgeSeconds: env.cookieAccessTtlSeconds ?? env.jwtAccessTtlSeconds }))
     );
   }
   if (refreshToken) {

@@ -1,6 +1,7 @@
 import { query } from '../database/pool.js';
 import { env } from '../config/env.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
+import { superAdminOnlyPermissionLikePatterns } from '../lib/super-admin-only-permissions.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -55,6 +56,10 @@ export async function listPermissions({ productId, productCode, search, limit, o
   } else {
     conditions.push('p.is_enabled = true');
   }
+
+  // SUPER_ADMIN receives these from grantAllEnabledPermissionsToRole, not this catalog.
+  params.push(superAdminOnlyPermissionLikePatterns());
+  conditions.push(`p.permission_key NOT LIKE ALL($${params.length}::text[])`);
 
   if (productId && productId !== 'null') {
     params.push(productId);

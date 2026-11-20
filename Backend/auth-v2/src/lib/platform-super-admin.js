@@ -14,23 +14,6 @@ export function assertRoleNameNotReserved(name) {
   }
 }
 
-export function isSuperAdminOnlyPermissionKey(permissionKey) {
-  const key = String(permissionKey ?? '').toLowerCase();
-  const prefix = `${CYBERSIO_PRODUCT_CODE}.${CYBERSIO_SUPER_ADMIN_ONLY_RESOURCE}.`;
-  return key.startsWith(prefix);
-}
-
-/** Reject tenant.* on any role other than SUPER_ADMIN (custom / TENANT_ADMIN picks). */
-export function assertNonSuperAdminRolePermissionKeys(permissionKeys, roleName) {
-  if (String(roleName ?? '').trim() === 'SUPER_ADMIN') return;
-  if (!permissionKeys?.length) return;
-  if (permissionKeys.some(isSuperAdminOnlyPermissionKey)) {
-    throw new ValidationError(
-      'Tenant-level permissions are reserved for the SUPER_ADMIN role'
-    );
-  }
-}
-
 export async function assertRoleIdsExcludeSuperAdmin(tenantId, roleIds) {
   if (!roleIds?.length) return;
   const roles = await findRolesByIds(tenantId, roleIds);

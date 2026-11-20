@@ -3,8 +3,16 @@ import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 
 const ACTION_ORDER = ["create", "read", "update", "delete", "execute", "connect", "deploy", "rotate"];
+
+/** Match auth-v2: cybersio.tenant.* is SUPER_ADMIN-only — hide from custom role picker. */
+function isAssignableToCustomRole(permission) {
+  const product = String(permission?.product_code || "").trim().toLowerCase();
+  const resource = String(permission?.resource_code || "").trim().toLowerCase();
+  return !(product === IAM_PRODUCT_CODE && resource === "tenant");
+}
 
 function formatAction(code) {
   if (!code) return "—";

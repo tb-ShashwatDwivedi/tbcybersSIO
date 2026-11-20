@@ -1,6 +1,7 @@
 import { withTransaction, query } from '../database/pool.js';
 import { env } from '../config/env.js';
 import { CYBERSIO_PRODUCT_CODE, CYBERSIO_ADMIN_RESOURCES } from '../config/constants.js';
+import { superAdminOnlyPermissionLikePatterns } from '../lib/super-admin-only-permissions.js';
 import * as tenantRepo from '../repositories/tenant.repository.js';
 import * as userRepo from '../repositories/user.repository.js';
 import * as credentialRepo from '../repositories/credential.repository.js';
@@ -46,9 +47,9 @@ async function seedTenantAdminRole(client, tenantId) {
   const perms = await client.query(
     `SELECT id FROM ${SCHEMA}.permissions
      WHERE permission_key LIKE $1
-       AND permission_key NOT LIKE $2
+       AND permission_key NOT LIKE ALL($2::text[])
        AND split_part(permission_key, '.', 2) = ANY($3::text[])`,
-    [`${CYBERSIO_PRODUCT_CODE}.%`, `${CYBERSIO_PRODUCT_CODE}.tenant.%`, CYBERSIO_ADMIN_RESOURCES]
+    [`${CYBERSIO_PRODUCT_CODE}.%`, superAdminOnlyPermissionLikePatterns(), CYBERSIO_ADMIN_RESOURCES]
   );
 
   for (const perm of perms.rows) {
@@ -262,9 +263,9 @@ export async function syncTenantAdminPermissions() {
   const perms = await query(
     `SELECT id FROM ${SCHEMA}.permissions
      WHERE permission_key LIKE $1
-       AND permission_key NOT LIKE $2
+       AND permission_key NOT LIKE ALL($2::text[])
        AND split_part(permission_key, '.', 2) = ANY($3::text[])`,
-    [`${CYBERSIO_PRODUCT_CODE}.%`, `${CYBERSIO_PRODUCT_CODE}.tenant.%`, CYBERSIO_ADMIN_RESOURCES]
+    [`${CYBERSIO_PRODUCT_CODE}.%`, superAdminOnlyPermissionLikePatterns(), CYBERSIO_ADMIN_RESOURCES]
   );
 
   for (const { id: roleId } of roles.rows) {

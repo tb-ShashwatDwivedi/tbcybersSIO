@@ -46,6 +46,11 @@ export const env = {
   ldapSyncOnBoot: process.env.LDAP_SYNC_ON_BOOT !== 'false',
   cookieSameSite: (process.env.COOKIE_SAME_SITE || 'none').toLowerCase(),
   cookieDomain: process.env.COOKIE_DOMAIN || '',
+  /** Browser Max-Age for cybersio_access_token. Unset follows JWT_ACCESS_TTL_SECONDS. */
+  cookieAccessTtlSeconds: parseInt(
+    process.env.COOKIE_ACCESS_TTL_SECONDS || process.env.JWT_ACCESS_TTL_SECONDS || '900',
+    10
+  ),
   licenseHmacSecret: process.env.LICENSE_HMAC_SECRET || '',
   defaultProductLicenseStatus: process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued',
   /** false = login/refresh omit accessToken & refreshToken from JSON (HttpOnly cookies only) */

@@ -85,6 +85,28 @@ describe('auth-cookies', () => {
     expect(lines[1]).toContain('Max-Age=604800');
   });
 
+  test('access cookie Max-Age uses COOKIE_ACCESS_TTL_SECONDS', async () => {
+    jest.resetModules();
+    jest.unstable_mockModule('../config/env.js', () => ({
+      env: {
+        nodeEnv: 'test',
+        serverType: 'http',
+        jwtAccessTtlSeconds: 60,
+        jwtRefreshTtlSeconds: 604800,
+        cookieAccessTtlSeconds: 604800,
+        cookieSameSite: 'lax',
+        cookieDomain: '',
+      },
+    }));
+    const { setAuthCookies: setCookies, ACCESS_COOKIE: accessName } = await import('../lib/auth-cookies.js');
+    const res = mockRes();
+    setCookies(res, { accessToken: 'a.jwt', refreshToken: 'opaque' });
+    const lines = res.getHeader('set-cookie');
+    expect(lines[0]).toContain(`${accessName}=a.jwt`);
+    expect(lines[0]).toContain('Max-Age=604800');
+    expect(lines[1]).toContain('Max-Age=604800');
+  });
+
   test('clearAuthCookies expires both cookies', () => {
     const res = mockRes();
     clearAuthCookies(res);

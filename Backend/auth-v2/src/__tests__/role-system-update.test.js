@@ -4,6 +4,7 @@ const findById = jest.fn();
 const updateRole = jest.fn();
 const updateRoleDescription = jest.fn();
 const findPermissionIds = jest.fn();
+const findPermissionKeysByIds = jest.fn();
 const setRolePermissions = jest.fn();
 const getRolePermissions = jest.fn();
 const recordAudit = jest.fn();
@@ -13,6 +14,7 @@ jest.unstable_mockModule('../repositories/role.repository.js', () => ({
   updateRole,
   updateRoleDescription,
   findPermissionIds,
+  findPermissionKeysByIds,
   setRolePermissions,
   getRolePermissions,
   setRolePermissions,
@@ -20,6 +22,9 @@ jest.unstable_mockModule('../repositories/role.repository.js', () => ({
 }));
 jest.unstable_mockModule('../services/audit.service.js', () => ({
   recordAudit,
+}));
+jest.unstable_mockModule('../database/pool.js', () => ({
+  query: jest.fn(),
 }));
 
 const { updateRole: updateRoleService } = await import('../services/role.service.js');
@@ -41,6 +46,7 @@ describe('system role PATCH', () => {
     findById.mockResolvedValue(systemRole);
     updateRoleDescription.mockResolvedValue(systemRole);
     findPermissionIds.mockResolvedValue(['p1', 'p2']);
+    findPermissionKeysByIds.mockResolvedValue(['cybersio.user.read']);
     getRolePermissions.mockResolvedValue([]);
     recordAudit.mockResolvedValue(undefined);
   });
@@ -54,6 +60,14 @@ describe('system role PATCH', () => {
       'actor-1'
     );
     expect(updateRole).not.toHaveBeenCalled();
+  });
+
+  test('rejects tenant permissions on a non-super-admin role', async () => {
+    findPermissionKeysByIds.mockResolvedValue(['cybersio.tenant.read']);
+    await expect(
+      updateRoleService('tenant-b', 'role-1', { permissionIds: ['p1'] }, req)
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(setRolePermissions).not.toHaveBeenCalled();
   });
 
   test('rejects system role rename', async () => {
