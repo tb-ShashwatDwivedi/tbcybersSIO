@@ -110,7 +110,7 @@ export function getLicensePanelPaths(isAdmin, legacy, tenantId) {
     };
   }
   const paths = {
-    licenses: isAdmin ? '/v2/api/licenses' : '/v2/api/licenses/my',
+    licenses: isAdmin ? '/v2/api/licenses' : '/v2/api/licenses',
     platform: '/v2/api/licenses/platform',
     utilization: '/v2/api/licenses/utilization',
   };

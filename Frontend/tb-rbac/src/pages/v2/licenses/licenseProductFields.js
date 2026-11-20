@@ -95,11 +95,12 @@ export function isWithinActivationWindow(license) {
   return start <= now && end > now
 }
 
-/** Same status gate as auth-v2 PATCH /licenses/:id/activate; date rules enforced by API. */
+/** Match auth-v2 activate rules: allowed status and start <= now < end. */
 export function canActivateLicense(license) {
   if (!license || typeof license !== 'object') return false;
   const status = String(license.status || '').toLowerCase();
-  return ['issued', 'inactive', 'expired'].includes(status);
+  if (!['issued', 'inactive', 'expired'].includes(status)) return false;
+  return isWithinActivationWindow(license);
 }
 
 export function canDeactivateLicense(status) {

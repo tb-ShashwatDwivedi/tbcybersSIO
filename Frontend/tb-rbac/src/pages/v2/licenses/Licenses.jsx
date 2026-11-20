@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { recordApiError } from "../../../utils/apiNotice";
+import { parseApiErrorMessage, recordApiError } from "../../../utils/apiNotice";
 import FormApiNotice from "../../../components/FormApiNotice";
 import { Plus } from "lucide-react";
 import { Loader, Modal, confirmModal } from "@tb/cybersio-platform-shared";
@@ -161,10 +161,11 @@ export default function Licenses() {
     setLicenseActionLoading({ id, action });
     try {
       await patchData(pathFn(id), {});
+      setApiNotice("");
       toast.success(successMsg);
       setProductRefresh((n) => n + 1);
     } catch (err) {
-      recordApiError(setApiNotice, err, "Action failed");
+      toast.error(parseApiErrorMessage(err, "Action failed"));
     } finally {
       setLicenseActionLoading(null);
     }
