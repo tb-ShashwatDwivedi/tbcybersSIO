@@ -1,5 +1,54 @@
 import { fetchConfig } from '../../config';
 
+/** GET only — global product catalog (auth-v2 `listLicenseProducts`, no tenant scope). */
+const V2_LICENSE_CATALOG_GET = '/v2/api/licenses/products';
+
+function appendTenantIdQuery(url, tenantId) {
+  if (!tenantId || !url) return url;
+  if (/[?&]tenantId=/.test(url)) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}tenantId=${encodeURIComponent(String(tenantId))}`;
+}
+
+/** Session / me payload → tenant for auth-v2 `resolveScopedTenantId` (query `tenantId`). */
+export function resolveLicenseTenantId(user, userInfo) {
+  const u = user || userInfo;
+  if (!u) return null;
+  return u.tenant_id ?? u.tenantId ?? u.tenant?.id ?? null;
+}
+
+/** Platform-admin tenant switch (rbac) or session tenant — for scoped license GETs including `/my`. */
+export function resolveLicenseRequestTenantId(user, userInfo) {
+  try {
+    const stored = localStorage.getItem('rbac_selected_tenant_id');
+    if (stored) return stored;
+  } catch (_) {
+    /* ignore */
+  }
+  return resolveLicenseTenantId(user, userInfo);
+}
+
+/**
+ * auth-v2: attach `tenantId` for tenant-scoped license routes (platform, issued list, CRUD).
+ * Skip for GET `/v2/api/licenses/products` (catalog). POST to same path still needs tenant.
+ */
+export function withLicenseTenantQuery(path, tenantId, { method = 'GET' } = {}) {
+  if (!path || !tenantId) return path;
+  const normalized = String(method).toUpperCase();
+  if (
+    normalized === 'GET'
+    && (path === V2_LICENSE_CATALOG_GET || path.endsWith(V2_LICENSE_CATALOG_GET))
+  ) {
+    return path;
+  }
+  if (!path.includes('/v2/api/licenses')) return path;
+  return appendTenantIdQuery(path, tenantId);
+}
+
+export function licenseTenantQueryParams(tenantId) {
+  return tenantId ? { tenantId: String(tenantId) } : {};
+}
+
 /** Unwrap auth-v2 `{ success, data }` or pass through legacy bodies. */
 export function unwrapLicenseEnvelope(payload) {
   if (payload?.success === true && payload.data !== undefined) return payload.data;
@@ -51,8 +100,8 @@ export async function getLicenseAdminApi() {
   return legacy ? { ...LEGACY_ADMIN } : { ...V2_ADMIN };
 }
 
-/** Header license panel list / platform / bulk utilization URLs. */
-export function getLicensePanelPaths(isAdmin, legacy) {
+/** Header license panel list / platform / bulk utilization URLs (v2 list + `/my` are tenant-scoped). */
+export function getLicensePanelPaths(isAdmin, legacy, tenantId) {
   if (legacy) {
     return {
       licenses: `/api/v1/license${isAdmin ? '' : '/my/licenses'}`,
@@ -60,15 +109,21 @@ export function getLicensePanelPaths(isAdmin, legacy) {
       utilization: '/api/v1/license/utilization',
     };
   }
-  return {
+  const paths = {
     licenses: isAdmin ? '/v2/api/licenses' : '/v2/api/licenses/my',
     platform: '/v2/api/licenses/platform',
     utilization: '/v2/api/licenses/utilization',
   };
+  if (!tenantId) return paths;
+  return {
+    licenses: withLicenseTenantQuery(paths.licenses, tenantId, { method: 'GET' }),
+    platform: withLicenseTenantQuery(paths.platform, tenantId, { method: 'GET' }),
+    utilization: withLicenseTenantQuery(paths.utilization, tenantId, { method: 'GET' }),
+  };
 }
 
-export function getLicenseListPath(isAdmin, legacy) {
-  return getLicensePanelPaths(isAdmin, legacy).licenses;
+export function getLicenseListPath(isAdmin, legacy, tenantId) {
+  return getLicensePanelPaths(isAdmin, legacy, tenantId).licenses;
 }
 
 export const LEGACY_UTILIZATION_REST_PATH = '/api/v1/license/utilization';

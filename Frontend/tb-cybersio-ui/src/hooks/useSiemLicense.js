@@ -5,7 +5,9 @@ import {
   readStoredUserProfile,
   userProfileHasTbsiem,
   getLicenseAdminApi,
+  resolveLicenseTenantId,
   unwrapLicenseEnvelope,
+  withLicenseTenantQuery,
 } from '@tb/cybersio-platform-shared';
 
 const TBSIEM_PRODUCT_ID = 1;
@@ -22,7 +24,8 @@ function licensesIncludeSiem(licenses) {
 }
 
 export function useSiemLicense() {
-  const { userProfile } = useSharedUser();
+  const { userProfile, user, user_info } = useSharedUser();
+  const licenseTenantId = resolveLicenseTenantId(user, user_info);
   const profile = userProfile ?? readStoredUserProfile();
 
   const hasSiemFromProfile = useMemo(
@@ -37,9 +40,16 @@ export function useSiemLicense() {
       return;
     }
     getLicenseAdminApi()
-      .then((api) => setLicensesUrl(api.GET_ALL_LICENSES))
+      .then((api) => {
+        const path = api.GET_ALL_LICENSES;
+        setLicensesUrl(
+          path
+            ? withLicenseTenantQuery(path, licenseTenantId, { method: 'GET' })
+            : null,
+        );
+      })
       .catch(() => setLicensesUrl(null));
-  }, [hasSiemFromProfile]);
+  }, [hasSiemFromProfile, licenseTenantId]);
 
   const { data, loading: licenseFetchLoading } = useFetchData(licensesUrl, [
     hasSiemFromProfile,

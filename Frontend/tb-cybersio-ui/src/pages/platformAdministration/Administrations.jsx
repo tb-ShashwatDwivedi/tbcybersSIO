@@ -12,6 +12,9 @@ import {
   Modal,
   confirmModal,
   getLicenseAdminApi,
+  resolveLicenseTenantId,
+  useSharedUser,
+  withLicenseTenantQuery,
 } from '@tb/cybersio-platform-shared'
 
 /** ISO / date string -> value for <input type="datetime-local" /> in browser local time */
@@ -161,6 +164,11 @@ const defaultProductForm = {
 }
 
 function Administrations() {
+  const { user, user_info } = useSharedUser()
+  const licenseTenantId = React.useMemo(
+    () => resolveLicenseTenantId(user, user_info),
+    [user, user_info],
+  )
   const [licenseApi, setLicenseApi] = React.useState(null)
   const [refreshProductLicenses, setRefreshProductLicenses] = React.useState(false)
   const [refreshPlatformLicense, setRefreshPlatformLicense] = React.useState(false)
@@ -179,7 +187,18 @@ function Administrations() {
     }
   }, [])
 
-  const platformLicenseUrl = licenseApi?.GET_PLATFORM_LICENSE
+  const platformLicenseUrl = React.useMemo(() => {
+    if (!licenseApi?.GET_PLATFORM_LICENSE) return null
+    return withLicenseTenantQuery(
+      licenseApi.GET_PLATFORM_LICENSE,
+      licenseTenantId,
+      { method: 'GET' },
+    )
+  }, [licenseApi, licenseTenantId])
+  const issuedLicensesUrl = React.useMemo(() => {
+    if (!licenseApi?.GET_ALL_LICENSES) return null
+    return withLicenseTenantQuery(licenseApi.GET_ALL_LICENSES, licenseTenantId, { method: 'GET' })
+  }, [licenseApi, licenseTenantId])
   const { loading: loadingPlatformLicense, data: platformLicense, error: errorPlatformLicense } = useFetchData(
     platformLicenseUrl,
     [refreshPlatformLicense, platformLicenseUrl]
@@ -256,7 +275,10 @@ function Administrations() {
   const savePlatformLicense = async (form, successMessage) => {
     const payload = buildPlatformPayload(form)
     setSubmittingPlatform(true)
-    await postData(licenseApi.CREATE_PLATFORM_LICENSE, payload)
+    await postData(
+      withLicenseTenantQuery(licenseApi.CREATE_PLATFORM_LICENSE, licenseTenantId, { method: 'POST' }),
+      payload,
+    )
     if (successMessage) {
       toast.success(successMessage)
     }
@@ -321,9 +343,19 @@ function Administrations() {
       setSubmittingProduct(true)
       if (selectedLicense) {
         const { license_key, product_id, ...updatePayload } = payload
-        await patchData(licenseApi.UPDATE_PRODUCT_LICENSES(selectedLicense.id), updatePayload)
+        await patchData(
+          withLicenseTenantQuery(
+            licenseApi.UPDATE_PRODUCT_LICENSES(selectedLicense.id),
+            licenseTenantId,
+            { method: 'PATCH' },
+          ),
+          updatePayload,
+        )
       } else {
-        await postData(licenseApi.CREATE_PRODUCT_LICENSES, payload)
+        await postData(
+          withLicenseTenantQuery(licenseApi.CREATE_PRODUCT_LICENSES, licenseTenantId, { method: 'POST' }),
+          payload,
+        )
       }
 
       toast.success(selectedLicense ? 'Product license updated successfully' : 'Product license created successfully')
@@ -358,7 +390,14 @@ function Administrations() {
 
     try {
       const licenseId = row.license_id ?? row.id
-      await patchData(licenseApi.ACTIVATE_PRODUCT_LICENSE(licenseId))
+      await patchData(
+        withLicenseTenantQuery(
+          licenseApi.ACTIVATE_PRODUCT_LICENSE(licenseId),
+          licenseTenantId,
+          { method: 'PATCH' },
+        ),
+        {},
+      )
       toast.success('License activated')
       setRefreshProductLicenses((v) => !v)
     } catch (error) {
@@ -375,7 +414,14 @@ function Administrations() {
 
     try {
       const licenseId = row.license_id ?? row.id
-      await patchData(licenseApi.DEACTIVATE_PRODUCT_LICENSE(licenseId))
+      await patchData(
+        withLicenseTenantQuery(
+          licenseApi.DEACTIVATE_PRODUCT_LICENSE(licenseId),
+          licenseTenantId,
+          { method: 'PATCH' },
+        ),
+        {},
+      )
       toast.success('License deactivated')
       setRefreshProductLicenses((v) => !v)
     } catch (error) {
@@ -437,7 +483,7 @@ function Administrations() {
         )}
         {activeTab === 'issued' && (
           <IssuedLicenses
-            licensesUrl={licenseApi.GET_ALL_LICENSES}
+            licensesUrl={issuedLicensesUrl}
             refresh={refreshProductLicenses}
             setIsEditLicenseModalOpen={setIsAddProductModalOpen}
             setSelectedLicense={setSelectedLicense}

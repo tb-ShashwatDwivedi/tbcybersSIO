@@ -23,6 +23,7 @@ export const Endpoints = {
     ldapProviderTest: (id) => `/v2/api/ldap/providers/${id}/test`,
     PASSWORD_POLICY: "/v2/api/policies/password",
     PASSWORD_RESET_REQUEST: "/v2/api/auth/password-reset/request",
+    // GET: global catalog (no tenant). POST: issue license (scoped tenant via apiHelper + interceptor).
     LICENSE_PRODUCTS: "/v2/api/licenses/products",
     LICENSE_PLATFORM: "/v2/api/licenses/platform",
     LICENSES: "/v2/api/licenses",

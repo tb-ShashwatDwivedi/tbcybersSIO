@@ -269,8 +269,12 @@ export {
   getLicenseAdminApi,
   getLicensePanelPaths,
   getLicenseListPath,
+  licenseTenantQueryParams,
+  resolveLicenseTenantId,
+  resolveLicenseRequestTenantId,
   unwrapLicenseEnvelope,
   useLegacyLicenseApi,
+  withLicenseTenantQuery,
 } from "./api/license/licenseApiPaths";
 export {
   isAiSocProductName,
