@@ -16,6 +16,7 @@ const auditLogRoutes = require('./auditLog');
 const assetsRoutes = require('./assets');
 const profileRoutes = require('./profile');
 const notificationRecipientRoutes = require('./notificationRecipients');
+const clientConfigRoutes = require('./clientConfig');
 
 const requestContext = require('../utils/requestContext');
 
@@ -370,6 +371,13 @@ router.get(
     const result = await iamRealmSettingsService.listPublicRealmSettings();
     res.json(result);
   })
+);
+
+router.use(
+  '/api/v1/settings',
+  verifyToken,
+  // auditMiddleware({ serviceName: 'client-config' }),
+  clientConfigRoutes
 );
 
 /**

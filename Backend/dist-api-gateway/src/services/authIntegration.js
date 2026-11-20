@@ -667,7 +667,7 @@ const generateRefreshToken = (sessionData) => {
 
   const secret =
     process.env.JWT_REFRESH_SECRET ||
-    'refreshsecretkey';
+    'supersecretkey';
 
   const expiresIn =
     sessionData.session_lifetime_seconds ??
@@ -3027,7 +3027,7 @@ const refreshToken = async (refreshTokenStr, authToken) => {
       throw err;
     }
 
-    const decoded = jwt.verify(refreshTokenStr, process.env.JWT_REFRESH_SECRET || 'refreshsecretkey');
+    const decoded = jwt.verify(refreshTokenStr, process.env.JWT_REFRESH_SECRET || 'supersecretkey');
 
     const sessionId = decoded.session_id;
     const jwtId = decoded.jwt_id;
