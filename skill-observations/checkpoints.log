@@ -2,3 +2,6 @@
 2026-10-16 11:08 [tb-CyberSIO] session-start scan: files=0 parsed=0 principles=0
 2026-10-16 11:26 [tb-CyberSIO] checkpoint: no observations (design-spec write)
 2026-10-16 11:38 [tb-CyberSIO] checkpoint: no observations (dual-auth implement)
+2026-11-20 16:12 [tb-CyberSIO] session-start scan: files=0 parsed=0 principles=0
+2026-11-20 16:15 [tb-CyberSIO] workspace: created=observation-log,observation-log/archive
+2026-11-20 16:17 [auth-v2] checkpoint: no observations (auth role tenant name + audit export)

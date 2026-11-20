@@ -1,6 +1,7 @@
 import * as auditRepo from '../repositories/audit.repository.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { formatAuditLogMessage } from '../lib/audit-log-message.js';
+import { AUDIT_EXPORT_MAX_ROWS } from '../lib/audit-export.js';
 import { logger } from '../logger/logger.js';
 
 /** Denormalize actor identity for exports when user row is deleted or list API skips joins. */
@@ -52,4 +53,14 @@ export async function listAuditLogs(tenantId, filters) {
     })),
     total,
   };
+}
+
+export async function exportAuditLogs(tenantId, filters) {
+  const { items, total } = await listAuditLogs(tenantId, {
+    limit: AUDIT_EXPORT_MAX_ROWS,
+    offset: 0,
+    eventType: filters.eventType,
+    actorUserId: filters.actorUserId,
+  });
+  return { items, truncated: total > items.length };
 }

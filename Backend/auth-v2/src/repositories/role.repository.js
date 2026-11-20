@@ -3,14 +3,16 @@ import { env } from '../config/env.js';
 
 const SCHEMA = env.pgSchema;
 
+// Intent: role reads include tenant_name so clients are not left with only tenant_id.
 const roleSelect = `
-  SELECT r.id, r.tenant_id, r.product_id, r.name, r.description, r.status, r.is_system,
+  SELECT r.id, r.tenant_id, tn.name AS tenant_name, r.product_id, r.name, r.description, r.status, r.is_system,
          r.created_at, r.updated_at,
          prod.code AS product_code,
          prod.name AS product_name`;
 
 const roleFrom = `
   FROM ${SCHEMA}.roles r
+  LEFT JOIN ${SCHEMA}.tenants tn ON tn.id = r.tenant_id
   LEFT JOIN ${SCHEMA}.products prod ON prod.id = r.product_id`;
 
 export async function listRoles(tenantId, { search, status, productId, limit, offset }) {

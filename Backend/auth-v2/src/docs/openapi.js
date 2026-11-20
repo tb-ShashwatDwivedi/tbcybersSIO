@@ -1,3 +1,5 @@
+import { AUDIT_EXPORT_COLUMN_KEYS } from '../lib/audit-export.js';
+
 const API_PREFIX = '/v2/api';
 
 const bearerSecurity = [{ bearerAuth: [] }];
@@ -859,9 +861,11 @@ export const openApiSpec = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           tenant_id: { type: 'string', format: 'uuid' },
+          tenant_name: { type: 'string', nullable: true },
           product_id: { type: 'string', format: 'uuid', nullable: true },
           product_code: { type: 'string', nullable: true },
-          name: { type: 'string' },
+          product_name: { type: 'string', nullable: true },
+          name: { type: 'string', description: 'Role name' },
           description: { type: 'string', nullable: true },
           status: { type: 'string', enum: ['active', 'inactive'] },
           is_system: { type: 'boolean' },
@@ -2098,6 +2102,48 @@ export const openApiSpec = {
         ],
         responses: {
           200: successResponse('#/components/schemas/DashboardAuditLogList'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/audit-logs/export`]: {
+      get: {
+        tags: ['Audit'],
+        summary: 'Export audit logs as CSV or PDF',
+        description:
+          'Requires `cybersio.audit_log.export`. `columns` is a comma-separated list of keys; omit it to include every column. At most 5000 rows are exported (newest first). `X-Export-Truncated: true` when more rows exist.',
+        security: bearerSecurity,
+        parameters: [
+          tenantScopeQuery,
+          {
+            name: 'format',
+            in: 'query',
+            required: true,
+            schema: { type: 'string', enum: ['csv', 'pdf'] },
+          },
+          {
+            name: 'columns',
+            in: 'query',
+            schema: { type: 'string' },
+            description: `Comma-separated column keys. Allowed: ${AUDIT_EXPORT_COLUMN_KEYS.join(', ')}`,
+          },
+          { name: 'eventType', in: 'query', schema: { type: 'string' } },
+          { name: 'actorUserId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          200: {
+            description: 'File download',
+            headers: {
+              'Content-Disposition': { schema: { type: 'string' } },
+              'X-Export-Truncated': { schema: { type: 'string', enum: ['true'] } },
+            },
+            content: {
+              'text/csv': { schema: { type: 'string', format: 'binary' } },
+              'application/pdf': { schema: { type: 'string', format: 'binary' } },
+            },
+          },
           400: errorResponse(400, 'Validation error'),
           401: errorResponse(401, 'Unauthorized'),
           403: errorResponse(403, 'Forbidden'),

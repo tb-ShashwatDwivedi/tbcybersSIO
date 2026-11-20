@@ -144,6 +144,11 @@ router.get(
   asyncHandler(dashboardController.auditLogs)
 );
 
+router.get(
+  '/audit-logs/export',
+  requirePermission('audit_log', 'export'),
+  asyncHandler(auditController.exportLogs)
+);
 router.get('/audit-logs', requirePermission('audit_log', 'read'), asyncHandler(auditController.list));
 
 router.get(
