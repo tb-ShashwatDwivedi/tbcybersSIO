@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { Network, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { postData } from "../../../utils/api/apiHelper";
@@ -45,6 +47,7 @@ export default function LdapProviderDetails({
   onDelete,
   onSynced,
 }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [syncing, setSyncing] = useState(false);
 
   const sync = async () => {
@@ -63,7 +66,7 @@ export default function LdapProviderDetails({
       onSynced?.();
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Sync failed.");
+      recordApiError(setApiNotice, err, "Sync failed.");
     } finally {
       setSyncing(false);
     }
@@ -71,6 +74,7 @@ export default function LdapProviderDetails({
 
   return (
     <div className="space-y-5 p-5 text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="flex items-start gap-3">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
           <Network size={28} />

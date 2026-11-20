@@ -5,7 +5,17 @@ import { useEffect } from "react";
 
 
 
-export default function ConfirmDialog({ open, title, message, onConfirm, onCancel, buttonText = 'Delete', loading, loadingText = 'Deleting...' }) {
+export default function ConfirmDialog({
+  open,
+  title,
+  message,
+  onConfirm,
+  onCancel,
+  buttonText = 'Delete',
+  loading,
+  loadingText = 'Deleting...',
+  closeOnBackdropClick = true,
+}) {
     if (!open) return null;
     return (
         <Modal

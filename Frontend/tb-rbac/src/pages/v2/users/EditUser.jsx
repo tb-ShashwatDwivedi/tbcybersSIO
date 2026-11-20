@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError, recordFormApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, MultiSelectWithApiSearch, encrypt_Password } from "@tb/cybersio-platform-shared";
 import { requestPasswordReset } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { clearFieldError, editUserSchema, validateForm } from "../../../validation";
+import { useListEndpointNotice } from "../../../hooks/useListEndpointNotice";
 
 function getApiErrorMessage(err, fallback) {
     const data = err?.response?.data;
@@ -33,7 +36,12 @@ function mapEntities(list, labelKey = "name") {
         .filter(Boolean);
 }
 
-export default function EditUser({ userId, onClose, onSave }) {
+export default function EditUser({
+  userId, onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
+    const [passwordHelp, setPasswordHelp] = useState("");
+    const [emailHelp, setEmailHelp] = useState("");
+    const [usernameHelp, setUsernameHelp] = useState("");
     const [form, setForm] = useState({
         username: "",
         password: "",
@@ -47,6 +55,10 @@ export default function EditUser({ userId, onClose, onSave }) {
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [sendingReset, setSendingReset] = useState(false);
+    const profilesHelp = useListEndpointNotice(
+        Endpoints.PROFILES,
+        "Could not load profiles. You may need cybersio.profile.read to assign profiles."
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -67,7 +79,7 @@ export default function EditUser({ userId, onClose, onSave }) {
                 setSelectedProfiles(mapEntities(user.profiles));
             } catch (err) {
                 if (!cancelled) {
-                    toast.error(getApiErrorMessage(err, "Failed to load user."));
+                    recordApiError(setApiNotice, err, "Failed to load user.");
                 }
             } finally {
                 if (!cancelled) setLoading(false);
@@ -80,10 +92,17 @@ export default function EditUser({ userId, onClose, onSave }) {
 
     const update = (key) => (event) => {
         clearFieldError(setErrors, key);
+        if (key === "password" && passwordHelp) setPasswordHelp("");
+        if (key === "email" && emailHelp) setEmailHelp("");
+        if (key === "username" && usernameHelp) setUsernameHelp("");
         setForm((current) => ({ ...current, [key]: event.target.value }));
     };
 
     const submit = async () => {
+        setApiNotice("");
+        setPasswordHelp("");
+        setEmailHelp("");
+        setUsernameHelp("");
         const validation = validateForm(editUserSchema, {
             ...form,
         });
@@ -110,7 +129,14 @@ export default function EditUser({ userId, onClose, onSave }) {
             onSave?.(body?.data ?? { ...payload, id: userId });
             onClose?.();
         } catch (err) {
-            toast.error(getApiErrorMessage(err, "Failed to update user."));
+            recordFormApiError(err, "Failed to update user.", {
+                setNotice: setApiNotice,
+                fieldHelps: {
+                    password: setPasswordHelp,
+                    email: setEmailHelp,
+                    username: setUsernameHelp,
+                },
+            });
         } finally {
             setSubmitting(false);
         }
@@ -134,7 +160,7 @@ export default function EditUser({ userId, onClose, onSave }) {
             const body = res.data?.data ?? res.data;
             toast.success(body?.message || "Reset email sent if the account is eligible.");
         } catch (err) {
-            toast.error(getApiErrorMessage(err, "Failed to send reset email."));
+            recordApiError(setApiNotice, err, "Failed to send reset email.");
         } finally {
             setSendingReset(false);
         }
@@ -146,6 +172,7 @@ export default function EditUser({ userId, onClose, onSave }) {
 
     return (
         <div className="flex flex-col">
+      <FormApiNotice message={apiNotice} className="mb-3" />
             <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                     <FormInput
@@ -166,6 +193,7 @@ export default function EditUser({ userId, onClose, onSave }) {
                         value={form.username}
                         onChange={update("username")}
                         error={errors.username}
+                        helpText={usernameHelp || undefined}
                         autoComplete="off"
                     />
                     <FormInput
@@ -177,6 +205,7 @@ export default function EditUser({ userId, onClose, onSave }) {
                         value={form.email}
                         onChange={update("email")}
                         error={errors.email}
+                        helpText={emailHelp || undefined}
                     />
                     <FormInput
                         size="sm"
@@ -195,6 +224,7 @@ export default function EditUser({ userId, onClose, onSave }) {
                         value={form.password}
                         onChange={update("password")}
                         error={errors.password}
+                        helpText={passwordHelp || undefined}
                         autoComplete="new-password"
                         disabled={!localAccount}
                     />
@@ -218,6 +248,7 @@ export default function EditUser({ userId, onClose, onSave }) {
                     onChange={setSelectedProfiles}
                     placeholder="Profile role bundles…"
                     disabled={submitting}
+                    helpText={profilesHelp || undefined}
                 />
             </div>
 

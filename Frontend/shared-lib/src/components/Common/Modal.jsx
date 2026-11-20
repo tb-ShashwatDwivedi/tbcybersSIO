@@ -1,20 +1,27 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-export default function Modal({ isOpen, onClose, title, children, size = 'md' }) {
+export default function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  size = 'md',
+  closeOnBackdropClick = true,
+}) {
   if (!isOpen) return null;
 
-  // Handle escape key press
+  // Handle escape key press (same gate as backdrop — explicit close button only when false)
   useEffect(() => {
     const handleEscape = (event) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && closeOnBackdropClick) {
         onClose();
       }
     };
 
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [onClose]);
+  }, [onClose, closeOnBackdropClick]);
 
   const sizeClasses = {
     sm: 'max-w-md',

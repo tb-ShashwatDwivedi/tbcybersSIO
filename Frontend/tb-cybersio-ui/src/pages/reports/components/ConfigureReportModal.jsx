@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSharedUser } from '@tb/cybersio-platform-shared';
+import { FormMultiSelect, useSharedUser } from '@tb/cybersio-platform-shared';
 import {
   CalendarClock,
   Clock,
   FileSpreadsheet,
   FileText,
   Loader2,
-  Mail,
   Play,
   Search,
   Shield,
@@ -17,7 +16,12 @@ import SearchByTime from './SearchByTime';
 import ColumnSelector from './ColumnSelector';
 import FilterParameters from './FilterParameters';
 import GroupByParameters from './GroupByParameters';
-import { MAX_SCHEDULE_RECIPIENT_EMAILS, ADMIN_ROLES, SOAR_REPORT_RELATIVE_OPTIONS } from '../helper/reportsConfig';
+import { MAX_SCHEDULE_RECIPIENT_EMAILS, SOAR_REPORT_RELATIVE_OPTIONS } from '../helper/reportsConfig';
+import {
+  canGenerateReports,
+  canCreateScheduledReports,
+  canUpdateScheduledReports,
+} from '../../../rbac/cybersioActionAccess';
 import { TOTAL_MAPPING_FIELDS } from '../helper/allAvailableColumns';
 import { createDefaultGroupBy, sanitizeGroupByForColumns, GROUP_BY_ALLOWED_COLUMNS } from '../helper/groupBy';
 
@@ -41,6 +45,97 @@ const mapAgentOptions = (data) => {
     }))
     .filter((o) => o.value !== '');
 };
+
+function unwrapNotificationRecipients(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw?.items)) return raw.items;
+  if (Array.isArray(raw?.data)) return raw.data;
+  if (Array.isArray(raw?.recipients)) return raw.recipients;
+  return [];
+}
+
+function ScheduleRecipientEmailsField({ recipients, updateScheduleField }) {
+  const [options, setOptions] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const raw = await getData(API.NOTIFICATION_RECIPIENTS, {
+          channel: 'email',
+          include_deleted: false,
+        });
+        const list = unwrapNotificationRecipients(raw)
+          .filter((row) => row.is_active !== false)
+          .map((row) => {
+            const address = (row.address || '').trim();
+            const name = (row.display_name || row.user_name || '').trim();
+            const label = name && name !== address ? `${name} (${address})` : address;
+            return { value: address, label };
+          })
+          .filter((o) => o.value);
+        if (!cancelled) setOptions(list);
+      } catch {
+        if (!cancelled) setOptions([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filledRecipients = useMemo(
+    () => (recipients || []).map((e) => e.trim()).filter(Boolean),
+    [recipients],
+  );
+
+  const selectedValue = useMemo(() => {
+    const byEmail = new Map(options.map((o) => [o.value.toLowerCase(), o]));
+    return filledRecipients.map((email) => {
+      const hit = byEmail.get(email.toLowerCase());
+      return hit || { value: email, label: email };
+    });
+  }, [filledRecipients, options]);
+
+  const handleRecipientChange = (next) => {
+    if (next.length > MAX_SCHEDULE_RECIPIENT_EMAILS) return;
+    updateScheduleField(
+      'recipients',
+      next.map((o) => o.value),
+    );
+  };
+
+  return (
+    <div>
+      <label className="block text-xs theme-text-secondary mb-1.5">
+        Recipient Emails <span className="text-red-400">*</span>{' '}
+        <span className="theme-text-secondary">(at least one required)</span>
+      </label>
+      <FormMultiSelect
+        options={options}
+        value={selectedValue}
+        onChange={handleRecipientChange}
+        placeholder={loading ? 'Loading recipients…' : 'Select email recipients'}
+        disabled={loading}
+        size="sm"
+        maxDisplay={4}
+        className="theme-bg-primary theme-border-primary theme-text-primary"
+      />
+      {!loading && options.length === 0 ? (
+        <p className="text-[11px] theme-text-secondary mt-1.5">
+          No active email recipients found. Add recipients under Notifications → Email Recipients.
+        </p>
+      ) : null}
+      <p className="text-[11px] theme-text-secondary mt-2">
+        External recipients are validated against tenant allow-list policy before delivery
+      </p>
+    </div>
+  );
+}
 
 function SectionCard({ number, title, badge, children }) {
   const isRequired = badge === 'Required';
@@ -98,12 +193,12 @@ function ConfigureReportModal({
     isScheduling = false,
   } = schedule || {};
 
-  const { user_info, userProfile } = useSharedUser();
-  const roles = userProfile?.catalog_permissions?.map(
-    (itm) => itm?.permission_name?.replace('cyb.', ''),
-  );
-  const userRoles = isNaN(Number(user_info?.roles?.[0])) ? user_info?.roles : roles;
-  const hasPermissions = userRoles?.some((role) => ADMIN_ROLES.includes(role));
+  const { user, user_info, userProfile } = useSharedUser();
+  const sessionUser = user || user_info;
+  const canCreateSchedule = canCreateScheduledReports(sessionUser, userProfile, user_info);
+  const canUpdateSchedule = canUpdateScheduledReports(sessionUser, userProfile, user_info);
+  const canSchedule = isEdit ? canUpdateSchedule : canCreateSchedule;
+  const canGenerate = canGenerateReports(sessionUser, userProfile, user_info);
 
   const {
     handleStartDateChange = () => { },
@@ -114,7 +209,6 @@ function ConfigureReportModal({
     handleColumnToggle = () => { },
     handleSelectAllColumns = () => { },
     handleFiltersChange = () => { },
-    removeRecipient = () => { },
     handleSubmitReport = () => { },
     handleScheduleSubmit = () => { },
     setIsPopupOpen = () => { },
@@ -138,8 +232,6 @@ function ConfigureReportModal({
       groupBy: sanitizeGroupByForColumns(next, groupByColumnPool),
     }));
   }, [groupByColumnPool, setReportFilters]);
-
-  const [recipientDraft, setRecipientDraft] = useState('');
 
   const [agentOptions, setAgentOptions] = useState([]);
   const [agentsLoading, setAgentsLoading] = useState(false);
@@ -229,16 +321,6 @@ function ConfigureReportModal({
 
   const format = reportFilters.format || 'csv';
   const isGenerating = selectedSection && generatingStates?.[selectedSection.id];
-
-  const filledRecipients = (scheduleForm.recipients || []).map((e) => e.trim()).filter(Boolean);
-
-  const handleAddRecipient = () => {
-    const email = recipientDraft.trim();
-    if (!email) return;
-    if (filledRecipients.length >= MAX_SCHEDULE_RECIPIENT_EMAILS) return;
-    updateScheduleField('recipients', [...filledRecipients, email]);
-    setRecipientDraft('');
-  };
 
   return (
     <div className="space-y-4">
@@ -413,7 +495,7 @@ function ConfigureReportModal({
           </SectionCard>
 
           {/* 4. Schedule — tbSOAR report-schedules */}
-          {hasPermissions && (
+          {canSchedule && (
             <SectionCard number={4} title="Schedule">
               <div className="flex items-center justify-between gap-3 rounded-xl border theme-border-primary theme-bg-primary px-3 py-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -486,64 +568,10 @@ function ConfigureReportModal({
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-xs theme-text-secondary mb-1.5">
-                      Recipient Emails <span className="text-red-400">*</span>{' '}
-                      <span className="theme-text-secondary">(at least one required)</span>
-                    </label>
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400 pointer-events-none" />
-                        <input
-                          type="email"
-                          value={recipientDraft}
-                          onChange={(e) => setRecipientDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddRecipient();
-                            }
-                          }}
-                          placeholder="recipient@example.com"
-                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleAddRecipient}
-                        disabled={filledRecipients.length >= MAX_SCHEDULE_RECIPIENT_EMAILS}
-                        className="px-3 py-2 rounded-lg border theme-border-primary text-sm theme-text-primary hover:bg-cyan-500/10 disabled:opacity-40"
-                      >
-                        + Add
-                      </button>
-                    </div>
-
-                    <div className="mt-2 rounded-lg border border-dashed theme-border-primary min-h-[52px] p-2.5">
-                      {filledRecipients.length === 0 ? (
-                        <p className="text-xs theme-text-secondary py-2 text-center">No recipients added yet</p>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {scheduleForm.recipients.map((email, index) => {
-                            if (!email?.trim()) return null;
-                            return (
-                              <span
-                                key={`${email}-${index}`}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-xs text-cyan-300"
-                              >
-                                {email}
-                                <button type="button" onClick={() => removeRecipient(index)}>
-                                  ×
-                                </button>
-                              </span>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-[11px] theme-text-secondary mt-2">
-                      External recipients are validated against tenant allow-list policy before delivery
-                    </p>
-                  </div>
+                  <ScheduleRecipientEmailsField
+                    recipients={scheduleForm.recipients}
+                    updateScheduleField={updateScheduleField}
+                  />
                 </div>
               )}
             </SectionCard>
@@ -643,7 +671,7 @@ function ConfigureReportModal({
           <SectionCard number={7} title="Export Format" badge="Required">
             <div className="grid grid-cols-2 gap-3">
               {[
-                { value: 'csv', label: 'CSV', desc: 'Universal, no column limit', icon: FileSpreadsheet },
+                { value: 'csv', label: 'Excel', desc: 'Universal, no column limit', icon: FileSpreadsheet },
                 { value: 'pdf', label: 'PDF', desc: `Max ${PDF_COLUMN_LIMIT} columns`, icon: FileText },
               ].map((opt) => {
                 const active = format === opt.value;
@@ -673,7 +701,7 @@ function ConfigureReportModal({
           </SectionCard>
 
           {/* 8. Schedule */}
-          {hasPermissions && (
+          {canSchedule && (
             <SectionCard number={8} title="Schedule">
               <div className="flex items-center justify-between gap-3 rounded-xl border theme-border-primary theme-bg-primary px-3 py-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -746,64 +774,10 @@ function ConfigureReportModal({
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-xs theme-text-secondary mb-1.5">
-                      Recipient Emails <span className="text-red-400">*</span>{' '}
-                      <span className="theme-text-secondary">(at least one required)</span>
-                    </label>
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400 pointer-events-none" />
-                        <input
-                          type="email"
-                          value={recipientDraft}
-                          onChange={(e) => setRecipientDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddRecipient();
-                            }
-                          }}
-                          placeholder="recipient@example.com"
-                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border theme-border-primary theme-bg-primary theme-text-primary text-sm outline-none focus:ring-1 focus:ring-cyan-500/60"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleAddRecipient}
-                        disabled={filledRecipients.length >= MAX_SCHEDULE_RECIPIENT_EMAILS}
-                        className="px-3 py-2 rounded-lg border theme-border-primary text-sm theme-text-primary hover:bg-cyan-500/10 disabled:opacity-40"
-                      >
-                        + Add
-                      </button>
-                    </div>
-
-                    <div className="mt-2 rounded-lg border border-dashed theme-border-primary min-h-[52px] p-2.5">
-                      {filledRecipients.length === 0 ? (
-                        <p className="text-xs theme-text-secondary py-2 text-center">No recipients added yet</p>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {scheduleForm.recipients.map((email, index) => {
-                            if (!email?.trim()) return null;
-                            return (
-                              <span
-                                key={`${email}-${index}`}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-xs text-cyan-300"
-                              >
-                                {email}
-                                <button type="button" onClick={() => removeRecipient(index)}>
-                                  ×
-                                </button>
-                              </span>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-[11px] theme-text-secondary mt-2">
-                      External recipients are validated against tenant allow-list policy before delivery
-                    </p>
-                  </div>
+                  <ScheduleRecipientEmailsField
+                    recipients={scheduleForm.recipients}
+                    updateScheduleField={updateScheduleField}
+                  />
                 </div>
               )}
             </SectionCard>
@@ -822,17 +796,19 @@ function ConfigureReportModal({
         </button>
 
         {!isInventory && (isSchedule || isEdit) ? (
-          <button
-            type="button"
-            onClick={handleScheduleSubmit}
-            disabled={isScheduling}
-            className="px-4 py-2 rounded-lg bg-cyan-400 text-slate-950 text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50"
-          >
-            {isScheduling
-              ? (isEdit ? 'Saving...' : 'Scheduling...')
-              : (isEdit ? 'Save Schedule' : 'Schedule Report')}
-          </button>
-        ) : (
+          canSchedule ? (
+            <button
+              type="button"
+              onClick={handleScheduleSubmit}
+              disabled={isScheduling}
+              className="px-4 py-2 rounded-lg bg-cyan-400 text-slate-950 text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50"
+            >
+              {isScheduling
+                ? (isEdit ? 'Saving...' : 'Scheduling...')
+                : (isEdit ? 'Save Schedule' : 'Schedule Report')}
+            </button>
+          ) : null
+        ) : canGenerate ? (
           <button
             type="button"
             onClick={handleSubmitReport}
@@ -852,7 +828,7 @@ function ConfigureReportModal({
             <Play size={16} />
             {isGenerating ? 'Generating...' : 'Generate Report'}
           </button>
-        )}
+        ) : null}
       </div>
     </div>
   );

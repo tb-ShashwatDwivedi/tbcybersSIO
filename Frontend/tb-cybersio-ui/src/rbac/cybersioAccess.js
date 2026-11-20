@@ -17,6 +17,7 @@ export const CYBERSIO_ROUTE_PERMISSIONS = {
   '/cybersio/reports/scheduled': ['cybersio.schedule_report.read'],
   '/cybersio/reports/history': ['cybersio.report_history.read'],
   '/cybersio/notifications': ['cybersio.notification.read'],
+  '/cybersio/assets': ['cybersio.asset.read'],
 };
 
 const REPORT_NAV_PERMISSIONS = [
@@ -118,3 +119,24 @@ export function hasPlatformAdminAccess(sessionUser, roles) {
 }
 
 export { hasAnyCybersioPermission };
+
+export {
+  canBulkImportAssets,
+  canConfigureNotifications,
+  canCreateAssets,
+  canDeleteAssets,
+  canDeleteReportHistory,
+  canExportReportHistory,
+  canExportAuditLogs,
+  canExportRuleAlerts,
+  canGenerateReports,
+  canCreateScheduledReports,
+  canDeleteScheduledReports,
+  canManageScheduledReports,
+  canToggleScheduledReports,
+  canUpdateScheduledReports,
+  canSendNotifications,
+  canUpdateAssets,
+  legacyReportAdminAccess,
+  usesV2CybersioRbac,
+} from './cybersioActionAccess';

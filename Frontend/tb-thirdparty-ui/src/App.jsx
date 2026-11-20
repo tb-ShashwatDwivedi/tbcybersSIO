@@ -7,6 +7,7 @@ import {
   useSharedUser as useUser,
   SharedConfigProvider as ConfigProvider,
   useSharedConfig as useConfig,
+  AppConfigProvider,
   Loader, NotFound, CommonLayout
 } from '@tb/cybersio-platform-shared';
 import { Toaster } from 'react-hot-toast'
@@ -41,6 +42,7 @@ const validRoutes = [
 function App() {
   return (
     <CustomThemeProvider>
+      <AppConfigProvider>
       <UserProvider>
         <ConfigProvider>
           <Router>
@@ -71,6 +73,7 @@ function App() {
           />
         </ConfigProvider>
       </UserProvider>
+      </AppConfigProvider>
     </CustomThemeProvider>
   );
 }

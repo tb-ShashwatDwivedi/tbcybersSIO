@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import { getData, postData } from "../../../utils/api/apiHelper";
@@ -46,7 +48,9 @@ const emptyForm = () => ({
   productId: "",
 });
 
-export default function CreateRole({ onClose, onSave }) {
+export default function CreateRole({
+  onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState(emptyForm);
   const [productOptions, setProductOptions] = useState([]);
   const [selectedPermissionIds, setSelectedPermissionIds] = useState([]);
@@ -90,6 +94,7 @@ export default function CreateRole({ onClose, onSave }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(createRoleSchema, {
       ...form,
       permissionIds: selectedPermissionIds,
@@ -117,7 +122,7 @@ export default function CreateRole({ onClose, onSave }) {
       setErrors({});
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      recordApiError(setApiNotice, err, "Failed to create role.");
     } finally {
       setSubmitting(false);
     }
@@ -125,6 +130,7 @@ export default function CreateRole({ onClose, onSave }) {
 
   return (
     <div className="flex flex-col">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <FormInput

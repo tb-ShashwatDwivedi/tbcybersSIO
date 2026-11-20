@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
+import RbacConfirmDialog from "../../../components/RbacConfirmDialog";
 import {
-  ConfirmDialog,
   DetailsDrawer,
   Modal,
   Table,
   SearchInput,
+  useSharedUser as useUser,
+  hasAnyCybersioPermission,
 } from "@tb/cybersio-platform-shared";
 import { Plus, ShieldCheck } from "lucide-react";
 import PageHeader from "../common/PageHeader";
@@ -59,13 +63,24 @@ const SystemBadge = ({ isSystem }) => (
 );
 
 export default function Roles() {
+  const [apiNotice, setApiNotice] = useState("");
   const { tenantRevision } = useRbacTenant();
+  const { user_info, user } = useUser();
+  const sessionUser = user || user_info;
+
+  const canCreate = hasAnyCybersioPermission(sessionUser, ["cybersio.role.create"]);
+  const canUpdate = hasAnyCybersioPermission(sessionUser, ["cybersio.role.update"]);
+  const canDelete = hasAnyCybersioPermission(sessionUser, ["cybersio.role.delete"]);
+
+  const canEditRole = (row) => canUpdate && !row?.is_system;
+  const canDeleteRole = (row) => canDelete && !row?.is_system;
   const [inputValue, setInputValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selectedRole, setSelectedRole] = useState(null);
   const [editRole, setEditRole] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
@@ -93,7 +108,7 @@ export default function Roles() {
       setEditRole(null);
     } catch (err) {
       const data = err?.response?.data;
-      toast.error(data?.message || data?.error || err?.message || "Failed to delete role.");
+      recordApiError(setDeleteNotice, err, "Failed to delete role.");
     } finally {
       setDeleting(false);
     }
@@ -139,8 +154,8 @@ export default function Roles() {
       renderCell: ({ row }) => <SystemBadge isSystem={row.is_system} />,
     },
     {
-      key: "tenant_id",
-      header: "Tenant ID",
+      key: "tenant_name",
+      header: "Tenant",
       renderCell: ({ value }) => (
         <span className="font-mono text-xs text-slate-600 dark:text-slate-400">{value || "—"}</span>
       ),
@@ -167,18 +182,21 @@ export default function Roles() {
 
   return (
     <div className="min-h-full text-slate-700 dark:text-slate-300">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Roles"
-        description="View all roles. When creating or editing, assign CyberSIO permissions only from IAM; other product permissions stay on roles but are managed per tool."
+        description="Manage roles and their permissions."
         action={
-          <button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="btn-primary flex min-h-[38px] items-center gap-2 px-4 py-2 text-sm font-semibold shadow-sm"
-          >
-            <Plus size={18} />
-            Create Role
-          </button>
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="btn-primary flex min-h-[38px] items-center gap-2 px-4 py-2 text-sm font-semibold shadow-sm"
+            >
+              <Plus size={18} />
+              Create Role
+            </button>
+          ) : null
         }
       />
 
@@ -221,24 +239,34 @@ export default function Roles() {
         >
           <RoleDetails
             role={selectedRole}
-            onEdit={() => {
-              setEditRole(selectedRole);
-              setSelectedRole(null);
-            }}
-            onDelete={() => {
-              setDeleteTarget(selectedRole);
-              setSelectedRole(null);
-            }}
+            onEdit={
+              canEditRole(selectedRole)
+                ? () => {
+                    setEditRole(selectedRole);
+                    setSelectedRole(null);
+                  }
+                : undefined
+            }
+            onDelete={
+              canDeleteRole(selectedRole)
+                ? () => {
+                    setDeleteTarget(selectedRole);
+                    setDeleteNotice("");
+                    setSelectedRole(null);
+                  }
+                : undefined
+            }
           />
         </DetailsDrawer>
       )}
 
-      {editRole && (
+      {editRole && canEditRole(editRole) && (
         <Modal
           isOpen
           onClose={() => setEditRole(null)}
           title={`Edit ${editRole.name || "role"}`}
           size="lg"
+          closeOnBackdropClick={false}
         >
           <EditRole
             roleId={editRole.id}
@@ -251,7 +279,7 @@ export default function Roles() {
         </Modal>
       )}
 
-      <ConfirmDialog
+      <RbacConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete role"
         message={`Delete ${deleteTarget?.name || "this role"}? This cannot be undone.`}
@@ -259,13 +287,17 @@ export default function Roles() {
         loading={deleting}
         loadingText="Deleting..."
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteNotice("");
+          }
         }}
+        notice={deleteNotice}
         onConfirm={confirmDelete}
       />
 
-      {isCreateOpen && (
-        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create Role" size="lg">
+      {isCreateOpen && canCreate && (
+        <Modal isOpen onClose={() => setIsCreateOpen(false)} title="Create Role" size="lg" closeOnBackdropClick={false}>
           <CreateRole onClose={() => setIsCreateOpen(false)} onSave={saveRole} />
         </Modal>
       )}

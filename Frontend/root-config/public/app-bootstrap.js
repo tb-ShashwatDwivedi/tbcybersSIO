@@ -68,6 +68,23 @@
     });
   }
 
+  function prefetchRemoteSettings(mfe) {
+    var base = directUrl(mfe, 'BACKEND_URL').replace(/\/$/, '');
+    if (!base) return Promise.resolve();
+    setSplashStatus('Loading settings…');
+    return fetch(base + '/api/v1/settings', {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (body) {
+        if (body) window.__TB_BOOTSTRAP_SETTINGS_BODY__ = body;
+      })
+      .catch(function () {});
+  }
+
   setSplashStatus('Loading configuration…');
 
   Promise.all([
@@ -77,6 +94,11 @@
     var appConfig = results[0];
     var mfe = results[1];
     applyHaSettingsFromConfig(appConfig);
+    return prefetchRemoteSettings(mfe).then(function () {
+      return { appConfig: appConfig, mfe: mfe };
+    });
+  }).then(function (payload) {
+    var mfe = payload.mfe;
     setSplashStatus('Preparing platform modules…');
 
     var imports = {};

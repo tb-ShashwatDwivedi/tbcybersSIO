@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect } from "@tb/cybersio-platform-shared";
 import { postData } from "../../../utils/api/apiHelper";
@@ -28,7 +30,9 @@ const emptyForm = () => ({
   adminDisplayName: "",
 });
 
-export default function CreateTenant({ onClose, onSave }) {
+export default function CreateTenant({
+  onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -39,6 +43,7 @@ export default function CreateTenant({ onClose, onSave }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(createTenantSchema, form);
     if (!validation.success) {
       setErrors(validation.errors);
@@ -63,7 +68,7 @@ export default function CreateTenant({ onClose, onSave }) {
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      recordApiError(setApiNotice, err, "Failed to create tenant.");
     } finally {
       setSubmitting(false);
     }
@@ -71,6 +76,7 @@ export default function CreateTenant({ onClose, onSave }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="grid gap-3 sm:grid-cols-2">
         <FormInput
           size="sm"

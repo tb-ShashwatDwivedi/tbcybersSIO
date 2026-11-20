@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, Loader } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
@@ -51,7 +53,9 @@ function providerToForm(p) {
   };
 }
 
-export default function EditLdapProvider({ providerId, onClose, onSave }) {
+export default function EditLdapProvider({
+  providerId, onClose, onSave }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState(null);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
@@ -67,7 +71,7 @@ export default function EditLdapProvider({ providerId, onClose, onSave }) {
         if (cancelled || !provider) return;
         setForm(providerToForm(provider));
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, "Failed to load provider."));
+        if (!cancelled) recordApiError(setApiNotice, err, "Failed to load provider.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -83,6 +87,7 @@ export default function EditLdapProvider({ providerId, onClose, onSave }) {
   };
 
   const submit = async () => {
+    setApiNotice("");
     const validation = validateForm(editLdapProviderSchema, form);
     if (!validation.success) {
       setErrors(validation.errors);
@@ -101,7 +106,7 @@ export default function EditLdapProvider({ providerId, onClose, onSave }) {
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to update provider."));
+      recordApiError(setApiNotice, err, "Failed to update provider.");
     } finally {
       setSubmitting(false);
     }
@@ -110,6 +115,7 @@ export default function EditLdapProvider({ providerId, onClose, onSave }) {
   if (loading || !form) {
     return (
       <div className="flex min-h-[200px] items-center justify-center">
+      <FormApiNotice message={apiNotice} className="mb-3" />
         <Loader />
       </div>
     );
@@ -117,6 +123,7 @@ export default function EditLdapProvider({ providerId, onClose, onSave }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <div className="grid gap-3 sm:grid-cols-2">
         <FormInput
           size="sm"

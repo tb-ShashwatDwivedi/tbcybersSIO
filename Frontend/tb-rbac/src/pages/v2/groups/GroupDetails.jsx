@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from "react";
-import toast from "react-hot-toast";
+import { API_NOTICE_TEXT_CLASS, parseApiErrorMessage } from "../../../utils/apiNotice";
 import { Loader } from "@tb/cybersio-platform-shared";
 import { Pencil, Trash2, Users as UsersIcon } from "lucide-react";
 import { getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import {
   formatGroupSource,
-  getApiErrorMessage,
   isDirectoryManagedGroup,
   unwrapEntity,
 } from "./groupUtils";
@@ -55,18 +54,22 @@ function ChipList({ items, emptyLabel }) {
 export default function GroupDetails({ groupId, summary, onEdit, onDelete }) {
   const [detail, setDetail] = useState(summary || null);
   const [loading, setLoading] = useState(Boolean(groupId));
+  const [loadNotice, setLoadNotice] = useState("");
 
   useEffect(() => {
     if (!groupId) return undefined;
     let cancelled = false;
     (async () => {
       setLoading(true);
+      setLoadNotice("");
       try {
         const body = await getData(Endpoints.groupById(groupId));
         const group = unwrapEntity(body);
         if (!cancelled && group) setDetail(group);
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, "Failed to load group details."));
+        if (!cancelled) {
+          setLoadNotice(parseApiErrorMessage(err, "Failed to load group details."));
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -84,12 +87,17 @@ export default function GroupDetails({ groupId, summary, onEdit, onDelete }) {
     );
   }
 
-  if (!detail) return null;
+  if (!detail) {
+    return loadNotice ? (
+      <p className={`p-5 ${API_NOTICE_TEXT_CLASS}`}>{loadNotice}</p>
+    ) : null;
+  }
 
   const directoryManaged = isDirectoryManagedGroup(detail);
 
   return (
     <div className="space-y-5 p-5 text-slate-700 dark:text-slate-300">
+      {loadNotice ? <p className={API_NOTICE_TEXT_CLASS}>{loadNotice}</p> : null}
       <div className="flex items-start gap-3">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-slate-900/10 text-slate-800 dark:bg-slate-100/10 dark:text-slate-100">
           <UsersIcon size={28} />
@@ -109,15 +117,17 @@ export default function GroupDetails({ groupId, summary, onEdit, onDelete }) {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-        >
-          <Pencil size={14} />
-          Edit group
-        </button>
-        {!directoryManaged ? (
+        {onEdit ? (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Pencil size={14} />
+            Edit group
+          </button>
+        ) : null}
+        {onDelete && !directoryManaged ? (
           <button
             type="button"
             onClick={onDelete}

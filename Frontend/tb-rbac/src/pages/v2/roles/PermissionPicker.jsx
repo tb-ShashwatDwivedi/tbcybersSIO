@@ -4,6 +4,7 @@ import { getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
 import { IAM_PRODUCT_CODE } from "../../../constants/iam";
+import { API_NOTICE_TEXT_CLASS } from "../../../utils/apiNotice";
 
 const ACTION_ORDER = ["create", "read", "update", "delete", "execute", "connect", "deploy", "rotate"];
 
@@ -17,6 +18,12 @@ function isAssignableToCustomRole(permission) {
 function formatAction(code) {
   if (!code) return "—";
   return String(code).charAt(0).toUpperCase() + String(code).slice(1).toLowerCase();
+}
+
+function permissionActionLabel(permission) {
+  if (permission?.permission_key === "cybersio.report.export") return "Export";
+  if (permission?.permission_key === "cybersio.report.create") return "Export";
+  return formatAction(permission?.action_code);
 }
 
 function groupPermissions(permissions) {
@@ -330,7 +337,7 @@ export default function PermissionPicker({
                                     label={
                                       <span className="block min-w-0 text-sm text-slate-700 dark:text-slate-300">
                                         <span className="font-medium">
-                                          {formatAction(permission.action_code)}
+                                          {permissionActionLabel(permission)}
                                         </span>
                                         <span
                                           className="mt-0.5 block truncate font-mono text-[11px] text-slate-500"

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { recordApiError } from "../../../utils/apiNotice";
+import FormApiNotice from "../../../components/FormApiNotice";
 import toast from "react-hot-toast";
 import { FormInput, FormSelect, Loader } from "@tb/cybersio-platform-shared";
 import { getData, patchData } from "../../../utils/api/apiHelper";
@@ -11,11 +13,13 @@ function getApiErrorMessage(err, fallback) {
 }
 
 const enabledOptions = [
-  { value: "true", label: "Enabled" },
-  { value: "false", label: "Disabled" },
+  { value: "true", label: "Active" },
+  { value: "false", label: "Inactive" },
 ];
 
-export default function EditPermission({ permissionId, onClose, onSave, onDelete, canDelete }) {
+export default function EditPermission({
+  permissionId, onClose, onSave, onDelete, canDelete }) {
+  const [apiNotice, setApiNotice] = useState("");
   const [form, setForm] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -35,7 +39,7 @@ export default function EditPermission({ permissionId, onClose, onSave, onDelete
           isEnabled: row.is_enabled !== false ? "true" : "false",
         });
       } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, "Failed to load permission."));
+        if (!cancelled) recordApiError(setApiNotice, err, "Failed to load permission.");
       }
     })();
     return () => {
@@ -48,6 +52,7 @@ export default function EditPermission({ permissionId, onClose, onSave, onDelete
   };
 
   const submit = async () => {
+    setApiNotice("");
     setSubmitting(true);
     try {
       await patchData(Endpoints.permissionById(permissionId), {
@@ -58,7 +63,7 @@ export default function EditPermission({ permissionId, onClose, onSave, onDelete
       onSave?.();
       onClose?.();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to update permission."));
+      recordApiError(setApiNotice, err, "Failed to update permission.");
     } finally {
       setSubmitting(false);
     }
@@ -67,6 +72,7 @@ export default function EditPermission({ permissionId, onClose, onSave, onDelete
   if (!form) {
     return (
       <div className="flex min-h-[160px] items-center justify-center">
+      <FormApiNotice message={apiNotice} className="mb-3" />
         <Loader />
       </div>
     );
@@ -74,6 +80,7 @@ export default function EditPermission({ permissionId, onClose, onSave, onDelete
 
   return (
     <div className="flex flex-col gap-4">
+      <FormApiNotice message={apiNotice} className="mb-3" />
       <p className="font-mono text-sm text-slate-600 dark:text-slate-400">{form.permissionKey}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <FormInput size="sm" label="Product" value={form.productName} disabled />
@@ -96,7 +103,7 @@ export default function EditPermission({ permissionId, onClose, onSave, onDelete
         />
       </div>
       <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
-        {canDelete && onDelete ? (
+        {/* {canDelete && onDelete ? (
           <button
             type="button"
             onClick={onDelete}
@@ -106,7 +113,7 @@ export default function EditPermission({ permissionId, onClose, onSave, onDelete
           </button>
         ) : (
           <span />
-        )}
+        )} */}
         <div className="flex gap-2">
         <button
           type="button"
