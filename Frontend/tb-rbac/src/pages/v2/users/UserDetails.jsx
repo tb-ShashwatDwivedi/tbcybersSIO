@@ -1,9 +1,9 @@
-
-import {
-    Pencil,
-    Trash2,
-    UserRound,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Loader } from "@tb/cybersio-platform-shared";
+import { Pencil, Trash2 } from "lucide-react";
+import { getData } from "../../../utils/api/apiHelper";
+import { Endpoints } from "../../../utils/api/Endpoints";
+import { API_NOTICE_TEXT_CLASS, parseApiErrorMessage } from "../../../utils/apiNotice";
 export function StatusBadge({ status }) {
     const normalized = String(status || "").toLowerCase();
     const isActive = normalized === "active";
@@ -66,6 +66,40 @@ export function Badge({ children, muted = false }) {
         </span>
     );
 }
+function normalizeProfiles(user) {
+    if (Array.isArray(user?.profiles) && user.profiles.length) {
+        return user.profiles;
+    }
+    const ids = user?.profileIds;
+    if (Array.isArray(ids) && ids.length) {
+        return ids.map((id) => ({ id, name: id }));
+    }
+    return [];
+}
+
+function ProfileChipList({ profiles }) {
+    if (!profiles.length) {
+        return <p className="text-sm text-slate-500">No profiles assigned.</p>;
+    }
+    return (
+        <ul className="flex flex-wrap gap-2">
+            {profiles.map((profile) => (
+                <li
+                    key={profile.id}
+                    className="inline-flex max-w-full flex-col gap-0.5 rounded-md border border-blue-500/25 bg-blue-500/10 px-2.5 py-1.5 text-sm text-slate-800 dark:text-slate-200"
+                >
+                    <span className="font-medium">{profile.name || profile.id}</span>
+                    {profile.product_code ? (
+                        <span className="text-[10px] font-mono uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            {profile.product_code}
+                        </span>
+                    ) : null}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 export function Info({ label, children }) {
     return (
         <div>
@@ -79,7 +113,57 @@ export function Info({ label, children }) {
         </div>
     );
 }
-export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) {
+export default function UserDetails({
+    userId,
+    summary,
+    refreshKey,
+    onManageAccess,
+    onEdit,
+    onDelete,
+}) {
+    const [detail, setDetail] = useState(summary || null);
+    const [loading, setLoading] = useState(Boolean(userId));
+    const [loadNotice, setLoadNotice] = useState("");
+
+    useEffect(() => {
+        if (!userId) return undefined;
+        let cancelled = false;
+        (async () => {
+            setLoading(true);
+            setLoadNotice("");
+            try {
+                const body = await getData(Endpoints.userById(userId));
+                const user = body?.data ?? body;
+                if (!cancelled && user) setDetail(user);
+            } catch (err) {
+                if (!cancelled) {
+                    setLoadNotice(parseApiErrorMessage(err, "Failed to load user details."));
+                }
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [userId, refreshKey]);
+
+    if (loading && !detail) {
+        return (
+            <div className="flex justify-center py-16">
+                <Loader />
+            </div>
+        );
+    }
+
+    if (!detail) {
+        return loadNotice ? (
+            <p className={`p-5 ${API_NOTICE_TEXT_CLASS}`}>{loadNotice}</p>
+        ) : null;
+    }
+
+    const user = detail;
+    const profiles = normalizeProfiles(user);
     const displayName = user.display_name || user.username || "—";
     const initials = displayName
         .split(" ")
@@ -90,6 +174,7 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
 
     return (
         <div className="space-y-5 p-5 text-slate-700 dark:text-slate-300">
+            {loadNotice ? <p className={API_NOTICE_TEXT_CLASS}>{loadNotice}</p> : null}
 
             {/* User Header */}
             <div className="flex items-start gap-3">
@@ -134,7 +219,7 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
             {onManageAccess || onEdit || onDelete ? (
             <div className="flex items-center gap-3">
 
-                {onManageAccess ? (
+                {/* {onManageAccess ? (
                 <button
                     type="button"
                     onClick={onManageAccess}
@@ -145,7 +230,7 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
                     <UserRound size={14} />
                     Manage Access
                 </button>
-                ) : null}
+                ) : null} */}
 
                 {onEdit ? (
                 <button
@@ -202,13 +287,13 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
                         {user.email || "—"}
                     </Info>
 
-                    <Info label="User ID">
+                    {/* <Info label="User ID">
                         {user.id || "—"}
                     </Info>
 
                     <Info label="Tenant ID">
                         {user.tenant_id || "—"}
-                    </Info>
+                    </Info> */}
 
                     <Info label="Last Login">
                         {formatDateTime(user.last_login_at)}
@@ -224,6 +309,21 @@ export default function UserDetails({ user, onManageAccess, onEdit, onDelete }) 
 
                 </div>
 
+            </section>
+
+            <section className="space-y-2">
+                <h3
+                    className="
+              text-xs
+              font-semibold
+              uppercase
+              tracking-wider
+              text-slate-500
+            "
+                >
+                    Profiles
+                </h3>
+                <ProfileChipList profiles={profiles} />
             </section>
 
         </div>

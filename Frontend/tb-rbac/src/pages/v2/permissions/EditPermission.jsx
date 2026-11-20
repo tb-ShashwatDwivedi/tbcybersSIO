@@ -13,8 +13,8 @@ function getApiErrorMessage(err, fallback) {
 }
 
 const enabledOptions = [
-  { value: "true", label: "Enabled" },
-  { value: "false", label: "Disabled" },
+  { value: "true", label: "Active" },
+  { value: "false", label: "Inactive" },
 ];
 
 export default function EditPermission({

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { recordApiError } from "../../../utils/apiNotice";
+import { Loader } from "@tb/cybersio-platform-shared";
+import { API_NOTICE_TEXT_CLASS, parseApiErrorMessage, recordApiError } from "../../../utils/apiNotice";
 import FormApiNotice from "../../../components/FormApiNotice";
-import toast from "react-hot-toast";
-import { IdCard, Pencil, Trash2 } from "lucide-react";
+import { IdCard, Pencil, Shield, Trash2, Users } from "lucide-react";
 import { getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 
@@ -13,45 +13,108 @@ const formatDateTime = (value) => {
   return date.toLocaleString();
 };
 
-function ProductTag({ code, name }) {
+function ProductBadge({ code, name }) {
   if (!code && !name) {
     return (
-      <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+      <span className="inline-flex rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
         Platform-wide
       </span>
     );
   }
   return (
-    <span className="inline-flex flex-col gap-0.5">
+    <span className="inline-flex items-center gap-2 rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-1.5">
       <span className="text-sm font-medium text-slate-900 dark:text-white">{name || code}</span>
-      {code ? <span className="text-xs text-slate-500">{code}</span> : null}
+      {code && name ? (
+        <span className="rounded bg-slate-900/5 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-500 dark:bg-white/10">
+          {code}
+        </span>
+      ) : null}
     </span>
   );
 }
 
-function getApiErrorMessage(err, fallback) {
-  const data = err?.response?.data;
-  if (data?.message) return data.message;
-  if (data?.error) return data.error;
-  return err?.message || fallback;
+function StatCard({ icon: Icon, value, label }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-400">
+        <Icon size={20} strokeWidth={1.75} />
+      </div>
+      <div>
+        <p className="text-2xl font-semibold tabular-nums leading-none text-slate-900 dark:text-white">
+          {value}
+        </p>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{label}</p>
+      </div>
+    </div>
+  );
 }
 
-export default function ProfileDetails({
-  profileId, summary, onEdit, onDelete }) {
+function UserRow({ user }) {
+  const display = user.display_name || user.username || user.email || "—";
+  const initials = display
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <li className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900/40">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">
+        {initials}
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{display}</p>
+        {user.email ? (
+          <p className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function RoleRow({ role }) {
+  return (
+    <li className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900/40">
+      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{role.name}</p>
+      {role.description ? (
+        <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+          {role.description}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function DetailSection({ title, children }) {
+  return (
+    <section className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export default function ProfileDetails({ profileId, summary, onEdit, onDelete }) {
   const [apiNotice, setApiNotice] = useState("");
   const [detail, setDetail] = useState(summary || null);
   const [loading, setLoading] = useState(Boolean(profileId));
+  const [loadNotice, setLoadNotice] = useState("");
 
   useEffect(() => {
-    if (!profileId) return;
+    if (!profileId) return undefined;
     let cancelled = false;
     (async () => {
       setLoading(true);
+      setLoadNotice("");
       try {
         const body = await getData(Endpoints.profileById(profileId));
         if (!cancelled) setDetail(body?.data ?? body);
       } catch (err) {
-        if (!cancelled) recordApiError(setApiNotice, err, "Failed to load profile.");
+        if (!cancelled) {
+          recordApiError(setApiNotice, err, "Failed to load profile.");
+          setLoadNotice(parseApiErrorMessage(err, "Failed to load profile."));
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -62,14 +125,16 @@ export default function ProfileDetails({
   }, [profileId]);
 
   if (loading && !detail) {
-    return <p className="p-5 text-sm text-slate-500">Loading profile…</p>;
+    return (
+      <div className="flex justify-center py-16">
+        <Loader />
+      </div>
+    );
   }
 
   if (!detail) {
-    return apiNotice ? (
-      <div className="p-5">
-        <FormApiNotice message={apiNotice} />
-      </div>
+    return loadNotice ? (
+      <p className={`p-5 ${API_NOTICE_TEXT_CLASS}`}>{loadNotice}</p>
     ) : null;
   }
 
@@ -81,21 +146,20 @@ export default function ProfileDetails({
       : [];
 
   return (
-    <div className="space-y-6 p-5 text-slate-700 dark:text-slate-300">
-      <FormApiNotice message={apiNotice} className="mb-3" />
-      <div className="flex items-start gap-4">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-700 dark:text-violet-300">
-          <IdCard size={28} strokeWidth={1.75} />
+    <div className="space-y-5 p-5 text-slate-700 dark:text-slate-300">
+      {apiNotice ? <FormApiNotice message={apiNotice} className="mb-1" /> : null}
+
+      <div className="flex items-start gap-3">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
+          <IdCard size={30} strokeWidth={1.75} />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            {detail.name}
-          </h2>
-          <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            {detail.description || "No description."}
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{detail.name}</h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            {detail.description?.trim() || "No description."}
           </p>
-          <div className="mt-3">
-            <ProductTag code={detail.product_code} name={detail.product_name} />
+          <div className="mt-2.5">
+            <ProductBadge code={detail.product_code} name={detail.product_name} />
           </div>
         </div>
       </div>
@@ -105,9 +169,9 @@ export default function ProfileDetails({
           <button
             type="button"
             onClick={onEdit}
-            className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
+            className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <Pencil size={15} />
+            <Pencil size={14} />
             Edit profile
           </button>
         ) : null}
@@ -115,92 +179,70 @@ export default function ProfileDetails({
           <button
             type="button"
             onClick={onDelete}
-            className="flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
+            className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-red-500/40 px-3 py-2 text-xs text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
           >
-            <Trash2 size={15} />
+            <Trash2 size={14} />
             Delete
           </button>
         ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
-          <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
-            {users.length}
-          </p>
-          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">Users assigned</p>
-        </div>
-        <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
-          <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
-            {roles.length}
-          </p>
-          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">Roles in bundle</p>
-        </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard icon={Users} value={users.length} label="Users assigned" />
+        <StatCard icon={Shield} value={roles.length} label="Roles in bundle" />
       </div>
 
-      <div>
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Roles</h3>
+      <DetailSection title="Roles">
         {roles.length ? (
-          <ul className="mt-2 space-y-1.5">
+          <ul className="space-y-2">
             {roles.map((role) => (
-              <li
-                key={role.id}
-                className="rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/50"
-              >
-                <span className="font-medium text-slate-900 dark:text-slate-100">{role.name}</span>
-                {role.description ? (
-                  <span className="mt-0.5 block text-xs text-slate-500">{role.description}</span>
-                ) : null}
-              </li>
+              <RoleRow key={role.id} role={role} />
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-slate-500">No roles linked yet.</p>
+          <p className="text-sm text-slate-500">No roles linked yet.</p>
         )}
-      </div>
+      </DetailSection>
 
-      <div>
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Users</h3>
+      <DetailSection title="Users">
         {users.length ? (
-          <ul className="mt-2 space-y-1.5">
+          <ul className="space-y-2">
             {users.map((user) => (
-              <li
-                key={user.id}
-                className="rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/50"
-              >
-                <span className="font-medium text-slate-900 dark:text-slate-100">
-                  {user.display_name || user.username}
-                </span>
-                <span className="mt-0.5 block text-xs text-slate-500">{user.email}</span>
-              </li>
+              <UserRow key={user.id} user={user} />
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-slate-500">No users assigned.</p>
+          <p className="text-sm text-slate-500">No users assigned.</p>
         )}
-      </div>
+      </DetailSection>
 
-      {attributes.length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Attributes</h3>
-          <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+      {attributes.length > 0 ? (
+        <DetailSection title="Attributes">
+          <dl className="grid gap-2 sm:grid-cols-2">
             {attributes.map(([key, value]) => (
-              <div key={key} className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/50">
-                <dt className="text-xs text-slate-500">{key}</dt>
-                <dd className="text-sm text-slate-900 dark:text-slate-100">{String(value)}</dd>
+              <div
+                key={key}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900/40"
+              >
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  {key}
+                </dt>
+                <dd className="mt-0.5 text-sm text-slate-900 dark:text-slate-100">{String(value)}</dd>
               </div>
             ))}
           </dl>
-        </div>
-      )}
+        </DetailSection>
+      ) : null}
 
-      <div className="grid gap-3 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800">
-        <p>
-          <span className="text-slate-400">ID </span>
-          <span className="font-mono text-slate-600 dark:text-slate-400">{detail.id}</span>
-        </p>
-        <p>Created {formatDateTime(detail.created_at)}</p>
-        <p>Updated {formatDateTime(detail.updated_at)}</p>
+      <div className="grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Created</p>
+          <p className="mt-1 text-sm">{formatDateTime(detail.created_at)}</p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Updated</p>
+          <p className="mt-1 text-sm">{formatDateTime(detail.updated_at)}</p>
+        </div>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { Table, SearchInput, useSharedUser } from '@tb/cybersio-platform-shared'
 import { canExportAuditLogs } from '../../../rbac/cybersioActionAccess';
 import { API } from '../../../components/api/main';
 import { auditLogsV2HeaderCells } from '../../../components/headerCells/AuditLogsV2HeaderCells';
+import { handleAuditLogsV2Export } from '../../../components/helpers/handleAuditLogsV2Export';
 
 export default function AuditLogv2() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -75,6 +76,12 @@ export default function AuditLogv2() {
         showTotal
         totalLabel="Total audit events"
         showExportButton={showExport}
+        onExport={(columnKeys, meta) =>
+          handleAuditLogsV2Export(searchQuery, columnKeys, {
+            tenantId,
+            limit: meta?.limit,
+          })
+        }
         emptyMessage="No audit logs found."
       />
     </div>

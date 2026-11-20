@@ -81,10 +81,6 @@ export default function RoleDetails({ role, onEdit, onDelete }) {
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Role ID</p>
-          <p className="mt-1 font-mono text-xs">{role.id || "—"}</p>
-        </div>
-        <div>
           <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Product</p>
           <p className="mt-1 text-sm">
             {role.product_name || role.product_code || "—"}
@@ -94,8 +90,10 @@ export default function RoleDetails({ role, onEdit, onDelete }) {
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Tenant ID</p>
-          <p className="mt-1 font-mono text-xs">{role.tenant_id || "—"}</p>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Tenant</p>
+          <p className="mt-1 text-sm">
+            {role.tenant_name || role.tenantName || role.tenant_slug || "—"}
+          </p>
         </div>
         <div>
           <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Created</p>

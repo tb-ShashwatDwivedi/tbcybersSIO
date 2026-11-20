@@ -32,14 +32,15 @@ export function installRbacTenantInterceptor(apiClient) {
     const tenantId = getActiveTenantId();
     if (!tenantId) return config;
 
-    if (config.url && shouldAttachTenant(config.url)) {
-      config.url = appendTenantIdToUrl(config.url, tenantId);
-    }
+    // shortcut: one tenantId — axios merges URL query + params; never both
+    if (!shouldAttachTenant(config.url || "")) return config;
 
     if (config.params && typeof config.params === "object") {
-      if (config.params.tenantId == null && shouldAttachTenant(config.url || "")) {
+      if (config.params.tenantId == null) {
         config.params = { ...config.params, tenantId };
       }
+    } else if (config.url) {
+      config.url = appendTenantIdToUrl(config.url, tenantId);
     }
 
     return config;

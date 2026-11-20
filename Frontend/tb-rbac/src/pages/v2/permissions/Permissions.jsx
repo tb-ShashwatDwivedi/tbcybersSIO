@@ -162,7 +162,7 @@ export default function Permissions() {
       <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Permissions"
-        description="View the full permission catalog. Add or change CyberSIO IAM entries here; other products manage catalog entries in-tool."
+        description="View the full permission catalog"
         // action={
         //   canCreate ? (
         //     <button

@@ -154,8 +154,8 @@ export default function Roles() {
       renderCell: ({ row }) => <SystemBadge isSystem={row.is_system} />,
     },
     {
-      key: "tenant_id",
-      header: "Tenant ID",
+      key: "tenant_name",
+      header: "Tenant",
       renderCell: ({ value }) => (
         <span className="font-mono text-xs text-slate-600 dark:text-slate-400">{value || "—"}</span>
       ),

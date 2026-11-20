@@ -162,7 +162,9 @@ export default function Users() {
           minWidth="420px"
         >
           <UserDetails
-            user={drawer}
+            userId={drawer.id}
+            summary={drawer}
+            refreshKey={tenantRevision}
             onManageAccess={
               canUpdate
                 ? () => {
