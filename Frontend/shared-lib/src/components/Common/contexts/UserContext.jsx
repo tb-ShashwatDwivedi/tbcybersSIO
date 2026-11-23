@@ -1639,6 +1639,11 @@ export const UserProvider = ({ children }) => {
     } else {
       storeV2CookieSession(payload);
     }
+    // v2 login embeds PAM Guacamole token; legacy path sets this in applyCyberSioLoginSession
+    const pamToken = resolvePamTokenFromLogin(payload);
+    if (pamToken) {
+      localStorage.setItem("pam_token", pamToken);
+    }
     beginSessionHydration();
     try {
       await hydrateUserFromToken(hasAccessToken ? payload.accessToken : null);
