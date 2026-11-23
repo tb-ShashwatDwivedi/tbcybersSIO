@@ -73,9 +73,31 @@ function UserRow({ user }) {
   );
 }
 
-function RoleRow({ role }) {
+function RoleRow({ role, onSelect }) {
+  const clickable = Boolean(onSelect && role?.id);
+  const className =
+    "rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-left dark:border-slate-700 dark:bg-slate-900/40" +
+    (clickable
+      ? " w-full cursor-pointer transition hover:border-blue-500/40 hover:bg-blue-500/5 dark:hover:border-blue-500/30"
+      : "");
+
+  if (clickable) {
+    return (
+      <li>
+        <button type="button" className={className} onClick={() => onSelect(role)}>
+          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{role.name}</p>
+          {role.description ? (
+            <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+              {role.description}
+            </p>
+          ) : null}
+        </button>
+      </li>
+    );
+  }
+
   return (
-    <li className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900/40">
+    <li className={className}>
       <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{role.name}</p>
       {role.description ? (
         <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
@@ -95,7 +117,7 @@ function DetailSection({ title, children }) {
   );
 }
 
-export default function ProfileDetails({ profileId, summary, onEdit, onDelete }) {
+export default function ProfileDetails({ profileId, summary, onEdit, onDelete, onRoleClick }) {
   const [apiNotice, setApiNotice] = useState("");
   const [detail, setDetail] = useState(summary || null);
   const [loading, setLoading] = useState(Boolean(profileId));
@@ -196,7 +218,7 @@ export default function ProfileDetails({ profileId, summary, onEdit, onDelete })
         {roles.length ? (
           <ul className="space-y-2">
             {roles.map((role) => (
-              <RoleRow key={role.id} role={role} />
+              <RoleRow key={role.id} role={role} onSelect={onRoleClick} />
             ))}
           </ul>
         ) : (
