@@ -59,6 +59,9 @@ jest.unstable_mockModule('../services/permission.service.js', () => ({
 jest.unstable_mockModule('../services/license/license-enforcement.service.js', () => ({
   assertTenantPlatformLicenseForLogin: jest.fn().mockResolvedValue(null),
 }));
+jest.unstable_mockModule('../services/integrations/tbpam/tbpam.facade.js', () => ({
+  enrichLoginSession: jest.fn().mockResolvedValue({ tbpamToken: null, tbpamresponse: null }),
+}));
 const userHasSuperAdminRole = jest.fn();
 jest.unstable_mockModule('../services/permission.service.js', () => ({
   getEffectivePermissionsForUser: jest.fn(),

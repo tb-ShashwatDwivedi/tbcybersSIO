@@ -46,7 +46,7 @@ export async function resolveUserPermissions(userId, tenantId) {
   return new Set(result.rows.map((row) => row.permission_key));
 }
 
-export async function listPermissions({ productId, productCode, search, limit, offset, includeDisabled }) {
+export async function listPermissions({ productId, search, limit, offset, includeDisabled }) {
   const params = [];
   const conditions = [];
   if (includeDisabled === 'all') {
@@ -61,12 +61,11 @@ export async function listPermissions({ productId, productCode, search, limit, o
   params.push(superAdminOnlyPermissionLikePatterns());
   conditions.push(`p.permission_key NOT LIKE ALL($${params.length}::text[])`);
 
-  if (productId && productId !== 'null') {
+  if (productId === 'null' || productId === 'platform') {
+    conditions.push('p.product_id IS NULL');
+  } else if (productId) {
     params.push(productId);
     conditions.push(`p.product_id = $${params.length}`);
-  } else if (productCode) {
-    params.push(productCode);
-    conditions.push(`prod.code = $${params.length}`);
   }
   if (search) {
     params.push(`%${search}%`);

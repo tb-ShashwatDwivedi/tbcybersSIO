@@ -246,10 +246,7 @@ export function persistTbiamLoginResponse(payload) {
     throw new Error("Invalid TB IAM login response");
   }
 
-  const pamToken = resolvePamTokenFromLogin(d);
-  if (pamToken) {
-    localStorage.setItem("pam_token", pamToken);
-  }
+  persistPamTokenFromAuthData(d);
   localStorage.setItem("keycloakAccessToken", d.keycloakAccessToken || "");
   localStorage.setItem("keycloakRefreshToken", d.keycloakRefreshToken || "");
 

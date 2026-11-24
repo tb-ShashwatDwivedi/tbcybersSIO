@@ -2,6 +2,8 @@ import { ConflictError, NotFoundError, ValidationError } from '../lib/app-error.
 import { assertProductCatalogAdmin } from '../lib/product-catalog-admin.js';
 import * as permissionRepo from '../repositories/permission.repository.js';
 import { recordAudit } from './audit.service.js';
+import { seedPermissions, purgeLegacyTbiamPermissions } from '../database/seeds/permission-catalog.js';
+import { syncPlatformSuperAdminPermissions, syncTenantAdminPermissions } from './tenant.service.js';
 
 function slugifyResource(value) {
   const slug = String(value || '')
@@ -37,7 +39,9 @@ export async function getPermission(permissionId) {
   return row;
 }
 
-export async function createPermission(body, req) {
+const BULK_CREATE_MAX = 100;
+
+async function insertCatalogPermission(body, req) {
   const productCode = String(body?.productCode || '').trim();
   const resourceInput = body?.resourceCode ?? body?.resource;
   const actionCode = normalizeActionCode(body?.actionCode);
@@ -64,23 +68,74 @@ export async function createPermission(body, req) {
 
   const resourceId = await permissionRepo.upsertResource(product.id, resourceCode, resourceName);
   const actionId = await permissionRepo.ensureAction(actionCode);
-  const row = await permissionRepo.createPermission({
+  return permissionRepo.createPermission({
     productId: product.id,
     resourceId,
     actionId,
     permissionKey,
     description: description || permissionKey,
   });
+}
+
+export async function createPermission(body, req) {
+  const row = await insertCatalogPermission(body, req);
 
   await recordAudit({
     tenantId: req.tenantId,
     eventType: 'USER_UPDATED',
     resourceCode: 'permission',
     actionCode: 'create',
-    reason: `Permission ${permissionKey} created`,
+    reason: `Permission ${row.permission_key} created`,
   }, req);
 
   return row;
+}
+
+/** Create many catalog permissions; per-item errors collected without aborting the batch. */
+export async function createPermissionsBulk(body, req) {
+  const raw = body?.permissions ?? body?.items;
+  if (!Array.isArray(raw)) {
+    throw new ValidationError('permissions must be a non-empty array');
+  }
+  if (raw.length === 0) {
+    throw new ValidationError('permissions must be a non-empty array');
+  }
+  if (raw.length > BULK_CREATE_MAX) {
+    throw new ValidationError(`permissions exceeds maximum of ${BULK_CREATE_MAX}`);
+  }
+
+  const created = [];
+  const errors = [];
+
+  for (let index = 0; index < raw.length; index += 1) {
+    try {
+      const row = await insertCatalogPermission(raw[index], req);
+      created.push(row);
+    } catch (err) {
+      errors.push({
+        index,
+        message: err.message,
+        code: err.code || 'ERROR',
+      });
+    }
+  }
+
+  if (created.length > 0) {
+    await recordAudit({
+      tenantId: req.tenantId,
+      eventType: 'USER_UPDATED',
+      resourceCode: 'permission',
+      actionCode: 'create',
+      reason: `Bulk permission create: ${created.length} created, ${errors.length} failed`,
+    }, req);
+  }
+
+  return {
+    created,
+    errors,
+    createdCount: created.length,
+    errorCount: errors.length,
+  };
 }
 
 export async function updatePermission(permissionId, body, req) {
@@ -108,6 +163,38 @@ export async function updatePermission(permissionId, body, req) {
   }, req);
 
   return row;
+}
+
+/** Re-run static catalog seed (idempotent). Optional legacy purge + role permission sync. */
+export async function seedPermissionCatalog(body, req) {
+  const purgeLegacyTbiam = body?.purgeLegacyTbiam !== false;
+  const syncRoles = body?.syncRoles !== false;
+
+  const seedResult = await seedPermissions();
+  if (purgeLegacyTbiam) {
+    await purgeLegacyTbiamPermissions();
+  }
+  if (syncRoles) {
+    await syncPlatformSuperAdminPermissions();
+    await syncTenantAdminPermissions();
+  }
+
+  await recordAudit(
+    {
+      tenantId: req.tenantId,
+      eventType: 'USER_UPDATED',
+      resourceCode: 'permission',
+      actionCode: 'create',
+      reason: 'Permission catalog seeded via API',
+    },
+    req
+  );
+
+  return {
+    ...seedResult,
+    purgeLegacyTbiam,
+    syncRoles,
+  };
 }
 
 export async function deletePermission(permissionId, req) {

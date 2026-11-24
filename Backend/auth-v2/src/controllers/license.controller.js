@@ -1,9 +1,21 @@
 import { getScopedTenantId } from '../lib/tenant-scope.js';
 import { sendSuccess } from '../lib/http-response.js';
+import { ValidationError } from '../lib/app-error.js';
 import * as licenseService from '../services/license/license.service.js';
+import { checkProductAccess } from '../services/license/license-enforcement.service.js';
 
 function tenantIdFromReq(req) {
   return getScopedTenantId(req);
+}
+
+export async function checkProduct(req, res) {
+  const productId = Number(req.query.productId);
+  if (!Number.isInteger(productId)) {
+    throw new ValidationError('productId is required');
+  }
+  // Session tenant only — gateway enforcement must not follow a tenantId query.
+  const data = await checkProductAccess(req.tenantId, productId);
+  return sendSuccess(res, data);
 }
 
 export async function listProducts(req, res) {

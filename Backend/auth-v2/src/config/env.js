@@ -55,8 +55,17 @@ export const env = {
   defaultProductLicenseStatus: process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued',
   /** false = login/refresh omit accessToken & refreshToken from JSON (HttpOnly cookies only) */
   authReturnTokensInBody: process.env.AUTH_RETURN_TOKENS_IN_BODY === 'true',
-  /** When set, POST /permissions (create) accepts this via x-auth-v2-service-key instead of a user session */
+  /** When set, POST /permissions, /permission, and /permissions/batch accept this via x-auth-v2-service-key instead of a user session */
   permissionCatalogServiceApiKey: process.env.PERMISSION_CATALOG_SERVICE_API_KEY || 'your-long-random-secret',
+  tbpamServiceUrl: process.env.TBPAM_SERVICE_URL || '',
+  tbpamGatewayBaseUrl: process.env.TBPAM_GATEWAY_BASE_URL || '',
+  tbpamApiKey: process.env.TBPAM_API_KEY || '',
+  tbpamAdminToken: process.env.TBPAM_ADMIN_TOKEN || '',
+  tbpamCoreUsername: process.env.TBPAM_CORE_USERNAME || '',
+  tbpamCorePassword: process.env.TBPAM_CORE_PASSWORD || '',
+  tbpamTlsRejectUnauthorized: process.env.TBPAM_TLS_REJECT_UNAUTHORIZED !== 'false',
+  tbpamSyncMaxAttempts: parseInt(process.env.TBPAM_SYNC_MAX_ATTEMPTS || '8', 10),
+  tbpamSyncPollMs: parseInt(process.env.TBPAM_SYNC_POLL_MS || '60000', 10),
 };
 
 if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {

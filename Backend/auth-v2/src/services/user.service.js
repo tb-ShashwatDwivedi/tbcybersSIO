@@ -13,9 +13,11 @@ import {
   assertSeatAvailableForNewAssignment,
   adjustSeatsAfterRoleChange,
   getUserRoleIds,
+  releaseSeatOnUserDelete,
 } from './license/license-enforcement.service.js';
 import { assertSuperAdminRetention } from '../lib/platform-super-admin.js';
 import { SUPER_ADMIN_ROLE_NAME } from '../lib/super-admin-sql.js';
+import * as tbpamFacade from './integrations/tbpam/tbpam.facade.js';
 
 export async function listUsers(tenantId, filters) {
   const rows = await userRepo.listUsers(tenantId, filters);
@@ -117,6 +119,15 @@ export async function createUser(tenantId, data, req) {
       actionCode: 'create',
     }, req);
 
+    await tbpamFacade.onUserCreated({
+      tenantId,
+      user: created,
+      password: payload.password,
+      email: payload.email,
+      skipPamSync: payload.skipPamSync === true,
+      req,
+    });
+
     return getUser(tenantId, created.id);
   } catch (err) {
     if (err.code === '23505') throw new ConflictError('Username or email already exists in this tenant or platform-wide');
@@ -196,15 +207,37 @@ export async function updateUser(tenantId, userId, data, req) {
     actionCode: 'update',
   }, req);
 
+  if (userFields.password) {
+    await tbpamFacade.onUserPasswordChanged({
+      tenantId,
+      user: updated,
+      password: userFields.password,
+      skipPamSync: payload.skipPamSync === true,
+      req,
+    });
+  }
+  if (userFields.status === 'inactive') {
+    await tbpamFacade.onUserRemoved({
+      tenantId,
+      user: updated,
+      skipPamSync: payload.skipPamSync === true,
+      req,
+    });
+  }
+
   return getUser(tenantId, userId);
 }
 
 export async function deleteUser(tenantId, userId, req) {
   await assertUserVisible(tenantId, userId);
+  const userBeforeDelete = await userRepo.findById(tenantId, userId);
+  const roleIds = await getUserRoleIds(tenantId, userId);
   await withTransaction(async (client) => {
     await assertSuperAdminRetention(tenantId, userId, { deleting: true }, client);
-    const deleted = await userRepo.softDeleteUser(tenantId, userId);
+    const deleted = await userRepo.softDeleteUser(tenantId, userId, client);
     if (!deleted) throw new NotFoundError('User not found');
+    // Intent: deleting a user frees the seat their roles consumed.
+    await releaseSeatOnUserDelete(tenantId, roleIds, client);
   });
 
   await recordAudit({
@@ -214,4 +247,13 @@ export async function deleteUser(tenantId, userId, req) {
     resourceCode: 'user',
     actionCode: 'delete',
   }, req);
+
+  if (userBeforeDelete) {
+    await tbpamFacade.onUserRemoved({
+      tenantId,
+      user: userBeforeDelete,
+      skipPamSync: false,
+      req,
+    });
+  }
 }

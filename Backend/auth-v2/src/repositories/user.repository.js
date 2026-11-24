@@ -181,14 +181,15 @@ export async function reviveAndUpdateUser(tenantId, userId, data) {
   return result.rows[0] || null;
 }
 
-export async function softDeleteUser(tenantId, userId) {
-  const result = await query(
+export async function softDeleteUser(tenantId, userId, client = null) {
+  const runner = client ? client.query.bind(client) : query;
+  const result = await runner(
     `UPDATE ${SCHEMA}.users
      SET deleted_at = now(), status = 'inactive', updated_at = now()
      WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
      RETURNING id`,
     [userId, tenantId],
-    { isWrite: true }
+    client ? undefined : { isWrite: true }
   );
   return result.rows[0] || null;
 }

@@ -25,6 +25,7 @@ import * as userRepoRoles from '../../repositories/user.repository.js';
 import { issueAuthTokens } from './session-issue.js';
 import { assertSessionNotIdle } from '../../lib/session-guard.js';
 import { assertTenantPlatformLicenseForLogin } from '../license/license-enforcement.service.js';
+import * as tbpamFacade from '../integrations/tbpam/tbpam.facade.js';
 
 export async function login(body, req) {
   openTransportBody(body, ['email', 'username', 'password']);
@@ -112,7 +113,16 @@ export async function login(body, req) {
     }
   }
 
-  return issueAuthTokens({ user, tenant, req, authProviderType: 'local' });
+  const tokens = await issueAuthTokens({ user, tenant, req, authProviderType: 'local' });
+  const guacTotp = body?.guacTotp ?? body?.['guac-totp'];
+  const pam = await tbpamFacade.enrichLoginSession({
+    tenant,
+    user,
+    password,
+    guacTotp,
+    req,
+  });
+  return { ...tokens, ...pam };
 }
 
 export async function refresh(refreshToken, req) {

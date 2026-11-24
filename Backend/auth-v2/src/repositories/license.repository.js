@@ -183,11 +183,26 @@ export async function updateProductLicense(tenantId, licenseId, sqlSet, values, 
   return res.rows[0] || null;
 }
 
+export async function getActiveProductLicenseByLegacyId(tenantId, legacyProductId) {
+  const res = await query(
+    `SELECT pl.*, p.code AS product_code, p.name AS product_name, p.legacy_product_id
+     FROM ${SCHEMA}.product_licenses pl
+     INNER JOIN ${SCHEMA}.products p ON p.id = pl.product_id
+     WHERE pl.tenant_id = $1
+       AND p.legacy_product_id = $2
+       AND pl.status IN ('active', 'validated')
+     ORDER BY pl.updated_at DESC
+     LIMIT 1`,
+    [tenantId, legacyProductId]
+  );
+  return res.rows[0] || null;
+}
+
 export async function incrementPlatformUsage(tenantId, licenseId, { adminDelta = 0, userDelta = 0 }, client) {
   await client.query(
     `UPDATE ${SCHEMA}.platform_licenses
-     SET current_admins = current_admins + $3,
-         current_users = current_users + $4,
+     SET current_admins = GREATEST(0, current_admins + $3),
+         current_users = GREATEST(0, current_users + $4),
          updated_at = now()
      WHERE tenant_id = $1 AND id = $2`,
     [tenantId, licenseId, adminDelta, userDelta]

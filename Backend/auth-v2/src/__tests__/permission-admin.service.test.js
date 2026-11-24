@@ -31,8 +31,12 @@ jest.unstable_mockModule('../lib/product-catalog-admin.js', () => ({
   assertProductCatalogAdmin: jest.fn().mockResolvedValue(undefined),
 }));
 
-const { createPermission: createPermissionService, updatePermission: updatePermissionService, deletePermission: deletePermissionService } =
-  await import('../services/permission-admin.service.js');
+const {
+  createPermission: createPermissionService,
+  createPermissionsBulk: createPermissionsBulkService,
+  updatePermission: updatePermissionService,
+  deletePermission: deletePermissionService,
+} = await import('../services/permission-admin.service.js');
 const { ConflictError, ValidationError } = await import('../lib/app-error.js');
 
 describe('permission-admin.service', () => {
@@ -97,6 +101,31 @@ describe('permission-admin.service', () => {
       }),
       req
     );
+  });
+
+  test('createPermissionsBulk collects per-item errors', async () => {
+    findProductByCode.mockResolvedValue({ id: 'prod-1', code: 'cybersio' });
+    findByKey
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'perm-existing' });
+    upsertResource.mockResolvedValue('res-1');
+    ensureAction.mockResolvedValue('act-1');
+    createPermission.mockResolvedValue({ id: 'perm-1', permission_key: 'cybersio.a.read' });
+
+    const result = await createPermissionsBulkService(
+      {
+        permissions: [
+          { productCode: 'cybersio', resourceCode: 'a', actionCode: 'read' },
+          { productCode: 'cybersio', resourceCode: 'b', actionCode: 'read' },
+        ],
+      },
+      req
+    );
+
+    expect(result.createdCount).toBe(1);
+    expect(result.errorCount).toBe(1);
+    expect(result.errors[0].index).toBe(1);
+    expect(recordAudit).toHaveBeenCalled();
   });
 
   test('updatePermission records audit', async () => {

@@ -15,8 +15,32 @@ export async function resolveProductId(data, { required = false } = {}) {
   return productId;
 }
 
-export function readListProductId(query = {}) {
+function readListProductId(query = {}) {
   const raw = query.productId ?? query.product_id ?? null;
   if (raw === 'null' || raw === 'platform') return 'null';
   return raw || null;
+}
+
+/** List endpoints: resolve productId, platform/null, product code, or display name to a catalog UUID or "null". */
+export async function resolveListProductFilter(query = {}) {
+  const direct = readListProductId(query);
+  if (direct) return direct;
+
+  const code = (query.product ?? query.productCode ?? query.product_code ?? '').trim();
+  if (code) {
+    if (code.toLowerCase() === 'platform' || code.toLowerCase() === 'null') return 'null';
+    const byCode = await permissionRepo.findProductByCodeInsensitive(code);
+    if (!byCode) throw new ValidationError(`Unknown product code: ${code}`);
+    return byCode.id;
+  }
+
+  const name = (query.productName ?? query.product_name ?? '').trim();
+  if (name) {
+    if (name.toLowerCase() === 'platform') return 'null';
+    const byName = await permissionRepo.findProductByName(name);
+    if (!byName) throw new ValidationError(`Unknown product name: ${name}`);
+    return byName.id;
+  }
+
+  return null;
 }

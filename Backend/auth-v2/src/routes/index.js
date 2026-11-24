@@ -24,6 +24,7 @@ import * as notificationController from '../controllers/notification.controller.
 import * as ldapController from '../controllers/ldap.controller.js';
 import * as licenseController from '../controllers/license.controller.js';
 import { requireSuperAdmin } from '../middleware/require-super-admin.js';
+import { requireSuperAdminOrServiceKey } from '../middleware/require-super-admin-or-service-key.js';
 import { decryptTransportFields } from '../lib/password-transport.js';
 
 const router = Router();
@@ -32,9 +33,9 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
 
 router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
 
-router.post('/auth/login', authLimiter, decryptTransportFields(['email', 'username', 'password']), asyncHandler(authController.login));
+router.post('/auth/login', authLimiter, decryptTransportFields(['email', 'username', 'password', 'guacTotp']), asyncHandler(authController.login));
 router.get('/auth/ldap/providers', asyncHandler(authController.listPublicLdapProviders));
-router.post('/auth/ldap/login', authLimiter, decryptTransportFields(['username', 'password']), asyncHandler(authController.ldapLogin));
+router.post('/auth/ldap/login', authLimiter, decryptTransportFields(['username', 'password', 'guacTotp']), asyncHandler(authController.ldapLogin));
 router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));
 router.post('/auth/otp/verify', authLimiter, asyncHandler(authController.verifyOtp));
 router.post('/auth/refresh', authLimiter, asyncHandler(authController.refresh));
@@ -77,11 +78,22 @@ router.get(
 // Intent: product catalog meta for role/profile UIs — auth only, no permission.read gate
 router.get('/permissions/meta/products', asyncHandler(permissionController.listProducts));
 router.get('/permissions', requirePermissionAnyProduct('permission' || 'permissions', 'read'), asyncHandler(permissionController.list));
+// Intent: static catalog upsert — register before /permissions/:id so `seed` is never parsed as an id
+router.post(
+  '/permissions/seed',
+  requireSuperAdminOrServiceKey,
+  asyncHandler(permissionController.seedCatalog)
+);
 router.get('/permissions/:id', requirePermissionAnyProduct('permission' || 'permissions', 'read'), asyncHandler(permissionController.get));
 const createPermissionHandlers = [
   requireCatalogAdmin('permission' || 'permissions', 'create'),
   asyncHandler(permissionController.create),
 ];
+const createPermissionsBulkHandlers = [
+  requireCatalogAdmin('permission' || 'permissions', 'create'),
+  asyncHandler(permissionController.createBulk),
+];
+router.post('/permissions/batch', ...createPermissionsBulkHandlers);
 router.post('/permissions', ...createPermissionHandlers);
 router.post('/permission', ...createPermissionHandlers);
 router.patch(
@@ -225,6 +237,7 @@ router.post(
 
 const licenseSuperAdmin = [requireSuperAdmin];
 
+router.get('/licenses/check', asyncHandler(licenseController.checkProduct));
 router.get('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.listProducts));
 router.get('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.getPlatform));
 router.post('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.savePlatform));
