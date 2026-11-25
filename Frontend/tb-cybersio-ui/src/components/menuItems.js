@@ -1,12 +1,17 @@
 import {
+  Activity,
   Bell,
   Brain,
   CalendarClock,
+  Database,
   FileBarChart,
   FileClock,
+  Globe,
   HardDrive,
+  KeyRound,
   LayoutDashboard,
   Logs,
+  Radar,
   Settings,
 } from 'lucide-react';
 
@@ -70,6 +75,49 @@ export const menuItems = [
     icon: HardDrive,
     roles: ['admin', 'user'],
     permissions: ['cybersio.asset.read'],
+  },
+  {
+    id: 9,
+    name: 'AutoDiscovery',
+    icon: Radar,
+    defaultOpen: true,
+    // reuse asset.read so it shows for the same users until a dedicated perm exists
+    roles: ['admin', 'user'],
+    permissions: ['cybersio.asset.read'],
+    childList: [
+      {
+        id: 91,
+        name: 'Node Discovery',
+        href: '/cybersio/autodiscovery',
+        icon: Globe,
+        roles: ['admin', 'user'],
+        permissions: ['cybersio.asset.read'],
+      },
+      {
+        id: 92,
+        name: 'Discovery Credentials',
+        href: '/cybersio/autodiscovery/credentials',
+        icon: KeyRound,
+        roles: ['admin', 'user'],
+        permissions: ['cybersio.asset.read'],
+      },
+      {
+        id: 93,
+        name: 'Discovery Jobs',
+        href: '/cybersio/autodiscovery/jobs',
+        icon: Activity,
+        roles: ['admin', 'user'],
+        permissions: ['cybersio.asset.read'],
+      },
+      {
+        id: 94,
+        name: 'Discovered Assets',
+        href: '/cybersio/autodiscovery/assets',
+        icon: Database,
+        roles: ['admin', 'user'],
+        permissions: ['cybersio.asset.read'],
+      },
+    ],
   },
   {
     id: 31,

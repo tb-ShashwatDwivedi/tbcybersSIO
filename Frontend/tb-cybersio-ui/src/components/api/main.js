@@ -176,6 +176,9 @@ export const API = {
     IMPORT_ASSETS: '/api/assets/importAssets',
     DELETE_ASSETS: '/api/assets/deleteAsset',
     BULK_IMPORT_ASSETS: '/api/assets/bulkImport',
+    SNMP_CREDENTIALS: '/api/snmp/credentials',
+    SNMP_CREDENTIAL: (uuid) =>
+      `/api/snmp/credentials/${encodeURIComponent(String(uuid))}`,
     LICENSE_PRODUCTS: '/api/v1/license/products',
     CREATE_PLATFORM_LICENSE: '/api/v1/license/platform-license',
     CREATE_PRODUCT_LICENSES: '/api/v1/license/product-licenses',

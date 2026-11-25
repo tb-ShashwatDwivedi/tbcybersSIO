@@ -45,6 +45,10 @@ const KpiDrillDownPage = lazy(() => import('./pages/aiSoc/KpiDrillDownPage'));
 const GenerateReport = lazy(() => import('./pages/reports/GenerateReport'));
 const ScheduledReports = lazy(() => import('./pages/reports/ScheduledReports'));
 const ReportHistory = lazy(() => import('./pages/reports/ReportHistory'));
+const NodeDiscovery = lazy(() => import('./pages/autoDiscovery/NodeDiscovery'));
+const DiscoveryCredentials = lazy(() => import('./pages/autoDiscovery/Credentials'));
+const DiscoveryJobs = lazy(() => import('./pages/autoDiscovery/DiscoveryJobs'));
+const DiscoveredAssets = lazy(() => import('./pages/autoDiscovery/DiscoveredAssets'));
 
 function HomeRoute({ aiSocOnlyMode, hasAiSoc, hasSiemLicense }) {
   const { user, user_info, userProfile } = useUser();
@@ -278,6 +282,38 @@ function AppRoutes({ version }) {
                   element={
                     <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
                       <Assets />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/autodiscovery"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                      <NodeDiscovery />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/autodiscovery/credentials"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                      <DiscoveryCredentials />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/autodiscovery/jobs"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                      <DiscoveryJobs />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/autodiscovery/assets"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                      <DiscoveredAssets />
                     </CybersioRouteGuard>
                   }
                 />

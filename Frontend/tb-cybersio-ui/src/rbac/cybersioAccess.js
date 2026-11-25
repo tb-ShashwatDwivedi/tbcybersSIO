@@ -64,6 +64,8 @@ export function getFirstAllowedCybersioPath(sessionUser, roles, opts = {}) {
   const { hasAiSoc = true, hasSiemLicense = false } = opts;
 
   for (const item of menuItems) {
+    // nested groups (e.g. AutoDiscovery) have childList and no landing href
+    if (!item.href) continue;
     if (
       (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') &&
       !hasAiSoc
