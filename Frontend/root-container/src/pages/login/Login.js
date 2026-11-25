@@ -770,7 +770,7 @@ function Login(props) {
                     required
                     icon={useLdap ? PersonIcon : EnvelopeClosedIcon}
                     size="sm"
-                    autoComplete={useLdap ? "username" : "email"}
+                    autoComplete="off"
                     disabled={isFormDisabled}
                     className="disabled:!bg-gray-800/40 disabled:!text-gray-500 disabled:!border-gray-700 disabled:!opacity-100 disabled:cursor-not-allowed"
                   />
