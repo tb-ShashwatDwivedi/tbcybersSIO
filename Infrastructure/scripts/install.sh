@@ -134,6 +134,13 @@ declare -a CONNECTOR_SERVICE_URLS=()
 declare -a AISOC_SERVICE_URLS=()
 declare -a LOG_FORWARDING_SERVICE_URLS=()
 declare -a AUTH_V2_SERVICE_URLS=()
+declare -a HOUSEKEEPING_SERVICE_URLS=()
+
+# dist-api-gateway feature flags (1 = enabled, 0 = disabled).
+# Defaults match the shipped docker-compose.yaml.
+SIEM_DASHBOARD="1"
+SIEM_SYSLOG="0"
+CHATBOT="1"
 
 # SMTP Configuration
 SMTP_SERVICE=""
@@ -290,14 +297,16 @@ set_service_env() {
         if ! awk -v svc="  ${service}:" -v key="$var" '
                 { sub(/\r$/, "") }
                 $0 == svc { inside = 1; next }
-                inside && (/^  [^ #]/ || /^[^ #]/) { inside = 0 }
+                inside && (/^  [^ #[:space:]]/ || /^[^ #[:space:]]/) { inside = 0 }
                 inside && $0 ~ ("^[[:space:]]*- " key "=") { found = 1 }
                 END { exit found ? 0 : 1 }
         ' "$DOCKER_COMPOSE_FILE"; then
                 return 1
         fi
 
-        sed -i "/^  ${service}:[[:space:]]*\$/,/^  [^ #]\|^[^ #]/ s|^\([[:space:]]*- ${var}=\).*|\1${value}|" "$DOCKER_COMPOSE_FILE"
+        # Block ends at the next service / top-level key; whitespace-only lines
+        # (including a lone \r from CRLF files) never end a block.
+        sed -i "/^  ${service}:[[:space:]]*\$/,/^  [^ #[:space:]]\|^[^ #[:space:]]/ s|^\([[:space:]]*- ${var}=\).*|\1${value}|" "$DOCKER_COMPOSE_FILE"
 }
 
 # =========================================================
@@ -1374,6 +1383,7 @@ configure_service_urls() {
                 "SOAR|SOAR_SERVICE_URLS|5001|tbsoar1 tbsoar2"
                 "CONNECTOR|CONNECTOR_SERVICE_URLS|8006|tbconnector1 tbconnector2"
                 "LOG FORWARDING|LOG_FORWARDING_SERVICE_URLS|8007|tbsyslogforwarder"
+                "HOUSEKEEPING|HOUSEKEEPING_SERVICE_URLS|8009|tbsiem1 tbsiem2"
         )
 
         local def label array_name port keys
@@ -1407,6 +1417,39 @@ configure_service_urls() {
                 fi
         done
         echo ""
+}
+
+# Ask a 1/0 feature flag; Enter keeps the current value
+ask_flag() {
+        local prompt="$1"
+        local default_value="$2"
+        local input
+
+        while true; do
+                read -r -p "$prompt (1 = enable, 0 = disable) [$default_value]: " input
+                input="${input:-$default_value}"
+                input=$(printf '%s' "$input" | tr -d '[:space:]')
+                case "$input" in
+                        1|0) echo "$input"; return 0 ;;
+                        *) echo "Please enter 1 or 0." >&2 ;;
+                esac
+        done
+}
+
+configure_gateway_features() {
+        echo ""
+        echo "=================================================="
+        echo "          FEATURE CONFIGURATION (dist-api-gateway)"
+        echo "=================================================="
+        echo "Press Enter to keep the default shown in brackets."
+        echo ""
+
+        SIEM_DASHBOARD=$(ask_flag "SIEM Dashboard (SIEM_DASHBOARD)" "$SIEM_DASHBOARD")
+        SIEM_SYSLOG=$(ask_flag "SIEM Syslog (SIEM_SYSLOG)" "$SIEM_SYSLOG")
+        CHATBOT=$(ask_flag "Chatbot (CHATBOT)" "$CHATBOT")
+
+        echo ""
+        echo "SIEM_DASHBOARD=$SIEM_DASHBOARD  SIEM_SYSLOG=$SIEM_SYSLOG  CHATBOT=$CHATBOT"
 }
 
 configure_smtp() {
@@ -1844,6 +1887,15 @@ replace_compose_values() {
         cp "$DOCKER_COMPOSE_FILE" "$compose_backup"
         echo "Backup created: $compose_backup"
 
+        # Normalise Windows (CRLF) line endings. A compose file saved on Windows
+        # otherwise breaks the anchored seds below (a stray \r survives in some
+        # values and is stripped from others, and blank "\r" lines end service
+        # blocks early). Idempotent: a no-op on an LF file.
+        if grep -q $'\r$' "$DOCKER_COMPOSE_FILE"; then
+                sed -i 's/\r$//' "$DOCKER_COMPOSE_FILE"
+                echo "Converted docker-compose.yaml line endings from CRLF to LF"
+        fi
+
         if [[ "$USE_IPS" == true ]]; then
                 # Replace IPs
                 for key in "${!IPS[@]}"; do
@@ -2002,6 +2054,7 @@ replace_compose_values() {
                 ["AISOC_SERVICE_URL"]="AISOC_SERVICE_URLS"
                 ["LOG_FORWARDING_SERVICE_URL"]="LOG_FORWARDING_SERVICE_URLS"
                 ["TBAUTH_SERVICE_URL"]="AUTH_V2_SERVICE_URLS"
+                ["HOUSEKEEPING_SERVICE_URL"]="HOUSEKEEPING_SERVICE_URLS"
         )
 
         for env_var in "${!service_env_map[@]}"; do
@@ -2026,6 +2079,16 @@ replace_compose_values() {
                         # Always write the value - an unconfigured service is written as []
                         # so the shipped (org) URLs in docker-compose.yaml are never left behind
                         sed -i "s|${env_var}=\[.*\]|${env_var}=${urls_str}|g" "$DOCKER_COMPOSE_FILE"
+                fi
+        done
+
+        # Feature flags - scoped to dist-api-gateway so no other service is touched
+        local flag_var
+        for flag_var in SIEM_DASHBOARD SIEM_SYSLOG CHATBOT; do
+                if set_service_env "dist-api-gateway" "$flag_var" "${!flag_var}"; then
+                        echo "✓ dist-api-gateway ${flag_var}=${!flag_var}"
+                else
+                        echo "⚠ Warning: dist-api-gateway ${flag_var} not found in docker-compose.yaml - set it manually to: ${!flag_var}"
                 fi
         done
 
@@ -2439,6 +2502,7 @@ main() {
         configure_iam_realms
         configure_aisoc_url
         configure_service_urls
+        configure_gateway_features
         configure_smtp
         configure_itsm
         configure_notification_engine
