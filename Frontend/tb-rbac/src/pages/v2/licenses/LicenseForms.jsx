@@ -54,6 +54,7 @@ export function PlatformLicenseForm({
   onChange,
   onSubmit,
   loading,
+  readOnly = false,
 }) {
   const startDate = parseDateTime(values.start_date)
   const endDate = parseDateTime(values.end_date)
@@ -70,14 +71,21 @@ export function PlatformLicenseForm({
     onSubmit(e)
   }
 
+  const fieldProps = readOnly ? { disabled: true, readOnly: true } : {}
+
   return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <FormInput size="sm" type="number" min="0" label="Max Users *" value={values.max_users} onChange={(e) => onChange('max_users', e.target.value)} />
-      <FormInput size="sm" type="number" min="1" label="Max Admins *" value={values.max_admins} onChange={(e) => onChange('max_admins', e.target.value)} />
-      <FormInput size="sm" type="number" min="1" label="Max Assets *" value={values.max_assets} onChange={(e) => onChange('max_assets', e.target.value)} />
+    <form onSubmit={readOnly ? (e) => e.preventDefault() : handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {readOnly ? (
+        <p className="md:col-span-2 text-sm text-slate-600 dark:text-slate-400">
+          Read-only view. Platform super admins can create or update licenses.
+        </p>
+      ) : null}
+      <FormInput size="sm" type="number" min="0" label="Max Users *" value={values.max_users} onChange={(e) => onChange('max_users', e.target.value)} {...fieldProps} />
+      <FormInput size="sm" type="number" min="1" label="Max Admins *" value={values.max_admins} onChange={(e) => onChange('max_admins', e.target.value)} {...fieldProps} />
+      <FormInput size="sm" type="number" min="1" label="Max Assets *" value={values.max_assets} onChange={(e) => onChange('max_assets', e.target.value)} {...fieldProps} />
       <div>
-        <FormInput size="sm" type="datetime-local" label="Start Date *" value={values.start_date} onChange={(e) => onChange('start_date', e.target.value)} />
-        {startIsPast && (
+        <FormInput size="sm" type="datetime-local" label="Start Date *" value={values.start_date} onChange={(e) => onChange('start_date', e.target.value)} {...fieldProps} />
+        {!readOnly && startIsPast && (
           <p className="mt-1 text-xs text-rose-500">Start Date must not be a past date.</p>
         )}
       </div>
@@ -89,40 +97,43 @@ export function PlatformLicenseForm({
           maxLength={LICENSE_KEY_DISPLAY_MAX_LENGTH}
           onChange={(e) => onChange('license_key', sanitizeLicenseKey(e.target.value))}
           placeholder="AB12-CD34-EF56-GH78"
+          {...fieldProps}
         />
-        {hasInvalidLicenseKey && (
+        {!readOnly && hasInvalidLicenseKey && (
           <p className="mt-1 text-xs text-rose-500">License Key must be 16 uppercase alphanumeric characters with at least one letter and one digit.</p>
         )}
       </div>
       <div>
-        <FormInput size="sm" type="datetime-local" label="End Date *" min={values.start_date || undefined} value={values.end_date} onChange={(e) => onChange('end_date', e.target.value)} />
-        {hasInvalidDateRange && (
+        <FormInput size="sm" type="datetime-local" label="End Date *" min={values.start_date || undefined} value={values.end_date} onChange={(e) => onChange('end_date', e.target.value)} {...fieldProps} />
+        {!readOnly && hasInvalidDateRange && (
           <p className="mt-1 text-xs text-rose-500">End Date must be greater than Start Date.</p>
         )}
       </div>
 
-      <FormSelect size="sm" label="Status" options={statusOptions} value={values.status} onChange={(e) => onChange('status', e.target.value)} />
-      {/* <FormSelect label="Enforcement Mode" options={enforcementOptions} value={values.enforcement_mode} onChange={(e) => onChange('enforcement_mode', e.target.value)} /> */}
+      <FormSelect size="sm" label="Status" options={statusOptions} value={values.status} onChange={(e) => onChange('status', e.target.value)} disabled={readOnly} />
       <label className="md:col-span-2 flex items-center gap-3 rounded border border-gray-200 dark:border-gray-700 px-3 py-2">
         <input
           type="checkbox"
           checked={Boolean(values.mfa_capability)}
           onChange={(e) => onChange('mfa_capability', e.target.checked)}
+          disabled={readOnly}
           className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
         />
         <span className="text-sm text-gray-700 dark:text-gray-200">
           Enable MFA capability
         </span>
       </label>
-      <div className="md:col-span-2">
-        <button
-          type="submit"
-          disabled={loading || hasInvalidDateRange || hasInvalidLicenseKey || startIsPast}
-          className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
-        >
-          {loading ? 'Creating...' : 'Create Platform License'}
-        </button>
-      </div>
+      {!readOnly ? (
+        <div className="md:col-span-2">
+          <button
+            type="submit"
+            disabled={loading || hasInvalidDateRange || hasInvalidLicenseKey || startIsPast}
+            className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {loading ? 'Creating...' : 'Create Platform License'}
+          </button>
+        </div>
+      ) : null}
     </form>
   )
 }

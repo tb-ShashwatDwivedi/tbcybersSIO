@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 
 const licenseRepo = {
   getLatestPlatformLicense: jest.fn(),
+  countActiveAdminSeatUsers: jest.fn(),
   upsertPlatformLicense: jest.fn(),
   findProductByLegacyId: jest.fn(),
   insertProductLicense: jest.fn(),
@@ -25,6 +26,22 @@ describe('license tenant scoping', () => {
   beforeEach(() => {
     Object.values(licenseRepo).forEach((fn) => fn.mockReset?.());
     query.mockReset();
+  });
+
+  test('getPlatformLicense replaces a negative stored admin count with the live count', async () => {
+    const tenantA = '11111111-1111-1111-1111-111111111111';
+    licenseRepo.getLatestPlatformLicense.mockResolvedValue({
+      id: 'pl-1',
+      current_admins: -1,
+      max_admins: 5,
+    });
+    licenseRepo.countActiveAdminSeatUsers.mockResolvedValue(1);
+
+    const result = await licenseService.getPlatformLicense(tenantA);
+
+    expect(licenseRepo.countActiveAdminSeatUsers).toHaveBeenCalledWith(tenantA);
+    expect(result.license.current_admins).toBe(1);
+    expect(result.license.max_admins).toBe(5);
   });
 
   test('savePlatformLicense uses requested tenant id', async () => {

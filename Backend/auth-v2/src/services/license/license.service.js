@@ -44,7 +44,8 @@ export async function listLicenseProducts() {
 export async function getPlatformLicense(tenantId) {
   const license = await licenseRepo.getLatestPlatformLicense(tenantId);
   if (!license) throw new NotFoundError('Platform license not found');
-  return { license };
+  const currentAdmins = await licenseRepo.countActiveAdminSeatUsers(tenantId);
+  return { license: { ...license, current_admins: Math.max(0, currentAdmins) } };
 }
 
 export async function savePlatformLicense(tenantId, body, req) {

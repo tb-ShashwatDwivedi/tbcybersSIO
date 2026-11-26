@@ -247,7 +247,7 @@ export const openApiSpec = {
     {
       name: 'License',
       description:
-        'Platform and product licenses. Requires SUPER_ADMIN in the session tenant. Use optional tenantId query to target another tenant when permitted.',
+        'Platform and product licenses. GET routes: TENANT_ADMIN or SUPER_ADMIN in the session tenant (direct role, profile, or group). POST/PATCH: SUPER_ADMIN only. Optional tenantId query (SUPER_ADMIN with cybersio.tenant.read) targets another tenant.',
     },
   ],
   components: {
@@ -1752,6 +1752,8 @@ export const openApiSpec = {
       get: {
         tags: ['Auth'],
         summary: 'Get current authenticated user',
+        description:
+          '`roles` is the union of roles assigned directly to the user and roles inherited from assigned profiles and groups. `effectivePermissions` is resolved from the same set. User admin GET `/users/{id}` still returns only direct `user_roles`.',
         security: bearerSecurity,
         responses: {
           200: successResponse('#/components/schemas/MeResponse'),

@@ -213,7 +213,7 @@ export async function logout(req) {
 export async function getMe(userId, tenantId) {
   const user = await userRepo.findById(tenantId, userId);
   const tenant = await tenantRepo.findById(tenantId);
-  const roles = await userRepoRoles.getUserRoles(tenantId, userId);
+  const roles = await userRepoRoles.getEffectiveUserRoles(tenantId, userId);
   const groups = await userRepoRoles.getUserGroups(tenantId, userId);
   const profiles = await userRepoRoles.getUserProfiles(tenantId, userId);
   const effectivePermissions = await getEffectivePermissionsForUser(userId, tenantId);

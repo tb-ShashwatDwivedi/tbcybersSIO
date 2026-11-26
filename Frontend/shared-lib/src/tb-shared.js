@@ -190,6 +190,9 @@ export {
   hasUserRelatedPermission,
   normalizeRoleNames,
   isSuperAdminUser,
+  isTenantAdminUser,
+  canViewLicenses,
+  canManageLicenses,
   hasCybersioPlatformPermission,
   hasAnyCybersioPermission,
 } from "./helper/effectivePermissions";

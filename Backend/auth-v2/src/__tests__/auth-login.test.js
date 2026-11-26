@@ -15,6 +15,7 @@ jest.unstable_mockModule('../repositories/user.repository.js', () => ({
   findByEmail,
   findById: jest.fn(),
   getUserRoles: jest.fn(),
+  getEffectiveUserRoles: jest.fn(),
   getUserGroups: jest.fn(),
   getUserProfiles: jest.fn(),
 }));

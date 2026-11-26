@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { parseApiErrorMessage, recordApiError } from "../../../utils/apiNotice";
 import FormApiNotice from "../../../components/FormApiNotice";
 import { Plus } from "lucide-react";
-import { Loader, Modal, confirmModal } from "@tb/cybersio-platform-shared";
+import { Loader, Modal, confirmModal, canManageLicenses, useSharedUser as useUser } from "@tb/cybersio-platform-shared";
 import PageHeader from "../common/PageHeader";
 import { getData, postData, patchData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
@@ -24,6 +24,9 @@ import {
 
 export default function Licenses() {
   const [apiNotice, setApiNotice] = useState("");
+  const { user, user_info } = useUser();
+  const sessionUser = user || user_info;
+  const licenseReadOnly = !canManageLicenses(sessionUser);
   const { tenantRevision, tenantId, tenantName } = useRbacTenant();
   const [activeTab, setActiveTab] = useState("platform");
   const [platformForm, setPlatformForm] = useState(defaultPlatformForm);
@@ -178,9 +181,13 @@ export default function Licenses() {
       <FormApiNotice message={apiNotice} className="mb-3" />
       <PageHeader
         title="Licenses"
-        description={`Platform and product entitlements for ${tenantHint}. Use the tenant selector in the header to manage another tenant.`}
+        description={
+          licenseReadOnly
+            ? `Platform and product entitlements for ${tenantHint} (read-only).`
+            : `Platform and product entitlements for ${tenantHint}. Use the tenant selector in the header to manage another tenant.`
+        }
         action={
-          activeTab === "products" ? (
+          !licenseReadOnly && activeTab === "products" ? (
             <button
               type="button"
               onClick={() => {
@@ -226,12 +233,14 @@ export default function Licenses() {
             onChange={(key, value) => setPlatformForm((prev) => ({ ...prev, [key]: value }))}
             onSubmit={handlePlatformSubmit}
             loading={submittingPlatform}
+            readOnly={licenseReadOnly}
           />
         )}
         {activeTab === "products" && (
           <IssuedLicenses
             refreshToken={productRefresh}
             setProductLicenseIds={setAlreadyAddedProductIds}
+            readOnly={licenseReadOnly}
             onView={(row) => {
               setViewLicense(row);
               setViewModalOpen(true);

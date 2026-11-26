@@ -24,6 +24,7 @@ import * as notificationController from '../controllers/notification.controller.
 import * as ldapController from '../controllers/ldap.controller.js';
 import * as licenseController from '../controllers/license.controller.js';
 import { requireSuperAdmin } from '../middleware/require-super-admin.js';
+import { requireLicenseRead } from '../middleware/require-license-read.js';
 import { requireSuperAdminOrServiceKey } from '../middleware/require-super-admin-or-service-key.js';
 import { decryptTransportFields } from '../lib/password-transport.js';
 
@@ -236,18 +237,19 @@ router.post(
 );
 
 const licenseSuperAdmin = [requireSuperAdmin];
+const licenseRead = [requireLicenseRead];
 
 router.get('/licenses/check', asyncHandler(licenseController.checkProduct));
-router.get('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.listProducts));
-router.get('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.getPlatform));
+router.get('/licenses/products', licenseRead, asyncHandler(licenseController.listProducts));
+router.get('/licenses/platform', licenseRead, asyncHandler(licenseController.getPlatform));
 router.post('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.savePlatform));
-router.get('/licenses/utilization', licenseSuperAdmin, asyncHandler(licenseController.listLicenses));
-router.get('/licenses/audit', licenseSuperAdmin, asyncHandler(licenseController.audit));
-router.get('/licenses/my', licenseSuperAdmin, asyncHandler(licenseController.listMyLicenses));
-router.get('/licenses', licenseSuperAdmin, asyncHandler(licenseController.listLicenses));
+router.get('/licenses/utilization', licenseRead, asyncHandler(licenseController.listLicenses));
+router.get('/licenses/audit', licenseRead, asyncHandler(licenseController.audit));
+router.get('/licenses/my', licenseRead, asyncHandler(licenseController.listMyLicenses));
+router.get('/licenses', licenseRead, asyncHandler(licenseController.listLicenses));
 router.post('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.createProductLicense));
 router.post('/licenses/validate', licenseSuperAdmin, asyncHandler(licenseController.validate));
-router.get('/licenses/:id', licenseSuperAdmin, asyncHandler(licenseController.getLicense));
+router.get('/licenses/:id', licenseRead, asyncHandler(licenseController.getLicense));
 router.patch('/licenses/:id/activate', licenseSuperAdmin, asyncHandler(licenseController.activate));
 router.patch('/licenses/:id/deactivate', licenseSuperAdmin, asyncHandler(licenseController.deactivate));
 router.patch('/licenses/:id/renew', licenseSuperAdmin, asyncHandler(licenseController.renew));

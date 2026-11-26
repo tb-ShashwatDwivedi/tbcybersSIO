@@ -5,19 +5,39 @@ import { superAdminOnlyPermissionLikePatterns } from '../lib/super-admin-only-pe
 
 const SCHEMA = env.pgSchema;
 
-export async function userHasSuperAdminRole(userId, tenantId) {
+// Intent: role gates must match getMe / resolveUserPermissions (direct, profile, group).
+async function userHasNamedRole(userId, tenantId, roleName) {
   const result = await query(
     `SELECT 1
      FROM ${SCHEMA}.roles r
-     INNER JOIN ${SCHEMA}.user_roles ur ON ur.role_id = r.id
-     WHERE ur.user_id = $1
-       AND r.tenant_id = $2
-       AND r.name = 'SUPER_ADMIN'
+     WHERE r.tenant_id = $2
+       AND r.name = $3
        AND r.deleted_at IS NULL
+       AND (
+         r.id IN (SELECT role_id FROM ${SCHEMA}.user_roles WHERE user_id = $1)
+         OR r.id IN (
+           SELECT pr.role_id FROM ${SCHEMA}.profile_roles pr
+           INNER JOIN ${SCHEMA}.user_profiles up ON up.profile_id = pr.profile_id
+           WHERE up.user_id = $1 AND pr.tenant_id = $2
+         )
+         OR r.id IN (
+           SELECT gr.role_id FROM ${SCHEMA}.group_roles gr
+           INNER JOIN ${SCHEMA}.user_groups ug ON ug.group_id = gr.group_id
+           WHERE ug.user_id = $1 AND gr.tenant_id = $2
+         )
+       )
      LIMIT 1`,
-    [userId, tenantId]
+    [userId, tenantId, roleName]
   );
   return result.rows.length > 0;
+}
+
+export async function userHasSuperAdminRole(userId, tenantId) {
+  return userHasNamedRole(userId, tenantId, 'SUPER_ADMIN');
+}
+
+export async function userHasTenantAdminRole(userId, tenantId) {
+  return userHasNamedRole(userId, tenantId, 'TENANT_ADMIN');
 }
 
 export async function resolveUserPermissions(userId, tenantId) {

@@ -43,6 +43,31 @@ export async function getLatestPlatformLicense(tenantId) {
   return res.rows[0] || null;
 }
 
+/** Active users who hold an admin seat. Stored current_admins can drift below zero. */
+export async function countActiveAdminSeatUsers(tenantId) {
+  const res = await query(
+    `SELECT COUNT(DISTINCT u.id)::int AS cnt
+     FROM ${SCHEMA}.users u
+     INNER JOIN ${SCHEMA}.user_roles ur ON ur.user_id = u.id
+     INNER JOIN ${SCHEMA}.roles r ON r.id = ur.role_id AND r.tenant_id = u.tenant_id AND r.deleted_at IS NULL
+     WHERE u.tenant_id = $1
+       AND u.deleted_at IS NULL
+       AND u.status = 'active'
+       AND (
+         r.name IN ('SUPER_ADMIN', 'TENANT_ADMIN')
+         OR EXISTS (
+           SELECT 1
+           FROM ${SCHEMA}.role_permissions rp
+           INNER JOIN ${SCHEMA}.permissions p ON p.id = rp.permission_id
+           WHERE rp.role_id = r.id
+             AND lower(coalesce(p.license_bucket, '')) = 'admin'
+         )
+       )`,
+    [tenantId]
+  );
+  return Number(res.rows[0]?.cnt ?? 0);
+}
+
 export async function getActivePlatformLicense(tenantId) {
   const res = await query(
     `SELECT * FROM ${SCHEMA}.platform_licenses

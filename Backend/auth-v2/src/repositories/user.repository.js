@@ -206,6 +206,35 @@ export async function getUserRoles(tenantId, userId) {
   return result.rows;
 }
 
+/** Direct user_roles plus roles granted through the user's profiles and groups. */
+export async function getEffectiveUserRoles(tenantId, userId) {
+  const result = await query(
+    `SELECT DISTINCT ON (r.id) r.id, r.name, r.description, r.status, r.product_id, prod.code AS product_code
+     FROM ${SCHEMA}.roles r
+     LEFT JOIN ${SCHEMA}.products prod ON prod.id = r.product_id
+     WHERE r.tenant_id = $2
+       AND r.deleted_at IS NULL
+       AND (
+         r.id IN (SELECT role_id FROM ${SCHEMA}.user_roles WHERE user_id = $1)
+         OR r.id IN (
+           SELECT pr.role_id
+           FROM ${SCHEMA}.profile_roles pr
+           INNER JOIN ${SCHEMA}.user_profiles up ON up.profile_id = pr.profile_id
+           WHERE up.user_id = $1 AND pr.tenant_id = $2
+         )
+         OR r.id IN (
+           SELECT gr.role_id
+           FROM ${SCHEMA}.group_roles gr
+           INNER JOIN ${SCHEMA}.user_groups ug ON ug.group_id = gr.group_id
+           WHERE ug.user_id = $1 AND gr.tenant_id = $2
+         )
+       )
+     ORDER BY r.id, r.name`,
+    [userId, tenantId]
+  );
+  return result.rows;
+}
+
 export async function getUserGroups(tenantId, userId) {
   const result = await query(
     `SELECT g.id, g.name, g.description, g.source, g.is_enabled
