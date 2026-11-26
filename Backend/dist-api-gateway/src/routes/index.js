@@ -254,6 +254,11 @@ const createProxyConfig = ({
       const accessToken = req.accessToken || getAccessTokenFromReq(req);
       if (accessToken) {
         proxyReq.setHeader('Authorization', `Bearer ${accessToken}`);
+        // Table clients also send access_token. Upstream SIEM auth reads that
+        // header first, so a pre-refresh value must not survive next to the new bearer.
+        if (req.headers.access_token || req.headers['access-token']) {
+          proxyReq.setHeader('access_token', accessToken);
+        }
       }
 
       logger.debug('Proxying request', {

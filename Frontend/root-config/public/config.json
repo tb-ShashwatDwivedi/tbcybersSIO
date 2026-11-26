@@ -1,4 +1,29 @@
 {
- 
-  "USE_LEGACY_RBAC": true
+  "REACT_APP_URL": "oYo66snzKmgOVYifHppYm6vOmiZKSlpt8wyd73aL6UU=",
+  "SIEM": "oYo66snzKmgOVYifHppYmw0oCpu6lqlt5ezBKnRC0bM=",
+  "VA": "Qw06LUnJleYOq2lrsy6oKACxU2Y9V0mTou3eBpM/YKw=",
+  "PATCH": "Qw06LUnJleYOq2lrsy6oKO3oE32I4qu7lCYohpzjcV8=x",
+  "IAM": "Qw06LUnJleYOq2lrsy6oKO3oE32I4qu7lCYohpzjcV8=x",
+  "TB_PAM_BACKEND_API": "Qw06LUnJleYOq2lrsy6oKHjm8kJILRYjql1qu0mSgj0=",
+  "Antivirus": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "CiscoPrime": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "FortiAnalyzer": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "FortiManager": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "GaujShield": "oYo66snzKmgOVYifHppYm+1wLZJ0NLfrao2KQybMUx8=",
+  "TB_PAM_LUNA_URL": "oYo66snzKmgOVYifHppYm8pHGWEfoPY/Mhfj8cWF8/4=",  
+  "BASE_URL":"oYo66snzKmgOVYifHppYm3TgumuMwTNnHfISD5f9llgLlAIC5ecZP2GGpDs3UOQN",
+  "BASE_VIDEO_URL":"oYo66snzKmgOVYifHppYm3TgumuMwTNnHfISD5f9llhvBYYD85uYNPEhGVnXNAVft4lnt3HJzHjSHcbw7p/lDCgH9OCrXWzuFEWfP1T6M3A=",
+  "Configuration": "7hqmIcxsUCw9WnesVvT0l4ZKVJiRP92FgNQQzgcgcofaaYxeeCLijJ8BMBD86G2XiH1La8zhaSR5b47Okp8+dUEh3KflQ2egQ/7xaVoNVQ287vd0ITfUt75F50ZxMRnQO6Q456ymZHlQbyiKwL73JnIKQGaugX4IAjrERL5comgJpcPuUXahn5ubsqoTA5sc+jsI5QPqq0E8gCxjr4LHhqlDB9SzapSD2dazllO5hdTgCy9/HQD0jIK+iwRh5nQjP91xogojG3/B7LUR6xcnqtZMMxrdnPeIg+mLPXVZISRxSM1o9AJIN1Bq3kO/4D0T",
+  "idleTimeout": "300000",
+  "PROBE_TIMEOUT_MS": "2500",
+  "BACKEND_CACHE_TTL_MS": "60000",
+  "MFE_CACHE_PREFIX": "tb_ha_mfe_",
+  "Products": "XDa9CZQb4TtoJTUlhN04SZcysi6piHbIAFZRj9cNm9M=",
+  "PATCH_API_TIMEOUT": {
+    "SYNC": 1800000,
+    "PACKAGE_TRANSFER": 900000
+  },
+  "X-API-Key": "cybersio-key-01-ChangeMe",
+  "AISOC_NGSIEM_Refresh_Time": "10000",
+  "USE_LEGACY_RBAC": false
 }

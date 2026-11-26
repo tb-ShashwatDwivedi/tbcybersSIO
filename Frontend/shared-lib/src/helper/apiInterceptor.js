@@ -45,6 +45,25 @@ const getAccessTokenLocal = () => {
     } catch (_) { return null; }
 };
 
+/** Keep Authorization and the legacy access_token header on the same live JWT. */
+const applyLiveAccessHeaders = (config, explicitToken) => {
+    const token = explicitToken || getToken() || getAccessTokenLocal();
+    if (!token) return config;
+    config.headers = config.headers || {};
+    if (typeof config.headers.set === 'function') {
+        config.headers.set('Authorization', `Bearer ${token}`);
+        if (config.headers.has?.('access_token') || config.headers.get?.('access_token')) {
+            config.headers.set('access_token', token);
+        }
+    } else {
+        config.headers.Authorization = `Bearer ${token}`;
+        if (config.headers.access_token != null || config.headers['access_token'] != null) {
+            config.headers.access_token = token;
+        }
+    }
+    return config;
+};
+
 const getRefreshTokenLocal = () => {
     try {
         return localStorage.getItem('refresh_token');
@@ -379,11 +398,7 @@ api.interceptors.request.use(
 
         config.withCredentials = true;
 
-        const token = getToken() || getAccessTokenLocal();
-        if (token) {
-            config.headers = config.headers || {};
-            config.headers.Authorization = `Bearer ${token}`;
-        }
+        applyLiveAccessHeaders(config);
         // Add pam_token header if present
         try {
             const pamToken = getPamTokenLocal();
@@ -445,10 +460,7 @@ api.interceptors.response.use(
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
                 }).then((newToken) => {
-                    originalRequest.headers = originalRequest.headers || {};
-                    if (newToken) {
-                        originalRequest.headers.Authorization = `Bearer ${newToken}`;
-                    }
+                    applyLiveAccessHeaders(originalRequest, newToken);
                     return api(originalRequest);
                 }).catch((err) => Promise.reject(err));
             }
@@ -458,10 +470,7 @@ api.interceptors.response.use(
             try {
                 const newToken = await refreshAccessToken();
                 processQueue(null, newToken);
-                originalRequest.headers = originalRequest.headers || {};
-                if (newToken) {
-                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
-                }
+                applyLiveAccessHeaders(originalRequest, newToken);
                 return api(originalRequest);
             } catch (refreshError) {
                 processQueue(refreshError, null);

@@ -14,8 +14,6 @@ const verifyToken = async (req, res, next) => {
         .filter(Boolean)
     );
 
-    console.log("request >>>>" , req)
-
     const lower = new Set([...expanded].map((role) => role.toLowerCase()));
     const hasCybersioAdmin = lower.has('cybersio-admin') || lower.has('admin');
 
@@ -71,16 +69,20 @@ const verifyToken = async (req, res, next) => {
   };
 
   try {
-    let token = getAccessTokenFromReq(req);
+    const cookieToken = getAccessTokenFromReq(req);
     const authHeader = req.headers.authorization;
-    if (!token && authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7);
+    let bearerToken = null;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      bearerToken = authHeader.substring(7);
     }
-    if (!token && req.query.token) {
-      token = req.query.token;
-    }
+    const queryToken = req.query.token || null;
 
-    if (!token) {
+    const candidates = [];
+    if (bearerToken) candidates.push(bearerToken);
+    if (queryToken && !candidates.includes(queryToken)) candidates.push(queryToken);
+    if (cookieToken && !candidates.includes(cookieToken)) candidates.push(cookieToken);
+
+    if (!candidates.length) {
       return res.status(401).json({
         error: "Access token required",
         code: "TOKEN_REQUIRED",
@@ -88,73 +90,102 @@ const verifyToken = async (req, res, next) => {
       });
     }
 
-    let decoded;
-    let allowExpiredToken = false;
     const jwtSecret = process.env.JWT_SECRET || "supersecretkey";
-    try {
-      decoded = jwt.verify(token, jwtSecret);
-    } catch (verifyError) {
-      if (verifyError.name !== "TokenExpiredError") {
-        throw verifyError;
-      }
-      // Keep users logged in while server-side session remains active.
-      decoded = jwt.verify(token, jwtSecret, { ignoreExpiration: true });
-      allowExpiredToken = true;
-    }
+    let lastFailure = null;
 
-    if (decoded.bypass) {
+    for (const token of candidates) {
+      let decoded;
+      let allowExpiredToken = false;
+      try {
+        decoded = jwt.verify(token, jwtSecret);
+      } catch (verifyError) {
+        if (verifyError.name !== "TokenExpiredError") {
+          lastFailure = {
+            error: "Invalid token",
+            code: "INVALID_TOKEN",
+          };
+          continue;
+        }
+        try {
+          // Keep users logged in while server-side session remains active.
+          decoded = jwt.verify(token, jwtSecret, { ignoreExpiration: true });
+          allowExpiredToken = true;
+        } catch {
+          lastFailure = {
+            error: "Token expired",
+            code: "TOKEN_EXPIRED",
+          };
+          continue;
+        }
+      }
+
+      if (decoded.bypass) {
+        req.accessToken = token;
+        if (!req.headers.authorization || !req.headers.authorization.startsWith("Bearer ")) {
+          req.headers.authorization = `Bearer ${token}`;
+        }
+        return next();
+      }
+
+      const { accountType, userId, sessionId, jwtId } = buildAuthContext(decoded);
+      if (!userId || !sessionId || !jwtId) {
+        lastFailure = {
+          error: "Unauthorized",
+          code: "SESSION_REQUIRED",
+          message:
+            "This token is not bound to a server session. Please sign in again.",
+        };
+        continue;
+      }
+
+      const sessionOk = await isAccessTokenSessionValid(
+        userId,
+        sessionId,
+        jwtId,
+        accountType
+      );
+      if (!sessionOk) {
+        lastFailure = {
+          error: "Unauthorized",
+          code: allowExpiredToken ? "TOKEN_EXPIRED" : "SESSION_EXPIRED",
+          message:
+            allowExpiredToken
+              ? "Your token has expired and no active session was found. Please sign in again."
+              : "Your session has expired or is no longer active. Please sign in again.",
+        };
+        continue;
+      }
+
+      // Don't await — last_seen writes have been taking 1–27s and block every
+      // authenticated route (e.g. /api/v1/license/platform-license) as "pending".
+      touchUserSession(userId, sessionId, accountType).catch((err) => {
+        logger.warn("Failed to touch user session", {
+          userId,
+          error: err.message,
+        });
+      });
+
+      attachUserToRequest(decoded, { accountType, userId, sessionId, jwtId });
+      req.accessToken = token;
+      if (!req.headers.authorization || !req.headers.authorization.startsWith("Bearer ")) {
+        req.headers.authorization = `Bearer ${token}`;
+      }
+
+      logger.debug("Token verified successfully", {
+        userId: req.user.userId,
+        roles: req.user.roles,
+        usedExpiredToken: allowExpiredToken,
+      });
+
       return next();
     }
 
-    const { accountType, userId, sessionId, jwtId } = buildAuthContext(decoded);
-    if (!userId || !sessionId || !jwtId) {
-      return res.status(401).json({
-        error: "Unauthorized",
-        code: "SESSION_REQUIRED",
-        message:
-          "This token is not bound to a server session. Please sign in again.",
-      });
-    }
-
-    const sessionOk = await isAccessTokenSessionValid(
-      userId,
-      sessionId,
-      jwtId,
-      accountType
+    return res.status(401).json(
+      lastFailure || {
+        error: "Authentication failed",
+        code: "AUTH_FAILED",
+      }
     );
-    if (!sessionOk) {
-      return res.status(401).json({
-        error: "Unauthorized",
-        code: allowExpiredToken ? "TOKEN_EXPIRED" : "SESSION_EXPIRED",
-        message:
-          allowExpiredToken
-            ? "Your token has expired and no active session was found. Please sign in again."
-            : "Your session has expired or is no longer active. Please sign in again.",
-      });
-    }
-
-    // Don't await — last_seen writes have been taking 1–27s and block every
-    // authenticated route (e.g. /api/v1/license/platform-license) as "pending".
-    touchUserSession(userId, sessionId, accountType).catch((err) => {
-      logger.warn("Failed to touch user session", {
-        userId,
-        error: err.message,
-      });
-    });
-
-    attachUserToRequest(decoded, { accountType, userId, sessionId, jwtId });
-    req.accessToken = token;
-    if (!req.headers.authorization || !req.headers.authorization.startsWith("Bearer ")) {
-      req.headers.authorization = `Bearer ${token}`;
-    }
-
-    logger.debug("Token verified successfully", {
-      userId: req.user.userId,
-      roles: req.user.roles,
-      usedExpiredToken: allowExpiredToken,
-    });
-
-    next();
   } catch (error) {
     logger.error("Token verification failed", {
       error: error.message,
