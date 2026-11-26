@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CalendarDays, Download, Play, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '../../components/header/Header'
-import { CREDENTIALS, RECENT_JOBS } from './mockData'
+import { API } from '../../components/api/main'
+import { getData, postData } from '../../components/api/fetchApi'
+import { RECENT_JOBS } from './mockData'
 import { Segmented, StatusPill, card, label, hint, input, btnPrimary, btnGhost } from './bits'
 
 const MODES = ['SNMP', 'Agent']
@@ -24,15 +26,59 @@ const empty = {
   repeatEvery: '1',
 }
 
+function unwrapCredList(res) {
+  if (Array.isArray(res)) return res
+  if (Array.isArray(res?.data)) return res.data
+  if (Array.isArray(res?.items)) return res.items
+  if (Array.isArray(res?.data?.items)) return res.data.items
+  if (Array.isArray(res?.data?.data)) return res.data.data
+  return []
+}
+
 function NodeDiscovery() {
   const navigate = useNavigate()
   const [form, setForm] = useState(empty)
+  const [credentials, setCredentials] = useState([])
+  const [credsLoading, setCredsLoading] = useState(false)
+  const [starting, setStarting] = useState(false)
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const isAgent = form.mode === 'Agent'
   const isSchedule = !isAgent && form.execType === 'schedule'
 
-  const enabledCreds = CREDENTIALS.filter((c) => c.status === 'Enabled')
-  const selectedCred = enabledCreds.find((c) => c.id === form.credentialId)
+  useEffect(() => {
+    let cancelled = false
+    const loadCreds = async () => {
+      try {
+        setCredsLoading(true)
+        const res = await getData(API.SNMP_CREDENTIALS, { page: 1, limit: 1000 })
+        if (cancelled) return
+        setCredentials(unwrapCredList(res))
+      } catch (error) {
+        if (!cancelled) {
+          setCredentials([])
+          toast.error(
+            error?.response?.data?.message ||
+              error?.message ||
+              'Failed to load credentials'
+          )
+        }
+      } finally {
+        if (!cancelled) setCredsLoading(false)
+      }
+    }
+    loadCreds()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const enabledCreds = useMemo(
+    () => credentials.filter((c) => c?.is_active !== false && !c?.is_deleted),
+    [credentials]
+  )
+  const selectedCred = enabledCreds.find(
+    (c) => (c.uuid || c.id) === form.credentialId
+  )
 
   const estimated = useMemo(() => {
     if (!isAgent && form.targetMethod === 'csv') return form.csvName ? '—' : '—'
@@ -42,7 +88,7 @@ function NodeDiscovery() {
 
   const reset = () => setForm(empty)
 
-  const start = () => {
+  const start = async () => {
     if (!form.startIp || !form.endIp) {
       if (isAgent || form.targetMethod === 'ip') {
         toast.error('Enter start and end IP')
@@ -67,9 +113,37 @@ function NodeDiscovery() {
           toast.error('Start date and time are required')
           return
         }
+        toast.success('Discovery scheduled')
+        navigate('/cybersio/autodiscovery/jobs')
+        return
+      }
+      if (form.targetMethod === 'ip') {
+        try {
+          setStarting(true)
+          await postData(API.SNMP_DISCOVERY_RANGE, {
+            start: form.startIp.trim(),
+            end: form.endIp.trim(),
+            credential_uuid: form.credentialId,
+            collect_inventory: true,
+            icmp_fallback: true,
+            name: form.title.trim() || `Range ${form.startIp}-${form.endIp}`,
+          })
+          toast.success('Discovery started')
+          navigate('/cybersio/autodiscovery/jobs')
+        } catch (error) {
+          toast.error(
+            error?.response?.data?.message ||
+              error?.response?.data?.detail ||
+              error?.message ||
+              'Failed to start discovery'
+          )
+        } finally {
+          setStarting(false)
+        }
+        return
       }
     }
-    toast.success(isSchedule ? 'Discovery scheduled' : 'Discovery started')
+    toast.success('Discovery started')
     navigate('/cybersio/autodiscovery/jobs')
   }
 
@@ -260,9 +334,12 @@ function NodeDiscovery() {
                   onChange={(e) => set('credentialId', e.target.value)}
                 >
                   <option value="">-- Select Discovery Credential --</option>
-                  {enabledCreds.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
+                  {enabledCreds.map((c) => {
+                    const id = c.uuid || c.id
+                    return (
+                      <option key={id} value={id}>{c.name}</option>
+                    )
+                  })}
                 </select>
               </div>
               <div>
@@ -367,9 +444,14 @@ function NodeDiscovery() {
 
           <div className="flex items-center justify-between pt-2">
             <button type="button" className={btnGhost} onClick={reset}>Reset Form</button>
-            <button type="button" className={btnPrimary} onClick={start}>
+            <button
+              type="button"
+              className={btnPrimary}
+              onClick={start}
+              disabled={starting}
+            >
               {isSchedule ? <CalendarDays className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              {isSchedule ? 'Schedule Discovery' : 'Start Discovery'}
+              {starting ? 'Starting…' : isSchedule ? 'Schedule Discovery' : 'Start Discovery'}
             </button>
           </div>
         </div>

@@ -23,8 +23,7 @@ function Credentials() {
   // API expects ?q=term (shared Table hardcodes `search`, so pass via extraParams)
   const extraParams = useMemo(() => {
     const params = {}
-    if (type === 'v3') params.version = 'v3'
-    if (type === 'v2c') params.version = 'v2c'
+    if (type === 'v3' || type === 'v2c' || type === 'v1') params.version = type
     if (searchQuery) params.q = searchQuery
     return params
   }, [type, searchQuery])
@@ -105,7 +104,8 @@ function Credentials() {
         >
           <option value="all">All Types</option>
           <option value="v3">SNMP v3</option>
-          <option value="v2c">SNMP v1/v2c</option>
+          <option value="v2c">SNMP v2c</option>
+          <option value="v1">SNMP v1</option>
         </select>
       </div>
 

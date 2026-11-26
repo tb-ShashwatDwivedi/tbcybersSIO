@@ -21,15 +21,26 @@ const INIT = {
   status: 'Enabled',
 }
 
+function versionToType(version) {
+  const v = String(version || '').toLowerCase()
+  if (v === 'v3') return 'SNMP v3'
+  if (v === 'v1') return 'SNMP v1'
+  return 'SNMP v2c'
+}
+
+function typeToVersion(type) {
+  if (type === 'SNMP v3') return 'v3'
+  if (type === 'SNMP v1') return 'v1'
+  return 'v2c'
+}
+
 /** API credential row → form fields (secrets stay blank — write-only). */
 export function fromApiCredential(cred) {
   if (!cred) return INIT
-  const v = String(cred.version || '').toLowerCase()
-  const isV3 = v === 'v3'
   return {
     ...INIT,
     name: cred.name || '',
-    type: isV3 ? 'SNMP v3' : 'SNMP v1/v2c',
+    type: versionToType(cred.version),
     port: String(cred.port ?? 161),
     username: cred.username || '',
     securityLevel: cred.security_level || 'authPriv',
@@ -64,13 +75,17 @@ function Secret({ value, onChange, placeholder }) {
 
 /** Map UI form → API body (omit empty secrets on edit so backend keeps existing). */
 function toApiPayload(form, { isEdit } = {}) {
-  const isV3 = form.type === 'SNMP v3'
+  const version = typeToVersion(form.type)
+  const isV3 = version === 'v3'
+  const active = form.status !== 'Disabled'
   const base = {
     name: form.name.trim(),
-    version: isV3 ? 'v3' : 'v2c',
+    version,
     port: Number(form.port) || 161,
     timeout: 3000,
-    retries: 2,
+    retries: 1,
+    is_active: active,
+    status: active,
   }
 
   if (isV3) {
@@ -86,6 +101,7 @@ function toApiPayload(form, { isEdit } = {}) {
     return payload
   }
 
+  // v1 / v2c — community + is_active/status
   const payload = { ...base }
   if (!isEdit || form.community.trim()) payload.community = form.community.trim()
   return payload
@@ -106,6 +122,7 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const isV3 = form.type === 'SNMP v3'
+  const isCommunity = form.type === 'SNMP v1' || form.type === 'SNMP v2c'
   const isEdit = Boolean(credential?.uuid)
 
   useEffect(() => {
@@ -122,7 +139,7 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
       toast.error('Username is required')
       return
     }
-    if (!isV3 && !isEdit && !form.community.trim()) {
+    if (isCommunity && !isEdit && !form.community.trim()) {
       toast.error('Community string is required')
       return
     }
@@ -151,10 +168,10 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
       title={isEdit ? 'Edit Discovery Credential' : 'Add Discovery Credential'}
       size="lg"
     >
-      <p className="text-xs theme-text-secondary -mt-2 mb-4">
+      {/* <p className="text-xs theme-text-secondary -mt-2 mb-4">
         Secrets are write-only
         {isEdit ? ' — leave blank to keep the current value.' : ' and never displayed in plaintext after saving.'}
-      </p>
+      </p> */}
 
       <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -169,10 +186,19 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
           </div>
           <div>
             <label className={label}>Credential Type <span className="text-red-500">*</span></label>
-            <select className={input} value={form.type} onChange={(e) => set('type', e.target.value)}>
+            <select
+              className={input}
+              value={form.type}
+              onChange={(e) => set('type', e.target.value)}
+              disabled={isEdit}
+            >
               <option>SNMP v3</option>
-              <option>SNMP v1/v2c</option>
+              <option>SNMP v2c</option>
+              <option>SNMP v1</option>
             </select>
+            {isEdit ? (
+              <p className={hint}>Version cannot be changed after create.</p>
+            ) : null}
           </div>
           <div>
             <label className={label}>SNMP Port (UDP)</label>
@@ -244,7 +270,7 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
               />
             </div>
           </div>
-        ) : (
+        ) : isCommunity ? (
           <div>
             <label className={label}>
               Community String {!isEdit ? <span className="text-red-500">*</span> : null}
@@ -255,7 +281,7 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
               placeholder={isEdit ? 'Leave blank to keep current' : 'e.g. public'}
             />
           </div>
-        )}
+        ) : null}
 
         {/* <div>
           <label className={label}>Credential Scope / Description</label>

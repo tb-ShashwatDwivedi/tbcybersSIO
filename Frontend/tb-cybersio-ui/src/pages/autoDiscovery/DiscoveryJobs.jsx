@@ -1,30 +1,55 @@
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileSpreadsheet, Network, Plus, RefreshCw, Search } from 'lucide-react'
+import { Plus, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { SearchInput, Table } from '@tb/cybersio-platform-shared'
 import Header from '../../components/header/Header'
-import { JOBS, JOB_STATS } from './mockData'
+import { API } from '../../components/api/main'
 import JobDrawer from './JobDrawer'
-import { StatusPill, StatCard, card, input, btnPrimary, btnGhost } from './bits'
+import { discoveryJobColumns } from './discoveryJobColumns'
+import { StatCard, card, input, btnPrimary, btnGhost } from './bits'
 
 function DiscoveryJobs() {
   const navigate = useNavigate()
-  const [q, setQ] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [inputValue, setInputValue] = useState('')
   const [status, setStatus] = useState('all')
   const [mode, setMode] = useState('all')
   const [target, setTarget] = useState('all')
   const [selected, setSelected] = useState(null)
+  const [refreshTrigger, setRefreshTrigger] = useState(0)
+  const [pageRows, setPageRows] = useState([])
+  const [listTotal, setListTotal] = useState(0)
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    return JOBS.filter((j) => {
-      if (status !== 'all' && j.status !== status) return false
-      if (mode !== 'all' && j.mode !== mode) return false
-      if (target !== 'all' && j.target !== target) return false
-      if (!term) return true
-      return [j.name, j.id, j.scope, j.status].join(' ').toLowerCase().includes(term)
-    })
-  }, [q, status, mode, target])
+  const extraParams = useMemo(() => {
+    const params = {
+      sortBy: 'inserted_at',
+      sortOrder: 'desc',
+    }
+    if (searchQuery) params.q = searchQuery
+    if (status !== 'all') params.status = status.toLowerCase()
+    if (mode !== 'all') params.mode = mode
+    if (target !== 'all') params.target = target
+    return params
+  }, [searchQuery, status, mode, target])
+
+  const jobStats = useMemo(() => {
+    const norm = (s) => String(s || '').toLowerCase()
+    return {
+      total: listTotal || pageRows.length,
+      running: pageRows.filter((j) => norm(j.status) === 'running').length,
+      completed: pageRows.filter((j) => norm(j.status) === 'completed').length,
+      failed: pageRows.filter(
+        (j) => norm(j.status) === 'failed' || (j.failed_count ?? 0) > 0
+      ).length,
+      scheduled: pageRows.filter((j) => norm(j.status) === 'scheduled').length,
+    }
+  }, [pageRows, listTotal])
+
+  const onRefresh = () => {
+    setRefreshTrigger((n) => n + 1)
+    toast.success('Refreshed')
+  }
 
   return (
     <div className="">
@@ -33,7 +58,7 @@ function DiscoveryJobs() {
         description="Monitor, manage and review AutoDiscovery execution."
         actions={
           <div className="flex gap-2">
-            <button type="button" className={btnGhost} onClick={() => toast.success('Refreshed')}>
+            <button type="button" className={btnGhost} onClick={onRefresh}>
               <RefreshCw className="w-4 h-4" /> Refresh
             </button>
             <button type="button" className={btnGhost} onClick={() => toast('Export coming soon')}>
@@ -51,26 +76,28 @@ function DiscoveryJobs() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
-        <StatCard label="Total Discovery Jobs" value={JOB_STATS.total} active />
-        <StatCard label="Running" value={JOB_STATS.running} />
-        <StatCard label="Completed" value={JOB_STATS.completed} />
-        <StatCard label="Failed" value={JOB_STATS.failed} />
-        <StatCard label="Scheduled" value={JOB_STATS.scheduled} />
+        <StatCard label="Total Discovery Jobs" value={jobStats.total} active />
+        <StatCard label="Running" value={jobStats.running} />
+        <StatCard label="Completed" value={jobStats.completed} />
+        <StatCard label="Failed" value={jobStats.failed} />
+        <StatCard label="Scheduled" value={jobStats.scheduled} />
       </div>
 
-      <div className={`${card} p-3 mb-4 flex flex-wrap gap-3 items-center`}>
-        <div className="relative flex-1 min-w-[220px]">
-          {/* <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 theme-text-tertiary" /> */}
-          <input
-            className={`${input} pl-9`}
+      <div className={`${card} p-3 mb-4 flex flex-wrap gap-3 items-end`}>
+        <div className="flex-1 min-w-[220px] max-w-md">
+          <SearchInput
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={(term) => setSearchQuery(term || '')}
             placeholder="Search by job name, job ID, target scope, or status..."
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            dynamicButton={false}
+            searchHistory="discoveryJobRecentSearches"
           />
         </div>
         <select className={`${input} w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="all">All Statuses</option>
           <option>Completed</option>
+          <option>Partial</option>
           <option>Scheduled</option>
           <option>Failed</option>
           <option>Running</option>
@@ -87,56 +114,23 @@ function DiscoveryJobs() {
         </select>
       </div>
 
-      <div className={`${card} overflow-x-auto`}>
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b theme-border-primary text-left theme-text-secondary">
-              <th className="px-4 py-3 font-medium">Job Name / ID</th>
-              <th className="px-4 py-3 font-medium">Mode</th>
-              <th className="px-4 py-3 font-medium">Target</th>
-              <th className="px-4 py-3 font-medium">Target Scope</th>
-              <th className="px-4 py-3 font-medium">Discovery Type</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Targets</th>
-              <th className="px-4 py-3 font-medium">Discovered</th>
-              <th className="px-4 py-3 font-medium">Start Time</th>
-              <th className="px-4 py-3 font-medium">End Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((j) => (
-              <tr
-                key={j.id}
-                className="border-b theme-border-primary last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
-                onClick={() => setSelected(j)}
-              >
-                <td className="px-4 py-3">
-                  <p className="font-medium theme-text-primary">{j.name}</p>
-                  <p className="text-[11px] theme-text-tertiary">{j.id}</p>
-                </td>
-                <td className="px-4 py-3 theme-text-secondary">{j.mode}</td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 theme-text-secondary">
-                    {j.target === 'CSV' ? (
-                      <FileSpreadsheet className="w-3.5 h-3.5" />
-                    ) : (
-                      <Network className="w-3.5 h-3.5" />
-                    )}
-                    {j.target}
-                  </span>
-                </td>
-                <td className="px-4 py-3 theme-text-secondary max-w-[200px] truncate">{j.scope}</td>
-                <td className="px-4 py-3 theme-text-secondary">{j.discoveryType}</td>
-                <td className="px-4 py-3"><StatusPill status={j.status} /></td>
-                <td className="px-4 py-3 theme-text-primary">{j.targets}</td>
-                <td className="px-4 py-3 theme-text-primary">{j.discovered}</td>
-                <td className="px-4 py-3 theme-text-secondary whitespace-nowrap">{j.startTime}</td>
-                <td className="px-4 py-3 theme-text-secondary whitespace-nowrap">{j.endTime}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        apiEndpoint={API.SNMP_DISCOVERY_JOBS_LIST}
+        columns={discoveryJobColumns((row) => setSelected(row))}
+        refreshTrigger={refreshTrigger}
+        extraParams={extraParams}
+        max={50}
+        pageOneBased
+        pagination
+        showTotal
+        totalLabel="Total Discovery Jobs"
+        showColumnSelector={false}
+        emptyMessage="No discovery jobs found."
+        rowIdKey="job_uuid"
+        hover={false}
+        setRowsData={setPageRows}
+        onTotalChange={setListTotal}
+      />
 
       <JobDrawer job={selected} onClose={() => setSelected(null)} />
     </div>

@@ -179,6 +179,12 @@ export const API = {
     SNMP_CREDENTIALS: '/api/snmp/credentials',
     SNMP_CREDENTIAL: (uuid) =>
       `/api/snmp/credentials/${encodeURIComponent(String(uuid))}`,
+    SNMP_DISCOVERY_RANGE: '/api/snmp/discovery/range',
+    SNMP_DISCOVERY_JOBS_LIST: '/api/snmp/discovery/jobs/list',
+    SNMP_DISCOVERY_JOB: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}`,
+    SNMP_DISCOVERY_JOB_DEVICES: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/devices`,
     LICENSE_PRODUCTS: '/api/v1/license/products',
     CREATE_PLATFORM_LICENSE: '/api/v1/license/platform-license',
     CREATE_PRODUCT_LICENSES: '/api/v1/license/product-licenses',

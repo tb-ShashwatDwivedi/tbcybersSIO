@@ -43,6 +43,7 @@ const STATUS = {
   'Pending Sync': { cls: 'text-amber-600', Icon: Clock },
   Running: { cls: 'text-blue-600', Icon: Clock },
   Failed: { cls: 'text-red-600', Icon: XCircle },
+  Partial: { cls: 'text-amber-600', Icon: Clock },
   Unreachable: { cls: 'text-red-600', Icon: XCircle },
   'Sync Failed': { cls: 'text-red-600', Icon: Ban },
   Enabled: { cls: 'text-emerald-600', Icon: CheckCircle2 },

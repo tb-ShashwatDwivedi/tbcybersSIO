@@ -7,7 +7,7 @@ function formatVersion(version) {
   const v = String(version || '').toLowerCase()
   if (v === 'v3') return 'SNMP v3'
   if (v === 'v1') return 'SNMP v1'
-  if (v === 'v2c' || v === 'v2') return 'SNMP v1/v2c'
+  if (v === 'v2c' || v === 'v2') return 'SNMP v2c'
   return version || '—'
 }
 

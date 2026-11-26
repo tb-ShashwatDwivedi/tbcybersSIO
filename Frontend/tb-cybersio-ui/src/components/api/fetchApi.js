@@ -4,6 +4,7 @@ import {
   appendSseTokenQuery,
   openCredentialedEventSource,
 } from '@tb/cybersio-platform-shared';
+import { API } from './main';
 
 export const NAC_NODE_HTTPS_PORT = 9005;
 
@@ -69,6 +70,16 @@ function hasPaginationMeta(pagination) {
     || pagination.count != null
   );
 }
+
+/** Full SNMP job devices envelope: { data, failed_devices, job, pagination }. */
+export const getDiscoveryJobDevices = async (jobUuid, params = {}) => {
+  const backend = await getBackendAPI();
+  const response = await api.get(`${backend}${API.SNMP_DISCOVERY_JOB_DEVICES(jobUuid)}`, {
+    params,
+    withCredentials: true,
+  });
+  return response?.data ?? null;
+};
 
 export const getData = async (apiUrl, params = {}) => {
     const backend = await getBackendAPI();
