@@ -99,13 +99,25 @@ export function legacyProductAllowsMenu(href, productKeys) {
   return needed.some((key) => productKeys.has(key));
 }
 
+/** Legacy: catalog products and/or session roles (local login often has roles only). */
+function legacyCanAccessMenuItem(item, productKeys, roles, sessionUser) {
+  if (item.href === '/cybersio/platformAdministration') return false;
+  if (legacyProductAllowsMenu(item.href, productKeys)) return true;
+  return canAccessNavItem(item, roles, getEffectivePermissions(sessionUser));
+}
+
 export function canAccessCybersioRoute(path, sessionUser, roles, opts = {}) {
   const { hasAiSoc = true, hasSiemLicense = false, useLegacyRBAC = false, userProfile } = opts;
   if (useLegacyRBAC) {
     if ((path === '/cybersio/ai-soc' || path === '/cybersio/ai-soc/v2') && !hasAiSoc) {
       return false;
     }
-    return legacyProductAllowsMenu(path, collectAssignedProducts(userProfile, sessionUser));
+    const products = collectAssignedProducts(userProfile, sessionUser);
+    const item = menuItems.find((m) => m.href === path);
+    if (item) {
+      return legacyCanAccessMenuItem(item, products, roles, sessionUser);
+    }
+    return legacyProductAllowsMenu(path, products);
   }
   const userPermissions = getEffectivePermissions(sessionUser);
   const item = menuItems.find((m) => m.href === path);
@@ -133,7 +145,7 @@ export function getFirstAllowedCybersioPath(sessionUser, roles, opts = {}) {
       ) {
         continue;
       }
-      if (legacyProductAllowsMenu(item.href, products)) return item.href;
+      if (legacyCanAccessMenuItem(item, products, roles, sessionUser)) return item.href;
     }
     return '/cybersio';
   }
@@ -166,12 +178,10 @@ export function navigationForCybersioUser(
   userPermissions,
   { hasAiSoc, hasSiemLicense, aiSocOnlyMode, useLegacyRBAC = false, userProfile },
 ) {
+  const legacyProducts = collectAssignedProducts(userProfile, sessionUser);
   let nav = useLegacyRBAC
     ? menuItems.filter((item) =>
-        legacyProductAllowsMenu(
-          item.href,
-          collectAssignedProducts(userProfile, sessionUser),
-        ),
+        legacyCanAccessMenuItem(item, legacyProducts, roles, sessionUser),
       )
     : filterNavigation(menuItems, roles, userPermissions);
 
