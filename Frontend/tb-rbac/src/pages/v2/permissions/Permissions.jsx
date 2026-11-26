@@ -18,6 +18,7 @@ import CreatePermission from "./CreatePermission";
 import EditPermission from "./EditPermission";
 import { deleteData } from "../../../utils/api/apiHelper";
 import ListStatusFilter from "../../../components/ListStatusFilter";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 
 const Product = ({ name, code }) => (
   <span className="inline-flex flex-col gap-0.5">
@@ -76,8 +77,9 @@ export default function Permissions() {
   const [refreshTable, setRefreshTable] = useState(false);
 
   const tableFilters = useMemo(() => {
-    if (status === "all") return { status: "all" };
-    return { status };
+    const base = { productCode: IAM_PRODUCT_CODE };
+    if (status === "all") return { ...base, status: "all" };
+    return { ...base, status };
   }, [status]);
 
   const handleSearch = (term) => {

@@ -207,8 +207,8 @@ UEBA_PORT_ALT="7000"
 
 IAM_PORT="6004"
 IAM_PORT_ALT="6004"
-IAMUSER_PORT="6003"
-IAMUSER_PORT_ALT="6003"
+IAMUSER_PORT="6004"
+IAMUSER_PORT_ALT="6004"
 
 NAC_PORT="1001"
 NAC_PORT_ALT="1001"
@@ -386,7 +386,7 @@ fi
 
 if [ -n "$IAM_HOST" ]; then
     add_json_entry "TB_IAM_UI_URL" "${PROTOCOL}://${IAM_HOST}:${IAM_PORT_ALT}/tb-iam-ui.js"
-    add_json_entry "TB_IAMUSER_UI_URL" "${PROTOCOL}://${IAM_HOST}:${IAMUSER_PORT_ALT}/tb-iamuser-ui.js"
+    add_json_entry "TB_IAMUSER_UI_URL" "${PROTOCOL}://${IAM_HOST}:${IAMUSER_PORT_ALT}/tb-iam-ui.js"
 
     local iam_urls=("${PROTOCOL}://${IAM_HOST}:${IAM_PORT_ALT}/tb-iam-ui.js")
     if [ -n "$IAM_HOST_SEC" ]; then
@@ -394,9 +394,9 @@ if [ -n "$IAM_HOST" ]; then
     fi
     add_json_array_entry "TB_IAM_UI_URLS" "${iam_urls[@]}"
 
-    local iamuser_urls=("${PROTOCOL}://${IAM_HOST}:${IAMUSER_PORT_ALT}/tb-iamuser-ui.js")
+    local iamuser_urls=("${PROTOCOL}://${IAM_HOST}:${IAMUSER_PORT_ALT}/tb-iam-ui.js")
     if [ -n "$IAM_HOST_SEC" ]; then
-        iamuser_urls+=("${PROTOCOL}://${IAM_HOST_SEC}:${IAMUSER_PORT_ALT}/tb-iamuser-ui.js")
+        iamuser_urls+=("${PROTOCOL}://${IAM_HOST_SEC}:${IAMUSER_PORT_ALT}/tb-iam-ui.js")
     fi
     add_json_array_entry "TB_IAMUSER_UI_URLS" "${iamuser_urls[@]}"
 fi

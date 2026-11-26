@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 # Pinpoint which line dies if anything fails under `set -e`
 trap 'echo "[install.sh] ERROR at line $LINENO (exit $?)" >&2' ERR
@@ -92,6 +92,9 @@ DEFAULT_API_DB_PASSWORD="1234"
 DEFAULT_API_DB_NAME="apidb"
 DEFAULT_API_DB_PORT="5432"
 
+# auth-v2 listens on this port (network_mode: host - keep in sync with docker-compose.yaml)
+AUTH_V2_PORT="9011"
+
 # Configuration variables
 RBAC_DB_NAME=""
 RBAC_DB_USER=""
@@ -130,6 +133,14 @@ declare -a SOAR_SERVICE_URLS=()
 declare -a CONNECTOR_SERVICE_URLS=()
 declare -a AISOC_SERVICE_URLS=()
 declare -a LOG_FORWARDING_SERVICE_URLS=()
+declare -a AUTH_V2_SERVICE_URLS=()
+declare -a HOUSEKEEPING_SERVICE_URLS=()
+
+# dist-api-gateway feature flags (1 = enabled, 0 = disabled).
+# Defaults match the shipped docker-compose.yaml.
+SIEM_DASHBOARD="1"
+SIEM_SYSLOG="0"
+CHATBOT="1"
 
 # SMTP Configuration
 SMTP_SERVICE=""
@@ -159,6 +170,18 @@ SIEM_INDEXER_USERNAME=""
 SIEM_INDEXER_PASSWORD=""
 
 DB_HOST_ARRAY=""
+
+# auth-v2 DB hosts - JSON array, e.g. ["10.0.0.5","10.0.0.6"]
+AUTH_DB_HOST_ARRAY=""
+
+# HA / CORS: CyberSIO is a 2-node HA product. Node 1 is the "cybersio" host
+# collected above; node 2 is its HA peer. Both nodes' frontend (9000) and
+# gateway (9007) URLs must be in ALLOWED_ORIGINS, or the browser is blocked
+# as soon as it is served from the other node.
+CYBERSIO_PEER_HOST=""
+declare -a EXTRA_ALLOWED_ORIGINS=()
+ALLOWED_ORIGINS_LOCAL="http://localhost:*,http://localhost:3000,http://localhost:9007,http://localhost:9000"
+AISOC_ALLOWED_ORIGINS_LOCAL="http://localhost:*,http://localhost:3000,http://localhost:9010"
 
 # LDAP Configuration variables
 declare -a LDAP_CONFIGS=()
@@ -258,6 +281,32 @@ set_compose_env() {
         local value
         value=$(printf '%s' "$2" | sed -e 's/[\\|&]/\\&/g')
         sed -i "s|\(- \)${var}=.*|\1${var}=${value}|g" "$DOCKER_COMPOSE_FILE"
+}
+
+# Set "- VAR=value" inside ONE service block of docker-compose.yaml only.
+# Needed where two services share a variable name but must get different values
+# (e.g. PGHOST in dist-api-gateway vs auth-v2). The block runs from the
+# "  <service>:" line to the next service / top-level key.
+# Returns 1 (without touching the file) if the service or variable is missing.
+set_service_env() {
+        local service="$1"
+        local var="$2"
+        local value
+        value=$(printf '%s' "$3" | sed -e 's/[\\|&]/\\&/g')
+
+        if ! awk -v svc="  ${service}:" -v key="$var" '
+                { sub(/\r$/, "") }
+                $0 == svc { inside = 1; next }
+                inside && (/^  [^ #[:space:]]/ || /^[^ #[:space:]]/) { inside = 0 }
+                inside && $0 ~ ("^[[:space:]]*- " key "=") { found = 1 }
+                END { exit found ? 0 : 1 }
+        ' "$DOCKER_COMPOSE_FILE"; then
+                return 1
+        fi
+
+        # Block ends at the next service / top-level key; whitespace-only lines
+        # (including a lone \r from CRLF files) never end a block.
+        sed -i "/^  ${service}:[[:space:]]*\$/,/^  [^ #[:space:]]\|^[^ #[:space:]]/ s|^\([[:space:]]*- ${var}=\).*|\1${value}|" "$DOCKER_COMPOSE_FILE"
 }
 
 # =========================================================
@@ -795,7 +844,8 @@ configure_api_gateway_db() {
         echo "=================================================="
         echo "          API GATEWAY DATABASE CONFIGURATION"
         echo "=================================================="
-        echo "NOTE: these settings are also applied to auth-v2."
+        echo "NOTE: user/password/name/port are also applied to auth-v2."
+        echo "      auth-v2 DB hosts are asked separately (AUTH V2 section)."
         echo ""
 
         if ask_yes_no "Do you want to configure API Gateway Database settings"; then
@@ -808,6 +858,260 @@ configure_api_gateway_db() {
                 API_DB_PASSWORD="$DEFAULT_API_DB_PASSWORD"
                 API_DB_NAME="$DEFAULT_API_DB_NAME"
                 API_DB_PORT="$DEFAULT_API_DB_PORT"
+        fi
+}
+
+# Turn "10.0.0.5, 10.0.0.6" into ["10.0.0.5","10.0.0.6"] on stdout.
+# IP mode: every entry must be a valid IPv4 address (or "localhost").
+# Hostname mode: entries must not contain spaces or quotes.
+# Empty input gives []. Returns 1 (message on stderr) on an invalid entry.
+build_host_json_array() {
+        local input="$1"
+        local json="" host
+        local -a host_array=()
+
+        IFS=',' read -ra host_array <<< "$input"
+        for host in "${host_array[@]}"; do
+                host=$(printf '%s' "$host" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//' -e 's/^\[//' -e 's/\]$//' -e 's/^"//' -e 's/"$//')
+                [[ -z "$host" ]] && continue
+
+                if [[ "$USE_IPS" == true && "$host" != "localhost" ]] && ! validate_ip "$host"; then
+                        echo "Error: '$host' is not a valid IP address." >&2
+                        return 1
+                fi
+                if [[ "$host" =~ [[:space:]\"\'\\] ]]; then
+                        echo "Error: '$host' contains spaces, quotes or backslashes." >&2
+                        return 1
+                fi
+
+                json="${json:+${json},}\"${host}\""
+        done
+        echo "[${json}]"
+}
+
+# -------------------------------
+# AUTH V2 Configuration
+#   1) AUTH DB hosts  -> auth-v2 PGHOST (JSON array)
+#   2) Service URL    -> dist-api-gateway TBAUTH_SERVICE_URL (JSON array)
+# -------------------------------
+configure_auth_v2() {
+        echo ""
+        echo "=================================================="
+        echo "          AUTH V2 CONFIGURATION"
+        echo "=================================================="
+        echo "auth-v2 uses the API Gateway DB user/password/name/port."
+        echo ""
+
+        # --- 1) AUTH DB hosts (array) ---------------------------------------
+        # Suggest the gateway DB hosts collected earlier, as a comma list.
+        local default_hosts=""
+        if [[ -n "$DB_HOST_ARRAY" && "$DB_HOST_ARRAY" != "[]" ]]; then
+                default_hosts=$(printf '%s' "$DB_HOST_ARRAY" | sed -e 's/^\[//' -e 's/\]$//' -e 's/"//g')
+        fi
+
+        local input json
+        echo "AUTH V2 PostgreSQL DB hosts (comma-separated - one or more):"
+        if [[ "$USE_IPS" == true ]]; then
+                echo "Example: 192.168.1.20,192.168.1.21"
+        else
+                echo "Example: db1.example.local,db2.example.local"
+        fi
+
+        while true; do
+                if [[ -n "$default_hosts" ]]; then
+                        read -r -p "AUTH V2 DB hosts [$default_hosts]: " input
+                        input="${input:-$default_hosts}"
+                else
+                        read -r -p "AUTH V2 DB hosts (press Enter to leave unchanged): " input
+                fi
+
+                if json=$(build_host_json_array "$input"); then
+                        break
+                fi
+                echo "Please re-enter the AUTH V2 DB hosts."
+        done
+        AUTH_DB_HOST_ARRAY="$json"
+
+        # --- 2) AUTH V2 Service URL (always prompted) -----------------------
+        # auth-v2 runs next to the gateway on the CyberSIO host by default.
+        local cybersio_host=""
+        if [[ "$USE_IPS" == true ]]; then
+                cybersio_host=$(get_ip_value "cybersio")
+        else
+                cybersio_host="${HOSTNAMES[cybersio]:-}"
+        fi
+
+        local default_url=""
+        [[ -n "$cybersio_host" ]] && default_url="https://${cybersio_host}:${AUTH_V2_PORT}"
+
+        echo ""
+        echo "AUTH V2 Service URLs (comma-separated - you can enter IPs/hostnames or full URLs):"
+        echo "Example: 192.168.1.10 OR https://192.168.1.10:${AUTH_V2_PORT}"
+        if [[ -n "$default_url" ]]; then
+                read -r -p "AUTH V2 Service URLs [$default_url] (enter '-' to leave empty): " input
+                input="${input:-$default_url}"
+                [[ "$input" == "-" ]] && input=""
+        else
+                read -r -p "AUTH V2 Service URLs (press Enter to leave empty): " input
+        fi
+
+        AUTH_V2_SERVICE_URLS=()
+        local url
+        local -a url_array=()
+        IFS=',' read -ra url_array <<< "$input"
+        for url in "${url_array[@]}"; do
+                url=$(printf '%s' "$url" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//' -e 's/\"//g' -e "s/'//g" -e 's/^\[//' -e 's/\]$//')
+                [[ -z "$url" ]] && continue
+                if [[ ! "$url" =~ ^https?:// ]]; then
+                        url="https://${url}:${AUTH_V2_PORT}"
+                fi
+                AUTH_V2_SERVICE_URLS+=("$url")
+        done
+
+        echo ""
+        if [[ "$AUTH_DB_HOST_ARRAY" == "[]" ]]; then
+                echo "AUTH V2 DB hosts: (unchanged - no hosts provided)"
+        else
+                echo "AUTH V2 DB hosts: $AUTH_DB_HOST_ARRAY"
+        fi
+        if [[ ${#AUTH_V2_SERVICE_URLS[@]} -gt 0 ]]; then
+                echo "AUTH V2 Service URLs: ${AUTH_V2_SERVICE_URLS[*]}"
+        else
+                echo "AUTH V2 Service URLs: (empty)"
+        fi
+}
+
+# -------------------------------
+# ALLOWED_ORIGINS (2-node HA)
+# -------------------------------
+# Primary CyberSIO host (node 1) as entered earlier
+get_cybersio_primary_host() {
+        if [[ "$USE_IPS" == true ]]; then
+                get_ip_value "cybersio"
+        else
+                echo "${HOSTNAMES[cybersio]:-}"
+        fi
+}
+
+configure_allowed_origins() {
+        echo ""
+        echo "=================================================="
+        echo "          ALLOWED ORIGINS (HA) CONFIGURATION"
+        echo "=================================================="
+        echo "ALLOWED_ORIGINS gets the frontend (:9000) and gateway (:9007) URL"
+        echo "of every CyberSIO node. Node 1 is this host; enter node 2 for HA."
+        echo ""
+
+        local primary
+        primary=$(get_cybersio_primary_host)
+        echo "CyberSIO node 1: ${primary}"
+
+        CYBERSIO_PEER_HOST=""
+        local input
+        while true; do
+                if [[ "$USE_IPS" == true ]]; then
+                        input=$(get_ip_input "CyberSIO node 2 (HA peer) IP address" "")
+                else
+                        read -r -p "CyberSIO node 2 (HA peer) hostname (press Enter to skip): " input
+                        input=$(printf '%s' "$input" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//')
+                        if [[ "$input" =~ [[:space:]\"\'\\] ]]; then
+                                echo "Error: hostname must not contain spaces, quotes or backslashes."
+                                continue
+                        fi
+                fi
+                if [[ -n "$input" && "$input" == "$primary" ]]; then
+                        echo "Error: node 2 must differ from node 1 (${primary})."
+                        continue
+                fi
+                break
+        done
+        CYBERSIO_PEER_HOST="$input"
+
+        # VIP / load balancer / DNS alias the browser may use instead of a node address
+        echo ""
+        echo "Additional origins - e.g. a VIP or load balancer in front of both nodes."
+        echo "Example: 192.168.1.100 OR https://cybersio.example.local:9000"
+        read -r -p "Additional origins (comma-separated, press Enter to skip): " input
+
+        EXTRA_ALLOWED_ORIGINS=()
+        local origin
+        local -a origin_array=()
+        IFS=',' read -ra origin_array <<< "$input"
+        for origin in "${origin_array[@]}"; do
+                origin=$(printf '%s' "$origin" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//' -e 's/\"//g' -e "s/'//g")
+                [[ -z "$origin" ]] && continue
+                if [[ "$origin" =~ [[:space:]\\] ]]; then
+                        echo "Warning: skipping invalid origin '$origin'"
+                        continue
+                fi
+                EXTRA_ALLOWED_ORIGINS+=("${origin%/}")
+        done
+
+        echo ""
+        echo "dist-api-gateway / tb-rbac-backend ALLOWED_ORIGINS:"
+        echo "  $(build_allowed_origins "$ALLOWED_ORIGINS_LOCAL" 9000 9007)"
+        echo "ai-soc ALLOWED_ORIGINS:"
+        echo "  $(build_allowed_origins "$AISOC_ALLOWED_ORIGINS_LOCAL" 9010)"
+}
+
+# build_allowed_origins "<local csv>" <port> [<port>...]
+# -> local origins, then https://<node>:<port> for node 1 and node 2, then the
+#    extra origins (bare host -> one entry per port; full URL -> as entered).
+#    Comma-separated, de-duplicated, order kept.
+build_allowed_origins() {
+        local local_csv="$1"
+        shift
+        local -a ports=("$@")
+        local -a out=()
+        local -A seen=()
+        local o h p
+        local -a items=()
+
+        _add_origin() {
+                [[ -z "$1" || -n "${seen[$1]:-}" ]] && return 0
+                seen["$1"]=1
+                out+=("$1")
+        }
+
+        IFS=',' read -ra items <<< "$local_csv"
+        for o in "${items[@]}"; do _add_origin "$o"; done
+
+        for h in "$(get_cybersio_primary_host)" "$CYBERSIO_PEER_HOST"; do
+                [[ -z "$h" ]] && continue
+                for p in "${ports[@]}"; do _add_origin "https://${h}:${p}"; done
+        done
+
+        for o in "${EXTRA_ALLOWED_ORIGINS[@]}"; do
+                if [[ "$o" =~ ^https?:// ]]; then
+                        _add_origin "$o"
+                else
+                        for p in "${ports[@]}"; do _add_origin "https://${o}:${p}"; done
+                fi
+        done
+
+        local IFS=','
+        echo "${out[*]}"
+}
+
+# Write ALLOWED_ORIGINS per service - never with a global sed, because ai-soc
+# needs a different list (:9010) from the gateway and rbac backend.
+write_allowed_origins() {
+        local api_origins aisoc_origins svc
+        api_origins=$(build_allowed_origins "$ALLOWED_ORIGINS_LOCAL" 9000 9007)
+        aisoc_origins=$(build_allowed_origins "$AISOC_ALLOWED_ORIGINS_LOCAL" 9010)
+
+        for svc in dist-api-gateway tb-rbac-backend; do
+                if set_service_env "$svc" "ALLOWED_ORIGINS" "$api_origins"; then
+                        echo "✓ ${svc} ALLOWED_ORIGINS updated"
+                else
+                        echo "⚠ Warning: ${svc} ALLOWED_ORIGINS not found in docker-compose.yaml - set it manually to: $api_origins"
+                fi
+        done
+
+        if set_service_env "ai-soc" "ALLOWED_ORIGINS" "$aisoc_origins"; then
+                echo "✓ ai-soc ALLOWED_ORIGINS updated"
+        else
+                echo "⚠ Warning: ai-soc ALLOWED_ORIGINS not found in docker-compose.yaml - set it manually to: $aisoc_origins"
         fi
 }
 
@@ -1079,6 +1383,7 @@ configure_service_urls() {
                 "SOAR|SOAR_SERVICE_URLS|5001|tbsoar1 tbsoar2"
                 "CONNECTOR|CONNECTOR_SERVICE_URLS|8006|tbconnector1 tbconnector2"
                 "LOG FORWARDING|LOG_FORWARDING_SERVICE_URLS|8007|tbsyslogforwarder"
+                "HOUSEKEEPING|HOUSEKEEPING_SERVICE_URLS|8009|tbsiem1 tbsiem2"
         )
 
         local def label array_name port keys
@@ -1101,7 +1406,7 @@ configure_service_urls() {
         echo "=================================================="
         echo "          CONFIGURED SERVICE URLS"
         echo "=================================================="
-        local -a summary_defs=("${service_defs[@]}" "AISOC|AISOC_SERVICE_URLS")
+        local -a summary_defs=("${service_defs[@]}" "AISOC|AISOC_SERVICE_URLS" "AUTH V2|AUTH_V2_SERVICE_URLS")
         for def in "${summary_defs[@]}"; do
                 IFS='|' read -r label array_name _ <<< "$def"
                 local -n summary_urls="$array_name"
@@ -1112,6 +1417,39 @@ configure_service_urls() {
                 fi
         done
         echo ""
+}
+
+# Ask a 1/0 feature flag; Enter keeps the current value
+ask_flag() {
+        local prompt="$1"
+        local default_value="$2"
+        local input
+
+        while true; do
+                read -r -p "$prompt (1 = enable, 0 = disable) [$default_value]: " input
+                input="${input:-$default_value}"
+                input=$(printf '%s' "$input" | tr -d '[:space:]')
+                case "$input" in
+                        1|0) echo "$input"; return 0 ;;
+                        *) echo "Please enter 1 or 0." >&2 ;;
+                esac
+        done
+}
+
+configure_gateway_features() {
+        echo ""
+        echo "=================================================="
+        echo "          FEATURE CONFIGURATION (dist-api-gateway)"
+        echo "=================================================="
+        echo "Press Enter to keep the default shown in brackets."
+        echo ""
+
+        SIEM_DASHBOARD=$(ask_flag "SIEM Dashboard (SIEM_DASHBOARD)" "$SIEM_DASHBOARD")
+        SIEM_SYSLOG=$(ask_flag "SIEM Syslog (SIEM_SYSLOG)" "$SIEM_SYSLOG")
+        CHATBOT=$(ask_flag "Chatbot (CHATBOT)" "$CHATBOT")
+
+        echo ""
+        echo "SIEM_DASHBOARD=$SIEM_DASHBOARD  SIEM_SYSLOG=$SIEM_SYSLOG  CHATBOT=$CHATBOT"
 }
 
 configure_smtp() {
@@ -1406,7 +1744,8 @@ configure_ldap() {
 
                 if [[ -n "$group" && -n "$role" ]]; then
                         role_mapping_parts+=("\"$group\":\"$role\"")
-                        ((role_mapping_counter++))
+                        # ((x++)) returns 1 when x is 0 and would abort under set -e
+                        role_mapping_counter=$((role_mapping_counter + 1))
                         echo "Added mapping: $group -> $role"
                 else
                         echo "Warning: Invalid format. Use group:role format."
@@ -1548,6 +1887,15 @@ replace_compose_values() {
         cp "$DOCKER_COMPOSE_FILE" "$compose_backup"
         echo "Backup created: $compose_backup"
 
+        # Normalise Windows (CRLF) line endings. A compose file saved on Windows
+        # otherwise breaks the anchored seds below (a stray \r survives in some
+        # values and is stripped from others, and blank "\r" lines end service
+        # blocks early). Idempotent: a no-op on an LF file.
+        if grep -q $'\r$' "$DOCKER_COMPOSE_FILE"; then
+                sed -i 's/\r$//' "$DOCKER_COMPOSE_FILE"
+                echo "Converted docker-compose.yaml line endings from CRLF to LF"
+        fi
+
         if [[ "$USE_IPS" == true ]]; then
                 # Replace IPs
                 for key in "${!IPS[@]}"; do
@@ -1573,11 +1921,7 @@ replace_compose_values() {
                         sed -i "s|IAM_REDIRECT_URI=.*|IAM_REDIRECT_URI=https://${cybersio_ip}:9000/auth/callback|g" "$DOCKER_COMPOSE_FILE"
                         sed -i "s|IAM_REDIRECT_URI_ALLOWLIST=.*|IAM_REDIRECT_URI_ALLOWLIST=https://${cybersio_ip}:9007/api/auth/sso/tbiam/callback|g" "$DOCKER_COMPOSE_FILE"
                         sed -i "s|IAM_POST_LOGIN_REDIRECT=.*|IAM_POST_LOGIN_REDIRECT=https://${cybersio_ip}:9000/sso-callback|g" "$DOCKER_COMPOSE_FILE"
-                        sed -i "s|ALLOWED_ORIGINS=.*|ALLOWED_ORIGINS=http://localhost:*,http://localhost:3000,http://localhost:9007,http://localhost:9000,https://${cybersio_ip}:9000,https://${cybersio_ip}:9007|g" "$DOCKER_COMPOSE_FILE"
-
-                        # AI-SOC HOST_IP and ALLOWED_ORIGINS
-                        sed -i "s|HOST_IP=cybersio1.tech-bridge.biz|HOST_IP=${cybersio_ip}|g" "$DOCKER_COMPOSE_FILE"
-                        sed -i "s|ALLOWED_ORIGINS=http://localhost:*,http://localhost:3000,http://localhost:9010,https://cybersio1.tech-bridge.biz:9010|ALLOWED_ORIGINS=http://localhost:*,http://localhost:3000,http://localhost:9010,https://${cybersio_ip}:9010|g" "$DOCKER_COMPOSE_FILE"
+                        # ALLOWED_ORIGINS (both HA nodes) is written per service by write_allowed_origins below
                 fi
         else
                 # Replace hostnames
@@ -1597,17 +1941,20 @@ replace_compose_values() {
                 sed -i "s|IAM_REDIRECT_URI=.*|IAM_REDIRECT_URI=https://${HOSTNAMES[cybersio]}:9000/auth/callback|g" "$DOCKER_COMPOSE_FILE"
                 sed -i "s|IAM_REDIRECT_URI_ALLOWLIST=.*|IAM_REDIRECT_URI_ALLOWLIST=https://${HOSTNAMES[cybersio]}:9007/api/auth/sso/tbiam/callback|g" "$DOCKER_COMPOSE_FILE"
                 sed -i "s|IAM_POST_LOGIN_REDIRECT=.*|IAM_POST_LOGIN_REDIRECT=https://${HOSTNAMES[cybersio]}:9000/sso-callback|g" "$DOCKER_COMPOSE_FILE"
-                sed -i "s|ALLOWED_ORIGINS=.*|ALLOWED_ORIGINS=http://localhost:*,http://localhost:3000,http://localhost:9007,http://localhost:9000,https://${HOSTNAMES[cybersio]}:9000,https://${HOSTNAMES[cybersio]}:9007|g" "$DOCKER_COMPOSE_FILE"
-
-                # AI-SOC HOST_IP and ALLOWED_ORIGINS
-                sed -i "s|HOST_IP=cybersio1.tech-bridge.biz|HOST_IP=${HOSTNAMES[cybersio]}|g" "$DOCKER_COMPOSE_FILE"
-                sed -i "s|ALLOWED_ORIGINS=http://localhost:*,http://localhost:3000,http://localhost:9010,https://cybersio1.tech-bridge.biz:9010|ALLOWED_ORIGINS=http://localhost:*,http://localhost:3000,http://localhost:9010,https://${HOSTNAMES[cybersio]}:9010|g" "$DOCKER_COMPOSE_FILE"
+                # ALLOWED_ORIGINS (both HA nodes) is written per service by write_allowed_origins below
         fi
 
+        # ALLOWED_ORIGINS - node 1 + node 2 (HA) + extra origins, per service
+        write_allowed_origins
+
         # Replace DB arrays
+        # DB_HOST (tb-rbac-backend) is global; PGHOST is scoped to dist-api-gateway
+        # only, because auth-v2 now has its own PGHOST array (AUTH DB, below).
         if [[ -n "$DB_HOST_ARRAY" && "$DB_HOST_ARRAY" != "[]" ]]; then
                 sed -i "s|DB_HOST=\[.*\]|DB_HOST=$DB_HOST_ARRAY|g" "$DOCKER_COMPOSE_FILE"
-                sed -i "s|PGHOST=\[.*\]|PGHOST=$DB_HOST_ARRAY|g" "$DOCKER_COMPOSE_FILE"
+                if ! set_service_env "dist-api-gateway" "PGHOST" "$DB_HOST_ARRAY"; then
+                        echo "⚠ Warning: dist-api-gateway PGHOST not found in docker-compose.yaml - set it manually to: $DB_HOST_ARRAY"
+                fi
         fi
 
         # IAM Base URL - always written so the shipped (org) URL is never left behind
@@ -1662,34 +2009,31 @@ replace_compose_values() {
         # =====================================================================
         # API Gateway + auth-v2 DB
         # ---------------------------------------------------------------------
-        # Both services share the same PG* variable names in docker-compose.yaml.
-        # The global `g` flag on the seds below therefore updates BOTH services
-        # (dist-api-gateway and auth-v2) in a single pass.
+        # PGUSER / PGPASSWORD / PGDATABASE / PGPORT are shared by both services
+        # (dist-api-gateway and auth-v2) - set_compose_env updates every
+        # "- PG*=" line in one pass, with sed escaping so passwords containing
+        # \ | & cannot corrupt the YAML.
         #
-        # The only value that differs in shape between the two services is
-        # PGHOST:
-        #   - dist-api-gateway : PGHOST=["<ip>", ...]     (array form)
-        #   - auth-v2          : PGHOST=localhost         (scalar form)
-        #
-        # The array form is already handled by the "Replace DB arrays" block
-        # above. The scalar form of auth-v2 is handled explicitly below so it
-        # ends up pointing at the same DB host as the gateway.
-        #
-        # If the user did not provide any DB IPs (DB_HOST_ARRAY == "[]"), we
-        # deliberately leave auth-v2's PGHOST=localhost untouched - it is the
-        # correct fallback for a single-host install.
+        # PGHOST is NOT shared - each service has its own JSON array:
+        #   - dist-api-gateway : PGHOST=["<ip>", ...]  <- DB_HOST_ARRAY (above)
+        #   - auth-v2          : PGHOST=["<ip>", ...]  <- AUTH_DB_HOST_ARRAY
+        # Both are written with set_service_env so one never overwrites the
+        # other, and re-running install.sh stays idempotent.
         # =====================================================================
         if [[ -n "$API_DB_USER" ]]; then
-                sed -i "s|PGUSER=.*|PGUSER=$API_DB_USER|g" "$DOCKER_COMPOSE_FILE"
-                sed -i "s|PGPASSWORD=.*|PGPASSWORD=$API_DB_PASSWORD|g" "$DOCKER_COMPOSE_FILE"
-                sed -i "s|PGDATABASE=.*|PGDATABASE=$API_DB_NAME|g" "$DOCKER_COMPOSE_FILE"
-                sed -i "s|PGPORT=.*|PGPORT=$API_DB_PORT|g" "$DOCKER_COMPOSE_FILE"
+                set_compose_env "PGUSER" "$API_DB_USER"
+                set_compose_env "PGPASSWORD" "$API_DB_PASSWORD"
+                set_compose_env "PGDATABASE" "$API_DB_NAME"
+                set_compose_env "PGPORT" "$API_DB_PORT"
+        fi
 
-                # Mirror the gateway's DB host into auth-v2 (scalar form only).
-                # The narrow `localhost` match ensures the gateway's array-form
-                # PGHOST=["..."] is never touched here.
-                if [[ -n "$DB_HOST_ARRAY" && "$DB_HOST_ARRAY" != "[]" ]]; then
-                        sed -i "s|PGHOST=localhost|PGHOST=$DB_HOST_ARRAY|g" "$DOCKER_COMPOSE_FILE"
+        # AUTH DB - auth-v2 PGHOST as a JSON array.
+        # Empty input ([]) leaves whatever is already in the file untouched.
+        if [[ -n "$AUTH_DB_HOST_ARRAY" && "$AUTH_DB_HOST_ARRAY" != "[]" ]]; then
+                if set_service_env "auth-v2" "PGHOST" "$AUTH_DB_HOST_ARRAY"; then
+                        echo "✓ auth-v2 PGHOST set to $AUTH_DB_HOST_ARRAY"
+                else
+                        echo "⚠ Warning: auth-v2 PGHOST not found in docker-compose.yaml - set it manually to: $AUTH_DB_HOST_ARRAY"
                 fi
         fi
 
@@ -1709,6 +2053,8 @@ replace_compose_values() {
                 ["TBCONNECTOR_SERVICE_URL"]="CONNECTOR_SERVICE_URLS"
                 ["AISOC_SERVICE_URL"]="AISOC_SERVICE_URLS"
                 ["LOG_FORWARDING_SERVICE_URL"]="LOG_FORWARDING_SERVICE_URLS"
+                ["TBAUTH_SERVICE_URL"]="AUTH_V2_SERVICE_URLS"
+                ["HOUSEKEEPING_SERVICE_URL"]="HOUSEKEEPING_SERVICE_URLS"
         )
 
         for env_var in "${!service_env_map[@]}"; do
@@ -1733,6 +2079,16 @@ replace_compose_values() {
                         # Always write the value - an unconfigured service is written as []
                         # so the shipped (org) URLs in docker-compose.yaml are never left behind
                         sed -i "s|${env_var}=\[.*\]|${env_var}=${urls_str}|g" "$DOCKER_COMPOSE_FILE"
+                fi
+        done
+
+        # Feature flags - scoped to dist-api-gateway so no other service is touched
+        local flag_var
+        for flag_var in SIEM_DASHBOARD SIEM_SYSLOG CHATBOT; do
+                if set_service_env "dist-api-gateway" "$flag_var" "${!flag_var}"; then
+                        echo "✓ dist-api-gateway ${flag_var}=${!flag_var}"
+                else
+                        echo "⚠ Warning: dist-api-gateway ${flag_var} not found in docker-compose.yaml - set it manually to: ${!flag_var}"
                 fi
         done
 
@@ -2136,12 +2492,17 @@ main() {
         # Continue with other configurations
         collect_db_hosts
 
+        # Both HA nodes' frontend/gateway URLs for ALLOWED_ORIGINS
+        configure_allowed_origins
+
         configure_rbac_backend
         configure_api_gateway_db
+        configure_auth_v2
         configure_iam_base_url
         configure_iam_realms
         configure_aisoc_url
         configure_service_urls
+        configure_gateway_features
         configure_smtp
         configure_itsm
         configure_notification_engine

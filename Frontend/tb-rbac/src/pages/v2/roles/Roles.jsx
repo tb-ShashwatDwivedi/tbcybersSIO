@@ -21,6 +21,7 @@ import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
 import { statusQueryParam } from "../../../utils/listQueryParams";
 import ListStatusFilter from "../../../components/ListStatusFilter";
+import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 
 const formatDateTime = (value) => {
   if (!value) return "—";
@@ -85,7 +86,10 @@ export default function Roles() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [refreshTable, setRefreshTable] = useState(false);
 
-  const tableFilters = useMemo(() => statusQueryParam(status), [status]);
+  const tableFilters = useMemo(
+    () => ({ productCode: IAM_PRODUCT_CODE, ...statusQueryParam(status) }),
+    [status]
+  );
 
   const handleSearch = (term) => {
     setSearchQuery(term || "");
@@ -234,7 +238,7 @@ export default function Roles() {
           isOpen
           onClose={() => setSelectedRole(null)}
           title={`${selectedRole.name} · Role`}
-          width="60vw"
+          width=""
           minWidth="640px"
         >
           <RoleDetails

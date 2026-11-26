@@ -15,6 +15,7 @@ import PageHeader from "../common/PageHeader";
 import CreateProfile from "./CreateProfile";
 import EditProfile from "./EditProfile";
 import ProfileDetails from "./ProfileDetails";
+import RoleDetails from "../roles/RoleDetails";
 import { deleteData, getData } from "../../../utils/api/apiHelper";
 import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
@@ -58,6 +59,7 @@ export default function Profiles() {
   const [productFilter, setProductFilter] = useState("");
   const [products, setProducts] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [roleDrawer, setRoleDrawer] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteNotice, setDeleteNotice] = useState("");
@@ -265,6 +267,7 @@ export default function Profiles() {
           <ProfileDetails
             profileId={selected.id}
             summary={selected}
+            onRoleClick={(role) => setRoleDrawer(role)}
             onEdit={
               canMutateProfile(selected)
                 ? () => {
@@ -285,6 +288,18 @@ export default function Profiles() {
           />
         </DetailsDrawer>
       )}
+
+      {roleDrawer?.id ? (
+        <DetailsDrawer
+          isOpen
+          onClose={() => setRoleDrawer(null)}
+          title={`${roleDrawer.name} · Role`}
+          width="vw"
+          minWidth="640px"
+        >
+          <RoleDetails role={roleDrawer} />
+        </DetailsDrawer>
+      ) : null}
 
       {editTarget && canMutateProfile(editTarget) && (
         <Modal isOpen onClose={() => setEditTarget(null)} title={`Edit ${editTarget.name}`} size="lg" closeOnBackdropClick={false}>
