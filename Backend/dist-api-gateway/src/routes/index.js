@@ -30,6 +30,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 
 const { getProxyStats } = require('../middleware/proxy');
 const { applySecurityHttpHeadersToProxy } = require('../../securityHttpHeaders');
+const { clientIpFromReq } = require('../utils/clientIpFromReq');
 
 
 const proxyAgent = new https.Agent({
@@ -243,6 +244,12 @@ const createProxyConfig = ({
     onProxyReq: (proxyReq, req, res) => {
       if (extraOnProxyReq) {
         extraOnProxyReq(proxyReq, req, res);
+      }
+      // Forward gateway-resolved client IP so upstream (auth-v2, etc.) can use trust proxy + X-Forwarded-For
+      const clientIp = clientIpFromReq(req);
+      if (clientIp) {
+        proxyReq.setHeader('X-Forwarded-For', clientIp);
+        proxyReq.setHeader('X-Real-IP', clientIp);
       }
       const accessToken = req.accessToken || getAccessTokenFromReq(req);
       if (accessToken) {
@@ -536,18 +543,7 @@ registerProxyRoute({
   targetSuffixToStrip: '/api/v1/rbac'
 });
 
-/**
- * TBVA
- */
-registerProxyRoute({
-  route: '/api/v1',
-  serviceName: 'TBVA',
-  envVarName: 'TBVA_SERVICE_URL',
-  fallbackTarget: 'https://192.168.0.33:3001/api/v1',
-  productId: process.env.TBVA_PRODUCT_ID,
-  healthPath: '/api/v1/health',
-  targetSuffixToStrip: '/api/v1'
-});
+
 
 /**
  * NOTIFICATION
@@ -629,6 +625,15 @@ registerProxyRoute({
   healthPath: '/health'
 });
 
+
+registerProxyRoute({
+  route: '/api/snmp',
+  serviceName: 'autodiscovery',
+  envVarName: 'TBAUTO_DISCOVERY_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.20:4070',
+  productId: process.env.TBAUTO_DISCOVERY_PRODUCT_ID,
+  healthPath: '/health'
+});
 /**
  * TBNAC
  */
@@ -705,6 +710,18 @@ registerProxyRoute({
 //   healthPath: '/health'
 // });
 
+/**
+ * TBVA
+ */
+registerProxyRoute({
+  route: '/api/v1',
+  serviceName: 'TBVA',
+  envVarName: 'TBVA_SERVICE_URL',
+  fallbackTarget: 'https://192.168.0.31:3000/api/v1',
+  productId: process.env.TBVA_PRODUCT_ID,
+  healthPath: '/api/v1/health',
+  targetSuffixToStrip: '/api/v1'
+});
 /**
  * Gateway health
  */

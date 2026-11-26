@@ -13,6 +13,9 @@ const verifyToken = async (req, res, next) => {
         .map((role) => String(role || '').trim())
         .filter(Boolean)
     );
+
+    console.log("request >>>>" , req)
+
     const lower = new Set([...expanded].map((role) => role.toLowerCase()));
     const hasCybersioAdmin = lower.has('cybersio-admin') || lower.has('admin');
 
