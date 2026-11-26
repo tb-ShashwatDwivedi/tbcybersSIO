@@ -31,6 +31,14 @@ jest.unstable_mockModule('../lib/product-catalog-admin.js', () => ({
   assertProductCatalogAdmin: jest.fn().mockResolvedValue(undefined),
 }));
 
+const syncPlatformSuperAdminPermissions = jest.fn();
+const syncTenantAdminPermissions = jest.fn();
+
+jest.unstable_mockModule('../services/tenant.service.js', () => ({
+  syncPlatformSuperAdminPermissions,
+  syncTenantAdminPermissions,
+}));
+
 const {
   createPermission: createPermissionService,
   createPermissionsBulk: createPermissionsBulkService,
@@ -45,6 +53,8 @@ describe('permission-admin.service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     recordAudit.mockResolvedValue(undefined);
+    syncPlatformSuperAdminPermissions.mockResolvedValue(undefined);
+    syncTenantAdminPermissions.mockResolvedValue(undefined);
   });
 
   test('createPermission rejects unknown product', async () => {
@@ -101,6 +111,8 @@ describe('permission-admin.service', () => {
       }),
       req
     );
+    expect(syncPlatformSuperAdminPermissions).toHaveBeenCalled();
+    expect(syncTenantAdminPermissions).toHaveBeenCalled();
   });
 
   test('createPermissionsBulk collects per-item errors', async () => {
@@ -126,6 +138,8 @@ describe('permission-admin.service', () => {
     expect(result.errorCount).toBe(1);
     expect(result.errors[0].index).toBe(1);
     expect(recordAudit).toHaveBeenCalled();
+    expect(syncPlatformSuperAdminPermissions).toHaveBeenCalled();
+    expect(syncTenantAdminPermissions).toHaveBeenCalled();
   });
 
   test('updatePermission records audit', async () => {

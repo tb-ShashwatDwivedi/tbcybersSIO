@@ -1916,7 +1916,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Create permission catalog entry',
         description:
-          'Creates `{productCode}.{resource}.{action}`. Authorize with a user access token that has `cybersio.permission.create` or `{product}.permission.create`, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. The same key is accepted on POST `/permission` and POST `/permissions/batch`.',
+          'Creates `{productCode}.{resource}.{action}`. Authorize with a user access token that has `cybersio.permission.create` or `{product}.permission.create`, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. The same key is accepted on POST `/permission` and POST `/permissions/batch`. On success, backfills `SUPER_ADMIN` and `TENANT_ADMIN` `role_permissions` for the new catalog entry (same sync as startup seed).',
         security: catalogCreateSecurity,
         parameters: [catalogServiceKeyHeader],
         requestBody: jsonBody('#/components/schemas/CreatePermissionRequest'),
@@ -1934,7 +1934,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Create multiple permission catalog entries',
         description:
-          'Same rules as single create per item. Processes up to 100 entries; failures are returned in `errors` without rolling back successful rows. Authorize with a user access token that can create catalog permissions, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer.',
+          'Same rules as single create per item. Processes up to 100 entries; failures are returned in `errors` without rolling back successful rows. Authorize with a user access token that can create catalog permissions, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. When at least one row is created, runs the same `SUPER_ADMIN` / `TENANT_ADMIN` role permission backfill as single create.',
         security: catalogCreateSecurity,
         parameters: [catalogServiceKeyHeader],
         requestBody: jsonBody('#/components/schemas/CreatePermissionsBulkRequest'),

@@ -41,6 +41,12 @@ export async function getPermission(permissionId) {
 
 const BULK_CREATE_MAX = 100;
 
+// Intent: new catalog rows must reach SUPER_ADMIN/TENANT_ADMIN role_permissions without process restart.
+async function syncSystemRolesAfterCatalogChange() {
+  await syncPlatformSuperAdminPermissions();
+  await syncTenantAdminPermissions();
+}
+
 async function insertCatalogPermission(body, req) {
   const productCode = String(body?.productCode || '').trim();
   const resourceInput = body?.resourceCode ?? body?.resource;
@@ -88,6 +94,8 @@ export async function createPermission(body, req) {
     reason: `Permission ${row.permission_key} created`,
   }, req);
 
+  await syncSystemRolesAfterCatalogChange();
+
   return row;
 }
 
@@ -128,6 +136,7 @@ export async function createPermissionsBulk(body, req) {
       actionCode: 'create',
       reason: `Bulk permission create: ${created.length} created, ${errors.length} failed`,
     }, req);
+    await syncSystemRolesAfterCatalogChange();
   }
 
   return {
