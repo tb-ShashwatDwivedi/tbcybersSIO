@@ -1588,6 +1588,22 @@ const resolveKeycloakLogoutOptions = (options = {}) => {
   return config;
 };
 
+const resolveNativeTbiamLogoutBase = () => {
+  const explicit = String(process.env.TBIAM_LOGOUT_URL || '').trim();
+  if (explicit) {
+    return explicit.includes('/v1/tbiam/auth/logout')
+      ? explicit
+      : `${explicit.replace(/\/$/, '')}/v1/tbiam/auth/logout`;
+  }
+  const authBase = String(
+    process.env.IAM_AUTH_URL || process.env.IAM_BASE_URL || ''
+  ).trim();
+  if (!authBase) {
+    return '';
+  }
+  return `${authBase.replace(/\/$/, '')}/v1/tbiam/auth/logout`;
+};
+
 /**
  * Browser OIDC logout URL (RP-initiated logout).
  */
@@ -1596,10 +1612,36 @@ const getKeycloakLogoutRedirectUrl = async (options = {}) => {
   const postLogoutRedirectUri =
     options.postLogoutRedirectUri ||
     options.post_logout_redirect_uri ||
+    process.env.SSO_POST_LOGOUT_REDIRECT_URI ||
     process.env.IAM_POST_LOGIN_REDIRECT ||
     process.env.FRONTEND_URL ||
     null;
   const idTokenHint = options.idTokenHint || options.id_token_hint || null;
+  const nativeLogoutBase = resolveNativeTbiamLogoutBase();
+  if (nativeLogoutBase) {
+    const nativeUrl = new URL(nativeLogoutBase);
+    if (postLogoutRedirectUri) {
+      nativeUrl.searchParams.set('post_logout_redirect_uri', postLogoutRedirectUri);
+    }
+    if (idTokenHint) {
+      nativeUrl.searchParams.set('id_token_hint', idTokenHint);
+    }
+    const realmHint =
+      options.realm ||
+      getRealmFromIdTokenHint(idTokenHint) ||
+      getDefaultIamRealm();
+    if (realmHint) {
+      nativeUrl.searchParams.set('realm', realmHint);
+    }
+    const logoutUrl = nativeUrl.toString();
+    return {
+      logoutUrl,
+      url: logoutUrl,
+      realm: realmHint || getDefaultIamRealm(),
+      clientId: 'cybersio',
+    };
+  }
+
   const config = resolveKeycloakLogoutOptions({ ...options, idTokenHint });
 
   const params = new URLSearchParams({

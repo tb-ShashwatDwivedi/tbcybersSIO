@@ -29,7 +29,10 @@ import {
   isSuperAdminUser,
   mergeSessionRoleNames,
 } from "../../../helper/effectivePermissions";
-import { hasStoredAuthSession } from "../../../helper/authSessionStorage";
+import {
+  hasStoredAuthSession,
+  isCyberSioTbiamSsoShellSession,
+} from "../../../helper/authSessionStorage";
 
 const SELECTED_CATEGORY_STORAGE_KEY = "selectedCategory";
 
@@ -479,6 +482,11 @@ export default function Header({ onLogout, onNavigate, config, productName, onMe
     setIsUserDropdownOpen(false);
 
     try {
+      // tb-iam-ui supplies onLogout for native IAM sessions; SSO via CyberSIO must use platform signOut (gateway + OIDC end-session).
+      if (isCyberSioTbiamSsoShellSession()) {
+        await logout();
+        return;
+      }
       if (onLogout) {
         await onLogout();
       } else {
