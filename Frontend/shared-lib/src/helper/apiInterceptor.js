@@ -144,16 +144,8 @@ const refreshTokenLegacy = async () => {
     const newToken = res?.data?.token;
     const newRefresh = res?.data?.refreshToken;
 
-    // Cookie-only session: tokens may rotate via Set-Cookie only.
+    // Cookie-only session: rotated token stays in Set-Cookie, not localStorage.
     if (!hasLocalTokens) {
-        if (newToken) {
-            try {
-                localStorage.setItem('access_token', newToken);
-                localStorage.setItem('userJWT', newToken);
-                if (newRefresh) localStorage.setItem('refresh_token', newRefresh);
-            } catch (_) { }
-            return newToken;
-        }
         return null;
     }
 

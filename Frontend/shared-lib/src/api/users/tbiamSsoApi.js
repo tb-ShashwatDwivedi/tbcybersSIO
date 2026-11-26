@@ -250,6 +250,12 @@ export function persistTbiamLoginResponse(payload) {
   if (pamToken) {
     localStorage.setItem("pam_token", pamToken);
   }
+
+  // Gateway Set-Cookie is the session. Do not copy token/refreshToken into localStorage.
+  localStorage.setItem("auth_scheme", "legacy-cookie");
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+  localStorage.removeItem("userJWT");
   localStorage.setItem("keycloakAccessToken", d.keycloakAccessToken || "");
   localStorage.setItem("keycloakRefreshToken", d.keycloakRefreshToken || "");
 
@@ -261,6 +267,24 @@ export function persistTbiamLoginResponse(payload) {
   }
 
   const enrichedUser = enrichUserWithTbiamRoles(d.user);
+  const catalogProfile = d.rbacCatalogExternalUserProfile;
+  if (catalogProfile && typeof catalogProfile === 'object') {
+    if (Array.isArray(catalogProfile.products)) {
+      enrichedUser.products = catalogProfile.products;
+    }
+    if (Array.isArray(catalogProfile.role_assignments)) {
+      enrichedUser.role_assignments = catalogProfile.role_assignments;
+    }
+  }
+  const iamPayload = decodeJwtPayload(d.keycloakAccessToken || d.iamAccessToken || "");
+  const iamPermissions = Array.isArray(iamPayload?.permissions)
+    ? iamPayload.permissions
+    : Array.isArray(d.permissions)
+      ? d.permissions
+      : [];
+  if (iamPermissions.length && !Array.isArray(enrichedUser.permissions)) {
+    enrichedUser.permissions = iamPermissions;
+  }
   localStorage.setItem("user_info", JSON.stringify(enrichedUser));
   if (d.rbacCatalogExternalUserProfile != null) {
     localStorage.setItem(
@@ -334,6 +358,18 @@ export async function getTbiamRealms() {
  */
 export async function getTbiamAuthUrl(realm, redirectUri) {
   const { authUrl } = await getKeycloakSsoLoginRedirect({ realm, redirectUri });
+  try {
+    const loggedOut =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("logged_out") === "1";
+    if (loggedOut && authUrl) {
+      const url = new URL(authUrl);
+      url.searchParams.set("prompt", "login");
+      return url.toString();
+    }
+  } catch {
+    // keep original auth URL
+  }
   return authUrl;
 }
 
@@ -354,7 +390,39 @@ export async function completeTbiamSso(pending) {
   }
 }
 
+const appendTbiamLogoutQuery = (
+  logoutBase,
+  { postLogoutRedirectUri, idTokenHint, realm } = {}
+) => {
+  const url = new URL(
+    String(logoutBase || "").includes("/v1/tbiam/auth/logout")
+      ? String(logoutBase)
+      : `${String(logoutBase || "").replace(/\/$/, "")}/v1/tbiam/auth/logout`
+  );
+  if (postLogoutRedirectUri) {
+    url.searchParams.set("post_logout_redirect_uri", postLogoutRedirectUri);
+  }
+  if (idTokenHint) {
+    url.searchParams.set("id_token_hint", idTokenHint);
+  }
+  if (realm) {
+    url.searchParams.set("realm", realm);
+  }
+  return url.toString();
+};
+
 export async function getTbiamLogoutUrl(postLogoutRedirectUri, idTokenHint, realm) {
+  const configuration = await fetchConfiguration();
+  const configuredLogout =
+    configuration?.TBIAM_LOGOUT_URL || configuration?.IAM_AUTH_URL;
+  if (configuredLogout) {
+    return appendTbiamLogoutQuery(configuredLogout, {
+      postLogoutRedirectUri,
+      idTokenHint,
+      realm,
+    });
+  }
+
   const base = await requireSsoBase();
   const params = {
     post_logout_redirect_uri: postLogoutRedirectUri,

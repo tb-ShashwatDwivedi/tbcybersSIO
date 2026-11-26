@@ -234,6 +234,12 @@ const applyMicrofrontendHaConfig = async (baseConfig, mf) => {
     if (mf.SSO_POST_LOGOUT_REDIRECT_URI) {
         baseConfig.SSO_POST_LOGOUT_REDIRECT_URI = mf.SSO_POST_LOGOUT_REDIRECT_URI;
     }
+    if (mf.IAM_AUTH_URL) {
+        baseConfig.IAM_AUTH_URL = mf.IAM_AUTH_URL;
+    }
+    if (mf.TBIAM_LOGOUT_URL) {
+        baseConfig.TBIAM_LOGOUT_URL = mf.TBIAM_LOGOUT_URL;
+    }
     if (mf.FRONTEND_URL) baseConfig.FRONTEND_URL = mf.FRONTEND_URL;
 };
 

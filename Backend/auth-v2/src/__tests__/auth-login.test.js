@@ -15,12 +15,15 @@ jest.unstable_mockModule('../repositories/user.repository.js', () => ({
   findByEmail,
   findById: jest.fn(),
   getUserRoles: jest.fn(),
+  getEffectiveUserRoles: jest.fn(),
   getUserGroups: jest.fn(),
   getUserProfiles: jest.fn(),
 }));
+const findBySlug = jest.fn();
+
 jest.unstable_mockModule('../repositories/tenant.repository.js', () => ({
   findById,
-  findBySlug: jest.fn(),
+  findBySlug,
 }));
 jest.unstable_mockModule('../repositories/credential.repository.js', () => ({
   findByUserId,
@@ -59,6 +62,9 @@ jest.unstable_mockModule('../services/permission.service.js', () => ({
 jest.unstable_mockModule('../services/license/license-enforcement.service.js', () => ({
   assertTenantPlatformLicenseForLogin: jest.fn().mockResolvedValue(null),
 }));
+jest.unstable_mockModule('../services/integrations/tbpam/tbpam.facade.js', () => ({
+  enrichLoginSession: jest.fn().mockResolvedValue({ tbpamToken: null, tbpamresponse: null }),
+}));
 const userHasSuperAdminRole = jest.fn();
 jest.unstable_mockModule('../services/permission.service.js', () => ({
   getEffectivePermissionsForUser: jest.fn(),
@@ -71,8 +77,11 @@ const { ValidationError, UnauthorizedError, PasswordExpiredError } = await impor
 describe('auth login', () => {
   const req = { ip: '127.0.0.1', headers: {} };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    findBySlug.mockResolvedValue({ id: 'platform-tenant' });
+    const { resetPlatformTenantIdCache } = await import('../lib/auth-failure-audit.js');
+    resetPlatformTenantIdCache();
     userHasSuperAdminRole.mockResolvedValue(false);
     withTransaction.mockImplementation(async (fn) => {
       const client = { query: jest.fn() };
@@ -121,6 +130,18 @@ describe('auth login', () => {
     findByEmail.mockResolvedValue(null);
     await expect(login({ email: 'nope@x.co', password: 'secret' }, req)).rejects.toBeInstanceOf(
       UnauthorizedError
+    );
+    expect(findBySlug).toHaveBeenCalledWith('platform');
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'platform-tenant',
+        eventType: 'AUTHENTICATION_FAILURE',
+        reason: 'User not found or inactive',
+        resourceCode: 'auth',
+        actionCode: 'login',
+        contextSnapshot: { actorEmail: 'nope@x.co' },
+      }),
+      req
     );
   });
 

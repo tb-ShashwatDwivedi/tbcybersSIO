@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 
 const findByEmail = jest.fn();
 const findById = jest.fn();
+const findBySlug = jest.fn();
 const upsertEmailOtpChallenge = jest.fn();
 const findActiveChallenge = jest.fn();
 const consumeChallenge = jest.fn();
@@ -15,6 +16,7 @@ jest.unstable_mockModule('../repositories/user.repository.js', () => ({
 }));
 jest.unstable_mockModule('../repositories/tenant.repository.js', () => ({
   findById,
+  findBySlug,
 }));
 jest.unstable_mockModule('../repositories/mfa-challenge.repository.js', () => ({
   upsertEmailOtpChallenge,
@@ -44,8 +46,11 @@ const { ValidationError, UnauthorizedError } = await import('../lib/app-error.js
 describe('auth email otp', () => {
   const req = { ip: '127.0.0.1', headers: {} };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    findBySlug.mockResolvedValue({ id: 'platform-tenant' });
+    const { resetPlatformTenantIdCache } = await import('../lib/auth-failure-audit.js');
+    resetPlatformTenantIdCache();
     recordAudit.mockResolvedValue(undefined);
     sendLoginOtpEmail.mockResolvedValue({ success: true });
     issueAuthTokens.mockResolvedValue({ accessToken: 'jwt', refreshToken: 'r', expiresIn: 900 });
@@ -60,6 +65,15 @@ describe('auth email otp', () => {
     const result = await requestEmailOtp({ email: 'nope@x.co' }, req);
     expect(result.challengeId).toBeUndefined();
     expect(sendLoginOtpEmail).not.toHaveBeenCalled();
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'platform-tenant',
+        eventType: 'AUTHENTICATION_FAILURE',
+        actionCode: 'otp_request',
+        contextSnapshot: { actorEmail: 'nope@x.co' },
+      }),
+      req
+    );
   });
 
   test('request sends email for active user', async () => {

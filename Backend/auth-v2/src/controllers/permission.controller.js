@@ -1,7 +1,7 @@
 import * as permissionService from '../services/permission.service.js';
 import * as permissionAdminService from '../services/permission-admin.service.js';
 import { sendPaginatedSuccess, sendSuccess, parsePagination } from '../lib/http-response.js';
-import { readListProductId } from '../lib/resolve-product-id.js';
+import { resolveListProductFilter } from '../lib/resolve-product-id.js';
 import { parsePermissionIncludeDisabled } from '../lib/permission-list-query.js';
 
 function parsePermissionsListLimit(query) {
@@ -17,9 +17,9 @@ export async function list(req, res) {
   const offset =
     req.query.all === 'true' ? 0 : req.query.offset != null ? Math.max(parseInt(req.query.offset, 10) || 0, 0) : page * limit;
 
+  const productId = await resolveListProductFilter(req.query);
   const { items, total } = await permissionService.listPermissions({
-    productId: readListProductId(req.query),
-    productCode: req.query.product ?? req.query.productCode,
+    productId,
     search: req.query.search,
     limit,
     offset,
@@ -44,6 +44,12 @@ export async function create(req, res) {
   return sendSuccess(res, data, 201);
 }
 
+export async function createBulk(req, res) {
+  const data = await permissionAdminService.createPermissionsBulk(req.body, req);
+  const status = data.createdCount > 0 ? 201 : 400;
+  return sendSuccess(res, data, status);
+}
+
 export async function update(req, res) {
   const data = await permissionAdminService.updatePermission(req.params.id, req.body, req);
   return sendSuccess(res, data);
@@ -62,4 +68,9 @@ export async function listActions(req, res) {
 export async function listProducts(req, res) {
   const items = await permissionAdminService.listProducts();
   return sendSuccess(res, { items });
+}
+
+export async function seedCatalog(req, res) {
+  const data = await permissionAdminService.seedPermissionCatalog(req.body ?? {}, req);
+  return sendSuccess(res, data);
 }

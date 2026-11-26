@@ -43,11 +43,45 @@ const DASHBOARD_MODULE_ACCEPTED_KEYS = {
 };
 
 function normalizeProductKey(raw) {
-  if (raw == null) return null;
-  if (typeof raw === 'object') return null;
+  if (raw == null || typeof raw === 'object') return null;
   const value = String(raw).trim().toLowerCase();
   if (!value || value === '[object object]') return null;
   return PRODUCT_KEY_ALIASES[value] ?? value;
+}
+
+const KNOWN_PRODUCT_KEYS = new Set(Object.values(DASHBOARD_MODULE_PRODUCT));
+
+function addProductKey(keys, raw) {
+  if (raw == null) return;
+  if (Array.isArray(raw)) {
+    raw.forEach((item) => addProductKey(keys, item));
+    return;
+  }
+  if (typeof raw === 'object') {
+    addProductKey(keys, raw.value ?? raw.label ?? raw.permission_name ?? raw.name);
+    return;
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed) return;
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        addProductKey(keys, parsed);
+        return;
+      }
+    } catch {
+      /* plain product string */
+    }
+  }
+  const direct = normalizeProductKey(trimmed);
+  if (direct && KNOWN_PRODUCT_KEYS.has(direct)) {
+    keys.add(direct);
+    return;
+  }
+  // catalog permission tbiam.user → product tbiam
+  const prefix = normalizeProductKey(trimmed.split('.')[0]);
+  if (prefix && KNOWN_PRODUCT_KEYS.has(prefix)) keys.add(prefix);
 }
 
 /**
@@ -55,35 +89,56 @@ function normalizeProductKey(raw) {
  * @param {object|null|undefined} userProfile
  * @returns {Set<string>}
  */
-export function collectUserProductKeys(userProfile) {
+function readStoredCatalogProfile() {
+  try {
+    const raw = localStorage.getItem('user_profile');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function collectFromSource(keys, src) {
+  if (!src || typeof src !== 'object') return;
+  if (Array.isArray(src)) {
+    src.forEach((item) => collectFromSource(keys, item));
+    return;
+  }
+  addProductKey(keys, src.products);
+  addProductKey(keys, src.role?.product);
+  (src.role_assignments || []).forEach((assignment) => {
+    addProductKey(keys, assignment?.role?.product);
+    addProductKey(keys, assignment?.catalog_permissions);
+  });
+  addProductKey(keys, src.catalog_permissions);
+  addProductKey(keys, src.permissions);
+  addProductKey(keys, src.rbac_permissions);
+  addProductKey(keys, src.effectivePermissions);
+  addProductKey(keys, src.effective_permissions);
+  if (src.rbacCatalogExternalUserProfile) {
+    collectFromSource(keys, src.rbacCatalogExternalUserProfile);
+  }
+}
+
+export function collectUserProductKeys(userProfile, sessionUser) {
   const keys = new Set();
-
-  const assignments = userProfile?.role_assignments;
-  if (Array.isArray(assignments)) {
-    assignments.forEach((assignment) => {
-      const products = assignment?.role?.product;
-      if (!Array.isArray(products)) return;
-      products.forEach((prod) => {
-        const key = normalizeProductKey(prod?.value ?? prod?.label);
-        if (key) keys.add(key);
-      });
-    });
-  }
-
-  const topProducts = userProfile?.products;
-  if (Array.isArray(topProducts)) {
-    topProducts.forEach((p) => {
-      const key = normalizeProductKey(
-        typeof p === 'string' ? p : p?.value ?? p?.label,
-      );
-      if (key) keys.add(key);
-    });
-  }
-
+  [userProfile, sessionUser, readStoredCatalogProfile()].forEach((src) =>
+    collectFromSource(keys, src),
+  );
   return keys;
 }
 
-function moduleVisibleForUser(id, allowedProductKeys, userPermissions) {
+function hasWildcardPermission(sessionUser) {
+  const lists = [
+    sessionUser?.permissions,
+    sessionUser?.effectivePermissions,
+    sessionUser?.effective_permissions,
+  ];
+  return lists.some((list) => Array.isArray(list) && list.includes('*'));
+}
+
+function moduleVisibleForUser(id, allowedProductKeys, userPermissions, sessionUser) {
+  if (hasWildcardPermission(sessionUser)) return true;
   const productKey = DASHBOARD_MODULE_PRODUCT[id];
   if (!productKey) return false;
   const acceptedKeys = DASHBOARD_MODULE_ACCEPTED_KEYS[id] ?? [productKey];
@@ -97,7 +152,7 @@ function moduleVisibleForUser(id, allowedProductKeys, userPermissions) {
  * @returns {Record<string, Array<{ id: string, Component: import('react').ComponentType }>>}
  */
 export function filterDashboardModulesByUserProfile(userProfile, sessionUser) {
-  const allowed = collectUserProductKeys(userProfile);
+  const allowed = collectUserProductKeys(userProfile, sessionUser);
   const userPermissions = getEffectivePermissions(sessionUser);
   const filtered = {};
 
@@ -105,7 +160,7 @@ export function filterDashboardModulesByUserProfile(userProfile, sessionUser) {
     const modules = DASHBOARD_MODULES_BY_CATEGORY[category] ?? [];
 
     const visible = modules.filter(({ id }) =>
-      moduleVisibleForUser(id, allowed, userPermissions),
+      moduleVisibleForUser(id, allowed, userPermissions, sessionUser),
     );
 
     if (visible.length > 0) {

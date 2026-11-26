@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
-import { useSharedUser as useUser, Loader, NotFound } from '@tb/cybersio-platform-shared';
+import { useSharedUser as useUser, useAppConfig, Loader, NotFound } from '@tb/cybersio-platform-shared';
 import {
   canAccessCybersioRoute,
   getEffectiveRoles,
@@ -12,11 +12,14 @@ export default function CybersioRouteGuard({
   children,
   hasAiSoc = true,
   hasSiemLicense = false,
+  useLegacyRBAC = false,
+  userProfile: userProfileProp,
 }) {
   const { user, user_info, userProfile, loading } = useUser();
   const sessionUser = user || user_info;
-  const roles = getEffectiveRoles(userProfile, user_info, sessionUser);
-  const opts = { hasAiSoc, hasSiemLicense };
+  const profile = userProfileProp || userProfile;
+  const roles = getEffectiveRoles(profile, user_info, sessionUser);
+  const opts = { hasAiSoc, hasSiemLicense, useLegacyRBAC, userProfile: profile };
 
   if (loading) {
     return <Loader />;

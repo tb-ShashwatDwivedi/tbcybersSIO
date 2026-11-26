@@ -944,6 +944,8 @@ const ensureSsoSchemaQueries = [
     created_by UUID,
     updated_by UUID
   );`,
+  `DELETE FROM notification_recipients
+WHERE deleted_at IS NOT NULL;`,
   // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS user_name VARCHAR(100);`,
   // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS display_name TEXT;`,
   // `ALTER TABLE notification_recipients ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;`,

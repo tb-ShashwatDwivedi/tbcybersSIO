@@ -7,6 +7,7 @@ import { hashToken } from '../../lib/tokens.js';
 import { env } from '../../config/env.js';
 import { UnauthorizedError, ValidationError } from '../../lib/app-error.js';
 import { recordAudit } from '../audit.service.js';
+import { recordAuthFailureAudit } from '../../lib/auth-failure-audit.js';
 import { sendLoginOtpEmail } from '../../lib/notification-engine-client.js';
 import { issueAuthTokens } from './session-issue.js';
 
@@ -18,28 +19,27 @@ function generateOtpCode() {
   return String(n).padStart(env.otpLength, '0');
 }
 
-async function resolveActiveUserByEmail(email, req) {
+async function resolveActiveUserByEmail(email, req, actionCode = 'otp_request') {
   const user = await userRepo.findByEmail(email);
   if (!user || user.status !== 'active') {
-    await recordAudit({
-      tenantId: user?.tenant_id,
-      eventType: 'AUTHENTICATION_FAILURE',
+    await recordAuthFailureAudit(req, {
+      actionCode,
       reason: 'User not found or inactive',
-      resourceCode: 'auth',
-      actionCode: 'otp_request',
-    }, req);
+      normalizedEmail: email,
+      user: user ?? undefined,
+    });
     return null;
   }
 
   const tenant = await tenantRepo.findById(user.tenant_id);
   if (!tenant || tenant.status !== 'active') {
-    await recordAudit({
-      tenantId: tenant?.id ?? user.tenant_id,
-      eventType: 'AUTHENTICATION_FAILURE',
+    await recordAuthFailureAudit(req, {
+      actionCode,
       reason: 'Tenant missing or inactive',
-      resourceCode: 'auth',
-      actionCode: 'otp_request',
-    }, req);
+      normalizedEmail: email,
+      user,
+      tenantId: tenant?.id ?? user.tenant_id,
+    });
     return null;
   }
 
@@ -110,7 +110,7 @@ export async function verifyEmailOtp(body, req) {
   }
   const otpString = digitsOnly.padStart(env.otpLength, '0');
 
-  const resolved = await resolveActiveUserByEmail(normalizedEmail, req);
+  const resolved = await resolveActiveUserByEmail(normalizedEmail, req, 'otp_verify');
   if (!resolved) {
     throw new UnauthorizedError('Invalid or expired login code');
   }

@@ -10,8 +10,19 @@ for (const key of required) {
   }
 }
 
+/** Express trust proxy: hop count, true, or false. Default 1 = single trusted reverse proxy (dist-api-gateway). */
+function parseTrustProxy(raw) {
+  if (raw === undefined || raw === '') return 1;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) ? n : 1;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
+  /** Trust X-Forwarded-* from dist-api-gateway only; unsafe if auth-v2 is reachable without a trusted proxy. */
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   port: parseInt(process.env.PORT || '3000', 10),
   pgHost: process.env.PGHOST,
   pgPort: parseInt(process.env.PGPORT || '5432', 10),
@@ -55,8 +66,17 @@ export const env = {
   defaultProductLicenseStatus: process.env.DEFAULT_PRODUCT_LICENSE_STATUS || 'issued',
   /** false = login/refresh omit accessToken & refreshToken from JSON (HttpOnly cookies only) */
   authReturnTokensInBody: process.env.AUTH_RETURN_TOKENS_IN_BODY === 'true',
-  /** When set, POST /permissions (create) accepts this via x-auth-v2-service-key instead of a user session */
+  /** When set, POST /permissions, /permission, and /permissions/batch accept this via x-auth-v2-service-key instead of a user session */
   permissionCatalogServiceApiKey: process.env.PERMISSION_CATALOG_SERVICE_API_KEY || 'your-long-random-secret',
+  tbpamServiceUrl: process.env.TBPAM_SERVICE_URL || '',
+  tbpamGatewayBaseUrl: process.env.TBPAM_GATEWAY_BASE_URL || '',
+  tbpamApiKey: process.env.TBPAM_API_KEY || '',
+  tbpamAdminToken: process.env.TBPAM_ADMIN_TOKEN || '',
+  tbpamCoreUsername: process.env.TBPAM_CORE_USERNAME || '',
+  tbpamCorePassword: process.env.TBPAM_CORE_PASSWORD || '',
+  tbpamTlsRejectUnauthorized: process.env.TBPAM_TLS_REJECT_UNAUTHORIZED !== 'false',
+  tbpamSyncMaxAttempts: parseInt(process.env.TBPAM_SYNC_MAX_ATTEMPTS || '8', 10),
+  tbpamSyncPollMs: parseInt(process.env.TBPAM_SYNC_POLL_MS || '60000', 10),
 };
 
 if (env.serverType === 'https' && (!env.keyPath || !env.certPath)) {

@@ -1,17 +1,18 @@
 import * as roleService from '../services/role.service.js';
 import { sendSuccess, sendPaginatedSuccess, parsePagination } from '../lib/http-response.js';
 import { getScopedTenantId } from '../lib/tenant-scope.js';
-import { readListProductId } from '../lib/resolve-product-id.js';
+import { resolveListProductFilter } from '../lib/resolve-product-id.js';
 
 const tenantIdFrom = (req) => getScopedTenantId(req);
 
 export async function list(req, res) {
   const pagination = parsePagination(req.query);
+  const productId = await resolveListProductFilter(req.query);
   const { items, total } = await roleService.listRoles(tenantIdFrom(req), {
     ...pagination,
     search: req.query.search,
     status: req.query.status,
-    productId: readListProductId(req.query),
+    productId,
   });
   return sendPaginatedSuccess(res, {
     items,

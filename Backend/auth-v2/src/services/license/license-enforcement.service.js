@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import { ConflictError, ForbiddenError } from '../../lib/app-error.js';
 import * as licenseRepo from '../../repositories/license.repository.js';
 import { userHasSuperAdminRole } from '../permission.service.js';
-import { isWithinLicenseWindow } from '../../lib/license-dates.js';
+import { graceEndDate, isWithinLicenseWindow } from '../../lib/license-dates.js';
 
 const SCHEMA = env.pgSchema;
 const ADMIN_ROLE_NAMES = new Set(['SUPER_ADMIN', 'TENANT_ADMIN']);
@@ -87,6 +87,53 @@ export async function adjustSeatsAfterRoleChange(tenantId, userId, previousRoleI
     }
     await licenseRepo.incrementPlatformUsage(tenantId, license.id, { adminDelta: -1, userDelta: 1 }, client);
   }
+}
+
+/** Gateway product proxies call this with the session tenant. No cross-tenant override. */
+export async function checkProductAccess(tenantId, legacyProductId) {
+  const platform = await licenseRepo.getActivePlatformLicense(tenantId);
+  assertPlatformRowValid(platform);
+
+  const license = await licenseRepo.getActiveProductLicenseByLegacyId(tenantId, legacyProductId);
+  if (!license || !isWithinLicenseWindow(license)) {
+    throw new ForbiddenError('No active license for this product');
+  }
+  const now = new Date();
+  if (new Date(license.end_date) < now && license.enforcement_mode === 'hard') {
+    throw new ForbiddenError('License expired');
+  }
+
+  return {
+    allowed: true,
+    license: {
+      license_id: license.id,
+      product_id: license.legacy_product_id,
+      license_key: license.license_key,
+      status: license.status,
+      start_date: license.start_date,
+      end_date: license.end_date,
+      grace_end_date: graceEndDate(license),
+      enforcement_mode: license.enforcement_mode,
+      eps_value: license.eps_value,
+      storage_value: license.storage_value,
+      max_assets: license.max_assets,
+      metadata: license.metadata,
+    },
+  };
+}
+
+/** Free the seat taken when the user's roles were assigned. No-op if the tenant has no platform license. */
+export async function releaseSeatOnUserDelete(tenantId, roleIds, client) {
+  if (!roleIds?.length) return;
+  const license = await licenseRepo.lockActivePlatformLicense(tenantId, client);
+  if (!license) return;
+  const isAdmin = await rolesConsumeAdminBucket(tenantId, roleIds, client);
+  await licenseRepo.incrementPlatformUsage(
+    tenantId,
+    license.id,
+    isAdmin ? { adminDelta: -1, userDelta: 0 } : { adminDelta: 0, userDelta: -1 },
+    client
+  );
 }
 
 export async function getUserRoleIds(tenantId, userId, client = null) {

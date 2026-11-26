@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 
 const licenseRepo = {
   getLatestPlatformLicense: jest.fn(),
+  countActiveAdminSeatUsers: jest.fn(),
   upsertPlatformLicense: jest.fn(),
   findProductByLegacyId: jest.fn(),
   insertProductLicense: jest.fn(),
@@ -9,6 +10,8 @@ const licenseRepo = {
   listProductLicenses: jest.fn(),
   lockActivePlatformLicense: jest.fn(),
   incrementPlatformUsage: jest.fn(),
+  getActivePlatformLicense: jest.fn(),
+  getActiveProductLicenseByLegacyId: jest.fn(),
 };
 
 const query = jest.fn();
@@ -23,6 +26,22 @@ describe('license tenant scoping', () => {
   beforeEach(() => {
     Object.values(licenseRepo).forEach((fn) => fn.mockReset?.());
     query.mockReset();
+  });
+
+  test('getPlatformLicense replaces a negative stored admin count with the live count', async () => {
+    const tenantA = '11111111-1111-1111-1111-111111111111';
+    licenseRepo.getLatestPlatformLicense.mockResolvedValue({
+      id: 'pl-1',
+      current_admins: -1,
+      max_admins: 5,
+    });
+    licenseRepo.countActiveAdminSeatUsers.mockResolvedValue(1);
+
+    const result = await licenseService.getPlatformLicense(tenantA);
+
+    expect(licenseRepo.countActiveAdminSeatUsers).toHaveBeenCalledWith(tenantA);
+    expect(result.license.current_admins).toBe(1);
+    expect(result.license.max_admins).toBe(5);
   });
 
   test('savePlatformLicense uses requested tenant id', async () => {
@@ -132,6 +151,41 @@ describe('license seat enforcement', () => {
       tenantId,
       'pl-1',
       { adminDelta: 1, userDelta: 0 },
+      { query }
+    );
+  });
+
+  test('product check uses the tenant active product license', async () => {
+    const tenantId = 'tenant-1';
+    const window = {
+      start_date: new Date(Date.now() - 86400000),
+      end_date: new Date(Date.now() + 86400000),
+      grace_days: 0,
+      enforcement_mode: 'hard',
+    };
+    licenseRepo.getActivePlatformLicense.mockResolvedValue({ status: 'active', ...window });
+    licenseRepo.getActiveProductLicenseByLegacyId.mockResolvedValue({
+      id: 'lic-1',
+      legacy_product_id: 5,
+      license_key: 'PROBE',
+      status: 'active',
+      ...window,
+    });
+
+    const result = await enforcement.checkProductAccess(tenantId, 5);
+    expect(result.allowed).toBe(true);
+    expect(result.license.product_id).toBe(5);
+    expect(licenseRepo.getActiveProductLicenseByLegacyId).toHaveBeenCalledWith(tenantId, 5);
+  });
+
+  test('delete releases a user seat', async () => {
+    licenseRepo.lockActivePlatformLicense.mockResolvedValue({ id: 'pl-1' });
+    query.mockResolvedValue({ rows: [{ name: 'VIEWER', has_admin_perm: false }] });
+    await enforcement.releaseSeatOnUserDelete('tenant-1', ['role-1'], { query });
+    expect(licenseRepo.incrementPlatformUsage).toHaveBeenCalledWith(
+      'tenant-1',
+      'pl-1',
+      { adminDelta: 0, userDelta: -1 },
       { query }
     );
   });

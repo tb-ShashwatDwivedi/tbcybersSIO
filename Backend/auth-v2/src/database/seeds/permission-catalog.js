@@ -138,6 +138,192 @@ const CATALOG = [
       { name: 'profile', permissions: ['CRUD'] },
     ],
   },
+  /* Intent: tbPAM catalog seed disabled — re-enable when IAM should own tbpam.* permissions.
+  {
+    product: 'tbpam',
+    resources: [
+      { name: 'system', permissions: ['Administer', 'Audit'] },
+      { name: 'workbench', permissions: ['Connect'] },
+      { name: 'effective_permissions', permissions: ['Read'] },
+      {
+        name: 'guacamole',
+        permissions: [
+          'Create User',
+          'Create User Group',
+          'Create Connection',
+          'Create Connection Group',
+          'Create Sharing Profile',
+        ],
+      },
+      {
+        name: 'dashboard',
+        permissions: ['Read', 'Read KPIs', 'Read Charts', 'Read Login Attempts', 'Read Connection Trends'],
+      },
+      { name: 'users', permissions: ['CRUD'] },
+      {
+        name: 'user_groups',
+        permissions: ['CRUD', 'Assign Members', 'Assign Permissions'],
+      },
+      { name: 'assets', permissions: ['CRUD'] },
+      { name: 'asset_permissions', permissions: ['Read', 'Update', 'Update Groups'] },
+      { name: 'asset_settings', permissions: ['Read', 'Configure'] },
+      { name: 'accounts', permissions: ['CRUD'] },
+      {
+        name: 'account_discovery',
+        permissions: ['Read', 'Run', 'Stream', 'Read History'],
+      },
+      { name: 'discovered_accounts', permissions: ['Read', 'Delete'] },
+      { name: 'workflow_policies', permissions: ['Read'] },
+      {
+        name: 'asset_requests',
+        permissions: ['Read All', 'Approve', 'Delete', 'Read Logs'],
+      },
+      { name: 'workbench_assets', permissions: ['Read', 'Connect'] },
+      { name: 'request_access', permissions: ['Read', 'Create'] },
+      { name: 'my_asset_requests', permissions: ['Read'] },
+      { name: 'command_request', permissions: ['Read', 'Create'] },
+      { name: 'command_asset_requests', permissions: ['Read', 'Update', 'Delete'] },
+      {
+        name: 'vault_dashboard',
+        permissions: ['Read', 'Read Health', 'Read HA'],
+      },
+      { name: 'secret_engines', permissions: ['Read', 'Create', 'Delete'] },
+      { name: 'vault_secrets', permissions: ['CRUD'] },
+      {
+        name: 'vault_authentication',
+        permissions: ['Read', 'Enable', 'Disable', 'Tune'],
+      },
+      { name: 'vault_acl_policies', permissions: ['CRUD'] },
+      { name: 'command_acl', permissions: ['Read', 'Read Dashboard'] },
+      { name: 'command_groups', permissions: ['CRUD'] },
+      { name: 'command_acl_policies', permissions: ['CRUD'] },
+      { name: 'command_request_logs', permissions: ['Read', 'Approve'] },
+      {
+        name: 'active_connections',
+        permissions: ['Read', 'Kill Session', 'Read Monitoring Key'],
+      },
+      { name: 'history_connections', permissions: ['Read', 'Export'] },
+      { name: 'session_audit', permissions: ['Read'] },
+      { name: 'login_logs', permissions: ['Read'] },
+      { name: 'operation_logs', permissions: ['Read'] },
+      { name: 'password_update_logs', permissions: ['Read'] },
+      { name: 'ip_reputation', permissions: ['CRUD'] },
+      { name: 'threat_logs', permissions: ['Read', 'Export'] },
+      { name: 'audit_logs', permissions: ['Read', 'Export'] },
+      { name: 'command_monitoring', permissions: ['Read', 'Export', 'Sync'] },
+      { name: 'file_transfer_logs', permissions: ['Read', 'Export'] },
+      { name: 'user_activity', permissions: ['Read'] },
+      {
+        name: 'script_manager',
+        permissions: [
+          'CRUD',
+          'Execute',
+          'Read History',
+          'Read Dashboard',
+        ],
+      },
+      { name: 'reports', permissions: ['Read', 'Generate', 'Read History'] },
+      { name: 'report_schedules', permissions: ['CRUD', 'Toggle'] },
+      {
+        name: 'scanner_integration',
+        permissions: ['CRUD', 'Health Check'],
+      },
+      { name: 'file_review', permissions: ['Read', 'Review', 'Export'] },
+      { name: 'file_activity_log', permissions: ['Read', 'Export'] },
+      {
+        name: 'direct_access_linux',
+        permissions: ['Read', 'Run Collection', 'Collect Target'],
+      },
+      {
+        name: 'direct_access_windows',
+        permissions: ['Read', 'Run Collection', 'Collect Target'],
+      },
+      {
+        name: 'direct_access',
+        permissions: [
+          'Read Events',
+          'Read Event Detail',
+          'Read Config',
+          'Update Finding',
+          'Reprocess Correlation',
+        ],
+      },
+      { name: 'syslog_configuration', permissions: ['Read', 'Configure', 'Delete'] },
+      { name: 'email', permissions: ['Read', 'Configure'] },
+      { name: 'notification_rules', permissions: ['CRUD'] },
+      { name: 'domain', permissions: ['CRUD'] },
+      { name: 'anomalies_overview', permissions: ['Read'] },
+      { name: 'anomaly_triage', permissions: ['Read', 'Export', 'Evaluate'] },
+      {
+        name: 'anomaly_detail',
+        permissions: ['Read', 'Update', 'Execute Action'],
+      },
+      {
+        name: 'anomaly_sessions',
+        permissions: ['Read', 'Kill Session', 'Reconnect'],
+      },
+      {
+        name: 'privileged_users',
+        permissions: ['Read', 'Update', 'Update Status'],
+      },
+      {
+        name: 'anomaly_configuration',
+        permissions: ['Read', 'Update', 'Reset'],
+      },
+    ],
+  },
+  */
+  {
+    product: 'tbnac',
+    resources: [
+      { name: 'system', permissions: ['Administer'] },
+      { name: 'notification', permissions: ['Read', 'Update'] },
+      { name: 'notification_rule', permissions: ['CRUD'] },
+      { name: 'dashboard', permissions: ['Read'] },
+      {
+        name: 'node',
+        permissions: ['CRUD', 'Download', 'Assign', 'Scan'],
+      },
+      {
+        name: 'switch',
+        permissions: ['CRUD', 'Import', 'Download', 'Restart', 'Reevaluate'],
+      },
+      { name: 'user', permissions: ['CRUD', 'Download'] },
+      { name: 'switch_group', permissions: ['CRUD', 'Download'] },
+      { name: 'realm', permissions: ['CRUD', 'Download'] },
+      {
+        name: 'active_directory',
+        permissions: ['CRUD', 'Download', 'Restart', 'Stop', 'Start'],
+      },
+      { name: 'role', permissions: ['CRUD', 'Download'] },
+      {
+        name: 'authentication_source',
+        permissions: ['CRUD', 'Download', 'Test'],
+      },
+      { name: 'connection_profile', permissions: ['CRUD', 'Download'] },
+      { name: 'software', permissions: ['CRUD', 'Download'] },
+      { name: 'system_info', permissions: ['CRUD', 'Download'] },
+      { name: 'agent_config', permissions: ['Read', 'Deploy'] },
+      { name: 'agent_deployment', permissions: ['Read', 'Retry', 'Delete'] },
+      {
+        name: 'agent_password',
+        permissions: ['Read', 'Update', 'Change', 'Generate'],
+      },
+      {
+        name: 'security_event',
+        permissions: ['CRUD', 'Clone', 'Release'],
+      },
+      {
+        name: 'syslog_forwarding',
+        permissions: ['CRUD', 'Download', 'Restart'],
+      },
+      { name: 'event_logger', permissions: ['CRUD', 'Download'] },
+      { name: 'network', permissions: ['Read', 'Update'] },
+      { name: 'main_config', permissions: ['Read', 'Update', 'Test'] },
+      { name: 'captive_portal', permissions: ['Read', 'Update'] },
+      { name: 'radius_audit', permissions: ['Read', 'Download'] },
+    ],
+  },
   {
     product: CYBERSIO_PRODUCT_CODE,
     resources: [
@@ -203,10 +389,15 @@ async function upsertAction(code) {
 }
 
 async function upsertPermission(productId, resourceId, actionId, permissionKey) {
+  // Intent: conflict on (product, resource, action) too — permission_key-only ON CONFLICT missed legacy rows.
   await query(
     `INSERT INTO ${SCHEMA}.permissions (product_id, resource_id, action_id, permission_key, description)
      VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (permission_key) DO NOTHING`,
+     ON CONFLICT (product_id, resource_id, action_id)
+     DO UPDATE SET
+       permission_key = EXCLUDED.permission_key,
+       description = EXCLUDED.description,
+       updated_at = now()`,
     [productId, resourceId, actionId, permissionKey, permissionKey],
     { isWrite: true }
   );
@@ -251,6 +442,8 @@ export async function seedPermissions() {
   const productNames = {
     tbsiem: 'tbSIEM',
     tbsoar: 'tbSOAR',
+    // tbpam: 'tbPAM',
+    tbnac: 'tbNAC',
     cybersio: 'CyberSIO',
   };
 
@@ -261,10 +454,14 @@ export async function seedPermissions() {
 
     for (const resourceDef of productDef.resources) {
       const resourceId = await upsertResource(productId, resourceDef.name, resourceDef.name);
+      const seededActions = new Set();
 
       for (const actionText of resourceDef.permissions) {
         for (const actionCode of expandActions(actionText)) {
           const normalizedAction = actionCode.includes('.') ? actionCode.split('.').pop() : actionCode;
+          if (seededActions.has(normalizedAction)) continue;
+          seededActions.add(normalizedAction);
+
           const actionId = await upsertAction(normalizedAction);
           const permissionKey = `${productDef.product}.${resourceDef.name}.${normalizedAction}`;
           await upsertPermission(productId, resourceId, actionId, permissionKey);
@@ -275,4 +472,5 @@ export async function seedPermissions() {
   }
 
   logger.info('Permission catalog seeded', { permissionsProcessed: count });
+  return { permissionsProcessed: count };
 }

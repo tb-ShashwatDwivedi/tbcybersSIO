@@ -12,6 +12,7 @@ import {
   SharedThemeProvider as CustomThemeProvider,
   SharedUserProvider as UserProvider,
   useSharedUser as useUser,
+  useAppConfig,
   SharedConfigProvider as ConfigProvider,
   AppConfigProvider,
   Loader,
@@ -52,9 +53,10 @@ const DiscoveredAssets = lazy(() => import('./pages/autoDiscovery/DiscoveredAsse
 
 function HomeRoute({ aiSocOnlyMode, hasAiSoc, hasSiemLicense }) {
   const { user, user_info, userProfile } = useUser();
+  const { useLegacyRBAC } = useAppConfig();
   const sessionUser = user || user_info;
   const roles = getEffectiveRoles(userProfile, user_info, sessionUser);
-  const opts = { hasAiSoc, hasSiemLicense };
+  const opts = { hasAiSoc, hasSiemLicense, useLegacyRBAC, userProfile };
 
   if (aiSocOnlyMode) {
     return <Navigate to="/cybersio/ai-soc" replace />;
@@ -143,6 +145,7 @@ function AppRoutes({ version }) {
   const { aiSocOnlyMode, hasAiSoc, loading } = useAiSocAccess();
   const { hasSiemLicense, loading: siemLicenseLoading } = useSiemLicense();
   const { user, user_info, userProfile } = useUser();
+  const { useLegacyRBAC } = useAppConfig();
   const sessionUser = user || user_info;
   const roles = useMemo(
     () => getEffectiveRoles(userProfile, user_info, sessionUser),
@@ -159,6 +162,8 @@ function AppRoutes({ version }) {
       hasAiSoc,
       hasSiemLicense,
       aiSocOnlyMode,
+      useLegacyRBAC,
+      userProfile,
     });
   }, [
     aiSocOnlyMode,
@@ -169,9 +174,11 @@ function AppRoutes({ version }) {
     roles,
     userPermissions,
     sessionUser,
+    useLegacyRBAC,
+    userProfile,
   ]);
 
-  const routeOpts = { hasAiSoc, hasSiemLicense };
+  const routeOpts = { hasAiSoc, hasSiemLicense, useLegacyRBAC, userProfile };
 
   return (
     <LayoutWithContext version={version} navigation={navigation}>
