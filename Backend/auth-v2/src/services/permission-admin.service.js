@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '../lib/app-error.js';
+import { isCatalogHiddenPermissionKey } from '../lib/super-admin-only-permissions.js';
 import { assertProductCatalogAdmin } from '../lib/product-catalog-admin.js';
 import * as permissionRepo from '../repositories/permission.repository.js';
 import { recordAudit } from './audit.service.js';
@@ -35,7 +36,9 @@ export async function listProducts() {
 
 export async function getPermission(permissionId) {
   const row = await permissionRepo.findById(permissionId);
-  if (!row) throw new NotFoundError('Permission not found');
+  if (!row || isCatalogHiddenPermissionKey(row.permission_key)) {
+    throw new NotFoundError('Permission not found');
+  }
   return row;
 }
 

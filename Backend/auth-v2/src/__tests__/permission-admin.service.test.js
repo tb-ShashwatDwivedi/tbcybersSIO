@@ -44,8 +44,9 @@ const {
   createPermissionsBulk: createPermissionsBulkService,
   updatePermission: updatePermissionService,
   deletePermission: deletePermissionService,
+  getPermission: getPermissionService,
 } = await import('../services/permission-admin.service.js');
-const { ConflictError, ValidationError } = await import('../lib/app-error.js');
+const { ConflictError, NotFoundError, ValidationError } = await import('../lib/app-error.js');
 
 describe('permission-admin.service', () => {
   const req = { tenantId: 'tenant-1', user: { id: 'actor-1' } };
@@ -173,5 +174,13 @@ describe('permission-admin.service', () => {
       }),
       req
     );
+  });
+
+  test('getPermission hides platform-only catalog keys from every caller', async () => {
+    findById.mockResolvedValue({
+      id: 'perm-hidden',
+      permission_key: 'cybersio.permission.create',
+    });
+    await expect(getPermissionService('perm-hidden')).rejects.toBeInstanceOf(NotFoundError);
   });
 });

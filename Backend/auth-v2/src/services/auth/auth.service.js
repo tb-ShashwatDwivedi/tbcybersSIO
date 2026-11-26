@@ -20,6 +20,7 @@ import { PasswordExpiredError, UnauthorizedError, ValidationError } from '../../
 import { parseEmailForAuth } from '../../lib/email.js';
 import { openTransportBody } from '../../lib/password-transport.js';
 import { recordAudit } from '../audit.service.js';
+import { recordAuthFailureAudit } from '../../lib/auth-failure-audit.js';
 import { getEffectivePermissionsForUser, userHasSuperAdminRole } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
 import { issueAuthTokens } from './session-issue.js';
@@ -48,25 +49,24 @@ export async function login(body, req) {
 
   const user = await userRepo.findByEmail(normalizedEmail);
   if (!user || user.status !== 'active') {
-    await recordAudit({
-      tenantId: user?.tenant_id,
-      eventType: 'AUTHENTICATION_FAILURE',
-      reason: 'User not found or inactive',
-      resourceCode: 'auth',
+    await recordAuthFailureAudit(req, {
       actionCode: 'login',
-    }, req);
+      reason: 'User not found or inactive',
+      normalizedEmail,
+      user: user ?? undefined,
+    });
     throw new UnauthorizedError('Invalid credentials');
   }
 
   const tenant = await tenantRepo.findById(user.tenant_id);
   if (!tenant || tenant.status !== 'active') {
-    await recordAudit({
-      tenantId: tenant?.id ?? user.tenant_id,
-      eventType: 'AUTHENTICATION_FAILURE',
-      reason: 'Tenant missing or inactive',
-      resourceCode: 'auth',
+    await recordAuthFailureAudit(req, {
       actionCode: 'login',
-    }, req);
+      reason: 'Tenant missing or inactive',
+      normalizedEmail,
+      user,
+      tenantId: tenant?.id ?? user.tenant_id,
+    });
     throw new UnauthorizedError('Invalid credentials');
   }
 
@@ -74,6 +74,13 @@ export async function login(body, req) {
 
   const credential = await credentialRepo.findByUserId(user.id);
   if (!credential) {
+    await recordAuthFailureAudit(req, {
+      actionCode: 'login',
+      reason: 'Invalid credentials',
+      normalizedEmail,
+      user,
+      tenantId: tenant.id,
+    });
     throw new UnauthorizedError('Invalid credentials');
   }
 

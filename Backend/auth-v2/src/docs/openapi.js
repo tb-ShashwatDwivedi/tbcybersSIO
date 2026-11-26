@@ -1653,6 +1653,8 @@ export const openApiSpec = {
       post: {
         tags: ['Auth'],
         summary: 'Login with email and password (tenant resolved from user)',
+        description:
+          'Failed attempts write `AUTHENTICATION_FAILURE` audit rows (`resource: auth`) with client IP and attempted email. Unknown users are logged under the platform tenant.',
         requestBody: jsonBody('#/components/schemas/LoginRequest'),
         responses: {
           200: successResponse('#/components/schemas/TokenResponse'),
@@ -1701,6 +1703,8 @@ export const openApiSpec = {
       post: {
         tags: ['Auth'],
         summary: 'Request email OTP for passwordless login',
+        description:
+          'Unknown or inactive emails still record `AUTHENTICATION_FAILURE` under the platform tenant (same as password login).',
         requestBody: jsonBody('#/components/schemas/OtpRequest'),
         responses: {
           200: successResponse('#/components/schemas/OtpRequestResponse'),
@@ -1887,7 +1891,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'List permissions',
         description:
-          'Global permission catalog (not tenant-scoped). Product filter uses the same query params as GET `/roles` and GET `/profiles`. Requires `cybersio.permission.read`.',
+          'Global permission catalog (not tenant-scoped). Product filter uses the same query params as GET `/roles` and GET `/profiles`. Requires `cybersio.permission.read`. Omits platform-only keys (`cybersio.tenant.*`, `cybersio.permission.create`, `cybersio.permission.delete`) from list and get-by-id results for all callers, including platform SUPER_ADMIN.',
         security: bearerSecurity,
         parameters: [
           ...paginationQuery,
@@ -2455,6 +2459,8 @@ export const openApiSpec = {
       get: {
         tags: ['License'],
         summary: 'Get latest platform license for scoped tenant',
+        description:
+          'Returns platform license fields. `current_admins` is the live count of active admin-seat users (never negative).',
         security: bearerSecurity,
         parameters: [tenantScopeQuery],
         responses: {
