@@ -71,6 +71,21 @@ export function isSuperAdminUser(user) {
   });
 }
 
+/** v2 TENANT_ADMIN system role on session. */
+export function isTenantAdminUser(user) {
+  return normalizeRoleNames(collectSessionRoleArrays(user, user)).some(
+    (name) => String(name).toUpperCase() === "TENANT_ADMIN",
+  );
+}
+
+export function canViewLicenses(user) {
+  return isSuperAdminUser(user) || isTenantAdminUser(user);
+}
+
+export function canManageLicenses(user) {
+  return isSuperAdminUser(user);
+}
+
 export function hasCybersioPlatformPermission(userPermissions) {
   return (userPermissions || []).some((perm) =>
     String(perm).toLowerCase().startsWith("cybersio.")
@@ -168,7 +183,6 @@ const RBAC_SETTINGS_PERM_PREFIXES = [
   "cybersio.policy.",
   "cybersio.authorization.",
   "cybersio.tenant.",
-  "cybersio.license.",
   "cybersio.password_policy.",
 ];
 

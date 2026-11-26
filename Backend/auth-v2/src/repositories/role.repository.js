@@ -28,7 +28,9 @@ export async function listRoles(tenantId, { search, status, productId, limit, of
     params.push(status);
     where += ` AND r.status = $${params.length}`;
   }
-  if (productId) {
+  if (productId === 'null' || productId === 'platform') {
+    where += ' AND r.product_id IS NULL';
+  } else if (productId) {
     params.push(productId);
     where += ` AND r.product_id = $${params.length}`;
   }

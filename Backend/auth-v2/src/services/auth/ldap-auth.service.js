@@ -16,6 +16,7 @@ import { CYBERSIO_PRODUCT_CODE } from '../../config/constants.js';
 import * as sessionRepo from '../../repositories/session.repository.js';
 import { recordAudit } from '../audit.service.js';
 import { issueAuthTokens } from './session-issue.js';
+import * as tbpamFacade from '../integrations/tbpam/tbpam.facade.js';
 import { logger } from '../../logger/logger.js';
 
 const FORBIDDEN_DEFAULT_ROLES = new Set(['SUPER_ADMIN']);
@@ -270,10 +271,19 @@ export async function ldapLogin(body, req) {
     await ensureDefaultRole(tenant.id, user.id, provider.defaultRoleName, req);
   }
 
-  return issueAuthTokens({
+  const tokens = await issueAuthTokens({
     user,
     tenant,
     req,
     authProviderType: 'ldap',
   });
+  const guacTotp = body?.guacTotp ?? body?.['guac-totp'];
+  const pam = await tbpamFacade.enrichLoginSession({
+    tenant,
+    user,
+    password: parsed.password,
+    guacTotp,
+    req,
+  });
+  return { ...tokens, ...pam };
 }

@@ -9,10 +9,15 @@ const SERVICE_USER = 'service:permission-catalog';
 /** Header for backend-to-backend permission catalog create. */
 export const PERMISSION_CATALOG_SERVICE_KEY_HEADER = 'x-auth-v2-service-key';
 
-const CREATE_PATHS = new Set(['/permissions', '/permission']);
+const CATALOG_WRITE_PATHS = new Set([
+  '/permissions',
+  '/permission',
+  '/permissions/batch',
+  '/permissions/seed',
+]);
 
 export function isPermissionCatalogCreateRequest(req) {
-  return req.method === 'POST' && CREATE_PATHS.has(req.path || '');
+  return req.method === 'POST' && CATALOG_WRITE_PATHS.has(req.path || '');
 }
 
 export function readServiceKeyFromRequest(req) {

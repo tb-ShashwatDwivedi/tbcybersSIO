@@ -21,14 +21,13 @@ const clientConfigRoutes = require('./clientConfig');
 const requestContext = require('../utils/requestContext');
 
 
-const { licenseMiddleware } = require('../middleware/licenseMiddleware');
+const { licenseMiddleware, checkAuthV2ProductLicense } = require('../middleware/licenseMiddleware');
 const { auditMiddleware } = require('../middleware/auditLogMiddleware');
 const { verifyToken } = require('../middleware/verifyTokenMiddleware');
 const { getAccessTokenFromReq } = require('../utils/authCookies');
 const { authMiddleware } = require('../middleware/authMiddleware');
 const { asyncHandler } = require('../middleware/errorHandler');
 
-const { getActiveLicenseByProduct } = require('../services/licenseService');
 const { getProxyStats } = require('../middleware/proxy');
 const { applySecurityHttpHeadersToProxy } = require('../../securityHttpHeaders');
 
@@ -843,18 +842,11 @@ const createLicenseEndpoint = (
       throw err;
     }
 
-    const lic =
-      await getActiveLicenseByProduct(
-        productId
-      );
-
-    if (!lic) {
-      const err = new Error(
-        'No active license for product'
-      );
-
-      err.status = 402;
-
+    const checked = await checkAuthV2ProductLicense(req, productId);
+    const lic = checked.data?.data?.license;
+    if (checked.status !== 200 || !lic) {
+      const err = new Error(checked.data?.message || 'No active license for product');
+      err.status = checked.status === 401 ? 401 : 403;
       throw err;
     }
 

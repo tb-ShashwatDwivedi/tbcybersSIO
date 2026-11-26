@@ -31,9 +31,22 @@ jest.unstable_mockModule('../lib/product-catalog-admin.js', () => ({
   assertProductCatalogAdmin: jest.fn().mockResolvedValue(undefined),
 }));
 
-const { createPermission: createPermissionService, updatePermission: updatePermissionService, deletePermission: deletePermissionService } =
-  await import('../services/permission-admin.service.js');
-const { ConflictError, ValidationError } = await import('../lib/app-error.js');
+const syncPlatformSuperAdminPermissions = jest.fn();
+const syncTenantAdminPermissions = jest.fn();
+
+jest.unstable_mockModule('../services/tenant.service.js', () => ({
+  syncPlatformSuperAdminPermissions,
+  syncTenantAdminPermissions,
+}));
+
+const {
+  createPermission: createPermissionService,
+  createPermissionsBulk: createPermissionsBulkService,
+  updatePermission: updatePermissionService,
+  deletePermission: deletePermissionService,
+  getPermission: getPermissionService,
+} = await import('../services/permission-admin.service.js');
+const { ConflictError, NotFoundError, ValidationError } = await import('../lib/app-error.js');
 
 describe('permission-admin.service', () => {
   const req = { tenantId: 'tenant-1', user: { id: 'actor-1' } };
@@ -41,6 +54,8 @@ describe('permission-admin.service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     recordAudit.mockResolvedValue(undefined);
+    syncPlatformSuperAdminPermissions.mockResolvedValue(undefined);
+    syncTenantAdminPermissions.mockResolvedValue(undefined);
   });
 
   test('createPermission rejects unknown product', async () => {
@@ -97,6 +112,35 @@ describe('permission-admin.service', () => {
       }),
       req
     );
+    expect(syncPlatformSuperAdminPermissions).toHaveBeenCalled();
+    expect(syncTenantAdminPermissions).toHaveBeenCalled();
+  });
+
+  test('createPermissionsBulk collects per-item errors', async () => {
+    findProductByCode.mockResolvedValue({ id: 'prod-1', code: 'cybersio' });
+    findByKey
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'perm-existing' });
+    upsertResource.mockResolvedValue('res-1');
+    ensureAction.mockResolvedValue('act-1');
+    createPermission.mockResolvedValue({ id: 'perm-1', permission_key: 'cybersio.a.read' });
+
+    const result = await createPermissionsBulkService(
+      {
+        permissions: [
+          { productCode: 'cybersio', resourceCode: 'a', actionCode: 'read' },
+          { productCode: 'cybersio', resourceCode: 'b', actionCode: 'read' },
+        ],
+      },
+      req
+    );
+
+    expect(result.createdCount).toBe(1);
+    expect(result.errorCount).toBe(1);
+    expect(result.errors[0].index).toBe(1);
+    expect(recordAudit).toHaveBeenCalled();
+    expect(syncPlatformSuperAdminPermissions).toHaveBeenCalled();
+    expect(syncTenantAdminPermissions).toHaveBeenCalled();
   });
 
   test('updatePermission records audit', async () => {
@@ -130,5 +174,13 @@ describe('permission-admin.service', () => {
       }),
       req
     );
+  });
+
+  test('getPermission hides platform-only catalog keys from every caller', async () => {
+    findById.mockResolvedValue({
+      id: 'perm-hidden',
+      permission_key: 'cybersio.permission.create',
+    });
+    await expect(getPermissionService('perm-hidden')).rejects.toBeInstanceOf(NotFoundError);
   });
 });

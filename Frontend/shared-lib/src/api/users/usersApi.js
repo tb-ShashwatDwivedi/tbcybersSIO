@@ -105,21 +105,36 @@ const userLogin = async (user_data) => {
   }
 
   if (useLdap) {
+    const totpLdap =
+      user_data?.['guac-totp'] ?? user_data?.guacTotp ?? user_data?.totpCode;
     return ldapUserLogin({
       username: user_data.username || user_data.email,
       password: user_data.password,
       providerId: user_data.ldapProviderId || user_data.providerId,
       loginDomain: user_data.loginDomain,
+      ...(totpLdap != null && String(totpLdap).trim() !== ''
+        ? { guacTotp: String(totpLdap).trim() }
+        : {}),
     });
   }
+  const totpRaw =
+    user_data?.['guac-totp'] ?? user_data?.guacTotp ?? user_data?.totpCode;
+  const loginBody = {
+    email: user_data.email,
+    username: user_data.username,
+    password: user_data.password,
+    ...(totpRaw != null && String(totpRaw).trim() !== ''
+      ? { guacTotp: String(totpRaw).trim() }
+      : {}),
+  };
   return axios.post(
     `${backendUrl}/v2/api/auth/login`,
-    sealFields(user_data, ['email', 'username', 'password']),
+    sealFields(loginBody, ['email', 'username', 'password']),
     { withCredentials: true }
   );
 };
 
-const ldapUserLogin = async ({ username, password, providerId, loginDomain }) => {
+const ldapUserLogin = async ({ username, password, providerId, loginDomain, guacTotp }) => {
   const configuration = await fetchConfiguration();
   const backendUrl = configuration?.BACKEND_URL || await getBackendAPI();
   if (!backendUrl) {
@@ -131,6 +146,9 @@ const ldapUserLogin = async ({ username, password, providerId, loginDomain }) =>
     password,
     providerId: providerId ? String(providerId).trim() : undefined,
     loginDomain: loginDomain ? String(loginDomain).trim() : undefined,
+    ...(guacTotp != null && String(guacTotp).trim() !== ''
+      ? { guacTotp: String(guacTotp).trim() }
+      : {}),
   }, ['username', 'password']);
   return axios.post(`${backendUrl}/v2/api/auth/ldap/login`, payload, { withCredentials: true });
 };

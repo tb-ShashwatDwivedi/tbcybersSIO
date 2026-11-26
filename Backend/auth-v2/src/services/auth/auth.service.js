@@ -20,11 +20,13 @@ import { PasswordExpiredError, UnauthorizedError, ValidationError } from '../../
 import { parseEmailForAuth } from '../../lib/email.js';
 import { openTransportBody } from '../../lib/password-transport.js';
 import { recordAudit } from '../audit.service.js';
+import { recordAuthFailureAudit } from '../../lib/auth-failure-audit.js';
 import { getEffectivePermissionsForUser, userHasSuperAdminRole } from '../permission.service.js';
 import * as userRepoRoles from '../../repositories/user.repository.js';
 import { issueAuthTokens } from './session-issue.js';
 import { assertSessionNotIdle } from '../../lib/session-guard.js';
 import { assertTenantPlatformLicenseForLogin } from '../license/license-enforcement.service.js';
+import * as tbpamFacade from '../integrations/tbpam/tbpam.facade.js';
 
 export async function login(body, req) {
   openTransportBody(body, ['email', 'username', 'password']);
@@ -47,25 +49,24 @@ export async function login(body, req) {
 
   const user = await userRepo.findByEmail(normalizedEmail);
   if (!user || user.status !== 'active') {
-    await recordAudit({
-      tenantId: user?.tenant_id,
-      eventType: 'AUTHENTICATION_FAILURE',
-      reason: 'User not found or inactive',
-      resourceCode: 'auth',
+    await recordAuthFailureAudit(req, {
       actionCode: 'login',
-    }, req);
+      reason: 'User not found or inactive',
+      normalizedEmail,
+      user: user ?? undefined,
+    });
     throw new UnauthorizedError('Invalid credentials');
   }
 
   const tenant = await tenantRepo.findById(user.tenant_id);
   if (!tenant || tenant.status !== 'active') {
-    await recordAudit({
-      tenantId: tenant?.id ?? user.tenant_id,
-      eventType: 'AUTHENTICATION_FAILURE',
-      reason: 'Tenant missing or inactive',
-      resourceCode: 'auth',
+    await recordAuthFailureAudit(req, {
       actionCode: 'login',
-    }, req);
+      reason: 'Tenant missing or inactive',
+      normalizedEmail,
+      user,
+      tenantId: tenant?.id ?? user.tenant_id,
+    });
     throw new UnauthorizedError('Invalid credentials');
   }
 
@@ -73,6 +74,13 @@ export async function login(body, req) {
 
   const credential = await credentialRepo.findByUserId(user.id);
   if (!credential) {
+    await recordAuthFailureAudit(req, {
+      actionCode: 'login',
+      reason: 'Invalid credentials',
+      normalizedEmail,
+      user,
+      tenantId: tenant.id,
+    });
     throw new UnauthorizedError('Invalid credentials');
   }
 
@@ -112,7 +120,16 @@ export async function login(body, req) {
     }
   }
 
-  return issueAuthTokens({ user, tenant, req, authProviderType: 'local' });
+  const tokens = await issueAuthTokens({ user, tenant, req, authProviderType: 'local' });
+  const guacTotp = body?.guacTotp ?? body?.['guac-totp'];
+  const pam = await tbpamFacade.enrichLoginSession({
+    tenant,
+    user,
+    password,
+    guacTotp,
+    req,
+  });
+  return { ...tokens, ...pam };
 }
 
 export async function refresh(refreshToken, req) {
@@ -196,7 +213,7 @@ export async function logout(req) {
 export async function getMe(userId, tenantId) {
   const user = await userRepo.findById(tenantId, userId);
   const tenant = await tenantRepo.findById(tenantId);
-  const roles = await userRepoRoles.getUserRoles(tenantId, userId);
+  const roles = await userRepoRoles.getEffectiveUserRoles(tenantId, userId);
   const groups = await userRepoRoles.getUserGroups(tenantId, userId);
   const profiles = await userRepoRoles.getUserProfiles(tenantId, userId);
   const effectivePermissions = await getEffectivePermissionsForUser(userId, tenantId);

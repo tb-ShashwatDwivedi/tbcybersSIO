@@ -10,6 +10,7 @@ import {
   hasAnyCybersioPermission,
   filterNavigation,
   isSuperAdminUser,
+  canViewLicenses,
   normalizeRoleNames,
   hasLegacySettingsRoleAccess,
   mergeSessionRoleNames,
@@ -103,7 +104,7 @@ const navigation = [
         name: "Licenses",
         href: "/settings/licenses",
         icon: ScrollText,
-        superAdminOnly: true,
+        roles: ["SUPER_ADMIN", "TENANT_ADMIN", "super_admin", "tenant_admin"],
       },
     ],
   },
@@ -155,7 +156,7 @@ const navigation = [
   },
 ];
 
-const SUPER_ADMIN_ROUTES = new Set(["/settings/tenants", "/settings/licenses"]);
+const SUPER_ADMIN_ROUTES = new Set(["/settings/tenants"]);
 
 const ROUTE_PERMISSIONS = {
   "/settings/dashboard": ["cybersio.dashboard.read"],
@@ -274,6 +275,10 @@ function Guard({ children }) {
 
   if (SUPER_ADMIN_ROUTES.has(location.pathname)) {
     return <SuperAdminGuard>{children}</SuperAdminGuard>;
+  }
+
+  if (location.pathname === "/settings/licenses" && !canViewLicenses(sessionUser)) {
+    return <Navigate to={getFirstAllowedSettingsPath(sessionUser)} replace />;
   }
 
   if (location.pathname === "/settings/profile") {

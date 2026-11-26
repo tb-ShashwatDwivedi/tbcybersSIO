@@ -121,3 +121,19 @@ export async function findProductByCode(code) {
   );
   return result.rows[0] || null;
 }
+
+export async function findProductByCodeInsensitive(code) {
+  const result = await query(
+    `SELECT id, code, name FROM ${SCHEMA}.products WHERE lower(code) = lower($1)`,
+    [String(code || '').trim()]
+  );
+  return result.rows[0] || null;
+}
+
+export async function findProductByName(name) {
+  const result = await query(
+    `SELECT id, code, name FROM ${SCHEMA}.products WHERE lower(name) = lower($1)`,
+    [String(name || '').trim()]
+  );
+  return result.rows[0] || null;
+}

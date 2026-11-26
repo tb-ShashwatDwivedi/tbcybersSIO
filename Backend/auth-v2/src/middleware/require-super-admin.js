@@ -1,7 +1,7 @@
 import { ForbiddenError } from '../lib/app-error.js';
 import { userHasSuperAdminRole } from '../services/permission.service.js';
 
-/** License and other platform-only operations — SUPER_ADMIN role in session tenant. */
+/** Platform-only mutations (license writes, catalog seed, etc.) — SUPER_ADMIN in session tenant. */
 export async function requireSuperAdmin(req, _res, next) {
   try {
     const ok = await userHasSuperAdminRole(req.user.id, req.tenantId);
