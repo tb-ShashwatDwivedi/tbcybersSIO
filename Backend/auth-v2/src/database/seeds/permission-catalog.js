@@ -138,6 +138,7 @@ const CATALOG = [
       { name: 'profile', permissions: ['CRUD'] },
     ],
   },
+  /* Intent: tbPAM catalog seed disabled — re-enable when IAM should own tbpam.* permissions.
   {
     product: 'tbpam',
     resources: [
@@ -271,6 +272,7 @@ const CATALOG = [
       },
     ],
   },
+  */
   {
     product: 'tbnac',
     resources: [
@@ -440,7 +442,7 @@ export async function seedPermissions() {
   const productNames = {
     tbsiem: 'tbSIEM',
     tbsoar: 'tbSOAR',
-    tbpam: 'tbPAM',
+    // tbpam: 'tbPAM',
     tbnac: 'tbNAC',
     cybersio: 'CyberSIO',
   };

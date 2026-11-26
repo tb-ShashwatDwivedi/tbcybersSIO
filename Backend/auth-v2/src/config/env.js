@@ -10,8 +10,19 @@ for (const key of required) {
   }
 }
 
+/** Express trust proxy: hop count, true, or false. Default 1 = single trusted reverse proxy (dist-api-gateway). */
+function parseTrustProxy(raw) {
+  if (raw === undefined || raw === '') return 1;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) ? n : 1;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
+  /** Trust X-Forwarded-* from dist-api-gateway only; unsafe if auth-v2 is reachable without a trusted proxy. */
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   port: parseInt(process.env.PORT || '3000', 10),
   pgHost: process.env.PGHOST,
   pgPort: parseInt(process.env.PGPORT || '5432', 10),

@@ -227,7 +227,8 @@ export const openApiSpec = {
     title: 'CyberSIO API',
     version: '1.0.0',
     description:
-      'Identity and access management API for CyberSIO. All successful responses use `{ success: true, data }`. Errors use `{ success: false, message, code }`.',
+      'Identity and access management API for CyberSIO. All successful responses use `{ success: true, data }`. Errors use `{ success: false, message, code }`. ' +
+      'Deploy behind dist-api-gateway (or another trusted reverse proxy) so client IP audit/session fields honor `X-Forwarded-For` / `X-Real-IP`; set `TRUST_PROXY` to the trusted hop count (default `1`).',
   },
   servers: [{ url: '/', description: 'Current host' }],
   tags: [

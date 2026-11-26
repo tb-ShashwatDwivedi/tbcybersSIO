@@ -9,6 +9,7 @@ import {
   parseStorageToMB,
 } from './license-format.js';
 import { assertLicenseDateRange, isWithinLicenseWindow, parseLicenseTimestamp } from '../../lib/license-dates.js';
+import { resolveClientIp } from '../../lib/client-ip.js';
 
 function normalizeOptionalDate(value) {
   if (value === undefined) return undefined;
@@ -31,7 +32,7 @@ async function auditFromReq(req, entry) {
     performedBy: req.user?.id,
     username: req.user?.username || req.user?.email,
     details: entry.details,
-    ipAddress: req.ip || req.headers?.['x-forwarded-for'],
+    ipAddress: resolveClientIp(req),
   });
 }
 

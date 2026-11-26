@@ -3,6 +3,7 @@ import https from 'https';
 import { resolveTbpamBaseUrl } from './tbpam.config.js';
 import { env } from '../../../config/env.js';
 import { tbpamDebug, tbpamWarn } from './tbpam-sync-logger.js';
+import { getClientIpFromReq } from '../../../lib/client-ip.js';
 
 const httpsAgent = new https.Agent({ rejectUnauthorized: false });
 
@@ -15,14 +16,7 @@ function axiosOpts(baseUrl) {
 }
 
 export function normalizeClientIp(req) {
-  const xff = req?.headers?.['x-forwarded-for'];
-  if (xff != null && String(xff).trim() !== '') {
-    const first = String(xff).split(',')[0].trim();
-    return first.replace(/^::ffff:/i, '') || null;
-  }
-  const ip = req?.ip || req?.socket?.remoteAddress;
-  if (!ip) return null;
-  return String(ip).replace(/^::ffff:/i, '');
+  return getClientIpFromReq(req);
 }
 
 export async function getAuthToken({ username, password, guacTotp, clientIp }) {

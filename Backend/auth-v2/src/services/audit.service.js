@@ -3,6 +3,7 @@ import { extractPaginatedRows } from '../lib/pagination.js';
 import { formatAuditLogMessage } from '../lib/audit-log-message.js';
 import { AUDIT_EXPORT_MAX_ROWS } from '../lib/audit-export.js';
 import { logger } from '../logger/logger.js';
+import { resolveClientIp } from '../lib/client-ip.js';
 
 /** Denormalize actor identity for exports when user row is deleted or list API skips joins. */
 function mergeActorContext(event, req) {
@@ -23,7 +24,7 @@ export async function recordAudit(event, req = null) {
       tenantId: event.tenantId,
       eventType: event.eventType,
       actorUserId: event.actorUserId ?? req?.user?.id ?? null,
-      actorIp: req?.ip ?? event.actorIp ?? null,
+      actorIp: resolveClientIp(req) ?? event.actorIp ?? null,
       actorUserAgent: req?.headers?.['user-agent'] ?? null,
       targetUserId: event.targetUserId ?? null,
       targetRoleId: event.targetRoleId ?? null,

@@ -11,6 +11,7 @@ import {
 } from '../../lib/tokens.js';
 import { recordAudit } from '../audit.service.js';
 import { prepareNewLoginSession } from '../../lib/session-guard.js';
+import { resolveClientIp } from '../../lib/client-ip.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -34,7 +35,7 @@ export async function issueAuthTokens({ user, tenant, req, authProviderType = 'l
       tenantId: tenant.id,
       jwtId: decoded?.jti,
       authProviderType,
-      ipAddress: req.ip,
+      ipAddress: resolveClientIp(req),
       userAgent: req.headers['user-agent'],
       expiresAt,
     }, client);
