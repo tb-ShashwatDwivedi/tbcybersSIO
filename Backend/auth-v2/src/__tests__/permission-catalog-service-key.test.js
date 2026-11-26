@@ -26,9 +26,11 @@ describe('permission catalog service key', () => {
     process.env.PLATFORM_TENANT_SLUG = 'platform';
   });
 
-  test('matches POST /permissions and /permission', () => {
+  test('matches POST /permissions, /permission, /permissions/batch, and /permissions/seed', () => {
     expect(isPermissionCatalogCreateRequest({ method: 'POST', path: '/permissions' })).toBe(true);
     expect(isPermissionCatalogCreateRequest({ method: 'POST', path: '/permission' })).toBe(true);
+    expect(isPermissionCatalogCreateRequest({ method: 'POST', path: '/permissions/batch' })).toBe(true);
+    expect(isPermissionCatalogCreateRequest({ method: 'POST', path: '/permissions/seed' })).toBe(true);
     expect(isPermissionCatalogCreateRequest({ method: 'GET', path: '/permissions' })).toBe(false);
   });
 

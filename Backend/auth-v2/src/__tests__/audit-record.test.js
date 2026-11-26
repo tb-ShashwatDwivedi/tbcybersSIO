@@ -40,4 +40,18 @@ describe('recordAudit actor context', () => {
       })
     );
   });
+
+  test('actor_ip uses X-Forwarded-For client, not gateway req.ip', async () => {
+    const req = {
+      ip: '172.18.0.5',
+      headers: { 'x-forwarded-for': '192.168.1.210, 172.18.0.1' },
+    };
+    await recordAudit(
+      { tenantId: 't1', eventType: 'AUTHENTICATION_SUCCESS', actionCode: 'login' },
+      req
+    );
+    expect(insertAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actorIp: '192.168.1.210' })
+    );
+  });
 });

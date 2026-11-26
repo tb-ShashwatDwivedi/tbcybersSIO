@@ -1,3 +1,5 @@
+const axios = require('axios');
+const https = require('https');
 const { query } = require('../database/db');
 const { ensureWithinLimit, ensureWithinLimitSIEM } = require('../services/licenseService');
 const { getUserTypeFromRoles } = require('../services/platformLicenseRoleValidation');
@@ -131,6 +133,34 @@ function enforceLicenseSIEM(options = {}) {
 // }
 
 
+function authV2Base() {
+  const raw = process.env.TBAUTH_SERVICE_URL || '["https://192.168.0.19:9010"]';
+  try {
+    const parsed = JSON.parse(raw);
+    const first = Array.isArray(parsed) ? parsed[0] : parsed;
+    return String(first || 'https://192.168.0.19:9010').replace(/\/$/, '');
+  } catch {
+    return String(raw).replace(/[\[\]'"]/g, '').split(',')[0].trim().replace(/\/$/, '');
+  }
+}
+
+const authV2Agent = new https.Agent({ rejectUnauthorized: false });
+
+/** Product access is decided by auth-v2 for the caller's tenant. */
+async function checkAuthV2ProductLicense(req, productId) {
+  const headers = {};
+  if (req.headers.authorization) headers.Authorization = req.headers.authorization;
+  if (req.headers.cookie) headers.Cookie = req.headers.cookie;
+  const response = await axios.get(`${authV2Base()}/v2/api/licenses/check`, {
+    params: { productId },
+    headers,
+    httpsAgent: authV2Agent,
+    timeout: 10000,
+    validateStatus: () => true,
+  });
+  return response;
+}
+
 const licenseMiddleware = (requiredProductId) => {
   return async (req, res, next) => {
     try {
@@ -140,57 +170,22 @@ const licenseMiddleware = (requiredProductId) => {
         });
       }
 
-      // =============================
-      // 1. Fetch Active License
-      // =============================
-      const { rows } = await query(
-        `
-        SELECT license_id, product_id, license_key, 
-               start_date, end_date, grace_end_date,
-               status, enforcement_mode
-        FROM product_licenses
-        WHERE product_id = $1
-        AND status IN ('active', 'validated')
-        AND start_date <= NOW()
-        AND grace_end_date >= NOW()
-        ORDER BY updated_at DESC
-        LIMIT 1
-        `,
-        [requiredProductId]
-      );
-
-      const license = rows[0];
-
-      if (!license) {
-        return res.status(403).json({
-          message: "No active license for this product"
-        });
+      const response = await checkAuthV2ProductLicense(req, requiredProductId);
+      const body = response.data?.data ?? response.data;
+      if (response.status === 200 && body?.allowed && body.license) {
+        req.license = body.license;
+        return next();
       }
 
-      // =============================
-      // 2. Enforcement Logic
-      // =============================
-      const now = new Date();
-      const isExpired = new Date(license.end_date) < now;
-
-      if (isExpired && license.enforcement_mode === "hard") {
-        return res.status(403).json({
-          message: "License expired"
-        });
-      }
-
-      // =============================
-      // 3. Attach to Request
-      // =============================
-      req.license = license;
-
-      next();
-
+      const status = response.status === 401 ? 401 : response.status === 403 ? 403 : 503;
+      return res.status(status).json({
+        message: response.data?.message || 'No active license for this product',
+        code: response.data?.code || 'LICENSE_CHECK_FAILED',
+      });
     } catch (error) {
       console.error("License middleware error:", error);
-
-      return res.status(500).json({
-        message: "Internal server error"
+      return res.status(503).json({
+        message: "License service unavailable"
       });
     }
   };
@@ -315,6 +310,7 @@ module.exports = {
   licenseMiddleware,
   enforcePlatformProductLicense,
   enforceLicensedFeature,
+  checkAuthV2ProductLicense,
 };
 
 

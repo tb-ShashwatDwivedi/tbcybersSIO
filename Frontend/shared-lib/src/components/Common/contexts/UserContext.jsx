@@ -1058,6 +1058,7 @@ export const UserProvider = ({ children }) => {
     if (tokenData.expiresIn != null) {
       localStorage.setItem("token_expires_in", String(tokenData.expiresIn));
     }
+    persistPamTokenFromAuthData(tokenData);
   };
 
   const storeV2CookieSession = (sessionData) => {
@@ -1431,7 +1432,6 @@ export const UserProvider = ({ children }) => {
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('userJWT');
 
-    localStorage.setItem('pam_token', resolvePamTokenFromLogin(data));
     localStorage.setItem(
       'isAdmin',
       String(!!data.user.roles?.includes('admin'))

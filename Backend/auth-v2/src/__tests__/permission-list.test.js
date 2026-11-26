@@ -16,11 +16,15 @@ describe('listPermissions', () => {
     query.mockResolvedValue({ rows: [] });
   });
 
-  test('omits cybersio.tenant.* from the catalog', async () => {
+  test('omits platform-only keys from the catalog', async () => {
     await listPermissions({});
     const [sql, params] = query.mock.calls[0];
     expect(sql).toContain('p.permission_key NOT LIKE ALL');
-    expect(params[0]).toEqual(['cybersio.tenant.%']);
+    expect(params[0]).toEqual([
+      'cybersio.tenant.%',
+      'cybersio.permission.create',
+      'cybersio.permission.delete',
+    ]);
   });
 });
 

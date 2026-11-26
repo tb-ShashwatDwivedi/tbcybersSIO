@@ -34,6 +34,7 @@ export function licenseColumns({
   onActivate,
   onDeactivate,
   licenseActionLoading,
+  readOnly = false,
 }) {
   return [
     {
@@ -84,16 +85,18 @@ export function licenseColumns({
             >
               <Eye className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              disabled={anyRowBusy}
-              className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
-              title="Edit"
-              onClick={() => onEdit(row)}
-            >
-              <Edit className="h-4 w-4" />
-            </button>
-            {onActivate && canActivateLicense(row) && (
+            {!readOnly && onEdit ? (
+              <button
+                type="button"
+                disabled={anyRowBusy}
+                className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                title="Edit"
+                onClick={() => onEdit(row)}
+              >
+                <Edit className="h-4 w-4" />
+              </button>
+            ) : null}
+            {!readOnly && onActivate && canActivateLicense(row) && (
               <button
                 type="button"
                 disabled={activateBusy || anyRowBusy}
@@ -108,7 +111,7 @@ export function licenseColumns({
                 )}
               </button>
             )}
-            {onDeactivate && canDeactivateLicense(row?.status) && (
+            {!readOnly && onDeactivate && canDeactivateLicense(row?.status) && (
               <button
                 type="button"
                 disabled={deactivateBusy || anyRowBusy}

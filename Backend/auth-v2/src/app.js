@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { requestId } from './middleware/request-id.js';
+import { attachClientIp } from './middleware/client-ip.js';
 import { errorHandler } from './middleware/error-handler.js';
 import routes from './routes/index.js';
 import { setupSwagger } from './swagger.js';
@@ -10,6 +11,9 @@ import { parseCorsOrigins } from './lib/cors-origins.js';
 
 export function createApp() {
   const app = express();
+
+  // Express req.ip follows X-Forwarded-For when behind dist-api-gateway (TRUST_PROXY hop count, default 1).
+  app.set('trust proxy', env.trustProxy);
 
   app.disable('x-powered-by');
   app.use(
@@ -37,6 +41,7 @@ export function createApp() {
   );
   app.use(express.json({ limit: '5mb' }));
   app.use(requestId);
+  app.use(attachClientIp);
 
   setupSwagger(app);
 

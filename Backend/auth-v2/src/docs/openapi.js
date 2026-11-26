@@ -3,6 +3,16 @@ import { AUDIT_EXPORT_COLUMN_KEYS } from '../lib/audit-export.js';
 const API_PREFIX = '/v2/api';
 
 const bearerSecurity = [{ bearerAuth: [] }];
+/** Either a user access token or the catalog service key. */
+const catalogCreateSecurity = [{ bearerAuth: [] }, { catalogServiceKey: [] }];
+const catalogServiceKeyHeader = {
+  name: 'x-auth-v2-service-key',
+  in: 'header',
+  required: false,
+  schema: { type: 'string' },
+  description:
+    'PERMISSION_CATALOG_SERVICE_API_KEY. A valid value skips the access token. Alias header: x-api-key.',
+};
 
 const paginationQuery = [
   {
@@ -27,6 +37,37 @@ const tenantScopeQuery = {
   description:
     'Target tenant. Platform admin (`cybersio.tenant.read`) may set this to list or manage users in a customer tenant.',
 };
+
+/** Shared list filter (roles, profiles, permissions): resolved server-side via resolveListProductFilter. */
+const productIdListQuery = {
+  name: 'productId',
+  in: 'query',
+  schema: { type: 'string' },
+  description:
+    'Product filter by catalog UUID (`GET /v2/api/permissions/meta/products`). ' +
+    'Use `null` or `platform` for rows with no product. Alias query param: `product_id`. ' +
+    'When set, takes precedence over `product` and `productName`.',
+};
+
+const productCodeListQuery = {
+  name: 'product',
+  in: 'query',
+  schema: { type: 'string', example: 'tbpam' },
+  description:
+    'Product filter by code (case-insensitive) when `productId` is omitted, e.g. `cybersio`, `tbpam`. ' +
+    'Aliases: `productCode`, `product_code`. Values `null` / `platform` mean no product.',
+};
+
+const productNameListQuery = {
+  name: 'productName',
+  in: 'query',
+  schema: { type: 'string', example: 'tbPAM' },
+  description:
+    'Product filter by display name (case-insensitive exact match) when `productId` and product code are omitted. ' +
+    'Alias: `product_name`. Value `platform` means no product.',
+};
+
+const productListQueries = [productIdListQuery, productCodeListQuery, productNameListQuery];
 
 const idParam = {
   name: 'id',
@@ -87,6 +128,7 @@ function crudPaths({
   createBodySchema,
   updateBodySchema,
   tenantScoped = false,
+  listExtraParameters = [],
 }) {
   const scopedQuery = tenantScoped ? [tenantScopeQuery] : [];
   const itemScopedQuery = tenantScoped ? [tenantScopeQuery, idParam] : [idParam];
@@ -96,10 +138,15 @@ function crudPaths({
       get: {
         tags: [tag],
         summary: `List ${tag}`,
+        description:
+          listExtraParameters.length > 0
+            ? 'Optional product filter: `productId` / `product` / `productName` (same resolution as GET `/permissions`).'
+            : undefined,
         security: bearerSecurity,
         parameters: [
           ...paginationQuery,
           ...scopedQuery,
+          ...listExtraParameters,
           {
             name: 'search',
             in: 'query',
@@ -180,7 +227,8 @@ export const openApiSpec = {
     title: 'CyberSIO API',
     version: '1.0.0',
     description:
-      'Identity and access management API for CyberSIO. All successful responses use `{ success: true, data }`. Errors use `{ success: false, message, code }`.',
+      'Identity and access management API for CyberSIO. All successful responses use `{ success: true, data }`. Errors use `{ success: false, message, code }`. ' +
+      'Deploy behind dist-api-gateway (or another trusted reverse proxy) so client IP audit/session fields honor `X-Forwarded-For` / `X-Real-IP`; set `TRUST_PROXY` to the trusted hop count (default `1`).',
   },
   servers: [{ url: '/', description: 'Current host' }],
   tags: [
@@ -199,7 +247,7 @@ export const openApiSpec = {
     {
       name: 'License',
       description:
-        'Platform and product licenses. Requires SUPER_ADMIN in the session tenant. Use optional tenantId query to target another tenant when permitted.',
+        'Platform and product licenses. GET routes: TENANT_ADMIN or SUPER_ADMIN in the session tenant (direct role, profile, or group). POST/PATCH: SUPER_ADMIN only. Optional tenantId query (SUPER_ADMIN with cybersio.tenant.read) targets another tenant.',
     },
   ],
   components: {
@@ -209,6 +257,13 @@ export const openApiSpec = {
         scheme: 'bearer',
         bearerFormat: 'JWT',
         description: `Access token from \`${API_PREFIX}/auth/login\` or \`${API_PREFIX}/auth/refresh\``,
+      },
+      catalogServiceKey: {
+        type: 'apiKey',
+        in: 'header',
+        name: 'x-auth-v2-service-key',
+        description:
+          'Shared secret `PERMISSION_CATALOG_SERVICE_API_KEY`. On permission catalog create routes this replaces the access token. Alias header: `x-api-key`.',
       },
     },
     schemas: {
@@ -960,6 +1015,44 @@ export const openApiSpec = {
           description: { type: 'string' },
         },
       },
+      CreatePermissionsBulkRequest: {
+        type: 'object',
+        required: ['permissions'],
+        properties: {
+          permissions: {
+            type: 'array',
+            maxItems: 100,
+            items: { $ref: '#/components/schemas/CreatePermissionRequest' },
+          },
+        },
+      },
+      CreatePermissionsBulkResponse: {
+        type: 'object',
+        properties: {
+          created: { type: 'array', items: { $ref: '#/components/schemas/Permission' } },
+          errors: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                index: { type: 'integer' },
+                message: { type: 'string' },
+                code: { type: 'string' },
+              },
+            },
+          },
+          createdCount: { type: 'integer' },
+          errorCount: { type: 'integer' },
+        },
+      },
+      PermissionCatalogSeedResult: {
+        type: 'object',
+        properties: {
+          permissionsProcessed: { type: 'integer' },
+          purgeLegacyTbiam: { type: 'boolean' },
+          syncRoles: { type: 'boolean' },
+        },
+      },
       UpdatePermissionRequest: {
         type: 'object',
         properties: {
@@ -1560,6 +1653,8 @@ export const openApiSpec = {
       post: {
         tags: ['Auth'],
         summary: 'Login with email and password (tenant resolved from user)',
+        description:
+          'Failed attempts write `AUTHENTICATION_FAILURE` audit rows (`resource: auth`) with client IP and attempted email. Unknown users are logged under the platform tenant.',
         requestBody: jsonBody('#/components/schemas/LoginRequest'),
         responses: {
           200: successResponse('#/components/schemas/TokenResponse'),
@@ -1608,6 +1703,8 @@ export const openApiSpec = {
       post: {
         tags: ['Auth'],
         summary: 'Request email OTP for passwordless login',
+        description:
+          'Unknown or inactive emails still record `AUTHENTICATION_FAILURE` under the platform tenant (same as password login).',
         requestBody: jsonBody('#/components/schemas/OtpRequest'),
         responses: {
           200: successResponse('#/components/schemas/OtpRequestResponse'),
@@ -1655,6 +1752,8 @@ export const openApiSpec = {
       get: {
         tags: ['Auth'],
         summary: 'Get current authenticated user',
+        description:
+          '`roles` is the union of roles assigned directly to the user and roles inherited from assigned profiles and groups. `effectivePermissions` is resolved from the same set. User admin GET `/users/{id}` still returns only direct `user_roles`.',
         security: bearerSecurity,
         responses: {
           200: successResponse('#/components/schemas/MeResponse'),
@@ -1762,6 +1861,7 @@ export const openApiSpec = {
       createBodySchema: '#/components/schemas/CreateRoleRequest',
       updateBodySchema: '#/components/schemas/UpdateRoleRequest',
       tenantScoped: true,
+      listExtraParameters: productListQueries,
     }),
     [`${API_PREFIX}/permissions/meta/actions`]: {
       get: {
@@ -1793,11 +1893,11 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'List permissions',
         description:
-          'Global permission catalog (not tenant-scoped). Filter by product code. Requires `cybersio.permission.read`.',
+          'Global permission catalog (not tenant-scoped). Product filter uses the same query params as GET `/roles` and GET `/profiles`. Requires `cybersio.permission.read`. Omits platform-only keys (`cybersio.tenant.*`, `cybersio.permission.create`, `cybersio.permission.delete`) from list and get-by-id results for all callers, including platform SUPER_ADMIN.',
         security: bearerSecurity,
         parameters: [
           ...paginationQuery,
-          { name: 'product', in: 'query', schema: { type: 'string' }, description: 'Product code, e.g. cybersio, tbsiem' },
+          ...productListQueries,
           { name: 'search', in: 'query', schema: { type: 'string' } },
           {
             name: 'status',
@@ -1822,8 +1922,9 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Create permission catalog entry',
         description:
-          'Creates `{productCode}.{resource}.{action}`. Requires `cybersio.permission.create` for `cybersio`, or `{product}.permission.create` for that product. Backend callers may use header `x-auth-v2-service-key` with `PERMISSION_CATALOG_SERVICE_API_KEY` (no bearer) on POST `/permissions` or `/permission`.',
-        security: bearerSecurity,
+          'Creates `{productCode}.{resource}.{action}`. Authorize with a user access token that has `cybersio.permission.create` or `{product}.permission.create`, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. The same key is accepted on POST `/permission` and POST `/permissions/batch`. On success, backfills `SUPER_ADMIN` and `TENANT_ADMIN` `role_permissions` for the new catalog entry (same sync as startup seed).',
+        security: catalogCreateSecurity,
+        parameters: [catalogServiceKeyHeader],
         requestBody: jsonBody('#/components/schemas/CreatePermissionRequest'),
         responses: {
           201: createdResponse('#/components/schemas/Permission'),
@@ -1831,6 +1932,70 @@ export const openApiSpec = {
           401: errorResponse(401, 'Unauthorized'),
           403: errorResponse(403, 'Forbidden'),
           409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permissions/batch`]: {
+      post: {
+        tags: ['Permissions'],
+        summary: 'Create multiple permission catalog entries',
+        description:
+          'Same rules as single create per item. Processes up to 100 entries; failures are returned in `errors` without rolling back successful rows. Authorize with a user access token that can create catalog permissions, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. When at least one row is created, runs the same `SUPER_ADMIN` / `TENANT_ADMIN` role permission backfill as single create.',
+        security: catalogCreateSecurity,
+        parameters: [catalogServiceKeyHeader],
+        requestBody: jsonBody('#/components/schemas/CreatePermissionsBulkRequest'),
+        responses: {
+          201: successResponse('#/components/schemas/CreatePermissionsBulkResponse', 'At least one permission created'),
+          400: errorResponse(400, 'Invalid body or all items failed'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permission`]: {
+      post: {
+        tags: ['Permissions'],
+        summary: 'Create permission catalog entry',
+        description:
+          'Alias of POST `/permissions`. Same body and the same `x-auth-v2-service-key` or bearer access token.',
+        security: catalogCreateSecurity,
+        parameters: [catalogServiceKeyHeader],
+        requestBody: jsonBody('#/components/schemas/CreatePermissionRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/Permission'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
+    [`${API_PREFIX}/permissions/seed`]: {
+      post: {
+        tags: ['Permissions'],
+        summary: 'Seed permission catalog',
+        description:
+          'Upserts the static catalog. Requires super admin, or header `x-auth-v2-service-key` with no bearer.',
+        security: catalogCreateSecurity,
+        parameters: [catalogServiceKeyHeader],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  purgeLegacyTbiam: { type: 'boolean', default: true },
+                  syncRoles: { type: 'boolean', default: true },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: successResponse('#/components/schemas/PermissionCatalogSeedResult'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
         },
       },
     },
@@ -1893,6 +2058,7 @@ export const openApiSpec = {
       listSchema: '#/components/schemas/ProfileList',
       createBodySchema: '#/components/schemas/CreateProfileRequest',
       updateBodySchema: '#/components/schemas/UpdateProfileRequest',
+      listExtraParameters: productListQueries,
     }),
     [`${API_PREFIX}/scopes`]: {
       get: {
@@ -2295,6 +2461,8 @@ export const openApiSpec = {
       get: {
         tags: ['License'],
         summary: 'Get latest platform license for scoped tenant',
+        description:
+          'Returns platform license fields. `current_admins` is the live count of active admin-seat users (never negative).',
         security: bearerSecurity,
         parameters: [tenantScopeQuery],
         responses: {

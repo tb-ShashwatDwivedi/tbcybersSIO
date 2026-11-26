@@ -43,6 +43,7 @@ jest.unstable_mockModule('../services/license/license-enforcement.service.js', (
   getUserRoleIds: jest.fn().mockResolvedValue(['r1']),
   adjustSeatsAfterRoleChange: jest.fn().mockResolvedValue(undefined),
   assertSeatAvailableForNewAssignment: jest.fn().mockResolvedValue(undefined),
+  releaseSeatOnUserDelete: jest.fn().mockResolvedValue(undefined),
 }));
 const { updateUser: updateUserService } = await import('../services/user.service.js');
 

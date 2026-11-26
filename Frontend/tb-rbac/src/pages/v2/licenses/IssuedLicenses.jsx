@@ -16,6 +16,7 @@ export default function IssuedLicenses({
   onDeactivate,
   licenseActionLoading,
   setProductLicenseIds,
+  readOnly = false,
 }) {
   const { tenantRevision, tenantId } = useRbacTenant();
   const [licenses, setLicenses] = useState([]);
@@ -47,12 +48,13 @@ export default function IssuedLicenses({
     () =>
       licenseColumns({
         onView,
-        onEdit: (row) => onEdit(mapLicenseRowToProductForm(row)),
-        onActivate,
-        onDeactivate,
+        onEdit: readOnly ? undefined : (row) => onEdit(mapLicenseRowToProductForm(row)),
+        onActivate: readOnly ? undefined : onActivate,
+        onDeactivate: readOnly ? undefined : onDeactivate,
         licenseActionLoading,
+        readOnly,
       }),
-    [onView, onEdit, onActivate, onDeactivate, licenseActionLoading]
+    [onView, onEdit, onActivate, onDeactivate, licenseActionLoading, readOnly]
   );
 
   if (loading) {
