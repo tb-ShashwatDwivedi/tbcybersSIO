@@ -1,42 +1,61 @@
 # syntax=docker/dockerfile:1.7
-# root-config: webpack build -> static bundle served by nginx (alpine-slim).
-# Nothing is installed or copied at container start: config is rendered by the
-# official nginx entrypoint (envsubst on /etc/nginx/templates) from env vars
-# that already exist in docker-compose.yaml (HOST_IP).
-ARG NODE_IMAGE=node:24.5.0-bookworm-slim
-ARG NGINX_IMAGE=nginx:stable-alpine-slim
 
-# ---------------------------------------------------------------- build
-FROM ${NODE_IMAGE} AS builder
+# ============================================================
+# Stage 1: builder — Node + webpack
+# ============================================================
+FROM node:24.5.0-bookworm-slim AS builder
+
 WORKDIR /app
+
+# Layer cache: deps first
 COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     npm ci --legacy-peer-deps --no-audit --no-fund
+
+# Source
 COPY . .
-# Plain webpack ignores HTTPS/SSL_* env vars (only webpack-dev-server reads them).
+
+# Plain webpack ignores the HTTPS/SSL_CRT_FILE/SSL_KEY_FILE env vars in this
+# script — those are only read by webpack-dev-server.
 RUN npm run build:webpack
 
-# ---------------------------------------------------------------- runtime
-FROM ${NGINX_IMAGE} AS runtime
-ARG APP_NAME=root-config
-ARG APP_PORT=9000
-LABEL maintainer="TechBridge" application="${APP_NAME}"
+# ============================================================
+# Stage 2: runtime — nginx
+# ============================================================
+FROM nginx:latest
+
+LABEL maintainer="TechBridge"
+LABEL application="root-config"
+
 ENV TZ=Asia/Kolkata \
-    APP_NAME=${APP_NAME} \
-    APP_PORT=${APP_PORT}
-# HOST_IP is overridden by docker-compose; "_" keeps nginx valid if it is unset.
-ENV WEB_ROOT=/var/www/${APP_NAME} \
-    HOST_IP=_
+    DEBIAN_FRONTEND=noninteractive \
+    APP_NAME=root-config \
+    APP_PORT=9000 \
+    WEB_ROOT=/var/www/root-config
 
-RUN --mount=type=cache,target=/etc/apk/cache,sharing=locked \
-    apk add tzdata && \
-    ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime && \
-    echo "${TZ}" > /etc/timezone && \
-    rm -f /etc/nginx/conf.d/default.conf && \
-    mkdir -p "${WEB_ROOT}"
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        rsync bash curl tzdata && \
+    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
+    echo $TZ > /etc/timezone
 
-COPY --link --from=builder /app/dist ${WEB_ROOT}/
-COPY --link docker/app.conf.template /etc/nginx/templates/app.conf.template
+RUN mkdir -p \
+        /etc/nginx/sites-available \
+        /etc/nginx/sites-enabled \
+        /var/www/root-config \
+        /run/nginx \
+        /var/log/nginx
 
-EXPOSE ${APP_PORT}
-# Default ENTRYPOINT/CMD of the nginx image: runs /docker-entrypoint.d/*.sh, then nginx.
+WORKDIR /app
+
+# Freshly built assets from the builder — never from the host
+COPY --from=builder /app/dist ./dist/
+
+COPY root-config.sh /usr/local/bin/root-config.sh
+RUN chmod +x /usr/local/bin/root-config.sh
+
+EXPOSE 9000
+ENTRYPOINT ["/usr/local/bin/root-config.sh"]
