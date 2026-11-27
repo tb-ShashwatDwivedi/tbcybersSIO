@@ -1,13 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DetailsDrawer } from '@tb/cybersio-platform-shared'
 import { API } from '../../components/api/main'
-import { getData, getDiscoveryJobDevices } from '../../components/api/fetchApi'
+import { getData, getDiscoveryJobDevices, patchData } from '../../components/api/fetchApi'
+import { formatDiscoveryApiError } from './discoveryApiError'
 import { StatusPill, Kv, btnPrimary, btnGhost, card } from './bits'
 import { formatJobDate, formatJobStatus } from './discoveryJobColumns'
-import { jobDeviceColumns } from './jobDeviceColumns'
+import {
+  deviceNodeUuid,
+  discoveredJobDeviceColumns,
+  failedJobDeviceColumns,
+} from './jobDeviceColumns'
 
 const DEVICE_PAGE_SIZE = 25
 
@@ -29,34 +33,94 @@ function formatTargets(targets) {
 }
 
 function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
-  const columns = useMemo(() => jobDeviceColumns(), [])
+  const navigate = useNavigate()
+  const isFailedTab = tab === 'failed'
+  const [syncingId, setSyncingId] = useState(null)
   const [discoveredRows, setDiscoveredRows] = useState([])
   const [failedAll, setFailedAll] = useState([])
   const [failedVisible, setFailedVisible] = useState(DEVICE_PAGE_SIZE)
   const [discoveredPage, setDiscoveredPage] = useState(1)
-  const [discoveredTotal, setDiscoveredTotal] = useState(0)
+  const [discoveredPagination, setDiscoveredPagination] = useState({
+    totalRecords: 0,
+    totalPages: 1,
+    pageSize: DEVICE_PAGE_SIZE,
+  })
   const [loading, setLoading] = useState(false)
   const scrollRef = useRef(null)
   const sentinelRef = useRef(null)
 
-  const isFailedTab = tab === 'failed'
   const rows = isFailedTab ? failedAll.slice(0, failedVisible) : discoveredRows
   const failedTotal = failedAll.length
-  const discoveredTotalPages = Math.max(
-    1,
-    Math.ceil((discoveredTotal || 0) / DEVICE_PAGE_SIZE) || 1
-  )
-  const discoveredStart =
-    discoveredTotal === 0 ? 0 : (discoveredPage - 1) * DEVICE_PAGE_SIZE + 1
-  const discoveredEnd = Math.min(discoveredPage * DEVICE_PAGE_SIZE, discoveredTotal)
   const failedHasMore = failedVisible < failedTotal
+  const { totalRecords: discoveredTotal, totalPages: discoveredTotalPages } = discoveredPagination
+  const discoveredHasMore = discoveredPage < discoveredTotalPages
+  const listTotal = isFailedTab ? failedTotal : discoveredTotal
+
+  const handleSyncDevice = useCallback(async (row) => {
+    const nodeUuid = deviceNodeUuid(row)
+    if (!nodeUuid) {
+      toast.error('Missing device id for sync')
+      return
+    }
+    const markRowSync = (sync_status) => {
+      setDiscoveredRows((prev) =>
+        prev.map((r) =>
+          deviceNodeUuid(r) === nodeUuid ? { ...r, sync_status } : r
+        )
+      )
+    }
+    try {
+      setSyncingId(nodeUuid)
+      markRowSync('syncing')
+      const res = await patchData(API.SNMP_DEVICE_SYNC(nodeUuid), { node_uuid: nodeUuid })
+      const next =
+        res?.sync_status ||
+        res?.data?.sync_status ||
+        (res?.success === false ? 'sync_failed' : 'synced')
+      markRowSync(String(next).toLowerCase())
+      toast.success('Device sync updated')
+    } catch (error) {
+      markRowSync('sync_failed')
+      toast.error(formatDiscoveryApiError(error, 'Device sync failed'))
+    } finally {
+      setSyncingId(null)
+    }
+  }, [])
+
+  const handleViewDevice = useCallback(
+    (row) => {
+      const nodeUuid = deviceNodeUuid(row)
+      if (!nodeUuid) {
+        toast.error('Missing device id')
+        return
+      }
+      navigate('/cybersio/autodiscovery/assets', { state: { nodeUuid } })
+    },
+    [navigate]
+  )
+
+  const columns = useMemo(
+    () =>
+      isFailedTab
+        ? failedJobDeviceColumns()
+        : discoveredJobDeviceColumns({
+            onSync: handleSyncDevice,
+            onView: handleViewDevice,
+            syncingId,
+          }),
+    [isFailedTab, syncingId, handleSyncDevice, handleViewDevice]
+  )
 
   useEffect(() => {
     setDiscoveredRows([])
     setFailedAll([])
     setFailedVisible(DEVICE_PAGE_SIZE)
     setDiscoveredPage(1)
-    setDiscoveredTotal(0)
+    setDiscoveredPagination({
+      totalRecords: 0,
+      totalPages: 1,
+      pageSize: DEVICE_PAGE_SIZE,
+    })
   }, [jobUuid, tab])
 
   // Failed: API returns full failed_devices[] — paginate locally by array length only.
@@ -74,6 +138,7 @@ function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
         const list = Array.isArray(body.failed_devices) ? body.failed_devices : []
         setFailedAll(list)
         setFailedVisible(DEVICE_PAGE_SIZE)
+        if (list.length) onJobMeta?.({ failed_count: list.length })
       } catch (error) {
         if (!cancelled) {
           setFailedAll([])
@@ -108,9 +173,16 @@ function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
         if (cancelled || !body) return
         if (body.job) onJobMeta?.(body.job)
         const chunk = Array.isArray(body.data) ? body.data : []
-        const listTotal = body.pagination?.totalRecords ?? chunk.length
-        setDiscoveredTotal(listTotal)
-        setDiscoveredRows(chunk)
+        const pag = body.pagination || {}
+        const pageSizeFromApi = pag.pageSize ?? DEVICE_PAGE_SIZE
+        setDiscoveredPagination({
+          totalRecords: pag.totalRecords ?? chunk.length,
+          totalPages: Math.max(1, pag.totalPages ?? 1),
+          pageSize: pageSizeFromApi,
+        })
+        setDiscoveredRows((prev) =>
+          discoveredPage === 1 ? chunk : [...prev, ...chunk]
+        )
       } catch (error) {
         if (!cancelled) {
           if (discoveredPage === 1) setDiscoveredRows([])
@@ -130,23 +202,27 @@ function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
     }
   }, [jobUuid, isFailedTab, discoveredPage, onJobMeta])
 
+  const scrollHasMore = isFailedTab ? failedHasMore : discoveredHasMore
+
   useEffect(() => {
-    if (!isFailedTab) return undefined
     const root = scrollRef.current
     const target = sentinelRef.current
-    if (!root || !target || !failedHasMore || loading) return undefined
+    if (!root || !target || !scrollHasMore || loading) return undefined
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting && !loading) {
+        if (!entries[0]?.isIntersecting || loading) return
+        if (isFailedTab) {
           setFailedVisible((n) => n + DEVICE_PAGE_SIZE)
+        } else {
+          setDiscoveredPage((p) => p + 1)
         }
       },
       { root, rootMargin: '120px', threshold: 0 }
     )
     observer.observe(target)
     return () => observer.disconnect()
-  }, [isFailedTab, failedHasMore, loading, rows.length])
+  }, [isFailedTab, scrollHasMore, loading, rows.length, discoveredPage])
 
   const emptyMessage = isFailedTab
     ? 'No failed targets found.'
@@ -168,7 +244,7 @@ function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
           <tbody>
             {rows.map((row, idx) => (
               <tr
-                key={`${row?.ip || 'row'}-${idx}`}
+                key={row?.uuid || row?.device_uuid || row?.management_ip || row?.ip || `row-${idx}`}
                 className="border-b theme-border-primary last:border-0"
               >
                 {columns.map((col) => (
@@ -185,47 +261,17 @@ function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
           <p className="text-sm theme-text-secondary py-8 text-center">{emptyMessage}</p>
         ) : null}
 
-        {isFailedTab ? <div ref={sentinelRef} className="h-1" aria-hidden /> : null}
+        <div ref={sentinelRef} className="h-1" aria-hidden />
       </div>
 
-      {isFailedTab ? (
-        <div className="px-3 py-2 border-t theme-border-primary text-xs theme-text-secondary flex justify-between">
-          <span>
-            Showing {rows.length}
-            {failedTotal ? ` of ${failedTotal}` : ''}
-          </span>
-          {loading ? <span>Loading…</span> : null}
-          {!loading && !failedHasMore && rows.length > 0 ? <span>End of list</span> : null}
-        </div>
-      ) : (
-        <div className="px-3 py-3 border-t theme-border-primary flex flex-wrap items-center justify-between gap-3 text-sm theme-text-secondary">
-          <span>
-            Showing {discoveredStart} to {discoveredEnd} of {discoveredTotal} results
-            {loading ? ' · Loading…' : ''}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className={`${btnGhost} py-1 px-2`}
-              disabled={discoveredPage <= 1 || loading}
-              onClick={() => setDiscoveredPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-xs whitespace-nowrap">
-              Page {discoveredPage} of {discoveredTotalPages}
-            </span>
-            <button
-              type="button"
-              className={`${btnGhost} py-1 px-2`}
-              disabled={discoveredPage >= discoveredTotalPages || loading || discoveredTotal === 0}
-              onClick={() => setDiscoveredPage((p) => p + 1)}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      <div className="px-3 py-2 border-t theme-border-primary text-xs theme-text-secondary flex justify-between">
+        <span>
+          Showing {rows.length}
+          {listTotal ? ` of ${listTotal}` : ''}
+        </span>
+        {loading ? <span>Loading…</span> : null}
+        {!loading && !scrollHasMore && rows.length > 0 ? <span>End of list</span> : null}
+      </div>
     </div>
   )
 }
@@ -249,7 +295,10 @@ function JobDrawer({ job: jobProp, onClose }) {
 
   useEffect(() => {
     setJob(jobProp)
-    setTab('properties')
+    const failedCount = jobProp?.failed_count ?? 0
+    const discoveredCount = jobProp?.discovered_count ?? 0
+    // All-failed jobs: land on Failed Targets so reasons are visible immediately.
+    setTab(failedCount > 0 && discoveredCount === 0 ? 'failed' : 'properties')
   }, [jobProp])
 
   useEffect(() => {
@@ -313,10 +362,17 @@ function JobDrawer({ job: jobProp, onClose }) {
   const discovered = job.discovered_count ?? 0
   const failed = job.failed_count ?? 0
   const total = job.total_targets ?? 0
+  const jobStatusKey = String(job.status || '').toLowerCase()
+  const failureSummary =
+    job.failure_reason ||
+    job.error_message ||
+    job.last_error ||
+    job.error ||
+    null
 
   const tabs = [
     { id: 'properties', label: 'Properties' },
-    { id: 'results', label: `Discovery Results (${discovered})` },
+    { id: 'results', label: `Discovered Targets (${discovered})` },
     { id: 'failed', label: `Failed Targets (${failed})` },
   ]
 
@@ -328,7 +384,15 @@ function JobDrawer({ job: jobProp, onClose }) {
       width="55vw"
     >
       <div className="p-4">
-        <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 p-3 mb-4">
+        <div
+          className={`rounded-lg border p-3 mb-4 ${
+            failed > 0 && discovered === 0
+              ? 'border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800'
+              : failed > 0
+                ? 'border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800'
+                : 'border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800'
+          }`}
+        >
           <div className="flex items-center justify-between gap-3">
             <StatusPill status={formatJobStatus(job.status)} />
             <span className="text-xs theme-text-secondary">
@@ -336,6 +400,16 @@ function JobDrawer({ job: jobProp, onClose }) {
               {detailLoading ? ' · refreshing…' : ''}
             </span>
           </div>
+          {failed > 0 ? (
+            <p className="text-xs theme-text-secondary mt-2">
+              {jobStatusKey === 'failed'
+                ? 'Discovery did not complete successfully.'
+                : 'Some targets could not be discovered — open Failed Targets for per-IP reasons.'}
+              {failureSummary ? (
+                <span className="block mt-1 theme-text-primary">{failureSummary}</span>
+              ) : null}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex gap-4 border-b theme-border-primary mb-3">
@@ -370,6 +444,7 @@ function JobDrawer({ job: jobProp, onClose }) {
             <Kv label="Total Targets" value={total} />
             <Kv label="Discovered Count" value={discovered} />
             <Kv label="Failed Count" value={failed} />
+            {failureSummary ? <Kv label="Failure Summary" value={failureSummary} /> : null}
             <Kv label="Created By" value={job.inserted_by ?? '—'} />
             <Kv label="Created On" value={formatJobDate(job.inserted_at)} />
             <Kv label="Updated By" value={job.updated_by ?? '—'} />

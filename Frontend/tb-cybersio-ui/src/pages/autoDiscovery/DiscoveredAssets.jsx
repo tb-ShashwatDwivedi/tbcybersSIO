@@ -1,40 +1,55 @@
-import React, { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Plus, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { SearchInput, Table } from '@tb/cybersio-platform-shared'
 import Header from '../../components/header/Header'
-import { ASSETS, ASSET_STATS } from './mockData'
+import { API } from '../../components/api/main'
 import AssetDrawer from './AssetDrawer'
-import { StatusPill, StatCard, card, input, btnPrimary, btnGhost } from './bits'
+import {
+  discoveredAssetColumns,
+  deviceRowId,
+  mapDeviceToAssetDrawer,
+} from './discoveredAssetColumns'
+import { StatCard, card, input, btnPrimary, btnGhost } from './bits'
 
 function DiscoveredAssets() {
   const navigate = useNavigate()
-  const [q, setQ] = useState('')
-  const [assetType, setAssetType] = useState('all')
-  const [mfr, setMfr] = useState('all')
-  const [disc, setDisc] = useState('all')
-  const [sync, setSync] = useState('all')
+  const location = useLocation()
+  const [searchQuery, setSearchQuery] = useState('')
+  const [inputValue, setInputValue] = useState('')
+  const [syncFilter, setSyncFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
   const [selected, setSelected] = useState(null)
-  const [checked, setChecked] = useState([])
+  const [refreshTrigger, setRefreshTrigger] = useState(0)
+  const [pageRows, setPageRows] = useState([])
+  const [listTotal, setListTotal] = useState(0)
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    return ASSETS.filter((a) => {
-      if (assetType !== 'all' && a.assetType !== assetType) return false
-      if (mfr !== 'all' && a.manufacturer !== mfr) return false
-      if (disc !== 'all' && a.discoveryStatus !== disc) return false
-      if (sync !== 'all' && a.syncStatus !== sync) return false
-      if (!term) return true
-      return [a.ip, a.hostname].join(' ').toLowerCase().includes(term)
-    })
-  }, [q, assetType, mfr, disc, sync])
+  const extraParams = useMemo(() => {
+    const params = {
+      sortBy: 'discovered_at',
+      sortOrder: 'desc',
+    }
+    if (searchQuery) params.q = searchQuery
+    if (statusFilter !== 'all') params.status = statusFilter.toLowerCase()
+    if (syncFilter !== 'all') {
+      params.sync_status = syncFilter.replace(/\s+/g, '_').toLowerCase()
+    }
+    return params
+  }, [searchQuery, statusFilter, syncFilter])
 
-  const toggle = (id) =>
-    setChecked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  const columns = useMemo(() => discoveredAssetColumns(), [])
 
-  const toggleAll = () => {
-    if (checked.length === filtered.length) setChecked([])
-    else setChecked(filtered.map((a) => a.id))
+  useEffect(() => {
+    const nodeUuid = location.state?.nodeUuid
+    if (!nodeUuid || !pageRows.length) return
+    const row = pageRows.find((r) => deviceRowId(r) === nodeUuid)
+    if (row) setSelected(mapDeviceToAssetDrawer(row))
+  }, [location.state, pageRows])
+
+  const onRefresh = () => {
+    setRefreshTrigger((n) => n + 1)
+    toast.success('Refreshed')
   }
 
   return (
@@ -53,107 +68,65 @@ function DiscoveredAssets() {
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
-        <StatCard label="Total Discovered Assets" value={ASSET_STATS.total} active />
-        <StatCard label="Network Devices" value={ASSET_STATS.network} sub="Firewalls, Switches, Routers" />
-        <StatCard label="Servers" value={ASSET_STATS.servers} />
-        <StatCard label="Endpoints" value={ASSET_STATS.endpoints} sub="Windows & Linux hosts" />
-        <StatCard label="Other Identified Assets" value={ASSET_STATS.other} sub="Load balancers, APs, UPS" />
-      </div>
+      {/* <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+        <StatCard label="Total Discovered Assets" value={listTotal} active />
+      </div> */}
 
-      <div className={`${card} p-3 mb-4 flex flex-wrap gap-3 items-center`}>
-        <div className="relative flex-1 min-w-[220px]">
-          {/* <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 theme-text-tertiary" /> */}
-          <input
-            className={`${input} pl-9`}
+      <div className={`${card} p-3 mb-4 flex flex-wrap gap-3 items-end`}>
+        <div className="flex-1 min-w-[220px] max-w-md">
+          <SearchInput
+            value={inputValue}
+            onChange={setInputValue}
+            onSearch={(term) => setSearchQuery(term || '')}
             placeholder="Search by IP address or hostname..."
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            dynamicButton={false}
+            searchHistory="discoveryAssetRecentSearches"
           />
         </div>
-        <select className={`${input} w-auto`} value={assetType} onChange={(e) => setAssetType(e.target.value)}>
-          <option value="all">All Asset Types</option>
-          {[...new Set(ASSETS.map((a) => a.assetType))].map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-        <select className={`${input} w-auto`} value={mfr} onChange={(e) => setMfr(e.target.value)}>
-          <option value="all">All Manufacturers</option>
-          {[...new Set(ASSETS.map((a) => a.manufacturer))].map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-        <select className={`${input} w-auto`} value={disc} onChange={(e) => setDisc(e.target.value)}>
+        <select
+          className={`${input} w-auto`}
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
           <option value="all">All Discovery Statuses</option>
-          <option>Discovered</option>
-          <option>Unreachable</option>
+          <option value="inventoried">Inventoried</option>
+          <option value="discovered">Discovered</option>
+          <option value="unreachable">Unreachable</option>
         </select>
-        <select className={`${input} w-auto`} value={sync} onChange={(e) => setSync(e.target.value)}>
+        <select
+          className={`${input} w-auto`}
+          value={syncFilter}
+          onChange={(e) => setSyncFilter(e.target.value)}
+        >
           <option value="all">All Sync Statuses</option>
-          <option>Synced</option>
-          <option>Pending Sync</option>
-          <option>Sync Failed</option>
+          <option value="synced">Synced</option>
+          <option value="not_synced">Not Synced</option>
+          <option value="sync_failed">Sync Failed</option>
+          <option value="syncing">Syncing</option>
         </select>
-        <button type="button" className={btnGhost} onClick={() => toast.success('Refreshed')}>
+        <button type="button" className={btnGhost} onClick={onRefresh}>
           <RefreshCw className="w-4 h-4" /> Refresh
-        </button>
-        <button type="button" className={btnGhost} onClick={() => toast('Export coming soon')}>
-          Export
         </button>
       </div>
 
-      <div className={`${card} overflow-x-auto`}>
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b theme-border-primary text-left theme-text-secondary">
-              <th className="px-4 py-3">
-                <input
-                  type="checkbox"
-                  checked={filtered.length > 0 && checked.length === filtered.length}
-                  onChange={toggleAll}
-                />
-              </th>
-              <th className="px-4 py-3 font-medium">IP Address</th>
-              <th className="px-4 py-3 font-medium">Hostname</th>
-              <th className="px-4 py-3 font-medium">Asset Type</th>
-              <th className="px-4 py-3 font-medium">Manufacturer</th>
-              <th className="px-4 py-3 font-medium">Model</th>
-              <th className="px-4 py-3 font-medium">OS Family</th>
-              <th className="px-4 py-3 font-medium">MAC Address</th>
-              <th className="px-4 py-3 font-medium">Discovery Status</th>
-              <th className="px-4 py-3 font-medium">Sync Status</th>
-              <th className="px-4 py-3 font-medium">Last Discovered</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((a) => (
-              <tr
-                key={a.id}
-                className="border-b theme-border-primary last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
-                onClick={() => setSelected(a)}
-              >
-                <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                  <input
-                    type="checkbox"
-                    checked={checked.includes(a.id)}
-                    onChange={() => toggle(a.id)}
-                  />
-                </td>
-                <td className="px-4 py-3 font-mono text-xs theme-text-primary">{a.ip}</td>
-                <td className="px-4 py-3 theme-text-primary">{a.hostname}</td>
-                <td className="px-4 py-3 theme-text-secondary">{a.assetType}</td>
-                <td className="px-4 py-3 theme-text-secondary">{a.manufacturer}</td>
-                <td className="px-4 py-3 theme-text-secondary">{a.model}</td>
-                <td className="px-4 py-3 theme-text-secondary">{a.osFamily}</td>
-                <td className="px-4 py-3 font-mono text-xs theme-text-secondary">{a.mac}</td>
-                <td className="px-4 py-3"><StatusPill status={a.discoveryStatus} /></td>
-                <td className="px-4 py-3"><StatusPill status={a.syncStatus} /></td>
-                <td className="px-4 py-3 theme-text-secondary whitespace-nowrap">{a.lastDiscovered}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        apiEndpoint={API.SNMP_DEVICES}
+        columns={columns}
+        refreshTrigger={refreshTrigger}
+        extraParams={extraParams}
+        max={10}
+        pageOneBased
+        pagination
+        showTotal
+        totalLabel="Total Discovered Assets"
+        showColumnSelector={false}
+        emptyMessage="No discovered assets found."
+        rowIdKey="device_uuid"
+        hover={false}
+        setRowsData={setPageRows}
+        onTotalChange={setListTotal}
+        onRowClick={(row) => setSelected(mapDeviceToAssetDrawer(row))}
+      />
 
       <AssetDrawer asset={selected} onClose={() => setSelected(null)} />
     </div>

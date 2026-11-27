@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw } from 'lucide-react'
+import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { SearchInput, Table } from '@tb/cybersio-platform-shared'
+import { ConfirmDialog, SearchInput, Table } from '@tb/cybersio-platform-shared'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
+import { deleteData, postData } from '../../components/api/fetchApi'
 import JobDrawer from './JobDrawer'
 import { discoveryJobColumns } from './discoveryJobColumns'
 import { StatCard, card, input, btnPrimary, btnGhost } from './bits'
@@ -14,12 +15,14 @@ function DiscoveryJobs() {
   const [searchQuery, setSearchQuery] = useState('')
   const [inputValue, setInputValue] = useState('')
   const [status, setStatus] = useState('all')
-  const [mode, setMode] = useState('all')
-  const [target, setTarget] = useState('all')
   const [selected, setSelected] = useState(null)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
   const [pageRows, setPageRows] = useState([])
   const [listTotal, setListTotal] = useState(0)
+  const [selectedRows, setSelectedRows] = useState([])
+  const [pendingDelete, setPendingDelete] = useState(null)
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false)
+  const [deleteLoading, setDeleteLoading] = useState(false)
 
   const extraParams = useMemo(() => {
     const params = {
@@ -28,10 +31,8 @@ function DiscoveryJobs() {
     }
     if (searchQuery) params.q = searchQuery
     if (status !== 'all') params.status = status.toLowerCase()
-    if (mode !== 'all') params.mode = mode
-    if (target !== 'all') params.target = target
     return params
-  }, [searchQuery, status, mode, target])
+  }, [searchQuery, status])
 
   const jobStats = useMemo(() => {
     const norm = (s) => String(s || '').toLowerCase()
@@ -51,6 +52,61 @@ function DiscoveryJobs() {
     toast.success('Refreshed')
   }
 
+  const handleDeleteClick = (row) => {
+    if (!row?.job_uuid) {
+      toast.error('Missing job id')
+      return
+    }
+    setPendingDelete(row)
+  }
+
+  const confirmDelete = async () => {
+    const uuid = pendingDelete?.job_uuid
+    if (!uuid) return
+    try {
+      setDeleteLoading(true)
+      await deleteData(API.SNMP_DISCOVERY_JOB(uuid))
+      toast.success('Discovery job deleted')
+      if (selected?.job_uuid === uuid) setSelected(null)
+      setSelectedRows((prev) => prev.filter((id) => id !== uuid))
+      setPendingDelete(null)
+      setRefreshTrigger((n) => n + 1)
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message ||
+          error?.message ||
+          'Failed to delete discovery job'
+      )
+    } finally {
+      setDeleteLoading(false)
+    }
+  }
+
+  const confirmBulkDelete = async () => {
+    if (!selectedRows.length) return
+    try {
+      setDeleteLoading(true)
+      await postData(API.SNMP_DISCOVERY_JOBS_BULK_DELETE, {
+        job_uuids: selectedRows,
+      })
+      toast.success(`Deleted ${selectedRows.length} discovery job(s)`)
+      if (selected?.job_uuid && selectedRows.includes(selected.job_uuid)) {
+        setSelected(null)
+      }
+      setSelectedRows([])
+      setPendingBulkDelete(false)
+      setRefreshTrigger((n) => n + 1)
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message ||
+          error?.message ||
+          'Failed to delete discovery jobs'
+      )
+    } finally {
+      setDeleteLoading(false)
+    }
+  }
+
   return (
     <div className="">
       <Header
@@ -60,9 +116,6 @@ function DiscoveryJobs() {
           <div className="flex gap-2">
             <button type="button" className={btnGhost} onClick={onRefresh}>
               <RefreshCw className="w-4 h-4" /> Refresh
-            </button>
-            <button type="button" className={btnGhost} onClick={() => toast('Export coming soon')}>
-              Export
             </button>
             <button
               type="button"
@@ -75,13 +128,13 @@ function DiscoveryJobs() {
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+      {/* <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
         <StatCard label="Total Discovery Jobs" value={jobStats.total} active />
         <StatCard label="Running" value={jobStats.running} />
         <StatCard label="Completed" value={jobStats.completed} />
         <StatCard label="Failed" value={jobStats.failed} />
         <StatCard label="Scheduled" value={jobStats.scheduled} />
-      </div>
+      </div> */}
 
       <div className={`${card} p-3 mb-4 flex flex-wrap gap-3 items-end`}>
         <div className="flex-1 min-w-[220px] max-w-md">
@@ -95,28 +148,30 @@ function DiscoveryJobs() {
           />
         </div>
         <select className={`${input} w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="all">All Statuses</option>
-          <option>Completed</option>
-          <option>Partial</option>
-          <option>Scheduled</option>
-          <option>Failed</option>
-          <option>Running</option>
+          <option value="all">All Status</option>
+          <option value="idle">Idle</option>
+          <option value="queued">Queued</option>
+          <option value="paused">Paused</option>
+          <option value="running">Running</option>
+          <option value="completed">Completed</option>
+          <option value="failed">Failed</option>
+          <option value="partial">Partial</option>
+          <option value="cancelled">Cancelled</option>
         </select>
-        <select className={`${input} w-auto`} value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="all">All Modes</option>
-          <option>SNMP</option>
-          <option>Agent</option>
-        </select>
-        <select className={`${input} w-auto`} value={target} onChange={(e) => setTarget(e.target.value)}>
-          <option value="all">All Targets</option>
-          <option>CSV</option>
-          <option>IP Range</option>
-        </select>
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-b from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 border border-red-400/90 shadow-md disabled:opacity-45 disabled:cursor-not-allowed"
+          disabled={selectedRows.length === 0 || deleteLoading}
+          onClick={() => setPendingBulkDelete(true)}
+        >
+          <Trash2 className="w-4 h-4" />
+          {deleteLoading && pendingBulkDelete ? 'Deleting…' : 'Delete selected'}
+        </button>
       </div>
 
       <Table
         apiEndpoint={API.SNMP_DISCOVERY_JOBS_LIST}
-        columns={discoveryJobColumns((row) => setSelected(row))}
+        columns={discoveryJobColumns((row) => setSelected(row), handleDeleteClick)}
         refreshTrigger={refreshTrigger}
         extraParams={extraParams}
         max={50}
@@ -128,11 +183,37 @@ function DiscoveryJobs() {
         emptyMessage="No discovery jobs found."
         rowIdKey="job_uuid"
         hover={false}
+        enableRowSelection
+        selectedRows={selectedRows}
+        setSelectedRows={setSelectedRows}
+        returnIdsOnly
         setRowsData={setPageRows}
         onTotalChange={setListTotal}
       />
 
       <JobDrawer job={selected} onClose={() => setSelected(null)} />
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete Discovery Job"
+        message={`Are you sure you want to delete "${pendingDelete?.name || pendingDelete?.job_uuid || ''}"? This cannot be undone.`}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+        buttonText="Delete"
+        loading={deleteLoading}
+        loadingText="Deleting..."
+      />
+
+      <ConfirmDialog
+        open={pendingBulkDelete}
+        title="Delete Discovery Jobs"
+        message={`Delete ${selectedRows.length} selected job(s)? This cannot be undone.`}
+        onCancel={() => setPendingBulkDelete(false)}
+        onConfirm={confirmBulkDelete}
+        buttonText="Delete"
+        loading={deleteLoading}
+        loadingText="Deleting..."
+      />
     </div>
   )
 }

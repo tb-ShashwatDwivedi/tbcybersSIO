@@ -82,7 +82,7 @@ export const menuItems = [
     icon: Radar,
     defaultOpen: true,
     // reuse asset.read so it shows for the same users until a dedicated perm exists
-    roles: ['admin', 'user'],
+    roles: ['admin', 'user' ,"test-user"],
     permissions: ['cybersio.asset.read'],
     childList: [
       {
@@ -90,7 +90,7 @@ export const menuItems = [
         name: 'Node Discovery',
         href: '/cybersio/autodiscovery',
         icon: Globe,
-        roles: ['admin', 'user'],
+        roles: ['admin', 'user' ,"test-user"],
         permissions: ['cybersio.asset.read'],
       },
       {
@@ -98,7 +98,7 @@ export const menuItems = [
         name: 'Discovery Credentials',
         href: '/cybersio/autodiscovery/credentials',
         icon: KeyRound,
-        roles: ['admin', 'user'],
+        roles: ['admin', 'user' ,"test-user"],
         permissions: ['cybersio.asset.read'],
       },
       {
@@ -106,7 +106,7 @@ export const menuItems = [
         name: 'Discovery Jobs',
         href: '/cybersio/autodiscovery/jobs',
         icon: Activity,
-        roles: ['admin', 'user'],
+        roles: ['admin', 'user' ,"test-user"],
         permissions: ['cybersio.asset.read'],
       },
       {
@@ -114,7 +114,7 @@ export const menuItems = [
         name: 'Discovered Assets',
         href: '/cybersio/autodiscovery/assets',
         icon: Database,
-        roles: ['admin', 'user'],
+        roles: ['admin', 'user' ,"test-user"],
         permissions: ['cybersio.asset.read'],
       },
     ],

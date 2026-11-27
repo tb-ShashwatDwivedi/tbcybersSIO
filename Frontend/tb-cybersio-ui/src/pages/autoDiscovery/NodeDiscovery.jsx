@@ -1,29 +1,129 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CalendarDays, Download, Play, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
-import { getData, postData } from '../../components/api/fetchApi'
-import { RECENT_JOBS } from './mockData'
-import { Segmented, StatusPill, card, label, hint, input, btnPrimary, btnGhost } from './bits'
+import { getData, postData, postFormData } from '../../components/api/fetchApi'
+import { Segmented, card, label, hint, input, btnPrimary, btnGhost } from './bits'
+import { formatDiscoveryApiError } from './discoveryApiError'
+import {
+  csvRowsToScheduleTargets,
+  parseDiscoveryTargetsCsv,
+} from './discoveryCsvParse'
+const FREQUENCIES = ['Daily', 'Weekly', 'Monthly']
+const WEEKDAYS = [
+  { value: 'monday', label: 'Monday' },
+  { value: 'tuesday', label: 'Tuesday' },
+  { value: 'wednesday', label: 'Wednesday' },
+  { value: 'thursday', label: 'Thursday' },
+  { value: 'friday', label: 'Friday' },
+  { value: 'saturday', label: 'Saturday' },
+  { value: 'sunday', label: 'Sunday' },
+]
 
-const MODES = ['SNMP', 'Agent']
 const empty = {
-  mode: 'SNMP',
-  title: '',
+  jobName: '',
   targetMethod: 'ip',
   startIp: '',
   endIp: '',
   csvName: '',
   credentialId: '',
   execType: 'auto',
-  scheduleActive: true,
-  scheduleName: '',
-  startDate: '2026-11-24',
-  startTime: '02:00',
   frequency: 'Daily',
-  repeatEvery: '1',
+  scheduleDayOfWeek: '',
+  scheduleDayOfMonth: '',
+  scheduleHour: '',
+  scheduleMinute: '',
+}
+
+function parseTimePart(value, min, max) {
+  if (value === '' || value === null || value === undefined) return null
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < min || n > max) return null
+  return n
+}
+
+// Cron day-of-week: 0 = Sunday … 6 = Saturday (matches typical 5-field cron).
+const CRON_DOW = {
+  sunday: 0,
+  monday: 1,
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+  saturday: 6,
+}
+
+function buildScheduleCron(form) {
+  const minute = parseTimePart(form.scheduleMinute, 0, 59)
+  const hour = parseTimePart(form.scheduleHour, 0, 23)
+  const freq = String(form.frequency || 'Daily').toLowerCase()
+  if (minute == null || hour == null) return null
+  if (freq === 'weekly') {
+    const dow = CRON_DOW[form.scheduleDayOfWeek]
+    if (dow == null) return null
+    return `${minute} ${hour} * * ${dow}`
+  }
+  if (freq === 'monthly') {
+    const dom = parseTimePart(form.scheduleDayOfMonth, 1, 31)
+    if (dom == null) return null
+    return `${minute} ${hour} ${dom} * *`
+  }
+  return `${minute} ${hour} * * *`
+}
+
+/** POST /api/snmp/discovery/jobs (run: false). */
+function buildScheduledJobBody(form, targets) {
+  const name = form.jobName.trim()
+  const cred = form.credentialId
+  const cron = buildScheduleCron(form)
+  const type = String(form.frequency || 'Daily').toLowerCase()
+  return {
+    name,
+    credential_uuid: cred,
+    targets,
+    run: false,
+    schedule: {
+      type,
+      cron,
+      enabled: true,
+    },
+  }
+}
+
+function buildScheduledIpRangeTargets(form) {
+  const start = form.startIp.trim()
+  const end = form.endIp.trim()
+  const name = form.jobName.trim()
+  const cred = form.credentialId
+  return [
+    {
+      type: 'ip',
+      value: `${start}-${end}`,
+      start,
+      end,
+      label: name,
+      credential_uuid: cred,
+    },
+  ]
+}
+
+const CSV_TARGETS_TEMPLATE = `value,label
+192.168.1.0/24,Office LAN
+10.10.10.0/24,Datacenter
+192.168.5.10 - 192.168.5.50,Floor 2 range
+172.16.20.5,Core switch
+`
+
+function downloadCsvTargetsTemplate() {
+  const blob = new Blob([CSV_TARGETS_TEMPLATE], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'discovery-targets-template.csv'
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 function unwrapCredList(res) {
@@ -41,9 +141,13 @@ function NodeDiscovery() {
   const [credentials, setCredentials] = useState([])
   const [credsLoading, setCredsLoading] = useState(false)
   const [starting, setStarting] = useState(false)
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
-  const isAgent = form.mode === 'Agent'
-  const isSchedule = !isAgent && form.execType === 'schedule'
+  const [submitError, setSubmitError] = useState('')
+  const csvFileRef = useRef(null)
+  const set = (k, v) => {
+    setSubmitError('')
+    setForm((f) => ({ ...f, [k]: v }))
+  }
+  const isSchedule = form.execType === 'schedule'
 
   useEffect(() => {
     let cancelled = false
@@ -57,9 +161,7 @@ function NodeDiscovery() {
         if (!cancelled) {
           setCredentials([])
           toast.error(
-            error?.response?.data?.message ||
-              error?.message ||
-              'Failed to load credentials'
+            formatDiscoveryApiError(error, 'Failed to load credentials')
           )
         }
       } finally {
@@ -76,75 +178,113 @@ function NodeDiscovery() {
     () => credentials.filter((c) => c?.is_active !== false && !c?.is_deleted),
     [credentials]
   )
-  const selectedCred = enabledCreds.find(
-    (c) => (c.uuid || c.id) === form.credentialId
-  )
-
-  const estimated = useMemo(() => {
-    if (!isAgent && form.targetMethod === 'csv') return form.csvName ? '—' : '—'
-    if (!form.startIp || !form.endIp) return '—'
-    return '—'
-  }, [form, isAgent])
-
-  const reset = () => setForm(empty)
+  const submitReady = useMemo(() => {
+    if (!form.jobName.trim()) return false
+    if (form.targetMethod === 'csv' && !csvFileRef.current) return false
+    if (!isSchedule) return true
+    if (parseTimePart(form.scheduleHour, 0, 23) === null) return false
+    if (parseTimePart(form.scheduleMinute, 0, 59) === null) return false
+    const freq = form.frequency
+    if (freq === 'Weekly' && !form.scheduleDayOfWeek) return false
+    if (freq === 'Monthly' && parseTimePart(form.scheduleDayOfMonth, 1, 31) === null) {
+      return false
+    }
+    return true
+  }, [form, isSchedule])
 
   const start = async () => {
-    if (!form.startIp || !form.endIp) {
-      if (isAgent || form.targetMethod === 'ip') {
-        toast.error('Enter start and end IP')
-        return
-      }
+    setSubmitError('')
+    if (form.targetMethod === 'ip' && (!form.startIp || !form.endIp)) {
+      toast.error('Enter start and end IP')
+      return
     }
-    if (!isAgent) {
-      if (!form.credentialId) {
-        toast.error('Select discovery credentials')
+    if (!form.jobName.trim()) {
+      toast.error(isSchedule ? 'Schedule title is required' : 'Discovery title is required')
+      return
+    }
+    if (!form.credentialId) {
+      toast.error('Select discovery credentials')
+      return
+    }
+    const csvFile = csvFileRef.current
+    if (form.targetMethod === 'csv' && !(csvFile instanceof File)) {
+      toast.error('Upload a CSV target list')
+      return
+    }
+    if (isSchedule) {
+      if (!submitReady) {
+        toast.error('Complete schedule configuration (title, time, and day if needed)')
         return
       }
-      if (form.targetMethod === 'csv' && !form.csvName) {
-        toast.error('Upload a CSV target list')
-        return
-      }
-      if (isSchedule) {
-        if (!form.scheduleName.trim()) {
-          toast.error('Schedule name is required')
-          return
+      try {
+        setStarting(true)
+        let targets
+        if (form.targetMethod === 'ip') {
+          targets = buildScheduledIpRangeTargets(form)
+        } else {
+          const rows = await parseDiscoveryTargetsCsv(csvFile)
+          targets = csvRowsToScheduleTargets(rows, form.credentialId)
         }
-        if (!form.startDate || !form.startTime) {
-          toast.error('Start date and time are required')
-          return
-        }
+        await postData(
+          API.SNMP_DISCOVERY_JOBS,
+          buildScheduledJobBody(form, targets)
+        )
         toast.success('Discovery scheduled')
         navigate('/cybersio/autodiscovery/jobs')
-        return
+      } catch (error) {
+        const msg =
+          error?.message && !error?.response
+            ? error.message
+            : formatDiscoveryApiError(error, 'Failed to schedule discovery')
+        setSubmitError(msg)
+        toast.error(msg)
+      } finally {
+        setStarting(false)
       }
-      if (form.targetMethod === 'ip') {
-        try {
-          setStarting(true)
-          await postData(API.SNMP_DISCOVERY_RANGE, {
-            start: form.startIp.trim(),
-            end: form.endIp.trim(),
-            credential_uuid: form.credentialId,
-            collect_inventory: true,
-            icmp_fallback: true,
-            name: form.title.trim() || `Range ${form.startIp}-${form.endIp}`,
-          })
-          toast.success('Discovery started')
-          navigate('/cybersio/autodiscovery/jobs')
-        } catch (error) {
-          toast.error(
-            error?.response?.data?.message ||
-              error?.response?.data?.detail ||
-              error?.message ||
-              'Failed to start discovery'
-          )
-        } finally {
-          setStarting(false)
-        }
-        return
+      return
+    }
+    if (form.targetMethod === 'ip') {
+      try {
+        setStarting(true)
+        await postData(API.SNMP_DISCOVERY_RANGE, {
+          start: form.startIp.trim(),
+          end: form.endIp.trim(),
+          credential_uuid: form.credentialId,
+          collect_inventory: true,
+          icmp_fallback: true,
+          name: form.jobName.trim(),
+        })
+        toast.success('Discovery started')
+        navigate('/cybersio/autodiscovery/jobs')
+      } catch (error) {
+        const msg = formatDiscoveryApiError(error, 'Failed to start discovery')
+        setSubmitError(msg)
+        toast.error(msg)
+      } finally {
+        setStarting(false)
+      }
+      return
+    }
+    if (form.targetMethod === 'csv') {
+      try {
+        setStarting(true)
+        const body = new FormData()
+        body.append('file', csvFile, csvFile.name || form.csvName || 'targets.csv')
+        body.append('credential_uuid', form.credentialId)
+        body.append('run', 'true')
+        body.append('collect_inventory', 'true')
+        body.append('name', form.jobName.trim())
+        await postFormData(API.SNMP_DISCOVERY_IMPORT, body)
+        toast.success('Discovery started from CSV')
+        navigate('/cybersio/autodiscovery/jobs')
+      } catch (error) {
+        const msg = formatDiscoveryApiError(error, 'Failed to import CSV discovery targets')
+        setSubmitError(msg)
+        toast.error(msg)
+      } finally {
+        setStarting(false)
       }
     }
-    toast.success('Discovery started')
-    navigate('/cybersio/autodiscovery/jobs')
   }
 
   const onCsv = (file) => {
@@ -157,7 +297,9 @@ function NodeDiscovery() {
       toast.error('File must be under 5 MB')
       return
     }
+    csvFileRef.current = file
     set('csvName', file.name)
+    setSubmitError('')
     toast.success(`Loaded ${file.name}`)
   }
 
@@ -174,76 +316,47 @@ function NodeDiscovery() {
             <h3 className="text-sm font-semibold theme-text-primary mb-3">
               Discovery Configuration
             </h3>
-            <div className={`grid grid-cols-1 ${isAgent ? '' : 'md:grid-cols-2'} gap-4`}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className={label}>
                   Discovery Mode <span className="text-red-500">*</span>
                 </label>
-                <select
-                  className={input}
-                  value={form.mode}
-                  onChange={(e) => set('mode', e.target.value)}
+                <div
+                  className={`${input} theme-bg-secondary theme-text-primary cursor-default`}
+                  aria-readonly="true"
                 >
-                  {MODES.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-                <p className={hint}>Choose discovery mode based on your environment.</p>
+                  SNMP
+                </div>
+                <p className={hint}>SNMP discovery with ICMP fallback when enabled.</p>
               </div>
-              {!isAgent ? (
-                <div>
-                  <label className={label}>Discovery Title</label>
-                  <input
-                    className={input}
-                    placeholder="e.g. Core Campus Subnet Sweep"
-                    value={form.title}
-                    onChange={(e) => set('title', e.target.value)}
-                  />
-                  <p className={hint}>Optional label used to identify the job in Discovery Jobs.</p>
-                </div>
-              ) : null}
-            </div>
-
-            {isAgent ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                <div>
-                  <label className={label}>Start IP</label>
-                  <input
-                    className={input}
-                    placeholder="Enter Start IP"
-                    value={form.startIp}
-                    onChange={(e) => set('startIp', e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className={label}>End IP</label>
-                  <input
-                    className={input}
-                    placeholder="Enter End IP"
-                    value={form.endIp}
-                    onChange={(e) => set('endIp', e.target.value)}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="mt-4">
-                <label className={label}>Discovery Target</label>
+              <div>
+                <label className={label}>
+                  Discovery Target <span className="text-red-500">*</span>
+                </label>
                 <Segmented
                   value={form.targetMethod}
-                  onChange={(v) => set('targetMethod', v)}
+                  onChange={(v) => {
+                    setSubmitError('')
+                    if (v !== 'csv') csvFileRef.current = null
+                    setForm((f) => ({
+                      ...f,
+                      targetMethod: v,
+                      ...(v !== 'csv' ? { csvName: '' } : {}),
+                    }))
+                  }}
                   options={[
-                    { value: 'ip', label: 'IP Range Discovery' },
-                    { value: 'csv', label: 'CSV Discovery' },
+                    { value: 'ip', label: 'IP Range' },
+                    { value: 'csv', label: 'CSV' },
                   ]}
                 />
                 <p className={hint}>
-                  Scan one contiguous IP range, or upload a CSV containing multiple subnets, ranges, and single hosts.
+                  One IP range or a CSV of subnets, ranges, and hosts.
                 </p>
               </div>
-            )}
+            </div>
           </section>
 
-          {!isAgent && form.targetMethod === 'ip' ? (
+          {form.targetMethod === 'ip' ? (
             <section>
               <h3 className="text-sm font-semibold theme-text-primary mb-3">IP Range Target</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -269,7 +382,7 @@ function NodeDiscovery() {
             </section>
           ) : null}
 
-          {!isAgent && form.targetMethod === 'csv' ? (
+          {form.targetMethod === 'csv' ? (
             <section>
               <div className="flex items-center justify-between gap-3 mb-3">
                 <div>
@@ -278,7 +391,7 @@ function NodeDiscovery() {
                     One target per row — a subnet (10.10.10.0/24), a range (192.168.5.10–192.168.5.50), or a single IP.
                   </p>
                 </div>
-                <button type="button" className={btnGhost} onClick={() => toast('Template download coming soon')}>
+                <button type="button" className={btnGhost} onClick={downloadCsvTargetsTemplate}>
                   <Download className="w-4 h-4" />
                   Download Template
                 </button>
@@ -303,152 +416,198 @@ function NodeDiscovery() {
             </section>
           ) : null}
 
-          {!isAgent ? (
-            <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className={`${label} mb-0`}>
-                    Discovery Credentials <span className="text-red-500">*</span>
-                  </label>
-                  <div className="text-xs">
-                    <button
-                      type="button"
-                      className="text-blue-600 hover:underline"
-                      onClick={() => navigate('/cybersio/autodiscovery/credentials')}
-                    >
-                      + Add
-                    </button>
-                    <span className="theme-text-tertiary mx-1">|</span>
-                    <button
-                      type="button"
-                      className="text-blue-600 hover:underline"
-                      onClick={() => navigate('/cybersio/autodiscovery/credentials')}
-                    >
-                      Manage
-                    </button>
-                  </div>
+          <section className="space-y-4">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className={`${label} mb-0`}>
+                  Discovery Credentials <span className="text-red-500">*</span>
+                </label>
+                <div className="text-xs">
+                  <button
+                    type="button"
+                    className="text-blue-600 hover:underline"
+                    onClick={() => navigate('/cybersio/autodiscovery/credentials')}
+                  >
+                    + Add
+                  </button>
+                  <span className="theme-text-tertiary mx-1">|</span>
+                  <button
+                    type="button"
+                    className="text-blue-600 hover:underline"
+                    onClick={() => navigate('/cybersio/autodiscovery/credentials')}
+                  >
+                    Manage
+                  </button>
                 </div>
-                <select
-                  className={input}
-                  value={form.credentialId}
-                  onChange={(e) => set('credentialId', e.target.value)}
-                >
-                  <option value="">-- Select Discovery Credential --</option>
-                  {enabledCreds.map((c) => {
-                    const id = c.uuid || c.id
-                    return (
-                      <option key={id} value={id}>{c.name}</option>
-                    )
-                  })}
-                </select>
               </div>
-              <div>
-                <label className={label}>SNMP Discovery Type</label>
-                <Segmented
-                  value={form.execType}
-                  onChange={(v) => set('execType', v)}
-                  options={[
-                    { value: 'auto', label: 'Auto Discovery' },
-                    { value: 'schedule', label: 'Schedule Discovery' },
-                  ]}
-                />
-                <p className={hint}>
-                  {isSchedule
-                    ? 'Configure a one-time or recurring automated discovery schedule.'
-                    : 'Execute immediate discovery across target scope.'}
-                </p>
-              </div>
-            </section>
-          ) : null}
+              <select
+                className={input}
+                value={form.credentialId}
+                onChange={(e) => set('credentialId', e.target.value)}
+              >
+                <option value="">-- Select Discovery Credential --</option>
+                {enabledCreds.map((c) => {
+                  const id = c.uuid || c.id
+                  return (
+                    <option key={id} value={id}>{c.name}</option>
+                  )
+                })}
+              </select>
+            </div>
+
+            <div>
+              <label className={label}>SNMP Discovery Type</label>
+              <Segmented
+                value={form.execType}
+                onChange={(v) => set('execType', v)}
+                options={[
+                  { value: 'auto', label: 'Auto Discovery' },
+                  { value: 'schedule', label: 'Schedule Discovery' },
+                ]}
+              />
+              <p className={hint}>
+                {isSchedule
+                  ? 'Configure a recurring schedule — set title and timing below.'
+                  : 'Run discovery immediately across your target scope.'}
+              </p>
+            </div>
+
+            <div>
+              <label className={label}>
+                {isSchedule ? 'Schedule Title' : 'Discovery Title'}{' '}
+                <span className="text-red-500">*</span>
+              </label>
+              <input
+                className={input}
+                placeholder={
+                  isSchedule
+                    ? 'Enter schedule title'
+                    : 'e.g. Core Campus Subnet Sweep'
+                }
+                value={form.jobName}
+                onChange={(e) => set('jobName', e.target.value)}
+              />
+              <p className={hint}>
+                {isSchedule
+                  ? 'Used to identify this scheduled job in Discovery Jobs.'
+                  : 'Used to identify this discovery run in Discovery Jobs.'}
+              </p>
+            </div>
+          </section>
 
           {isSchedule ? (
             <section className="rounded-xl border theme-border-primary p-4 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-blue-600" />
-                  <h3 className="text-sm font-semibold theme-text-primary">Schedule Configuration</h3>
-                </div>
-                <label className="inline-flex items-center gap-2 text-sm theme-text-secondary cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="accent-blue-600"
-                    checked={form.scheduleActive}
-                    onChange={(e) => set('scheduleActive', e.target.checked)}
-                  />
-                  Schedule Active
-                </label>
+              <div className="flex items-center gap-2">
+                <CalendarDays className="w-4 h-4 text-blue-600" />
+                <h3 className="text-sm font-semibold theme-text-primary">Schedule Configuration</h3>
               </div>
 
-              <div>
-                <label className={label}>
-                  Schedule Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  className={input}
-                  placeholder="e.g. Nightly Branch Switch Inventory"
-                  value={form.scheduleName}
-                  onChange={(e) => set('scheduleName', e.target.value)}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div
+                className={`grid grid-cols-1 gap-4 ${
+                  form.frequency === 'Daily' ? 'md:grid-cols-3' : 'md:grid-cols-4'
+                }`}
+              >
                 <div>
-                  <label className={label}>
-                    Start Date <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    className={input}
-                    value={form.startDate}
-                    onChange={(e) => set('startDate', e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className={label}>
-                    Start Time (UTC) <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="time"
-                    className={input}
-                    value={form.startTime}
-                    onChange={(e) => set('startTime', e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className={label}>Frequency</label>
+                  <label className={label}>Discovery Frequency</label>
                   <select
                     className={input}
                     value={form.frequency}
-                    onChange={(e) => set('frequency', e.target.value)}
+                    onChange={(e) => {
+                      const frequency = e.target.value
+                      setForm((f) => ({
+                        ...f,
+                        frequency,
+                        scheduleDayOfWeek: frequency === 'Weekly' ? f.scheduleDayOfWeek : '',
+                        scheduleDayOfMonth: frequency === 'Monthly' ? f.scheduleDayOfMonth : '',
+                      }))
+                    }}
                   >
-                    <option>Once</option>
-                    <option>Daily</option>
-                    <option>Weekly</option>
-                    <option>Monthly</option>
+                    {FREQUENCIES.map((f) => (
+                      <option key={f} value={f}>{f}</option>
+                    ))}
                   </select>
                 </div>
+
+                {form.frequency === 'Weekly' ? (
+                  <div>
+                    <label className={label}>Day of Week</label>
+                    <select
+                      className={input}
+                      value={form.scheduleDayOfWeek}
+                      onChange={(e) => set('scheduleDayOfWeek', e.target.value)}
+                    >
+                      <option value="">-- Select Day --</option>
+                      {WEEKDAYS.map((d) => (
+                        <option key={d.value} value={d.value}>{d.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+
+                {form.frequency === 'Monthly' ? (
+                  <div>
+                    <label className={label}>Day of Month</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      className={input}
+                      placeholder="1-31"
+                      value={form.scheduleDayOfMonth}
+                      onChange={(e) => set('scheduleDayOfMonth', e.target.value)}
+                    />
+                  </div>
+                ) : null}
+
                 <div>
-                  <label className={label}>Repeat Every (Days)</label>
+                  <label className={label}>Hour (0-23)</label>
                   <input
                     type="number"
-                    min="1"
+                    min={0}
+                    max={23}
                     className={input}
-                    value={form.repeatEvery}
-                    onChange={(e) => set('repeatEvery', e.target.value)}
-                    disabled={form.frequency === 'Once'}
+                    placeholder="e.g. 2"
+                    value={form.scheduleHour}
+                    onChange={(e) => set('scheduleHour', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className={label}>Minute (0-59)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={59}
+                    className={input}
+                    placeholder="e.g. 30"
+                    value={form.scheduleMinute}
+                    onChange={(e) => set('scheduleMinute', e.target.value)}
                   />
                 </div>
               </div>
             </section>
           ) : null}
 
+          {submitError ? (
+            <div
+              className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-800 px-4 py-3"
+              role="alert"
+            >
+              <p className="text-sm font-medium text-red-800 dark:text-red-200">
+                Could not submit discovery
+              </p>
+              <p className="text-sm text-red-700 dark:text-red-300 mt-1 whitespace-pre-wrap break-words">
+                {submitError}
+              </p>
+            </div>
+          ) : null}
+
           <div className="flex items-center justify-between pt-2">
-            <button type="button" className={btnGhost} onClick={reset}>Reset Form</button>
+            {/* <button type="button" className={btnGhost} onClick={reset}>Reset Form</button> */}
             <button
               type="button"
-              className={btnPrimary}
+              className={`${btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
               onClick={start}
-              disabled={starting}
+              disabled={starting || !submitReady}
             >
               {isSchedule ? <CalendarDays className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               {starting ? 'Starting…' : isSchedule ? 'Schedule Discovery' : 'Start Discovery'}
@@ -456,70 +615,6 @@ function NodeDiscovery() {
           </div>
         </div>
 
-        <div className="space-y-5">
-          <div className={`${card} p-5`}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold theme-text-primary">Configuration Summary</h3>
-              <span className="text-xs theme-text-secondary">{form.mode} Mode</span>
-            </div>
-            <dl className="space-y-2 text-sm">
-              {(isAgent
-                ? [
-                    ['Protocol', form.mode],
-                    ['Target Method', 'IP Range'],
-                    ['Start IP', form.startIp || '—'],
-                    ['End IP', form.endIp || '—'],
-                    ['Execution', 'Immediate'],
-                  ]
-                : [
-                    ['Protocol', form.mode],
-                    ['Target Method', form.targetMethod === 'ip' ? 'IP Range' : 'CSV Upload'],
-                    ['Estimated Targets', estimated],
-                    ['Credentials', selectedCred?.name || 'Not selected'],
-                    ['Execution', form.execType === 'auto' ? 'Immediate' : 'Scheduled'],
-                  ]
-              ).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-3">
-                  <dt className="theme-text-secondary">{k}</dt>
-                  <dd className="theme-text-primary text-right">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            {!isAgent ? (
-              <div className="mt-4 pt-3 border-t theme-border-primary flex items-center justify-between text-sm">
-                <span className="theme-text-secondary">Enabled SNMP credentials</span>
-                <span className="font-semibold theme-text-primary">{enabledCreds.length}</span>
-              </div>
-            ) : null}
-          </div>
-
-          <div className={`${card} p-5`}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold theme-text-primary">Recent Discovery Jobs</h3>
-              <button
-                type="button"
-                className="text-xs text-blue-600 hover:underline"
-                onClick={() => navigate('/cybersio/autodiscovery/jobs')}
-              >
-                View all
-              </button>
-            </div>
-            <ul className="space-y-3">
-              {RECENT_JOBS.map((j) => (
-                <li key={j.id} className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium theme-text-primary truncate">{j.name}</p>
-                    <p className="text-[11px] theme-text-tertiary truncate">{j.scope}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <StatusPill status={j.status} />
-                    <p className="text-[11px] theme-text-tertiary mt-1">{j.startTime}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
       </div>
     </div>
   )

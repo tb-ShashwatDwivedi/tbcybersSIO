@@ -180,11 +180,18 @@ export const API = {
     SNMP_CREDENTIAL: (uuid) =>
       `/api/snmp/credentials/${encodeURIComponent(String(uuid))}`,
     SNMP_DISCOVERY_RANGE: '/api/snmp/discovery/range',
+    SNMP_DISCOVERY_IMPORT: '/api/snmp/discovery/import',
+    /** POST create job (schedule: run false) — gateway → …/auto-discovery/snmp/discovery/jobs */
+    SNMP_DISCOVERY_JOBS: '/api/snmp/discovery/jobs',
     SNMP_DISCOVERY_JOBS_LIST: '/api/snmp/discovery/jobs/list',
     SNMP_DISCOVERY_JOB: (jobUuid) =>
       `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}`,
     SNMP_DISCOVERY_JOB_DEVICES: (jobUuid) =>
       `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/devices`,
+    SNMP_DISCOVERY_JOBS_BULK_DELETE: '/api/snmp/discovery/jobs/bulk-delete',
+    SNMP_DEVICE_SYNC: (deviceUuid) =>
+      `/api/snmp/device/${encodeURIComponent(String(deviceUuid))}/sync`,
+    SNMP_DEVICES: '/api/snmp/devices',
     LICENSE_PRODUCTS: '/api/v1/license/products',
     CREATE_PLATFORM_LICENSE: '/api/v1/license/platform-license',
     CREATE_PRODUCT_LICENSES: '/api/v1/license/product-licenses',

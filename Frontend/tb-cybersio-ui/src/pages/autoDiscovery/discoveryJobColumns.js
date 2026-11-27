@@ -1,5 +1,5 @@
 import React from 'react'
-import { ExternalLink } from 'lucide-react'
+import { Eye, Trash2 } from 'lucide-react'
 import { StatusPill } from './bits'
 
 export function formatJobDate(value) {
@@ -28,25 +28,7 @@ function jobEndTime(row) {
   return terminal ? formatJobDate(row?.updated_at) : '—'
 }
 
-export const discoveryJobColumns = (onView) => [
-  {
-    key: 'job_uuid',
-    header: '',
-    width: 56,
-    renderCell: ({ row }) => (
-      <button
-        type="button"
-        className="flex items-center justify-center p-1 rounded hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-        title="View details"
-        onClick={(e) => {
-          e.stopPropagation()
-          onView?.(row)
-        }}
-      >
-        <ExternalLink className="w-4 h-4" />
-      </button>
-    ),
-  },
+export const discoveryJobColumns = (onView, onDelete) => [
   {
     header: 'Job Name',
     key: 'name',
@@ -90,5 +72,36 @@ export const discoveryJobColumns = (onView) => [
     key: 'updated_at',
     width: 160,
     renderCell: ({ row }) => jobEndTime(row),
+  },
+  {
+    header: 'Actions',
+    key: 'actions',
+    width: 100,
+    renderCell: ({ row }) => (
+      <div className="inline-flex items-center gap-1">
+        <button
+          type="button"
+          className="p-1.5 rounded-md text-blue-600 hover:bg-blue-500/10"
+          title="View details"
+          onClick={(e) => {
+            e.stopPropagation()
+            onView?.(row)
+          }}
+        >
+          <Eye className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          className="p-1.5 rounded-md text-red-600 hover:bg-red-500/10"
+          title="Delete job"
+          onClick={(e) => {
+            e.stopPropagation()
+            onDelete?.(row)
+          }}
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+    ),
   },
 ]
