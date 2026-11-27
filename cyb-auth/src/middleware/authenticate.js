@@ -10,6 +10,7 @@ const authenticate = asyncHandler(async (req, res, next) => {
     throw AppError.unauthorized('Bearer token required');
   }
 
+
   const token = header.slice(7);
   const payload = verifyAccessToken(token);
   const session = await sessionService.findActiveByJti(payload.jti);

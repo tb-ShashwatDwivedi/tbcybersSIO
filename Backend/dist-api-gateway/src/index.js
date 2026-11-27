@@ -42,6 +42,16 @@ const captchaStore = require('./utils/captchaStore');
 
 const app = express();
 
+// Debug: trace Express-resolved client IP (pair with X-Forwarded-For behind proxies)
+app.use((req, res, next) => {
+  console.log('req.ip>>>>>>>', req.ip, {
+    xForwardedFor: req.headers['x-forwarded-for'],
+    method: req.method,
+    url: req.originalUrl
+  });
+  next();
+});
+
 // Initialize service discovery
 initializeServiceDiscovery();
 // startSiemNotifications()  // start the siem notifications

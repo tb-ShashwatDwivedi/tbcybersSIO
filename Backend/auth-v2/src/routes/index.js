@@ -241,12 +241,12 @@ const licenseRead = [requireLicenseRead];
 
 router.get('/licenses/check', asyncHandler(licenseController.checkProduct));
 router.get('/licenses/products', licenseRead, asyncHandler(licenseController.listProducts));
-router.get('/licenses/platform', licenseRead, asyncHandler(licenseController.getPlatform));
+router.get('/licenses/platform', asyncHandler(licenseController.getPlatform));
 router.post('/licenses/platform', licenseSuperAdmin, asyncHandler(licenseController.savePlatform));
-router.get('/licenses/utilization', licenseRead, asyncHandler(licenseController.listLicenses));
+router.get('/licenses/utilization', asyncHandler(licenseController.listLicenses));
 router.get('/licenses/audit', licenseRead, asyncHandler(licenseController.audit));
 router.get('/licenses/my', licenseRead, asyncHandler(licenseController.listMyLicenses));
-router.get('/licenses', licenseRead, asyncHandler(licenseController.listLicenses));
+router.get('/licenses', asyncHandler(licenseController.listLicenses));
 router.post('/licenses/products', licenseSuperAdmin, asyncHandler(licenseController.createProductLicense));
 router.post('/licenses/validate', licenseSuperAdmin, asyncHandler(licenseController.validate));
 router.get('/licenses/:id', licenseRead, asyncHandler(licenseController.getLicense));
