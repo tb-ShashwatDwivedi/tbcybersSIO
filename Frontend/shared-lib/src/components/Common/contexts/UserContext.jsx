@@ -1432,6 +1432,13 @@ export const UserProvider = ({ children }) => {
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('userJWT');
 
+    const pamToken = resolvePamTokenFromLogin(data);
+    if (pamToken) {
+      localStorage.setItem('pam_token', pamToken);
+    } else {
+      localStorage.removeItem('pam_token');
+    }
+
     localStorage.setItem(
       'isAdmin',
       String(!!data.user.roles?.includes('admin'))
@@ -1655,7 +1662,7 @@ export const UserProvider = ({ children }) => {
     } else {
       storeV2CookieSession(payload);
     }
-    // v2 login embeds PAM Guacamole token; legacy path sets this in applyCyberSioLoginSession
+    // PAM Guacamole token also set in applyCyberSioLoginSession (legacy cookie login)
     const pamToken = resolvePamTokenFromLogin(payload);
     if (pamToken) {
       localStorage.setItem("pam_token", pamToken);

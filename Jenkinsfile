@@ -170,7 +170,7 @@ def notifyEmail(String headline) {
 
 Job:         ${env.JOB_NAME}
 Build:       #${env.BUILD_NUMBER}
-Branch:      ${env.BRANCH_NAME ?: 'n/a'}
+Branch:      ${env.BRANCH_NAME ?: env.GIT_BRANCH_NAME ?: 'unknown'}
 Scope:       ${params.BUILD_TYPE}
 Result:      ${result}
 Duration:    ${currentBuild.durationString}
@@ -201,6 +201,8 @@ Cursor fix:  ${env.BUILD_URL}artifact/security-report/Cursor-Prompt-${env.BUILD_
  *  - The webhook URL is a Jenkins "Secret text" credential (TEAMS_CREDENTIAL_ID), never in
  *    Git. It reaches curl through a config on stdin, so it never shows up in a command line.
  *  - Counts, ratings and links only: no finding text, no secret values (safe for a chat channel).
+ *  - Card: header (status), commit, scope/images/trigger, failed/incomplete stages, security
+ *    posture counters, a Show/Hide details toggle (results by area + 3 slowest steps), links.
  *  - NEVER changes the build result: a missing credential, a blocked egress or a Teams outage
  *    is only logged.
  * Called from the outcome blocks of post{}, after the report exists and before cleanWs().
@@ -211,9 +213,17 @@ def notifyTeams(String status) {
         return
     }
     try {
+        // "Started by user X", "Started by timer", ... (best effort, never fatal)
+        def trigger = 'n/a'
+        try {
+            trigger = currentBuild.getBuildCauses().collect { it.shortDescription }.join('; ') ?: 'n/a'
+        } catch (ignored) {
+            trigger = 'n/a'
+        }
         withCredentials([string(credentialsId: env.TEAMS_CREDENTIAL_ID, variable: 'TEAMS_WEBHOOK_URL')]) {
             withEnv([
                 "TEAMS_STATUS=${status}",
+                "TEAMS_TRIGGER=${trigger}",
                 "TEAMS_RESULT=${currentBuild.currentResult}",
                 "TEAMS_DURATION=${currentBuild.durationString.replace(' and counting', '')}",
                 "TEAMS_FAILED_STAGE=${env.FAILED_STAGE ?: ''}",
@@ -224,29 +234,21 @@ def notifyTeams(String status) {
                     section "Teams notification"
                     mkdir -p security-report build-info
 
-                    case "${TEAMS_RESULT}" in
-                        SUCCESS)  STYLE="good";      ICON="✅" ;;
-                        UNSTABLE) STYLE="warning";   ICON="⚠️" ;;
-                        ABORTED)  STYLE="default";   ICON="🛑" ;;
-                        *)        STYLE="attention"; ICON="❌" ;;
-                    esac
-
-                    # Headline from the report builder (ratings + counts only). Falls back to
-                    # the one-line summary when the report was not produced.
+                    # Inputs. Every file is optional: a missing one becomes /dev/null and the
+                    # card shows the fallback (counts and links only, never finding text).
                     POSTURE_FILE="security-report/posture.json"
                     HAS_REPORT=false
+                    P_LEVEL="na"
                     if [ -s "${POSTURE_FILE}" ] && jq empty "${POSTURE_FILE}" 2>/dev/null; then
                         HAS_REPORT=true
-                        ROWS=$(jq -c '[.rows[] | {short: .short, level: .level, chat: (.chat // .metric)}]' "${POSTURE_FILE}")
-                        P_LABEL=$(jq -r '.posture.label' "${POSTURE_FILE}")
-                        P_DETAIL=$(jq -r '.posture.detail' "${POSTURE_FILE}")
-                        P_LEVEL=$(jq -r '.posture.level' "${POSTURE_FILE}")
+                        P_LEVEL=$(jq -r '.posture.level // "na"' "${POSTURE_FILE}")
                     else
-                        ROWS='[]'
-                        P_LABEL="Security report not available"
-                        P_DETAIL="${TEAMS_SUMMARY:-the report stage did not run}"
-                        P_LEVEL="na"
+                        POSTURE_FILE=/dev/null
                     fi
+                    SUMMARY_FILE="build-info/build-summary.json"
+                    { [ -s "${SUMMARY_FILE}" ] && jq empty "${SUMMARY_FILE}" 2>/dev/null; } || SUMMARY_FILE=/dev/null
+                    TIMINGS_FILE="build-info/timings.txt"
+                    [ -s "${TIMINGS_FILE}" ] || TIMINGS_FILE=/dev/null
 
                     # "Fix prompt" button: only when something needs action AND the prompt file exists
                     # (it is archived with the build, so Jenkins' own login protects it).
@@ -255,99 +257,165 @@ def notifyTeams(String status) {
                         HAS_PROMPT=true
                     fi
 
-                    jq -n \\
-                        --arg style "${STYLE}" \\
-                        --arg icon "${ICON}" \\
+                    SHA=$(git rev-parse --short=8 HEAD 2>/dev/null || echo unknown)
+                    SUBJECT=$(git log -1 --format=%s 2>/dev/null || true)
+
+                    # Adaptive Card 1.4. Every status carries a shape-distinct emoji next to its
+                    # colour, so the card also reads correctly without colour vision.
+                    if ! jq -cn \\
                         --arg status "${TEAMS_STATUS}" \\
                         --arg job "${JOB_NAME}" \\
-                        --arg number "${BUILD_NUMBER}" \\
-                        --arg scope "${BUILD_TYPE:-Default}" \\
-                        --arg branch "${BRANCH_NAME:-n/a}" \\
                         --arg result "${TEAMS_RESULT}" \\
+                        --arg build "${BUILD_NUMBER}" \\
+                        --arg branch "${BRANCH_NAME:-${GIT_BRANCH_NAME:-unknown}}" \\
                         --arg duration "${TEAMS_DURATION}" \\
+                        --arg sha "${SHA}" \\
+                        --arg subject "${SUBJECT}" \\
+                        --arg scope "${BUILD_TYPE:-Default}" \\
+                        --arg trigger "${TEAMS_TRIGGER:-n/a}" \\
                         --arg failed "${TEAMS_FAILED_STAGE:-}" \\
                         --arg unstable "${TEAMS_UNSTABLE_STAGES:-}" \\
-                        --arg p_label "${P_LABEL}" \\
-                        --arg p_detail "${P_DETAIL}" \\
-                        --arg p_level "${P_LEVEL}" \\
-                        --arg build_url "${BUILD_URL}" \\
-                        --argjson has_report "${HAS_REPORT}" \\
-                        --argjson has_prompt "${HAS_PROMPT}" \\
-                        --argjson rows "${ROWS}" \\
-                        'def icon: ({"action":"❌","review":"⚠️","clean":"✅"}[.] // "➖");
-                         def tone: ({"action":"Attention","review":"Warning","clean":"Good"}[.] // "Default");
-                         def rank: ({"action":0,"review":1,"clean":2}[.] // 3);
-                         def toggle: {type: "Action.ToggleVisibility", targetElements: ["details_show", "details_hide", "posture_details"]};
-                         def link($id; $text; $visible): {type: "Container", id: $id, isVisible: $visible, spacing: "Small", selectAction: toggle,
-                             items: [{type: "TextBlock", text: $text, color: "Accent", wrap: true}]};
-                         def stat($label; $value): {type: "Column", width: "stretch", items: [
-                             {type: "TextBlock", text: $label, size: "Small", isSubtle: true, spacing: "None", wrap: true},
-                             {type: "TextBlock", text: $value, weight: "Bolder", wrap: true, spacing: "None"}]};
-                         ($rows | sort_by(.level | rank)) as $sorted
-                         | ([$rows[] | select(.level == "action") | .short] | join(", ")) as $attention
-                         | {
-                           type: "message",
-                           attachments: [{
-                             contentType: "application/vnd.microsoft.card.adaptive",
-                             contentUrl: null,
-                             content: {
-                               "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
-                               type: "AdaptiveCard",
-                               version: "1.4",
-                               fallbackText: ($status + ": " + $job + " #" + $number),
-                               msteams: {width: "Full"},
-                               body: (
-                                 [ {type: "Container", style: $style, bleed: true, items: [
-                                     {type: "ColumnSet", columns: [
-                                       {type: "Column", width: "auto", verticalContentAlignment: "Center",
-                                        items: [{type: "TextBlock", text: $icon, size: "ExtraLarge"}]},
-                                       {type: "Column", width: "stretch", verticalContentAlignment: "Center", items: [
-                                        {type: "TextBlock", text: $status, weight: "Bolder", size: "Large", wrap: true, spacing: "None"},
-                                        {type: "TextBlock", text: ($job + "  ·  #" + $number), isSubtle: true, wrap: true, spacing: "None"}]}
-                                     ]}
-                                   ]},
-                                   {type: "ColumnSet", spacing: "Medium", columns: [
-                                     stat("Branch"; $branch), stat("Scope"; $scope), stat("Duration"; $duration)]}
-                                 ]
-                                 + (if $failed != "" then
-                                      [{type: "Container", style: "attention", spacing: "Small", items: [
-                                         {type: "TextBlock", text: ("❌ **Failed in:** " + $failed), wrap: true}]}]
+                        --arg desc "${TEAMS_SUMMARY:-the report stage did not run}" \\
+                        --arg url "${BUILD_URL}" \\
+                        --arg hasprompt "${HAS_PROMPT}" \\
+                        --slurpfile posture "${POSTURE_FILE}" \\
+                        --slurpfile images "${SUMMARY_FILE}" \\
+                        --rawfile timings "${TIMINGS_FILE}" \\
+                        '
+                        def lvl: {
+                          action: {e: "❌", w: "FIX",    c: "Attention"},
+                          review: {e: "⚠️", w: "REVIEW", c: "Warning"},
+                          clean:  {e: "✅", w: "PASS",   c: "Good"},
+                          na:     {e: "➖", w: "N/A",    c: "Default"}
+                        }[.] // {e: "➖", w: "N/A", c: "Default"};
+                        def tb($t): {type: "TextBlock", text: $t, wrap: true};
+                        def eyebrow($t): tb($t) + {size: "Small", weight: "Bolder", isSubtle: true};
+                        def mmss: (. / 60 | floor | tostring) + "m " + (. % 60 | tostring) + "s";
+                        def counter($n; $label; $color):
+                          {type: "Column", width: "stretch", items: [
+                            tb($n | tostring) + {size: "ExtraLarge", weight: "Bolder", horizontalAlignment: "Center"}
+                              + (if $n > 0 and $color != "Default" then {color: $color} else {} end),
+                            tb($label) + {size: "Small", isSubtle: true, horizontalAlignment: "Center", spacing: "None"}
+                          ]};
+                        def toggle($id; $label; $visible):
+                          {type: "Container", id: $id, isVisible: $visible,
+                           selectAction: {type: "Action.ToggleVisibility", targetElements: ["details_show", "details_hide", "details_body"]},
+                           items: [tb($label) + {color: "Accent", size: "Small", weight: "Bolder"}]};
+
+                        ($result | {
+                          SUCCESS:  {e: "✅", t: "Build succeeded",                             s: "good"},
+                          UNSTABLE: {e: "⚠️", t: "Build unstable: some results are incomplete", s: "warning"},
+                          FAILURE:  {e: "❌", t: "Build failed",                                s: "attention"}
+                        }[.] // {e: "➖", t: ("Build " + .), s: "default"}) as $st
+
+                        | ($posture[0] // null) as $p
+                        | ($p.rows // []) as $rows
+                        | ($p.posture // {level: "na", label: "Security report not available", detail: $desc}) as $pv
+                        | ([$rows[] | .level] | {
+                            action: (map(select(. == "action")) | length),
+                            review: (map(select(. == "review")) | length),
+                            clean:  (map(select(. == "clean"))  | length),
+                            na:     (map(select(. != "action" and . != "review" and . != "clean")) | length)
+                          }) as $cnt
+
+                        | ($images[0] // null) as $img
+                        | (if $img == null then "n/a"
+                           elif ($img.built | length) == 0 then
+                             (if ($img.skipped | length) == 0 then "n/a"
+                              else "All " + ($img.skipped | length | tostring) + " unchanged, no rebuild needed" end)
+                           else ($img.built | length | tostring) + " rebuilt (" + ($img.built | join(", ")) + "), "
+                                + ($img.skipped | length | tostring) + " unchanged"
+                           end) as $imgtxt
+
+                        | ([$timings | split([10] | implode)[]
+                            | select(length > 0)
+                            | capture("^(?<s>.+) [|] (?<n>[0-9]+)s$")?
+                            | select(.s | startswith("Declarative") | not)
+                            | {s, n: (.n | tonumber)}]
+                           | group_by(.s) | map(max_by(.n)) | sort_by(-.n) | .[0:3]) as $slow
+
+                        | ([
+                            {type: "Container", style: $st.s, bleed: true, items: [
+                              eyebrow("TB-CYBERSIO  ·  CI PIPELINE"),
+                              tb($st.e + "  " + $st.t) + {size: "Large", weight: "Bolder", spacing: "Small"},
+                              tb("Build #" + $build + "   |   " + $branch + "   |   " + $duration) + {size: "Small", isSubtle: true, spacing: "None"}
+                            ]},
+                            {type: "ColumnSet", spacing: "Medium", columns: [
+                              {type: "Column", width: "auto", items: [tb($sha) + {fontType: "Monospace", weight: "Bolder"}]},
+                              {type: "Column", width: "stretch", items: [tb($subject[0:90]) + {maxLines: 2}]}
+                            ]},
+                            {type: "FactSet", facts: [
+                              {title: "Scope", value: $scope},
+                              {title: "Images", value: $imgtxt},
+                              {title: "Trigger", value: $trigger}
+                            ]}
+                          ]
+                          + (if $result == "FAILURE" and $failed != "" then
+                              [{type: "Container", style: "attention", items: [tb("❌  **Failed stage:** " + $failed)]}] else [] end)
+                          + (if $unstable != "" then
+                              [{type: "Container", style: "warning", items: [tb("⚠️  **Incomplete results:** " + $unstable)]}] else [] end)
+                          + [
+                            {type: "Container", separator: true, spacing: "Large", items: (
+                              [eyebrow("SECURITY POSTURE"),
+                               tb(($pv.level | lvl.e) + "  " + ($pv.label // "n/a")) + {size: "Medium", weight: "Bolder", color: ($pv.level | lvl.c), spacing: "Small"}]
+                              + (if $p == null then
+                                  [tb($pv.detail // "") + {size: "Small", isSubtle: true, spacing: "Small"}]
+                                 else
+                                  [{type: "Container", style: "emphasis", spacing: "Small", items: [
+                                    {type: "ColumnSet", columns: [
+                                      counter($cnt.action; "❌  To fix";    "Attention"),
+                                      counter($cnt.review; "⚠️  To review"; "Warning"),
+                                      counter($cnt.clean;  "✅  Passed";    "Good"),
+                                      counter($cnt.na;     "➖  Not run";   "Default")
+                                    ]}]}]
+                                 end))}
+                          ]
+                          + (if ($rows | length) > 0 or ($slow | length) > 0 then
+                              [toggle("details_show"; "▸  Show security details"; true),
+                               toggle("details_hide"; "▾  Hide security details"; false),
+                               {type: "Container", id: "details_body", isVisible: false, items: (
+                                 (if ($rows | length) > 0 then
+                                   [eyebrow("RESULTS BY AREA")]
+                                   + [$rows[] | (.level | lvl) as $l |
+                                       {type: "ColumnSet", separator: true, spacing: "Small", columns: [
+                                         {type: "Column", width: "96px", verticalContentAlignment: "Center", items: [
+                                           tb($l.e + "  " + $l.w) + {size: "Small", weight: "Bolder", color: $l.c}]},
+                                         {type: "Column", width: "stretch", items: [
+                                           tb(.short // "") + {weight: "Bolder"},
+                                           tb(.tool // "") + {size: "Small", isSubtle: true, spacing: "None"}]},
+                                         {type: "Column", width: "auto", items: [
+                                           tb(.metric // "") + {weight: "Bolder", color: $l.c, horizontalAlignment: "Right"},
+                                           tb(.caption // "") + {size: "Small", isSubtle: true, horizontalAlignment: "Right", spacing: "None"}]}
+                                       ]}]
+                                  else [] end)
+                                 + (if ($slow | length) > 0 then
+                                     [eyebrow("SLOWEST STEPS") + {separator: true, spacing: "Medium"}]
+                                     + [$slow[] | tb(.s + "   " + (.n | mmss)) + {size: "Small", spacing: "None"}]
                                     else [] end)
-                                 + (if $unstable != "" then
-                                      [{type: "Container", style: "warning", spacing: "Small", items: [
-                                         {type: "TextBlock", text: ("⚠️ **Unstable in:** " + $unstable), wrap: true}]}]
-                                    else [] end)
-                                 + [ {type: "TextBlock", text: "DEVSECOPS POSTURE", size: "Small", isSubtle: true, spacing: "Large", wrap: true},
-                                     {type: "TextBlock", text: (($p_level | icon) + " " + $p_label), weight: "Bolder", size: "Medium",
-                                      color: ($p_level | tone), wrap: true, spacing: "None"},
-                                     {type: "TextBlock", text: $p_detail, size: "Small", isSubtle: true, wrap: true, spacing: "None"} ]
-                                 + (if $attention != "" then
-                                      [{type: "TextBlock", text: ("**Needs attention:** " + $attention), wrap: true, spacing: "Small"}]
-                                    else [] end)
-                                 + (if ($rows | length) > 0 then
-                                      [ link("details_show"; "▸ Show security details"; true),
-                                        link("details_hide"; "▾ Hide security details"; false),
-                                        {type: "Container", id: "posture_details", isVisible: false, items:
-                                          [ $sorted[] | {type: "ColumnSet", spacing: "Small", separator: true, columns: [
-                                              {type: "Column", width: "auto", items: [{type: "TextBlock", text: (.level | icon)}]},
-                                              {type: "Column", width: 2, items: [{type: "TextBlock", text: .short, weight: "Bolder", wrap: true}]},
-                                              {type: "Column", width: 3, items: [{type: "TextBlock", text: .chat, wrap: true}]}
-                                            ]} ]} ]
-                                    else [] end)
-                               ),
-                               actions: (
-                                 [ {type: "Action.OpenUrl", title: "Build", url: $build_url},
-                                   {type: "Action.OpenUrl", title: "Console", url: ($build_url + "console")} ]
-                                 + (if $has_report then
-                                      [{type: "Action.OpenUrl", title: "Report PDF", url: ($build_url + "artifact/security-report/DevSecOps-Report-" + $number + ".pdf")}]
-                                    else [] end)
-                                 + (if $has_prompt then
-                                      [{type: "Action.OpenUrl", title: "Fix prompt", url: ($build_url + "artifact/security-report/Cursor-Prompt-" + $number + ".md")}]
-                                    else [] end)
-                               )
-                             }
-                           }]
-                         }' > build-info/teams-payload.json
+                               )}]
+                             else [] end))
+                          as $body
+
+                        | ([{type: "Action.OpenUrl", title: "Open build", url: $url, style: "positive"}]
+                          + (if $p != null then [{type: "Action.OpenUrl", title: "Security report", url: ($url + "artifact/security-report/DevSecOps-Report-" + $build + ".pdf")}] else [] end)
+                          + (if $hasprompt == "true" then
+                              [{type: "Action.OpenUrl", title: "Fix prompt", url: ($url + "artifact/security-report/Cursor-Prompt-" + $build + ".md")}] else [] end)
+                          + [{type: "Action.OpenUrl", title: "Console", url: ($url + "console")}])
+                          as $actions
+
+                        | {type: "message", attachments: [{
+                            contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null,
+                            content: {
+                              "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                              type: "AdaptiveCard", version: "1.4", msteams: {width: "Full"},
+                              fallbackText: ($status + ": " + $job + " #" + $build),
+                              body: $body, actions: $actions
+                            }}]}
+                        ' > build-info/teams-payload.json; then
+                        warn "Could not build the Teams card (jq error above); nothing was sent"
+                        exit 0
+                    fi
+                    log "Teams card: $(wc -c < build-info/teams-payload.json) bytes (report: ${HAS_REPORT})"
 
                     # The URL goes to curl through a config on stdin (never argv). --max-time keeps a
                     # blocked egress from stalling the build. Workflows webhooks answer 200 or 202.
@@ -465,27 +533,30 @@ pipeline {
         // cleanWs() never touch it. It holds the real compose file, the
         // certs, and the Infra config that docker-compose bind-mounts.
         //
-        // CONFIRM: the one-time setup below creates /home/jenkins/config/...
-        // but the value points into /home/jenkins/workspace/. Make sure no
-        // Jenkins job workspace maps to this directory (cleanWs/deleteDir
-        // would wipe the certs and compose file), or switch the value to the
-        // config path.
+        // The path is /home/jenkins/workspace/tb-CyberSIO on purpose: the
+        // shared CD job packages exactly this directory. So anything written
+        // here ships to customers (CI state lives in CI_STATE_DIR instead).
+        //
+        // CONFIRM: no Jenkins job may use this directory as its own workspace
+        // (cleanWs/deleteDir would wipe the certs and compose file). This CI
+        // job must therefore run under a different job name / workspace.
         //
         // ONE-TIME SETUP ON THE AGENT (as user jenkins):
-        //   sudo mkdir -p /home/jenkins/config/tb-CyberSIO/{certs,Infra}
-        //   sudo mkdir -p /home/jenkins/config/tb-CyberSIO/Backend/{ai-soc,tb-rbac-backend,dist-api-gateway}/logs
-        //   sudo chown -R jenkins:jenkins /home/jenkins/config/tb-CyberSIO
-        //   cp <existing> /home/jenkins/config/tb-CyberSIO/docker-compose.yaml
-        //   chmod 600 /home/jenkins/config/tb-CyberSIO/docker-compose.yaml
+        //   mkdir -p /home/jenkins/workspace/tb-CyberSIO/{certs,Infra}
+        //   mkdir -p /home/jenkins/workspace/tb-CyberSIO/Backend/{ai-soc,tb-rbac-backend,dist-api-gateway}/logs
+        //   cp <existing> /home/jenkins/workspace/tb-CyberSIO/docker-compose.yaml
+        //   chmod 600 /home/jenkins/workspace/tb-CyberSIO/docker-compose.yaml
         STABLE_DEPLOY_DIR   = "/home/jenkins/workspace/tb-CyberSIO"
         STABLE_COMPOSE_FILE = "${STABLE_DEPLOY_DIR}/docker-compose.yaml"
         CERT_DIR            = "${STABLE_DEPLOY_DIR}/certs"
         INFRA_DIR           = "${STABLE_DEPLOY_DIR}/Infra"
 
-        // Cross-build state (last-built commit per service, Sonar truststore
-        // cache, patched OpenAPI cache). Lives next to the compose file, so it
-        // inherits the CONFIRM above: it must survive cleanWs().
-        CI_STATE_DIR        = "${STABLE_DEPLOY_DIR}/.ci-state"
+        // Cross-build state (last-built commit per service, Sonar state and
+        // truststore cache, patched OpenAPI cache). Kept OUTSIDE
+        // STABLE_DEPLOY_DIR so the CD job never packages it, and outside every
+        // workspace so it survives cleanWs(). Preflight moves the old
+        // ${STABLE_DEPLOY_DIR}/.ci-state here once.
+        CI_STATE_DIR        = "/home/jenkins/ci-state/tb-CyberSIO"
 
         // Infrastructure/scripts: source = repo, dest = stable deploy dir
         SCRIPTS_SRC         = "${WORKSPACE}/Infrastructure/scripts"
@@ -686,7 +757,7 @@ pipeline {
                     }
                     echo "🔎 Clone depth: ${depthCfg} (history for Gitleaks and for the unchanged-source build skip)"
 
-                    checkout([
+                    def scmVars = checkout([
                         $class: 'GitSCM',
                         branches: scm.branches,
                         doGenerateSubmoduleConfigurations: false,
@@ -694,6 +765,13 @@ pipeline {
                         submoduleCfg: [],
                         userRemoteConfigs: scm.userRemoteConfigs
                     ])
+                    // BRANCH_NAME is only set by multibranch jobs. For this job
+                    // take the branch from the checkout ("origin/develop" -> "develop").
+                    def gitBranch = (scmVars?.GIT_BRANCH ?: '').replaceFirst(/^(refs\/remotes\/)?origin\//, '')
+                    if (gitBranch) {
+                        env.GIT_BRANCH_NAME = gitBranch
+                    }
+                    echo "🌿 Branch: ${env.BRANCH_NAME ?: env.GIT_BRANCH_NAME ?: 'unknown'}"
                     ciSh('''
                         section "Checkout"
 
@@ -869,6 +947,19 @@ pipeline {
                     fi
 
                     mkdir -p "${CI_STATE_DIR}"
+
+                    # ---- One-time move of CI state out of the packaged stable dir ----
+                    OLD_CI_STATE="${STABLE_DEPLOY_DIR}/.ci-state"
+                    if [ -d "${OLD_CI_STATE}" ] && [ "${OLD_CI_STATE}" != "${CI_STATE_DIR}" ]; then
+                        if [ ! -e "${CI_STATE_DIR}/.migrated" ]; then
+                            log "Copying CI state ${OLD_CI_STATE} -> ${CI_STATE_DIR}"
+                            cp -a "${OLD_CI_STATE}/." "${CI_STATE_DIR}/"
+                            date -u +%FT%TZ > "${CI_STATE_DIR}/.migrated"
+                        fi
+                        # Only removed after the copy above succeeded (set -e).
+                        rm -rf "${OLD_CI_STATE}"
+                        ok "CI state no longer inside ${STABLE_DEPLOY_DIR} (not packaged by CD)"
+                    fi
 
                     # ---- Record the environment: scan results depend on it ----
                     mkdir -p build-info
@@ -1094,6 +1185,12 @@ pipeline {
                                                 ok "Build complete (built: ${TO_BUILD}; skipped: ${SKIPPED:-none})"
                                             fi
 
+                                            # For the Teams card: which images were rebuilt / left unchanged.
+                                            mkdir -p "${WORKSPACE}/build-info"
+                                            jq -n --arg b "${TO_BUILD}" --arg s "${SKIPPED}" \\
+                                                '{built: ($b | split(" ") | map(select(length > 0))), skipped: ($s | split(" ") | map(select(length > 0)))}' \\
+                                                > "${WORKSPACE}/build-info/build-summary.json"
+
                                             docker images | grep -E 'root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc' || true
                                         ''')
                                     }
@@ -1317,6 +1414,14 @@ pipeline {
                                                 mkdir -p sonar-trust sonar-meta sonar-reports "${CI_STATE_DIR}/sonar-trust"
                                                 chmod 777 sonar-trust sonar-meta sonar-reports
 
+                                                # The token is only ever sent over TLS.
+                                                case "${SONAR_HOST_URL:-}" in
+                                                    https://*) ;;
+                                                    *)  warn "SONAR_HOST_URL must be an https:// URL (got '${SONAR_HOST_URL:-<unset>}'); SonarQube analysis skipped"
+                                                        TOOL_ERR=1
+                                                        finish "SonarQube skipped" ;;
+                                                esac
+
                                                 # Derive host/port from the configured server URL
                                                 SONAR_HOSTPORT="${SONAR_HOST_URL#*://}"
                                                 SONAR_HOSTPORT="${SONAR_HOSTPORT%%/*}"
@@ -1331,14 +1436,23 @@ pipeline {
                                                 # The chain is ALWAYS fetched and its CA fingerprint ALWAYS checked
                                                 # (1 s); only the keytool container runs are cached.
                                                 # s_client may exit non-zero even when it printed the chain.
+                                                # Its stderr is kept so a failure can be diagnosed.
                                                 { openssl s_client -showcerts \
                                                     -connect "${SONAR_HOSTNAME}:${SONAR_PORT}" \
-                                                    -servername "${SONAR_HOSTNAME}" </dev/null 2>/dev/null || true; } \
+                                                    -servername "${SONAR_HOSTNAME}" </dev/null 2>sonar-trust/s_client.err || true; } \
                                                   | awk '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/' \
                                                   > sonar-trust/sonarqube-chain.pem
 
                                                 CERT_COUNT=$(grep -c 'BEGIN CERTIFICATE' sonar-trust/sonarqube-chain.pem || true)
-                                                [ "${CERT_COUNT:-0}" -gt 0 ] || die "Failed to extract the SonarQube server certificate chain"
+                                                if [ "${CERT_COUNT:-0}" -eq 0 ]; then
+                                                    warn "No certificate received from SonarQube; analysis skipped (other scans continue)"
+                                                    warn "Server URL: ${SONAR_HOST_URL} (connect ${SONAR_HOSTNAME}:${SONAR_PORT})"
+                                                    warn "DNS (getent hosts ${SONAR_HOSTNAME}): $(getent hosts "${SONAR_HOSTNAME}" || echo 'no answer')"
+                                                    warn "openssl s_client stderr:"
+                                                    sed 's/^/     /' sonar-trust/s_client.err >&2 || true
+                                                    TOOL_ERR=1
+                                                    finish "SonarQube skipped"
+                                                fi
                                                 log "Extracted ${CERT_COUNT} cert(s)"
 
                                                 # Split the chain — keytool imports only the first cert from a bundle
@@ -1896,17 +2010,38 @@ pipeline {
                             ELAPSED=0
                             NOT_READY=""
 
+                            # One-shot services (restart: "no") are ready only once
+                            # they have exited with code 0.
+                            ONESHOT=$("${COMPOSE[@]}" config --format json \\
+                                | jq -r '.services | to_entries[] | select((.value.restart // "") == "no") | .key' \\
+                                | tr '\\n' ' ') || ONESHOT=""
+                            [ -n "${ONESHOT// /}" ] && log "One-shot services: ${ONESHOT}"
+
                             while [ "${ELAPSED}" -lt "${TIMEOUT}" ]; do
                                 log "Checking container status... (${ELAPSED}/${TIMEOUT}s)"
 
+                                # -a: a crashed container must stay in the list,
+                                # otherwise it silently passes the check.
                                 # shellcheck disable=SC2086
-                                STATUS=$("${COMPOSE[@]}" ps --format json ${SERVICES})
+                                STATUS=$("${COMPOSE[@]}" ps -a --format json ${SERVICES})
+
+                                # Compose prints NDJSON (v2.21+) or one JSON array (older).
+                                ROWS=$(printf '%s\\n' "${STATUS}" | jq -c -s '(if (.[0]|type)=="array" then .[0] else . end) | .[]')
 
                                 # Ready = State == running AND (if a healthcheck
                                 # exists) Health == healthy. Containers without a
                                 # healthcheck report Health == "" and pass on
-                                # State alone.
-                                NOT_READY=$(echo "${STATUS}" | jq -s -r '.[] | select(.State != "running" or (.Health != "" and .Health != "healthy"))')
+                                # State alone. One-shots: exited with code 0.
+                                if [ -z "${ROWS}" ]; then
+                                    NOT_READY="no containers found for: ${SERVICES:-all services}"
+                                else
+                                    NOT_READY=$(printf '%s\\n' "${ROWS}" | jq -c --arg oneshot " ${ONESHOT} " '
+                                        select(.Service as $svc |
+                                            if ($oneshot | contains(" " + $svc + " "))
+                                            then (.State != "exited" or (.ExitCode // 1) != 0)
+                                            else (.State != "running" or ((.Health // "") != "" and .Health != "healthy"))
+                                            end)')
+                                fi
 
                                 if [ -z "${NOT_READY}" ]; then
                                     ok "All containers are running and healthy"
@@ -1931,11 +2066,11 @@ pipeline {
 
                             log "Container status:"
                             # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" ps ${SERVICES}
+                            "${COMPOSE[@]}" ps -a ${SERVICES}
 
                             mkdir -p "${WORKSPACE}/build-info"
                             # shellcheck disable=SC2086
-                            "${COMPOSE[@]}" ps ${SERVICES} > "${WORKSPACE}/build-info/compose-ps.txt" 2>&1 || true
+                            "${COMPOSE[@]}" ps -a ${SERVICES} > "${WORKSPACE}/build-info/compose-ps.txt" 2>&1 || true
 
                             log "Listening ports on host (compose uses network_mode: host):"
                             ss -tlnp 2>/dev/null | grep -E ':(6382|9000|9001|9002|9003|9004|9005|9006|9007|9010|9011)\\b' || warn "ss not available or no matching ports yet"
@@ -2737,7 +2872,7 @@ pipeline {
                                 --out /out \
                                 --product "tb-CyberSIO" \
                                 --build-number "${BUILD_NUMBER}" \
-                                --branch "${BRANCH_NAME:-unknown}" \
+                                --branch "${BRANCH_NAME:-${GIT_BRANCH_NAME:-unknown}}" \
                                 --commit "${COMMIT}" \
                                 --build-url "${BUILD_URL}" \
                                 --result "${BUILD_RESULT}"
