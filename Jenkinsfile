@@ -2889,20 +2889,17 @@ pipeline {
         success {
             echo "🎉 BUILD SUCCESSFUL"
             sh 'docker images | grep -E "root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc" || true'
-            script {
-                // notifyEmail('Build SUCCESSFUL.')
-                // notifyTeams('Build SUCCESSFUL')
-            }
+            script { notifyEmail('Build SUCCESSFUL.'); notifyTeams('Build SUCCESSFUL') }
         }
         unstable {
             echo "⚠️ BUILD UNSTABLE — a scanner or check had a tooling problem; see the warnings above"
             // No e-mail (success only); Teams carries the unstable stages.
-            // script { notifyTeams('Build UNSTABLE: Tooling Issue (Incomplete Results)') }
+            script { notifyTeams('Build UNSTABLE: Tooling Issue (Incomplete Results)') }
         }
         failure {
             echo "❌ BUILD FAILED"
             echo "📋 Check logs above for details; diagnostics/ is archived with the build"
-            // script { notifyTeams('Build FAILED') }
+            script { notifyTeams('Build FAILED') }
         }
         aborted {
             echo "🛑 BUILD ABORTED (manual abort or timeout)"
