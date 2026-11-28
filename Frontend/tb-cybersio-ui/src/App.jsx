@@ -50,6 +50,7 @@ const NodeDiscovery = lazy(() => import('./pages/autoDiscovery/NodeDiscovery'));
 const DiscoveryCredentials = lazy(() => import('./pages/autoDiscovery/Credentials'));
 const DiscoveryJobs = lazy(() => import('./pages/autoDiscovery/DiscoveryJobs'));
 const DiscoveredAssets = lazy(() => import('./pages/autoDiscovery/DiscoveredAssets'));
+const DiscoveredAssetDetail = lazy(() => import('./pages/autoDiscovery/DiscoveredAssetDetail'));
 
 function HomeRoute({ aiSocOnlyMode, hasAiSoc, hasSiemLicense }) {
   const { user, user_info, userProfile } = useUser();
@@ -321,6 +322,14 @@ function AppRoutes({ version }) {
                   element={
                     <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
                       <DiscoveredAssets />
+                    </CybersioRouteGuard>
+                  }
+                />
+                <Route
+                  path="/cybersio/autodiscovery/assets/:deviceUuid"
+                  element={
+                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                      <DiscoveredAssetDetail />
                     </CybersioRouteGuard>
                   }
                 />

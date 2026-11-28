@@ -12,6 +12,7 @@ import {
   discoveredJobDeviceColumns,
   failedJobDeviceColumns,
 } from './jobDeviceColumns'
+import { discoveredAssetDetailPath } from './discoveredAssetViewPath'
 
 const DEVICE_PAGE_SIZE = 25
 
@@ -94,7 +95,12 @@ function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
         toast.error('Missing device id')
         return
       }
-      navigate('/cybersio/autodiscovery/assets', { state: { nodeUuid } })
+      const path = discoveredAssetDetailPath(nodeUuid)
+      if (!path) {
+        toast.error('Missing device id')
+        return
+      }
+      navigate(path)
     },
     [navigate]
   )

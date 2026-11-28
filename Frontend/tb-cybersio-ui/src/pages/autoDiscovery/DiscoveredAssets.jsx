@@ -1,33 +1,45 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import React, { useCallback, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Plus, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { SearchInput, Table } from '@tb/cybersio-platform-shared'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
-import AssetDrawer from './AssetDrawer'
-import {
-  discoveredAssetColumns,
-  deviceRowId,
-  mapDeviceToAssetDrawer,
-} from './discoveredAssetColumns'
-import { StatCard, card, input, btnPrimary, btnGhost } from './bits'
+import { patchData, postData } from '../../components/api/fetchApi'
+import { discoveredAssetColumns, deviceRowId } from './discoveredAssetColumns'
+import { discoveredAssetDetailPath } from './discoveredAssetViewPath'
+import { formatDiscoveryApiError } from './discoveryApiError'
+import { card, input, btnPrimary, btnGhost } from './bits'
 
 function DiscoveredAssets() {
   const navigate = useNavigate()
-  const location = useLocation()
   const [searchQuery, setSearchQuery] = useState('')
   const [inputValue, setInputValue] = useState('')
   const [syncFilter, setSyncFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [selected, setSelected] = useState(null)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
-  const [pageRows, setPageRows] = useState([])
   const [listTotal, setListTotal] = useState(0)
+  const [pageRows, setPageRows] = useState([])
+  const [syncingId, setSyncingId] = useState(null)
+  const [selectedRows, setSelectedRows] = useState([])
+  const [bulkSyncLoading, setBulkSyncLoading] = useState(false)
+  const [bulkSyncProgress, setBulkSyncProgress] = useState(null)
+
+  const handleView = useCallback(
+    (row) => {
+      const path = discoveredAssetDetailPath(row)
+      if (!path) {
+        toast.error('Missing device id')
+        return
+      }
+      navigate(path)
+    },
+    [navigate]
+  )
 
   const extraParams = useMemo(() => {
     const params = {
-      sortBy: 'discovered_at',
+      sortBy: 'last_seen_at',
       sortOrder: 'desc',
     }
     if (searchQuery) params.q = searchQuery
@@ -38,14 +50,67 @@ function DiscoveredAssets() {
     return params
   }, [searchQuery, statusFilter, syncFilter])
 
-  const columns = useMemo(() => discoveredAssetColumns(), [])
+  const handleSync = useCallback(
+    async (row) => {
+      const id = deviceRowId(row)
+      if (!id) {
+        toast.error('Missing device id for sync')
+        return
+      }
+      const markRowSync = (sync_status) => {
+        setPageRows((prev) =>
+          prev.map((r) => (deviceRowId(r) === id ? { ...r, sync_status } : r))
+        )
+      }
+      try {
+        setSyncingId(id)
+        markRowSync('syncing')
+        const res = await patchData(API.SNMP_DEVICE_SYNC(id), { node_uuid: id })
+        const next =
+          res?.sync_status ||
+          res?.data?.sync_status ||
+          (res?.success === false ? 'sync_failed' : 'synced')
+        markRowSync(String(next).toLowerCase())
+        toast.success('Device sync updated')
+        setRefreshTrigger((n) => n + 1)
+      } catch (error) {
+        markRowSync('sync_failed')
+        toast.error(formatDiscoveryApiError(error, 'Device sync failed'))
+      } finally {
+        setSyncingId(null)
+      }
+    },
+    []
+  )
 
-  useEffect(() => {
-    const nodeUuid = location.state?.nodeUuid
-    if (!nodeUuid || !pageRows.length) return
-    const row = pageRows.find((r) => deviceRowId(r) === nodeUuid)
-    if (row) setSelected(mapDeviceToAssetDrawer(row))
-  }, [location.state, pageRows])
+  const columns = useMemo(
+    () => discoveredAssetColumns({ onView: handleView, onSync: handleSync, syncingId }),
+    [handleView, handleSync, syncingId]
+  )
+
+  const handleBulkSync = useCallback(async () => {
+    if (!selectedRows.length) return
+    const ids = [...selectedRows]
+    try {
+      setBulkSyncLoading(true)
+      setBulkSyncProgress({ total: ids.length })
+      setPageRows((prev) =>
+        prev.map((r) => {
+          const id = deviceRowId(r)
+          return ids.includes(id) ? { ...r, sync_status: 'syncing' } : r
+        })
+      )
+      await patchData(API.SNMP_DEVICES_BULK_SYNC, { device_uuids: ids })
+      setSelectedRows([])
+      setRefreshTrigger((n) => n + 1)
+    } catch (error) {
+      toast.error(formatDiscoveryApiError(error, 'Bulk device sync failed'))
+      setRefreshTrigger((n) => n + 1)
+    } finally {
+      setBulkSyncLoading(false)
+      setBulkSyncProgress(null)
+    }
+  }, [selectedRows])
 
   const onRefresh = () => {
     setRefreshTrigger((n) => n + 1)
@@ -83,17 +148,16 @@ function DiscoveredAssets() {
             searchHistory="discoveryAssetRecentSearches"
           />
         </div>
-        <select
+        {/* <select
           className={`${input} w-auto`}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
-          <option value="all">All Discovery Statuses</option>
-          <option value="inventoried">Inventoried</option>
-          <option value="discovered">Discovered</option>
+          <option value="all">All Statuses</option>
+          <option value="reachable">Reachable</option>
           <option value="unreachable">Unreachable</option>
-        </select>
-        <select
+        </select> */}
+        {/* <select
           className={`${input} w-auto`}
           value={syncFilter}
           onChange={(e) => setSyncFilter(e.target.value)}
@@ -103,11 +167,45 @@ function DiscoveredAssets() {
           <option value="not_synced">Not Synced</option>
           <option value="sync_failed">Sync Failed</option>
           <option value="syncing">Syncing</option>
-        </select>
+        </select> */}
         <button type="button" className={btnGhost} onClick={onRefresh}>
           <RefreshCw className="w-4 h-4" /> Refresh
         </button>
+        <button
+          type="button"
+          className={btnPrimary}
+          disabled={
+            selectedRows.length === 0 || bulkSyncLoading || Boolean(syncingId)
+          }
+          onClick={handleBulkSync}
+        >
+          <RefreshCw
+            className={`w-4 h-4 ${bulkSyncLoading ? 'animate-spin' : ''}`}
+          />
+          {bulkSyncLoading ? 'Syncing…' : `Sync selected (${selectedRows.length})`}
+        </button>
       </div>
+
+      {bulkSyncProgress ? (
+        <div
+          className={`${card} p-4 mb-4 border-blue-500/40 ring-1 ring-blue-500/20`}
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <p className="text-sm font-medium theme-text-primary mb-2">
+            Syncing {bulkSyncProgress.total} selected device
+            {bulkSyncProgress.total === 1 ? '' : 's'}…
+          </p>
+          <div
+            className="h-2 w-full rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden"
+            role="progressbar"
+            aria-valuetext="Sync in progress"
+          >
+            <div className="h-full w-2/5 rounded-full bg-blue-600 animate-pulse" />
+          </div>
+        </div>
+      ) : null}
 
       <Table
         apiEndpoint={API.SNMP_DEVICES}
@@ -123,12 +221,13 @@ function DiscoveredAssets() {
         emptyMessage="No discovered assets found."
         rowIdKey="device_uuid"
         hover={false}
+        enableRowSelection
+        selectedRows={selectedRows}
+        setSelectedRows={setSelectedRows}
+        returnIdsOnly
         setRowsData={setPageRows}
         onTotalChange={setListTotal}
-        onRowClick={(row) => setSelected(mapDeviceToAssetDrawer(row))}
       />
-
-      <AssetDrawer asset={selected} onClose={() => setSelected(null)} />
     </div>
   )
 }

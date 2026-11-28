@@ -191,7 +191,10 @@ export const API = {
     SNMP_DISCOVERY_JOBS_BULK_DELETE: '/api/snmp/discovery/jobs/bulk-delete',
     SNMP_DEVICE_SYNC: (deviceUuid) =>
       `/api/snmp/device/${encodeURIComponent(String(deviceUuid))}/sync`,
+    SNMP_DEVICE: (deviceUuid) =>
+      `/api/snmp/device/${encodeURIComponent(String(deviceUuid))}`,
     SNMP_DEVICES: '/api/snmp/devices',
+    SNMP_DEVICES_BULK_SYNC: '/api/snmp/devices/bulk-sync',
     LICENSE_PRODUCTS: '/api/v1/license/products',
     CREATE_PLATFORM_LICENSE: '/api/v1/license/platform-license',
     CREATE_PRODUCT_LICENSES: '/api/v1/license/product-licenses',

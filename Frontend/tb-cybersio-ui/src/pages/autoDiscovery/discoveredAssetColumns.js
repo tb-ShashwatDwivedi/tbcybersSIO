@@ -1,13 +1,29 @@
 import React from 'react'
+import { Eye, RefreshCw } from 'lucide-react'
 import { StatusPill } from './bits'
 import { formatJobDate, formatJobStatus } from './discoveryJobColumns'
+import { SyncStatusCell } from './jobDeviceColumns'
 
-function formatSyncStatusPill(syncStatus) {
+function displayValue(value) {
+  if (value == null || value === '') return '—'
+  return String(value).trim()
+}
+
+export function formatClassification(method) {
+  const s = String(method || '').trim()
+  if (!s) return '—'
+  return s
+    .split(/[-_]/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ')
+}
+
+export function formatSyncStatusPill(syncStatus) {
   const key = String(syncStatus || '').trim().toLowerCase()
   if (key === 'synced' || key === 'sync_success') return 'Synced'
   if (key === 'sync_failed' || key === 'failed') return 'Sync Failed'
   if (key === 'syncing') return 'Syncing'
-  if (key === 'not_synced' || key === 'pending_sync') return 'Pending Sync'
+  if (key === 'not_synced' || key === 'pending_sync') return 'Not Synced'
   if (!key) return '—'
   return formatJobStatus(syncStatus)
 }
@@ -16,71 +32,125 @@ export function deviceRowId(row) {
   return row?.device_uuid || row?.node_uuid || row?.uuid || null
 }
 
-export const discoveredAssetColumns = () => [
+export const discoveredAssetColumns = ({ onView, onSync, syncingId } = {}) => [
   {
     header: 'IP Address',
     key: 'management_ip',
     width: 140,
-    renderCell: ({ row }) => row?.management_ip || row?.ip || '—',
+    renderCell: ({ row }) => displayValue(row?.management_ip),
   },
   {
     header: 'Hostname',
     key: 'hostname',
-    width: 180,
-    renderCell: ({ row }) => row?.hostname || '—',
+    width: 160,
+    renderCell: ({ row }) => displayValue(row?.hostname),
   },
   {
-    header: 'Asset Type',
+    header: 'Category',
     key: 'category',
-    width: 130,
-    renderCell: ({ row }) => row?.category || row?.asset_type || '—',
+    width: 120,
+    renderCell: ({ row }) => displayValue(row?.category),
+  },
+  {
+    header: 'Device Type',
+    key: 'device_type',
+    width: 120,
+    renderCell: ({ row }) => displayValue(row?.device_type),
   },
   {
     header: 'Manufacturer',
-    key: 'vendor',
-    width: 120,
-    renderCell: ({ row }) => row?.vendor || row?.manufacturer || '—',
+    key: 'manufacturer',
+    width: 130,
+    renderCell: ({ row }) =>
+      displayValue(row?.manufacturer || row?.vendor || row?.brand),
   },
   {
     header: 'Model',
     key: 'model',
-    width: 120,
-    renderCell: ({ row }) => row?.model || '—',
+    width: 110,
+    renderCell: ({ row }) => displayValue(row?.model),
   },
   {
-    header: 'OS Family',
-    key: 'os_family',
-    width: 120,
-    renderCell: ({ row }) => row?.os_family || row?.os_name || '—',
+    header: 'Operating System',
+    key: 'operating_system',
+    width: 140,
+    renderCell: ({ row }) => displayValue(row?.operating_system),
   },
   {
     header: 'MAC Address',
     key: 'mac_address',
     width: 140,
-    renderCell: ({ row }) => row?.mac_address || row?.mac || '—',
+    renderCell: ({ row }) => displayValue(row?.mac_address),
   },
   {
-    header: 'Discovery Status',
+    header: 'Status',
     key: 'status',
-    width: 130,
-    renderCell: ({ row }) =>
-      row?.status ? <StatusPill status={formatJobStatus(row.status)} /> : '—',
+    width: 120,
+    renderCell: ({ row }) => {
+      const raw = row?.status
+      if (!raw) return '—'
+      const label = formatJobStatus(raw)
+      return <StatusPill status={label} />
+    },
   },
   {
     header: 'Sync Status',
     key: 'sync_status',
     width: 130,
-    renderCell: ({ row }) => {
-      const label = formatSyncStatusPill(row?.sync_status)
-      return label === '—' ? '—' : <StatusPill status={label} />
-    },
+    renderCell: ({ row }) => (
+      <SyncStatusCell row={row} syncingId={syncingId} rowId={deviceRowId} />
+    ),
   },
   {
-    header: 'Last Discovered',
-    key: 'discovered_at',
+    header: 'Classification',
+    key: 'classification_method',
+    width: 130,
+    renderCell: ({ row }) => formatClassification(row?.classification_method),
+  },
+  {
+    header: 'Last Seen',
+    key: 'last_seen_at',
     width: 160,
-    renderCell: ({ row }) =>
-      formatJobDate(row?.discovered_at || row?.last_discovered_at || row?.updated_at),
+    renderCell: ({ row }) => formatJobDate(row?.last_seen_at),
+  },
+  {
+    header: 'Actions',
+    key: 'actions',
+    width: 150,
+    renderCell: ({ row }) => {
+      const id = deviceRowId(row)
+      const isSyncing = id && syncingId === id
+      return (
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-md border theme-border-primary px-2 py-1 text-xs font-medium theme-text-primary hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+            title="Sync device to inventory"
+            disabled={!id || isSyncing}
+            onClick={(e) => {
+              e.stopPropagation()
+              onSync?.(row)
+            }}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            Sync
+          </button>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-md border theme-border-primary px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-500/10 disabled:opacity-50"
+            title="View device details"
+            disabled={!id}
+            onClick={(e) => {
+              e.stopPropagation()
+              onView?.(row)
+            }}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            View
+          </button>
+        </div>
+      )
+    },
   },
 ]
 
@@ -88,23 +158,26 @@ export function mapDeviceToAssetDrawer(row) {
   if (!row) return null
   return {
     id: deviceRowId(row),
-    ip: row.management_ip || row.ip,
-    hostname: row.hostname || '—',
-    assetType: row.category || row.asset_type,
-    manufacturer: row.vendor || row.manufacturer,
-    model: row.model,
-    osFamily: row.os_family || row.os_name,
-    osVersion: row.os_version || row.firmware_version,
-    mac: row.mac_address || row.mac,
-    subnet: row.subnet || row.network,
-    location: row.location || row.zone,
+    ip: displayValue(row.management_ip) === '—' ? null : row.management_ip,
+    hostname: displayValue(row.hostname),
+    assetType: displayValue(row.category),
+    deviceType: displayValue(row.device_type),
+    manufacturer: displayValue(row.manufacturer || row.vendor || row.brand),
+    model: displayValue(row.model),
+    osFamily: displayValue(row.operating_system),
+    osVersion: displayValue(row.os_version || row.firmware_version),
+    mac: displayValue(row.mac_address),
+    subnet: row.subnet,
+    location: displayValue(row.sys_location),
     discoveryStatus: formatJobStatus(row.status),
     syncStatus: formatSyncStatusPill(row.sync_status),
-    lastDiscovered: formatJobDate(row.discovered_at || row.last_discovered_at),
-    method: row.discovery_method || row.protocol,
-    jobName: row.job_name || row.discovery_job_name,
-    uptime: row.uptime || row.sys_uptime,
-    ports: row.ports || row.open_ports,
+    lastDiscovered: formatJobDate(row.last_seen_at || row.first_seen_at),
+    method: formatClassification(row.classification_method),
+    jobName: row.job_name || row.job_uuid,
+    uptime: row.uptime_formatted || row.uptime,
+    ports: row.interface_count,
+    snmpVersion: displayValue(row.snmp_version),
+    vlanSyncStatus: row.vlan_sync_status,
     device_uuid: row.device_uuid || row.node_uuid || row.uuid,
   }
 }

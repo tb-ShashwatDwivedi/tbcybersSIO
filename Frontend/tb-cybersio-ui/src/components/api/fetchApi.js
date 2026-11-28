@@ -103,6 +103,24 @@ export const getDiscoveryJobDevices = async (jobUuid, params = {}) => {
   return normalizeJobDevicesEnvelope(response?.data ?? null);
 };
 
+/** Unwrap `{ success, message, data: { device_uuid, … } }` or a bare device row. */
+export function normalizeSnmpDeviceResponse(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (payload.device_uuid) return payload;
+  const inner = payload.data;
+  if (inner && typeof inner === 'object' && inner.device_uuid) return inner;
+  return null;
+}
+
+export const getSnmpDevice = async (deviceUuid) => {
+  const backend = await getBackendAPI();
+  const response = await api.get(
+    `${backend}${API.SNMP_DEVICE(deviceUuid)}`,
+    { withCredentials: true },
+  );
+  return normalizeSnmpDeviceResponse(response?.data);
+};
+
 export const getData = async (apiUrl, params = {}) => {
     const backend = await getBackendAPI();
     const response = await api.get(`${backend}${apiUrl}`, {

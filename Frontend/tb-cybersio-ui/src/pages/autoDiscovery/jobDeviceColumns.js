@@ -26,9 +26,9 @@ function syncStatusPill(status, syncingId, rowId) {
   return null
 }
 
-function SyncStatusCell({ row, syncingId }) {
-  const rowId = deviceNodeUuid(row)
-  const pill = syncStatusPill(row?.sync_status, syncingId, rowId)
+export function SyncStatusCell({ row, syncingId, rowId = deviceNodeUuid }) {
+  const id = rowId(row)
+  const pill = syncStatusPill(row?.sync_status, syncingId, id)
   const isSyncing = pill === 'Syncing'
 
   if (isSyncing) {

@@ -184,7 +184,7 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
               onChange={(e) => set('name', e.target.value)}
             />
           </div>
-          <div>
+          <div className="md:col-span-2">
             <label className={label}>Credential Type <span className="text-red-500">*</span></label>
             <select
               className={input}
@@ -200,10 +200,10 @@ function AddCredentialModal({ isOpen, onClose, onSave, credential = null }) {
               <p className={hint}>Version cannot be changed after create.</p>
             ) : null}
           </div>
-          <div>
+          {/* <div>
             <label className={label}>SNMP Port (UDP)</label>
             <input className={input} value={form.port} onChange={(e) => set('port', e.target.value)} />
-          </div>
+          </div> */}
         </div>
 
         {isV3 ? (
