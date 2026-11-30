@@ -20,7 +20,6 @@ export const resolvePamTokenFromLogin = (data) => {
   return '';
 };
 
-/** Store Guacamole token from auth-v2 login payload (accessToken block includes tbpamToken). */
 export const persistPamTokenFromAuthData = (tokenData) => {
   const pamToken = resolvePamTokenFromLogin(tokenData);
   if (pamToken) {
@@ -29,3 +28,16 @@ export const persistPamTokenFromAuthData = (tokenData) => {
     localStorage.removeItem('pam_token');
   }
 };
+
+
+
+
+/** Store Guacamole token from auth-v2 login payload (accessToken block includes tbpamToken). */
+// export const persistPamTokenFromAuthData = (tokenData) => {
+//   const pamToken = resolvePamTokenFromLogin(tokenData);
+//   if (pamToken) {
+//     localStorage.setItem('pam_token', pamToken);
+//   } else {
+//     localStorage.removeItem('pam_token');
+//   }
+// };
