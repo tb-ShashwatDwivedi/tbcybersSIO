@@ -827,7 +827,10 @@ import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
 import { fetchConfig, parseConfiguration } from "../../../config";
 import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
-import { resolvePamTokenFromLogin } from "../../../helper/pamLoginToken";
+import {
+  persistPamTokenFromAuthData,
+  resolvePamTokenFromLogin,
+} from "../../../helper/pamLoginToken";
 import {
   hasStoredAuthSession,
   isV2CookieAuthScheme,
