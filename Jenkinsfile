@@ -2889,10 +2889,7 @@ pipeline {
         success {
             echo "🎉 BUILD SUCCESSFUL"
             sh 'docker images | grep -E "root-config|root-container|shared-lib|tb-rbac|tb-cybersio|tb-thirdparty|dist-api|ai-soc" || true'
-            script {
-                notifyEmail('Build SUCCESSFUL.')
-                notifyTeams('Build SUCCESSFUL')
-            }
+            script { notifyEmail('Build SUCCESSFUL.'); notifyTeams('Build SUCCESSFUL') }
         }
         unstable {
             echo "⚠️ BUILD UNSTABLE — a scanner or check had a tooling problem; see the warnings above"
