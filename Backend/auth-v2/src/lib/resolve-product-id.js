@@ -44,3 +44,16 @@ export async function resolveListProductFilter(query = {}) {
 
   return null;
 }
+
+/** POST /roles/by-permission-keys — catalog display name, case-insensitive exact match. */
+export async function resolveProductIdByName(data) {
+  const name = String(data?.productName ?? data?.product_name ?? '').trim();
+  if (!name) {
+    throw new ValidationError('productName is required');
+  }
+  const product = await permissionRepo.findProductByName(name);
+  if (!product) {
+    throw new ValidationError(`Unknown product name: ${name}`);
+  }
+  return product.id;
+}

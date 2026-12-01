@@ -9,11 +9,13 @@ const SERVICE_USER = 'service:permission-catalog';
 /** Header for backend-to-backend permission catalog create. */
 export const PERMISSION_CATALOG_SERVICE_KEY_HEADER = 'x-auth-v2-service-key';
 
+// Intent: POST paths that accept PERMISSION_CATALOG_SERVICE_API_KEY instead of a user access token.
 const CATALOG_WRITE_PATHS = new Set([
   '/permissions',
   '/permission',
   '/permissions/batch',
   '/permissions/seed',
+  '/roles/by-permission-keys',
 ]);
 
 export function isPermissionCatalogCreateRequest(req) {

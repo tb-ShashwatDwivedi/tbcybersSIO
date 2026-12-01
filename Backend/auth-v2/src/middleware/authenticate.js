@@ -5,6 +5,11 @@ import { getAccessTokenFromRequest } from '../lib/auth-cookies.js';
 import { UnauthorizedError } from '../lib/app-error.js';
 import { assertSessionNotIdle } from '../lib/session-guard.js';
 import * as sessionRepo from '../repositories/session.repository.js';
+import {
+  isPermissionCatalogCreateRequest,
+  PERMISSION_CATALOG_SERVICE_KEY_HEADER,
+  readServiceKeyFromRequest,
+} from '../lib/permission-catalog-service-key.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -16,6 +21,13 @@ export async function authenticate(req, _res, next) {
 
     const token = getAccessTokenFromRequest(req);
     if (!token) {
+      if (isPermissionCatalogCreateRequest(req)) {
+        throw new UnauthorizedError(
+          readServiceKeyFromRequest(req)
+            ? 'Invalid x-auth-v2-service-key'
+            : `Missing access token or header ${PERMISSION_CATALOG_SERVICE_KEY_HEADER}`
+        );
+      }
       throw new UnauthorizedError('Missing access token');
     }
 

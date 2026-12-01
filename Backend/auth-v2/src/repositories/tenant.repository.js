@@ -23,6 +23,14 @@ export async function findById(tenantId) {
   return result.rows[0] || null;
 }
 
+/** Intent: role-by-permission-keys automation provisions every non-deleted tenant. */
+export async function listActiveTenantIds() {
+  const result = await query(
+    `SELECT id FROM ${SCHEMA}.tenants WHERE deleted_at IS NULL ORDER BY created_at ASC`
+  );
+  return result.rows.map((row) => row.id);
+}
+
 export async function listTenants({ search, status, limit, offset }) {
   const params = [];
   let where = 'deleted_at IS NULL';

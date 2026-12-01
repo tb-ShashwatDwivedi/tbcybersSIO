@@ -187,6 +187,17 @@ export async function findPermissionKeysByIds(permissionIds) {
   return result.rows.map((row) => row.permission_key);
 }
 
+/** Resolve enabled catalog rows by permission_key (used by POST /roles/by-permission-keys). */
+export async function findEnabledPermissionsByKeys(permissionKeys) {
+  if (!permissionKeys?.length) return [];
+  const result = await query(
+    `SELECT id, permission_key FROM ${SCHEMA}.permissions
+     WHERE permission_key = ANY($1::text[]) AND is_enabled = true`,
+    [permissionKeys]
+  );
+  return result.rows;
+}
+
 export async function setRolePermissions(tenantId, roleId, permissionIds, assignedBy) {
   await query(
     `DELETE FROM ${SCHEMA}.role_permissions

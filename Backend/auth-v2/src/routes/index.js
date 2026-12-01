@@ -66,6 +66,12 @@ router.patch('/users/:id', decryptTransportFields(['password']), requirePermissi
 router.delete('/users/:id', requirePermissionAnyProduct('user' || 'users', 'delete'), asyncHandler(userController.remove));
 
 router.get('/roles', requirePermissionAnyProduct('role' || 'roles', 'read'), asyncHandler(roleController.list));
+// Intent: register before /roles/:id — provision roles via permission_key[] with catalog service key (no bearer).
+router.post(
+  '/roles/by-permission-keys',
+  requireSuperAdminOrServiceKey,
+  asyncHandler(roleController.createWithPermissionKeys)
+);
 router.get('/roles/:id', requirePermissionAnyProduct('role' || 'roles', 'read'), asyncHandler(roleController.get));
 router.post('/roles', requirePermissionAnyProduct('role' || 'roles', 'create'), asyncHandler(roleController.create));
 router.patch('/roles/:id', requirePermissionAnyProduct('role' || 'roles', 'update'), asyncHandler(roleController.update));
