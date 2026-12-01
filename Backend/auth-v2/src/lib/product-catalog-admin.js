@@ -5,6 +5,9 @@ import {
   userHasSuperAdminRole,
 } from '../services/permission.service.js';
 
+// API permission will get bypassed if permission `tbpam.administer.administer` is present. (for users , roles , permissions , profiles etc)
+import { tbpamAdministerBypasses } from '../middleware/require-permission.js';
+
 function permissionSuffix(resource, action) {
   return `.${resource}.${action}`;
 }
@@ -17,6 +20,9 @@ export async function userCanAdminProductCatalog(req, productCode, resource, act
     return true;
   }
   const perms = await resolveUserPermissions(req.user.id, req.tenantId);
+  if (tbpamAdministerBypasses(resource, perms)) {
+    return true;
+  }
   const normalized = String(productCode || '').trim().toLowerCase();
   const suffix = permissionSuffix(resource, action);
   const iamKey = `${CYBERSIO_PRODUCT_CODE}${suffix}`;
@@ -48,6 +54,10 @@ export function requireCatalogAdmin(resource, action) {
         return next();
       }
       const perms = await resolveUserPermissions(req.user.id, req.tenantId);
+      // Intent: same tbPAM administer bypass as requirePermissionAnyProduct on IAM mutations.
+      if (tbpamAdministerBypasses(resource, perms)) {
+        return next();
+      }
       if (perms.has(iamKey)) {
         return next();
       }

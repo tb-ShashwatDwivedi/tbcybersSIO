@@ -6,6 +6,24 @@ import {
 } from '../services/permission.service.js';
 import { recordAudit } from '../services/audit.service.js';
 
+/** Intent: tbPAM platform admins manage IAM APIs without per-product user/role/profile/permission keys. */
+export const TBPAM_ADMINISTER_PERMISSION = 'tbpam.administer.administer';
+
+const TBPAM_IAM_BYPASS_RESOURCES = new Set([
+  'user',
+  'users',
+  'role',
+  'roles',
+  'permission',
+  'permissions',
+  'profile',
+  'profiles',
+]);
+
+export function tbpamAdministerBypasses(resource, permissions) {
+  return TBPAM_IAM_BYPASS_RESOURCES.has(resource) && permissions.has(TBPAM_ADMINISTER_PERMISSION);
+}
+
 function attachExportAuditOnFinish(req, res, { resource, action, productCode, permissionKey }) {
   if (res.locals.exportAuditAttached) return;
   res.locals.exportAuditAttached = true;
@@ -50,6 +68,10 @@ export function requirePermission(resource, action, productCode = CYBERSIO_PRODU
         return next();
       }
       const permissions = await resolveUserPermissions(req.user.id, req.tenantId);
+      if (tbpamAdministerBypasses(resource, permissions)) {
+        if (auditExport) attachExportAuditOnFinish(req, res, { resource, action, productCode, permissionKey });
+        return next();
+      }
       if (!permissions.has(permissionKey)) {
         throw new ForbiddenError(`Missing permission: ${permissionKey}`);
       }
@@ -79,6 +101,17 @@ export function requirePermissionAnyProduct(resource, action) {
         return next();
       }
       const permissions = await resolveUserPermissions(req.user.id, req.tenantId);
+      if (tbpamAdministerBypasses(resource, permissions)) {
+        if (auditExport) {
+          attachExportAuditOnFinish(req, res, {
+            resource,
+            action,
+            productCode: CYBERSIO_PRODUCT_CODE,
+            permissionKey: TBPAM_ADMINISTER_PERMISSION,
+          });
+        }
+        return next();
+      }
       const matchedKey = resolveMatchingPermissionKey(permissions, resource, action, CYBERSIO_PRODUCT_CODE);
       if (!matchedKey) {
         throw new ForbiddenError(

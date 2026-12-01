@@ -1,7 +1,8 @@
 import * as roleRepo from '../repositories/role.repository.js';
 import { NotFoundError, ValidationError } from '../lib/app-error.js';
 import { assertNotOpenApiPlaceholder } from '../lib/openapi-placeholder.js';
-import { resolveProductId } from '../lib/resolve-product-id.js';
+import { resolveProductId, resolveProductIdByName } from '../lib/resolve-product-id.js';
+import * as tenantRepo from '../repositories/tenant.repository.js';
 import { recordAudit } from './audit.service.js';
 import { extractPaginatedRows } from '../lib/pagination.js';
 import { assertNonSuperAdminRolePermissionKeys } from '../lib/super-admin-only-permissions.js';
@@ -62,6 +63,68 @@ export async function createRole(tenantId, data, req) {
   }, req);
 
   return getRole(tenantId, role.id, req);
+}
+
+/**
+ * Intent: service-key automation — validate once, then create the same role in every tenant.
+ * Errors: 400 VALIDATION_ERROR for missing/unknown productName or permission keys (no partial writes).
+ */
+export async function createRoleWithPermissionKeysAllTenants(data, req) {
+  if (!Array.isArray(data.permissionKeys) || data.permissionKeys.length === 0) {
+    throw new ValidationError('permissionKeys must be a non-empty array');
+  }
+  const permissionKeys = [
+    ...new Set(data.permissionKeys.map((key) => String(key).trim()).filter(Boolean)),
+  ];
+  if (!permissionKeys.length) {
+    throw new ValidationError('permissionKeys must contain at least one key');
+  }
+
+  if (!data.name) throw new ValidationError('name is required');
+
+  const productId = await resolveProductIdByName(data);
+
+  const rows = await roleRepo.findEnabledPermissionsByKeys(permissionKeys);
+  if (rows.length !== permissionKeys.length) {
+    const found = new Set(rows.map((row) => row.permission_key));
+    const missing = permissionKeys.filter((key) => !found.has(key));
+    throw new ValidationError(`Unknown or disabled permission keys: ${missing.join(', ')}`);
+  }
+  const permissionIds = rows.map((row) => row.id);
+  await assertPermissionsForProduct(productId, permissionIds);
+  await assertAssignableRolePermissions(data.name, permissionIds);
+
+  const tenantIds = await tenantRepo.listActiveTenantIds();
+  const created = [];
+  const skipped = [];
+
+  const rolePayload = {
+    name: data.name,
+    description: data.description,
+    status: data.status,
+    productId,
+    permissionIds,
+  };
+
+  for (const tenantId of tenantIds) {
+    const existing = await roleRepo.findByName(tenantId, data.name, productId);
+    if (existing) {
+      skipped.push({ tenantId, roleId: existing.id, reason: 'Role already exists for this product' });
+      continue;
+    }
+    const role = await createRole(tenantId, rolePayload, req);
+    created.push({ tenantId, roleId: role.id });
+  }
+
+  return {
+    name: data.name,
+    productId,
+    productName: data.productName ?? data.product_name,
+    permissionKeys,
+    created,
+    skipped,
+    tenantCount: tenantIds.length,
+  };
 }
 
 export async function updateRole(tenantId, roleId, data, req) {
