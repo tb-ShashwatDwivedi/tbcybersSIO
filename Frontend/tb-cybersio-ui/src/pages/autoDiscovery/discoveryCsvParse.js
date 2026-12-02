@@ -1,3 +1,5 @@
+import { validateDiscoveryTargetValue } from './discoveryIpValidate'
+
 /** One CSV line — supports quoted fields. */
 function parseCsvLine(line) {
   const out = []
@@ -76,6 +78,10 @@ export async function parseDiscoveryTargetsCsv(file) {
     const cols = parseCsvLine(lines[i])
     const value = cols[valueIdx]
     if (!value) continue
+    const targetErr = validateDiscoveryTargetValue(value)
+    if (targetErr) {
+      throw new Error(`Row ${i + 1}: ${targetErr}`)
+    }
     rows.push({
       value,
       label: labelIdx >= 0 ? cols[labelIdx] : '',

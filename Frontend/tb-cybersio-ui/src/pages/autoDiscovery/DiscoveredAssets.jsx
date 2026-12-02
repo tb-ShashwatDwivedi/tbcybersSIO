@@ -212,7 +212,7 @@ function DiscoveredAssets() {
         columns={columns}
         refreshTrigger={refreshTrigger}
         extraParams={extraParams}
-        max={10}
+        max={50}
         pageOneBased
         pagination
         showTotal

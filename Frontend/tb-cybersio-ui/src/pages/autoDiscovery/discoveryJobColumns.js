@@ -1,6 +1,22 @@
 import React from 'react'
-import { Eye, Trash2 } from 'lucide-react'
+import { Eye, Pause, Play, Trash2 } from 'lucide-react'
 import { StatusPill } from './bits'
+
+export function isScheduledDiscoveryJob(row) {
+  return String(row?.mode || '').toLowerCase() === 'scheduled'
+}
+
+const actionIcon = 'w-4 h-4 shrink-0'
+const actionBtn =
+  'inline-flex h-7 w-7 items-center justify-center rounded-md shrink-0 disabled:opacity-50 disabled:cursor-not-allowed'
+
+function formatJobMode(mode) {
+  const key = String(mode || '').toLowerCase()
+  if (key === 'scheduled') return 'Scheduled'
+  if (key === 'manual') return 'Manual'
+  if (!key) return '—'
+  return key.charAt(0).toUpperCase() + key.slice(1)
+}
 
 export function formatJobDate(value) {
   if (!value) return '—'
@@ -28,7 +44,12 @@ function jobEndTime(row) {
   return terminal ? formatJobDate(row?.updated_at) : '—'
 }
 
-export const discoveryJobColumns = (onView, onDelete) => [
+export const discoveryJobColumns = ({
+  onView,
+  onDelete,
+  onToggleSchedule,
+  togglingScheduleId,
+} = {}) => [
   {
     header: 'Job Name',
     key: 'name',
@@ -37,7 +58,7 @@ export const discoveryJobColumns = (onView, onDelete) => [
   {
     header: 'Mode',
     key: 'mode',
-    renderCell: ({ row }) => row?.mode || '—',
+    renderCell: ({ row }) => formatJobMode(row?.mode),
   },
   {
     header: 'Total Targets',
@@ -76,32 +97,63 @@ export const discoveryJobColumns = (onView, onDelete) => [
   {
     header: 'Actions',
     key: 'actions',
-    width: 100,
-    renderCell: ({ row }) => (
-      <div className="inline-flex items-center gap-1">
-        <button
-          type="button"
-          className="p-1.5 rounded-md text-blue-600 hover:bg-blue-500/10"
-          title="View details"
-          onClick={(e) => {
-            e.stopPropagation()
-            onView?.(row)
-          }}
-        >
-          <Eye className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          className="p-1.5 rounded-md text-red-600 hover:bg-red-500/10"
-          title="Delete job"
-          onClick={(e) => {
-            e.stopPropagation()
-            onDelete?.(row)
-          }}
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
-      </div>
-    ),
+    width: 116,
+    renderCell: ({ row }) => {
+      const id = row?.job_uuid
+      const scheduled = isScheduledDiscoveryJob(row)
+      const enabled = row?.is_enabled !== false
+      const toggling = id && togglingScheduleId === id
+      return (
+        <div className="inline-flex items-center gap-0.5">
+          {scheduled ? (
+            <button
+              type="button"
+              className={`${actionBtn} ${
+                enabled
+                  ? 'text-amber-600 hover:bg-amber-500/10'
+                  : 'text-emerald-600 hover:bg-emerald-500/10'
+              }`}
+              title={enabled ? 'Pause schedule' : 'Resume schedule'}
+              aria-label={enabled ? 'Pause schedule' : 'Resume schedule'}
+              disabled={!id || toggling}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleSchedule?.(row)
+              }}
+            >
+              {enabled ? (
+                <Pause className={`${actionIcon} ${toggling ? 'animate-pulse' : ''}`} strokeWidth={2} />
+              ) : (
+                <Play className={`${actionIcon} ${toggling ? 'animate-pulse' : ''}`} strokeWidth={2} />
+              )}
+            </button>
+          ) : (
+            <span className={actionBtn} aria-hidden />
+          )}
+          <button
+            type="button"
+            className={`${actionBtn} text-blue-600 hover:bg-blue-500/10`}
+            title="View details"
+            onClick={(e) => {
+              e.stopPropagation()
+              onView?.(row)
+            }}
+          >
+            <Eye className={actionIcon} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className={`${actionBtn} text-red-600 hover:bg-red-500/10`}
+            title="Delete job"
+            onClick={(e) => {
+              e.stopPropagation()
+              onDelete?.(row)
+            }}
+          >
+            <Trash2 className={actionIcon} strokeWidth={2} />
+          </button>
+        </div>
+      )
+    },
   },
 ]

@@ -11,6 +11,7 @@ import {
   csvRowsToScheduleTargets,
   parseDiscoveryTargetsCsv,
 } from './discoveryCsvParse'
+import { validateIpRange, isCompleteIpRangeValid } from './discoveryIpValidate'
 const FREQUENCIES = ['Daily', 'Weekly', 'Monthly']
 const WEEKDAYS = [
   { value: 'monday', label: 'Monday' },
@@ -178,9 +179,20 @@ function NodeDiscovery() {
     () => credentials.filter((c) => c?.is_active !== false && !c?.is_deleted),
     [credentials]
   )
+
+  const ipRangeError = useMemo(() => {
+    if (form.targetMethod !== 'ip') return null
+    if (!form.startIp.trim() && !form.endIp.trim()) return null
+    return validateIpRange(form.startIp, form.endIp)
+  }, [form.targetMethod, form.startIp, form.endIp])
+
   const submitReady = useMemo(() => {
     if (!form.jobName.trim()) return false
+    if (!form.credentialId) return false
     if (form.targetMethod === 'csv' && !csvFileRef.current) return false
+    if (form.targetMethod === 'ip' && !isCompleteIpRangeValid(form.startIp, form.endIp)) {
+      return false
+    }
     if (!isSchedule) return true
     if (parseTimePart(form.scheduleHour, 0, 23) === null) return false
     if (parseTimePart(form.scheduleMinute, 0, 59) === null) return false
@@ -194,9 +206,15 @@ function NodeDiscovery() {
 
   const start = async () => {
     setSubmitError('')
-    if (form.targetMethod === 'ip' && (!form.startIp || !form.endIp)) {
-      toast.error('Enter start and end IP')
-      return
+    if (form.targetMethod === 'ip') {
+      if (!isCompleteIpRangeValid(form.startIp, form.endIp)) {
+        const rangeErr = validateIpRange(form.startIp, form.endIp)
+        if (rangeErr) {
+          toast.error(rangeErr)
+          setSubmitError(rangeErr)
+        }
+        return
+      }
     }
     if (!form.jobName.trim()) {
       toast.error(isSchedule ? 'Schedule title is required' : 'Discovery title is required')
@@ -268,6 +286,7 @@ function NodeDiscovery() {
     if (form.targetMethod === 'csv') {
       try {
         setStarting(true)
+        await parseDiscoveryTargetsCsv(csvFile)
         const body = new FormData()
         body.append('file', csvFile, csvFile.name || form.csvName || 'targets.csv')
         body.append('credential_uuid', form.credentialId)
@@ -379,6 +398,13 @@ function NodeDiscovery() {
                   />
                 </div>
               </div>
+              {ipRangeError ? (
+                <p className="text-[11px] text-red-600 mt-2" role="alert">
+                  {ipRangeError}
+                </p>
+              ) : (
+                <p className={`${hint} mt-2`}>Start IP must be less than or equal to end IP.</p>
+              )}
             </section>
           ) : null}
 

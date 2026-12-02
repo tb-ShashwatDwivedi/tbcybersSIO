@@ -70,12 +70,12 @@ export const discoveredAssetColumns = ({ onView, onSync, syncingId } = {}) => [
     width: 110,
     renderCell: ({ row }) => displayValue(row?.model),
   },
-  {
-    header: 'Operating System',
-    key: 'operating_system',
-    width: 140,
-    renderCell: ({ row }) => displayValue(row?.operating_system),
-  },
+  // {
+  //   header: 'Operating System',
+  //   key: 'operating_system',
+  //   width: 140,
+  //   renderCell: ({ row }) => displayValue(row?.operating_system),
+  // },
   {
     header: 'MAC Address',
     key: 'mac_address',

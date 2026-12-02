@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { ConfirmDialog, SearchInput, Table } from '@tb/cybersio-platform-shared'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
-import { deleteData, postData } from '../../components/api/fetchApi'
+import { deleteData, patchData, postData } from '../../components/api/fetchApi'
 import JobDrawer from './JobDrawer'
-import { discoveryJobColumns } from './discoveryJobColumns'
+import { discoveryJobColumns, isScheduledDiscoveryJob } from './discoveryJobColumns'
+import { formatDiscoveryApiError } from './discoveryApiError'
 import { StatCard, card, input, btnPrimary, btnGhost } from './bits'
 
 function DiscoveryJobs() {
@@ -23,6 +24,7 @@ function DiscoveryJobs() {
   const [pendingDelete, setPendingDelete] = useState(null)
   const [pendingBulkDelete, setPendingBulkDelete] = useState(false)
   const [deleteLoading, setDeleteLoading] = useState(false)
+  const [scheduleTogglingId, setScheduleTogglingId] = useState(null)
 
   const extraParams = useMemo(() => {
     const params = {
@@ -52,13 +54,48 @@ function DiscoveryJobs() {
     toast.success('Refreshed')
   }
 
-  const handleDeleteClick = (row) => {
+  const handleDeleteClick = useCallback((row) => {
     if (!row?.job_uuid) {
       toast.error('Missing job id')
       return
     }
     setPendingDelete(row)
-  }
+  }, [])
+
+  const handleToggleSchedule = useCallback(async (row) => {
+    const uuid = row?.job_uuid
+    if (!uuid || !isScheduledDiscoveryJob(row)) return
+    const resume = row?.is_enabled === false
+    const scheduleUrl = resume
+      ? API.SNMP_DISCOVERY_JOB_SCHEDULE_RESUME(uuid)
+      : API.SNMP_DISCOVERY_JOB_SCHEDULE_PAUSE(uuid)
+    try {
+      setScheduleTogglingId(uuid)
+      await patchData(scheduleUrl, {})
+      toast.success(resume ? 'Schedule resumed' : 'Schedule paused')
+      if (selected?.job_uuid === uuid) {
+        setSelected((prev) =>
+          prev ? { ...prev, is_enabled: resume } : prev
+        )
+      }
+      setRefreshTrigger((n) => n + 1)
+    } catch (error) {
+      toast.error(formatDiscoveryApiError(error, 'Failed to update schedule'))
+    } finally {
+      setScheduleTogglingId(null)
+    }
+  }, [selected?.job_uuid])
+
+  const columns = useMemo(
+    () =>
+      discoveryJobColumns({
+        onView: (row) => setSelected(row),
+        onDelete: handleDeleteClick,
+        onToggleSchedule: handleToggleSchedule,
+        togglingScheduleId: scheduleTogglingId,
+      }),
+    [handleDeleteClick, handleToggleSchedule, scheduleTogglingId]
+  )
 
   const confirmDelete = async () => {
     const uuid = pendingDelete?.job_uuid
@@ -171,7 +208,7 @@ function DiscoveryJobs() {
 
       <Table
         apiEndpoint={API.SNMP_DISCOVERY_JOBS_LIST}
-        columns={discoveryJobColumns((row) => setSelected(row), handleDeleteClick)}
+        columns={columns}
         refreshTrigger={refreshTrigger}
         extraParams={extraParams}
         max={50}

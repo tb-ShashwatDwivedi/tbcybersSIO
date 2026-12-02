@@ -188,6 +188,10 @@ export const API = {
       `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}`,
     SNMP_DISCOVERY_JOB_DEVICES: (jobUuid) =>
       `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/devices`,
+    SNMP_DISCOVERY_JOB_SCHEDULE_PAUSE: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/schedule/pause`,
+    SNMP_DISCOVERY_JOB_SCHEDULE_RESUME: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/schedule/resume`,
     SNMP_DISCOVERY_JOBS_BULK_DELETE: '/api/snmp/discovery/jobs/bulk-delete',
     SNMP_DEVICE_SYNC: (deviceUuid) =>
       `/api/snmp/device/${encodeURIComponent(String(deviceUuid))}/sync`,

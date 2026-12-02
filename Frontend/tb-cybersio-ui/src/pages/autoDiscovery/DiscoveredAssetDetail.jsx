@@ -219,7 +219,7 @@ function DiscoveredAssetDetail() {
             <Kv label="First Seen" value={formatJobDate(device.first_seen_at)} />
             <Kv label="Last Seen" value={formatJobDate(device.last_seen_at)} />
             <Kv label="Synced At" value={formatJobDate(device.synced_at)} />
-            <Kv label="Synced By" value={displayValue(device.synced_by)} />
+            {/* <Kv label="Synced By" value={displayValue(device.synced_by)} /> */}
             <Kv label="Node UUID" value={displayValue(device.node_uuid)} />
             <Kv label="CMDB UUID" value={displayValue(device.cmdb_uuid)} />
           </Section>
