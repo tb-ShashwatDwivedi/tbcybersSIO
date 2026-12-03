@@ -118,6 +118,11 @@ function DiscoveredAssets() {
         })
       )
       await patchData(API.SNMP_DEVICES_BULK_SYNC, { device_uuids: ids })
+      toast.success(
+        ids.length === 1
+          ? 'Device sync completed'
+          : `Sync completed for ${ids.length} devices`,
+      )
       setSelectedRows([])
       setRefreshTrigger((n) => n + 1)
     } catch (error) {
