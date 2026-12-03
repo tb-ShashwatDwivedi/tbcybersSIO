@@ -24,7 +24,7 @@ import Loginv1 from "./pages/login/Loginv1";
 function LoginRoute({ isAuthenticated, redirectPath }) {
   const { useLegacyRBAC, useLegacyRBACLoading } = useLegacyRBACContext();
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !new URLSearchParams(window.location.search).get("logged_out")) {
     return <Navigate to={redirectPath} replace />;
   }
 

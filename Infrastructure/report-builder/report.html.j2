@@ -342,6 +342,7 @@ li { margin-bottom: 1.2mm; }
 {{ unavailable(frontend) }}
 {% elif frontend.exposed %}
 <div class="callout danger"><strong>Source map exposed.</strong> At least one frontend bundle's source map was publicly served (HTTP {{ frontend.http_status }}), allowing the original source to be reconstructed. Disable source maps for production builds, or block <code>*.map</code> at the web server. The specific bundle is recorded in the archived <code>zap-reports/frontend-assets.json</code>.</div>
+{% else %}
 <div class="callout ok"><strong>No source map exposed.</strong> The bundle's source map is not publicly accessible (HTTP {{ frontend.http_status }}).</div>
 {% endif %}
 

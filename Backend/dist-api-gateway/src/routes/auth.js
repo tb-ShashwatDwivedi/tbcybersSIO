@@ -51,14 +51,7 @@ const {
 } = require('../services/accountLockoutAccess');
 const passwordExpiration = require('../services/passwordExpiration.service');
 const { assertAdminForPasswordPolicyConfig } = require('../services/passwordPolicyAccess');
-
-const clientIpFromReq = (req) => {
-  const forwardedForHeader = req.headers['x-forwarded-for'];
-  if (typeof forwardedForHeader === 'string' && forwardedForHeader.trim()) {
-    return forwardedForHeader.split(',')[0].trim();
-  }
-  return req.ip || undefined;
-};
+const { clientIpFromReq } = require('../utils/clientIpFromReq');
 
 const sessionMetaFromReq = (req) => ({
   ipAddress: clientIpFromReq(req) || null,

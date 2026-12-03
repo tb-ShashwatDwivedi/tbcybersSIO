@@ -4,6 +4,7 @@ const { query } = require('../database/db');
 const { ensureWithinLimit, ensureWithinLimitSIEM } = require('../services/licenseService');
 const { getUserTypeFromRoles } = require('../services/platformLicenseRoleValidation');
 const jwt = require('jsonwebtoken');
+const { getAccessTokenFromReq } = require('../utils/authCookies');
 const licenseIntegration = require('../services/licenseIntegration');
 const logger = require('../utils/logger');
 function enforceLicense(options = {}) {
@@ -146,6 +147,53 @@ function authV2Base() {
 
 const authV2Agent = new https.Agent({ rejectUnauthorized: false });
 
+function readCallerToken(req) {
+  const header = req.headers.authorization;
+  if (header && header.startsWith('Bearer ')) {
+    const token = header.slice(7).trim();
+    if (token) return token;
+  }
+  return getAccessTokenFromReq(req);
+}
+
+/**
+ * Legacy gateway logins (USE_LEGACY_RBAC) carry session_id and are not auth-v2
+ * sessions. Forwarding that cookie to /v2/api/licenses/check returns 401
+ * "Session is not active" on every product proxy.
+ */
+function decodeLegacyGatewayToken(token) {
+  if (!token) return null;
+  const secret = process.env.JWT_SECRET || 'supersecretkey';
+  let decoded;
+  try {
+    decoded = jwt.verify(token, secret);
+  } catch (err) {
+    if (err.name !== 'TokenExpiredError') return null;
+    try {
+      decoded = jwt.verify(token, secret, { ignoreExpiration: true });
+    } catch {
+      return null;
+    }
+  }
+  if (!decoded || decoded.bypass || !decoded.session_id) return null;
+  return decoded;
+}
+
+async function loadLegacyProductLicense(productId) {
+  const licenseResult = await query(
+    `SELECT *
+     FROM product_licenses
+     WHERE product_id = $1
+       AND status IN ('active', 'validated')
+       AND start_date <= NOW()
+       AND grace_end_date >= NOW()
+     ORDER BY updated_at DESC
+     LIMIT 1`,
+    [productId]
+  );
+  return licenseResult.rows[0] || null;
+}
+
 /** Product access is decided by auth-v2 for the caller's tenant. */
 async function checkAuthV2ProductLicense(req, productId) {
   const headers = {};
@@ -168,6 +216,20 @@ const licenseMiddleware = (requiredProductId) => {
         return res.status(500).json({
           message: "Product ID is required"
         });
+      }
+
+      const legacyToken = decodeLegacyGatewayToken(readCallerToken(req));
+      if (legacyToken) {
+        const activeProductLicense = await loadLegacyProductLicense(requiredProductId);
+        if (!activeProductLicense) {
+          return res.status(403).json({
+            message: "Product license expired or inactive",
+            code: "PRODUCT_LICENSE_INACTIVE",
+          });
+        }
+        req.license = activeProductLicense;
+        req.licenseUserId = legacyToken.admin_id || legacyToken.user_id;
+        return next();
       }
 
       const response = await checkAuthV2ProductLicense(req, requiredProductId);

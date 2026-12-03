@@ -118,13 +118,13 @@ function TbNacDashboard() {
         </div>
       )}
 
-      {upClusterLabel ? (
+      {/* {upClusterLabel ? (
         <p className="text-[10px] theme-text-secondary">
           Active cluster{nac.upIps?.length > 1 ? 's' : ''}: {upClusterLabel}
         </p>
       ) : !dashboardLoading && !nacError ? (
         <p className="text-[10px] theme-text-secondary">No cluster nodes with status &quot;up&quot;.</p>
-      ) : null}
+      ) : null} */}
 
       <KpiRow>
         <KpiTile

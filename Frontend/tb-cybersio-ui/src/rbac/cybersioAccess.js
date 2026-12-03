@@ -42,8 +42,83 @@ export function canAccessReportNav(userPermissions, hasSiemLicense) {
   return hasSiemLicense || hasAnyPermission(userPermissions, REPORT_NAV_PERMISSIONS);
 }
 
+function addAssignedProduct(keys, raw) {
+  if (raw == null) return;
+  if (Array.isArray(raw)) {
+    raw.forEach((item) => addAssignedProduct(keys, item));
+    return;
+  }
+  if (typeof raw === 'object') {
+    addAssignedProduct(keys, raw.value ?? raw.label ?? raw.name);
+    return;
+  }
+  const value = String(raw).trim().toLowerCase();
+  if (value) keys.add(value);
+}
+
+/** Products on the catalog profile. Legacy sidebar uses this and skips permission checks. */
+export function collectAssignedProducts(userProfile, sessionUser) {
+  const keys = new Set();
+  const sources = [userProfile, sessionUser];
+  try {
+    const raw = localStorage.getItem('user_profile');
+    if (raw) sources.push(JSON.parse(raw));
+  } catch {
+    /* ignore */
+  }
+  sources.forEach((src) => {
+    if (!src || typeof src !== 'object') return;
+    addAssignedProduct(keys, src.products);
+    (src.role_assignments || []).forEach((assignment) => {
+      addAssignedProduct(keys, assignment?.role?.product);
+    });
+  });
+  return keys;
+}
+
+/** null = any assigned product. Platform Administration stays role-gated. */
+const LEGACY_MENU_PRODUCTS = {
+  '/cybersio': null,
+  '/cybersio/ai-soc': ['ai soc', 'aisoc', 'astra ai'],
+  '/cybersio/ai-soc/v2': ['ai soc', 'aisoc', 'astra ai'],
+  '/cybersio/auditlogs': ['cybersio'],
+  '/cybersio/reports': ['cybersio', 'tbsiem', 'tbsyslog'],
+  '/cybersio/reports/scheduled': ['cybersio', 'tbsiem', 'tbsyslog'],
+  '/cybersio/reports/history': ['cybersio', 'tbsiem', 'tbsyslog'],
+  '/cybersio/notifications': ['cybersio'],
+  '/cybersio/assets': ['cybersio', 'tbsiem', 'tbsyslog'],
+};
+
+export function legacyProductAllowsMenu(href, productKeys) {
+  if (href === '/cybersio/platformAdministration') return false;
+  const needed = LEGACY_MENU_PRODUCTS[href];
+  if (needed == null && !(href in LEGACY_MENU_PRODUCTS)) {
+    return productKeys.size > 0;
+  }
+  if (needed == null) return productKeys.size > 0;
+  return needed.some((key) => productKeys.has(key));
+}
+
+/** Legacy: catalog products and/or session roles (local login often has roles only). */
+function legacyCanAccessMenuItem(item, productKeys, roles, sessionUser) {
+  if (item.href === '/cybersio/platformAdministration') return false;
+  if (legacyProductAllowsMenu(item.href, productKeys)) return true;
+  return canAccessNavItem(item, roles, getEffectivePermissions(sessionUser));
+}
+
 export function canAccessCybersioRoute(path, sessionUser, roles, opts = {}) {
-  const { hasAiSoc = true, hasSiemLicense = false } = opts;
+  const { hasAiSoc = true, hasSiemLicense = false, useLegacyRBAC = false, userProfile } = opts;
+  if (useLegacyRBAC) {
+    if ((path === '/cybersio/ai-soc' || path === '/cybersio/ai-soc/v2') && !hasAiSoc) {
+      return false;
+    }
+    const products = collectAssignedProducts(userProfile, sessionUser);
+    const item = menuItems.find((m) => m.href === path);
+    if (item) {
+      return legacyCanAccessMenuItem(item, products, roles, sessionUser);
+    }
+    return legacyProductAllowsMenu(path, products);
+  }
   const userPermissions = getEffectivePermissions(sessionUser);
   const item = menuItems.find((m) => m.href === path);
   if (!item) return true;
@@ -60,8 +135,21 @@ export function canAccessCybersioRoute(path, sessionUser, roles, opts = {}) {
 }
 
 export function getFirstAllowedCybersioPath(sessionUser, roles, opts = {}) {
+  const { hasAiSoc = true, hasSiemLicense = false, useLegacyRBAC = false, userProfile } = opts;
+  if (useLegacyRBAC) {
+    const products = collectAssignedProducts(userProfile, sessionUser);
+    for (const item of menuItems) {
+      if (
+        (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') &&
+        !hasAiSoc
+      ) {
+        continue;
+      }
+      if (legacyCanAccessMenuItem(item, products, roles, sessionUser)) return item.href;
+    }
+    return '/cybersio';
+  }
   const userPermissions = getEffectivePermissions(sessionUser);
-  const { hasAiSoc = true, hasSiemLicense = false } = opts;
 
   for (const item of menuItems) {
     if (
@@ -88,9 +176,14 @@ export function navigationForCybersioUser(
   sessionUser,
   roles,
   userPermissions,
-  { hasAiSoc, hasSiemLicense, aiSocOnlyMode },
+  { hasAiSoc, hasSiemLicense, aiSocOnlyMode, useLegacyRBAC = false, userProfile },
 ) {
-  let nav = filterNavigation(menuItems, roles, userPermissions);
+  const legacyProducts = collectAssignedProducts(userProfile, sessionUser);
+  let nav = useLegacyRBAC
+    ? menuItems.filter((item) =>
+        legacyCanAccessMenuItem(item, legacyProducts, roles, sessionUser),
+      )
+    : filterNavigation(menuItems, roles, userPermissions);
 
   nav = nav.filter((item) => {
     if (item.href === '/cybersio/platformAdministration') {

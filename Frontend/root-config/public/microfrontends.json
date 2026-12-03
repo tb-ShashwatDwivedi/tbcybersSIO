@@ -11,20 +11,19 @@
     "https://192.168.0.20:5003",
     "https://192.168.0.20:5003"
   ],
-  "SSO_BACKEND_URL": "https://192.168.0.23:9007",
+  "SSO_BACKEND_URL": "https://192.168.0.32:9007",
   "SSO_BACKEND_URLS": [
-    "https://192.168.0.23:9007",
-    "https://192.168.0.23:9007"
+    "https://192.168.0.32:9007",
+    "https://192.168.0.32:9007"
   ],
-  "SSO_OAUTH_REDIRECT_URI": "https://192.168.0.23:9007/api/auth/sso/tbiam/callback",
-  "SSO_POST_LOGOUT_REDIRECT_URI": "https://192.168.0.23:9000/login",
+  "SSO_OAUTH_REDIRECT_URI": "https://192.16`8.0.32:9007/api/auth/sso/tbiam/callback",
+  "SSO_POST_LOGOUT_REDIRECT_URI": "https://192.168.0.32:9000/login",
 
   "TB_SIEM_UI_URL": "https://192.168.0.23:8082/tb-siem-ui.js",
   "TB_SIEM_UI_URLS": [
     "https://192.168.0.23:8082/tb-siem-ui.js",
     "https://192.168.0.23:8082/tb-siem-ui.js"
   ],
-
   "TB_PAM_UI_URL": "https://192.168.0.54:8083/tb-pam-ui.js",
   "TB_PAM_UI_URLS": [
     "https://192.168.0.54:8083/tb-pam-ui.js",
@@ -51,10 +50,11 @@
     "https://192.168.0.23:8087/tb-iam-ui.js",
     "https://192.168.0.23:8087/tb-iam-ui.js"
   ],
+
   "TB_PAM_LUNA_URL": "http://192.168.0.183:555",
   "TB_PAM_LUNA_URLS": [
-    "http://192.168.0.54:555",
-    "http://192.168.0.54:555"
+    "http://192.168.0.183:555",
+    "http://192.168.0.184:555"
   ],
   "TB_NAC_UI_URL": "https://192.168.0.23:8089/tb-nac-ui.js",
   "TB_NAC_UI_URLS": [
@@ -76,15 +76,14 @@
     "https://192.168.0.23:8071/tb-thirdParty-ui.js",
     "https://192.168.0.23:8071/tb-thirdParty-ui.js"
   ],
-  "TB_PATCHMANAGER_UI_URL": "https://192.168.0.54:8092/tb-patchmanager-ui.js",
+  "TB_PATCHMANAGER_UI_URL": "https://192.168.0.31:8092/tb-patchmanager-ui.js",
   "TB_PATCHMANAGER_UI_URLS": [
-    "https://192.168.0.54:8092/tb-patchmanager-ui.js",
-    "https://192.168.0.54:8092/tb-patchmanager-ui.js"
+    "https://192.168.0.31:8092/tb-patchmanager-ui.js",
+    "https://192.168.0.31:8092/tb-patchmanager-ui.js"
   ],
   "TB_IAMUSER_UI_URL": "https://192.168.0.23:8087/tb-iamuser-ui.js",
   "TB_IAMUSER_UI_URLS": [
-    "https://192.168.0.54:8093/tb-iamuser-ui.js",
-    "https://192.168.0.54:8093/tb-iamuser-ui.js"
-  
+    "https://192.168.0.23:8093/tb-iamuser-ui.js",
+    "https://192.168.0.23:8093/tb-iamuser-ui.js"
   ]
 }

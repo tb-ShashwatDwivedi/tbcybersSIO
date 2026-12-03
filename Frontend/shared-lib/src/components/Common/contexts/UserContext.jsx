@@ -827,11 +827,15 @@ import Swal from "sweetalert2";
 import { TOAST_ERROR_CONFIG } from "../../../config/Config";
 import { fetchConfig, parseConfiguration } from "../../../config";
 import { useIdleSessionTimeout } from "../../../hooks/useIdleSessionTimeout";
-import { resolvePamTokenFromLogin } from "../../../helper/pamLoginToken";
+import {
+  persistPamTokenFromAuthData,
+  resolvePamTokenFromLogin,
+} from "../../../helper/pamLoginToken";
 import {
   hasStoredAuthSession,
   isV2CookieAuthScheme,
   shouldAttemptSessionHydration,
+  takeLoggedOutRequest,
 } from "../../../helper/authSessionStorage";
 import {
   beginSessionHydration,
@@ -854,9 +858,10 @@ export const UserProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [licenseAlerts, setLicenseAlerts] = useState([])
   const [siemEps, setSiemEps] = useState(null)
-  const [isAuthenticated, setIsAuthenticated] = useState(() =>
-    hasStoredAuthSession()
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    if (takeLoggedOutRequest()) return false;
+    return hasStoredAuthSession();
+  });
   const [isAdmin, setIsAdmin] = useState(false);
   const [user_info, setUserInfo] = useState(null);
   const [userMappedProfile, setUserMappedProfile] = useState(() => {
@@ -904,6 +909,9 @@ export const UserProvider = ({ children }) => {
 
   const resolveIsSsoUser = () => {
     const session = user_info || user;
+    if (session?.account_type === "sso" || session?.sso_user_id) {
+      return true;
+    }
     if (session?.identity_source) {
       return session.identity_source !== "local";
     }
@@ -912,16 +920,35 @@ export const UserProvider = ({ children }) => {
     }
     try {
       const stored = JSON.parse(localStorage.getItem("user_info") || "null");
+      if (stored?.account_type === "sso" || stored?.sso_user_id) return true;
       if (stored?.identity_source) return stored.identity_source !== "local";
       if (stored?.account_type) return stored.account_type !== "local";
     } catch {
       /* ignore */
     }
-    return Boolean(localStorage.getItem("keycloakRefreshToken"));
+    const kcRefresh = String(localStorage.getItem("keycloakRefreshToken") || "").trim();
+    const kcAccess = String(localStorage.getItem("keycloakAccessToken") || "").trim();
+    if (kcRefresh || kcAccess) return true;
+    return false;
+  };
+
+  const shellLoginUrl = (configured) => {
+    const fallback = `${window.location.origin}/login?logged_out=1`;
+    if (!configured) return fallback;
+    try {
+      const url = new URL(configured, window.location.origin);
+      // Configured post-logout sometimes points at the shell home (/cybersio).
+      url.pathname = "/login";
+      url.search = "logged_out=1";
+      url.hash = "";
+      return url.toString();
+    } catch {
+      return fallback;
+    }
   };
 
   const redirectToLogin = (history) => {
-    const loginPath = "/login";
+    const loginPath = "/login?logged_out=1";
     const loginUrl = `${window.location.origin}${loginPath}`;
     if (history?.push) {
       history.push(loginPath);
@@ -1402,18 +1429,17 @@ export const UserProvider = ({ children }) => {
       throw new Error('User details unavailable');
     }
 
-    // Legacy may return JWT in body or only HttpOnly cookies (no token field).
-    const token = data.token || data.accessToken || null;
-    if (token) {
-      localStorage.setItem('access_token', token);
-      localStorage.setItem('auth_scheme', 'legacy');
-      if (data.refreshToken) {
-        localStorage.setItem('refresh_token', data.refreshToken);
-      }
+    // Gateway Set-Cookie is the session. Do not copy token/refreshToken into localStorage.
+    localStorage.setItem('auth_scheme', 'legacy-cookie');
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('userJWT');
+
+    const pamToken = resolvePamTokenFromLogin(data);
+    if (pamToken) {
+      localStorage.setItem('pam_token', pamToken);
     } else {
-      localStorage.setItem('auth_scheme', 'legacy-cookie');
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('pam_token');
     }
 
     localStorage.setItem(
@@ -1639,7 +1665,7 @@ export const UserProvider = ({ children }) => {
     } else {
       storeV2CookieSession(payload);
     }
-    // v2 login embeds PAM Guacamole token; legacy path sets this in applyCyberSioLoginSession
+    // PAM Guacamole token also set in applyCyberSioLoginSession (legacy cookie login)
     const pamToken = resolvePamTokenFromLogin(payload);
     if (pamToken) {
       localStorage.setItem("pam_token", pamToken);
@@ -2105,11 +2131,21 @@ export const UserProvider = ({ children }) => {
       null;
 
     const keycloakRefreshToken = localStorage.getItem("keycloakRefreshToken");
-    const idTokenHint =
+    const oidcIdTokenHint =
       localStorage.getItem("keycloak_id_token") ||
-      localStorage.getItem("access_token");
+      localStorage.getItem("keycloakAccessToken") ||
+      undefined;
     const accessToken = localStorage.getItem("access_token");
+    const tbiamRealm = localStorage.getItem("tbiam_realm") || undefined;
     const isSsoUser = resolveIsSsoUser();
+    const hadTbiamSsoMarkers =
+      isSsoUser ||
+      Boolean(
+        localStorage.getItem("keycloakRefreshToken") ||
+          localStorage.getItem("keycloakAccessToken") ||
+          localStorage.getItem("keycloak_id_token") ||
+          tbiamRealm
+      );
 
     let configuration = {};
     try {
@@ -2120,24 +2156,34 @@ export const UserProvider = ({ children }) => {
 
     const backendUrl = configuration?.BACKEND_URL || localStorage.getItem("BACKEND_URL");
     const useLegacyRBAC = configuration?.USE_LEGACY_RBAC === true;
-    const postLogoutRedirect =
-      configuration?.SSO_POST_LOGOUT_REDIRECT_URI ||
-      `${window.location.origin}/login`;
+    const postLogoutRedirect = shellLoginUrl(
+      configuration?.SSO_POST_LOGOUT_REDIRECT_URI
+    );
     const ssoBase =
       resolveSsoBackendUrl(configuration) || backendUrl;
+    const tbiamLogoutConfigured = Boolean(
+      configuration?.TBIAM_LOGOUT_URL || configuration?.IAM_AUTH_URL
+    );
+    const needsTbiamBrowserLogout =
+      tbiamLogoutConfigured || hadTbiamSsoMarkers;
 
     let oidcLogoutUrl = null;
 
     try {
-      if (isSsoUser && keycloakRefreshToken && ssoBase) {
+      if (isSsoUser && ssoBase) {
         try {
           await axios.post(
             `${ssoBase}/api/auth/sso/tbiam/logout`,
-            { refreshToken: keycloakRefreshToken },
+            {
+              refreshToken: keycloakRefreshToken || undefined,
+              idTokenHint: oidcIdTokenHint || undefined,
+              realm: tbiamRealm,
+            },
             {
               headers: accessToken
                 ? { Authorization: `Bearer ${accessToken}` }
                 : {},
+              withCredentials: true,
               timeout: 8000,
             }
           );
@@ -2173,11 +2219,15 @@ export const UserProvider = ({ children }) => {
 
 
       try {
+        const logoutHeaders =
+          accessToken && String(accessToken).trim()
+            ? { Authorization: `Bearer ${accessToken}` }
+            : {};
         await axios.post(
           `${backendUrl}/api/auth/logout`,
           {},
           {
-            headers: { Authorization: `Bearer ${accessToken}` },
+            headers: logoutHeaders,
             withCredentials: true,
             timeout: 8000,
           }
@@ -2198,11 +2248,12 @@ export const UserProvider = ({ children }) => {
         }
       }
 
-      if (isSsoUser) {
+      if (needsTbiamBrowserLogout) {
         try {
           oidcLogoutUrl = await getTbiamLogoutUrl(
             postLogoutRedirect,
-            idTokenHint || undefined
+            oidcIdTokenHint,
+            tbiamRealm
           );
         } catch (error) {
           console.error("TB IAM logout-url failed:", error);

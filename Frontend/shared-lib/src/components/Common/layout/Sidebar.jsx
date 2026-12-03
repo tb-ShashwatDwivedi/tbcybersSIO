@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronsUpDown, Command } from "lucide-react";
 import { useRealm } from "../../../context/RealmContext";
 import RealmSelector from "../RealmSelector";
 import { useUser } from "../contexts/UserContext";
+import { useOptionalAppConfig } from "../contexts/AppConfigProvider";
 import {
   canAccessNavItem,
   getEffectivePermissions,
@@ -31,6 +32,29 @@ function collectNavItems(navigation) {
   return items;
 }
 
+function isIamPermissionCode(value) {
+  return String(value || "").includes(":");
+}
+
+function isIamAdminRole(value) {
+  const normalized = String(value || "").toLowerCase().replace(/-/g, "_");
+  return (
+    normalized === "admin" ||
+    normalized === "tbiam_admin" ||
+    normalized === "administrator"
+  );
+}
+
+/** IAM menu codes (`dashboard:read`) are not CyberSIO `effectivePermissions`. */
+function allowSidebarItem(item, userRole = [], sessionPermissions = []) {
+  const carried = (Array.isArray(userRole) ? userRole : []).filter(isIamPermissionCode);
+  const permissions = [...new Set([...sessionPermissions, ...carried.map(String)])];
+  if (canAccessNavItem(item, userRole, permissions)) return true;
+  const hasIamCodes = permissions.some(isIamPermissionCode);
+  const admin = (Array.isArray(userRole) ? userRole : []).some(isIamAdminRole);
+  return Boolean(admin && !hasIamCodes && (item?.permissions || []).some(isIamPermissionCode));
+}
+
 function resolveActiveHref(navigation, currentPath) {
   const path = normalizeNavPath(currentPath);
   if (!path) return "";
@@ -55,6 +79,7 @@ const SidebarItem = ({
   activeHref = "",
   userRole = [],
   userPermissions = [],
+  legacyRbac = false,
 }) => {
   const hasChildren =
     Array.isArray(item.childList) && item.childList.length > 0;
@@ -106,7 +131,7 @@ const SidebarItem = ({
         <div className={`${open ? "block" : "hidden"}`}>
           {Array.isArray(item.childList) &&
             item.childList
-              .filter((child) => canAccessNavItem(child, userRole, userPermissions))
+              .filter((child) => legacyRbac || allowSidebarItem(child, userRole, userPermissions))
               .map((child, idx) => (
                 <SidebarItem
                   // eslint-disable-next-line react/no-array-index-key
@@ -119,6 +144,7 @@ const SidebarItem = ({
                   activeHref={activeHref}
                   userRole={userRole}
                   userPermissions={userPermissions}
+                  legacyRbac={legacyRbac}
                 />
               ))}
         </div>
@@ -185,6 +211,7 @@ export default function Sidebar({
   const [addTeamOpen, setAddTeamOpen] = useState(false);
   const { realm, setRealm } = useRealm();
   const { user, user_info } = useUser();
+  const legacyRbac = useOptionalAppConfig()?.useLegacyRBAC === true;
   const userPermissions = useMemo(
     () => getEffectivePermissions(user || user_info),
     [user, user_info]
@@ -388,13 +415,13 @@ export default function Sidebar({
             ? {
                 ...item,
                 childList: item.childList.filter((child) =>
-                  canAccessNavItem(child, userRole, userPermissions)
+                  legacyRbac || allowSidebarItem(child, userRole, userPermissions)
                 ),
               }
             : item;
 
           if (visibleItem.childList && !visibleItem.childList.length) return null;
-          if (!visibleItem.childList && !canAccessNavItem(visibleItem, userRole, userPermissions)) {
+          if (!legacyRbac && !visibleItem.childList && !allowSidebarItem(visibleItem, userRole, userPermissions)) {
             return null;
           }
 
@@ -409,6 +436,7 @@ export default function Sidebar({
               activeHref={activeHref}
               userRole={userRole}
               userPermissions={userPermissions}
+              legacyRbac={legacyRbac}
             />
           );
         })}

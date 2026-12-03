@@ -10,7 +10,7 @@ import ErrorDisplay from '../fallbacks/ErrorDisplay';
 import { getBackendAPI } from '../../config/getBackendAPI';
 import api from '../../helper/apiInterceptor';
 import { getRowsData } from '../../helper/getRowsData';
-const token = localStorage.getItem('access_token');
+import { getToken } from '../../helper/getToken';
 
 // Stable default so extraParams in useEffect deps doesn't trigger refetch on every render
 const EMPTY_EXTRA_PARAMS = {};
@@ -322,13 +322,16 @@ const Table = forwardRef(({
         if (params.toString()) {
           apiUrl += `?${params.toString()}`;
         }
+        const liveToken = getToken();
         const headers = {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
+      };
+      if (liveToken) {
+        headers.Authorization = `Bearer ${liveToken}`;
       }
 
       if (pamToken) {
-        headers['access_token'] = localStorage.getItem('access_token');
+        headers["access_token"] = localStorage.getItem("access_token");
       }
 
       const response = await api.get(apiUrl, {

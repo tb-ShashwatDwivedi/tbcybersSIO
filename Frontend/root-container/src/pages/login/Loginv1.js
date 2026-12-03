@@ -370,10 +370,10 @@ function Loginv1(props) {
         setRealmsError(null);
         const list = await getTbiamRealms();
         if (cancelled) return;
-        setRealms(Array.isArray(list) ? list : []);
-        if (list && list.length > 0) {
-          setSelectedRealm(String(list[0]));
-        }
+        const names = (Array.isArray(list) ? list : []).map(String);
+        setRealms(names);
+        const master = names.find((name) => name.toLowerCase() === "master");
+        if (master) setSelectedRealm(master);
       } catch (e) {
         if (!cancelled) {
           setRealmsError(

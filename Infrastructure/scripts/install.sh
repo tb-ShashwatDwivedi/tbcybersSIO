@@ -171,8 +171,10 @@ SIEM_INDEXER_PASSWORD=""
 
 DB_HOST_ARRAY=""
 
-# auth-v2 DB hosts - JSON array, e.g. ["10.0.0.5","10.0.0.6"]
-AUTH_DB_HOST_ARRAY=""
+# auth-v2 DB hosts - comma-separated, e.g. 10.0.0.5,10.0.0.6
+# (auth-v2 reads PGHOST as a plain comma-separated string, NOT a JSON array -
+#  unlike dist-api-gateway, whose PGHOST stays ["10.0.0.5","10.0.0.6"])
+AUTH_DB_HOSTS=""
 
 # HA / CORS: CyberSIO is a 2-node HA product. Node 1 is the "cybersio" host
 # collected above; node 2 is its HA peer. Both nodes' frontend (9000) and
@@ -861,13 +863,14 @@ configure_api_gateway_db() {
         fi
 }
 
-# Turn "10.0.0.5, 10.0.0.6" into ["10.0.0.5","10.0.0.6"] on stdout.
+# Turn " 10.0.0.5 , 10.0.0.6" (or a pasted ["10.0.0.5","10.0.0.6"]) into
+# 10.0.0.5,10.0.0.6 on stdout - trimmed, no quotes, no brackets.
 # IP mode: every entry must be a valid IPv4 address (or "localhost").
 # Hostname mode: entries must not contain spaces or quotes.
-# Empty input gives []. Returns 1 (message on stderr) on an invalid entry.
-build_host_json_array() {
+# Empty input gives "". Returns 1 (message on stderr) on an invalid entry.
+build_host_csv() {
         local input="$1"
-        local json="" host
+        local csv="" host
         local -a host_array=()
 
         IFS=',' read -ra host_array <<< "$input"
@@ -884,14 +887,14 @@ build_host_json_array() {
                         return 1
                 fi
 
-                json="${json:+${json},}\"${host}\""
+                csv="${csv:+${csv},}${host}"
         done
-        echo "[${json}]"
+        echo "${csv}"
 }
 
 # -------------------------------
 # AUTH V2 Configuration
-#   1) AUTH DB hosts  -> auth-v2 PGHOST (JSON array)
+#   1) AUTH DB hosts  -> auth-v2 PGHOST (comma-separated: host1,host2)
 #   2) Service URL    -> dist-api-gateway TBAUTH_SERVICE_URL (JSON array)
 # -------------------------------
 configure_auth_v2() {
@@ -909,7 +912,7 @@ configure_auth_v2() {
                 default_hosts=$(printf '%s' "$DB_HOST_ARRAY" | sed -e 's/^\[//' -e 's/\]$//' -e 's/"//g')
         fi
 
-        local input json
+        local input csv
         echo "AUTH V2 PostgreSQL DB hosts (comma-separated - one or more):"
         if [[ "$USE_IPS" == true ]]; then
                 echo "Example: 192.168.1.20,192.168.1.21"
@@ -925,12 +928,12 @@ configure_auth_v2() {
                         read -r -p "AUTH V2 DB hosts (press Enter to leave unchanged): " input
                 fi
 
-                if json=$(build_host_json_array "$input"); then
+                if csv=$(build_host_csv "$input"); then
                         break
                 fi
                 echo "Please re-enter the AUTH V2 DB hosts."
         done
-        AUTH_DB_HOST_ARRAY="$json"
+        AUTH_DB_HOSTS="$csv"
 
         # --- 2) AUTH V2 Service URL (always prompted) -----------------------
         # auth-v2 runs next to the gateway on the CyberSIO host by default.
@@ -969,10 +972,10 @@ configure_auth_v2() {
         done
 
         echo ""
-        if [[ "$AUTH_DB_HOST_ARRAY" == "[]" ]]; then
+        if [[ -z "$AUTH_DB_HOSTS" ]]; then
                 echo "AUTH V2 DB hosts: (unchanged - no hosts provided)"
         else
-                echo "AUTH V2 DB hosts: $AUTH_DB_HOST_ARRAY"
+                echo "AUTH V2 DB hosts: $AUTH_DB_HOSTS"
         fi
         if [[ ${#AUTH_V2_SERVICE_URLS[@]} -gt 0 ]]; then
                 echo "AUTH V2 Service URLs: ${AUTH_V2_SERVICE_URLS[*]}"
@@ -2014,9 +2017,9 @@ replace_compose_values() {
         # "- PG*=" line in one pass, with sed escaping so passwords containing
         # \ | & cannot corrupt the YAML.
         #
-        # PGHOST is NOT shared - each service has its own JSON array:
-        #   - dist-api-gateway : PGHOST=["<ip>", ...]  <- DB_HOST_ARRAY (above)
-        #   - auth-v2          : PGHOST=["<ip>", ...]  <- AUTH_DB_HOST_ARRAY
+        # PGHOST is NOT shared, and the two services expect different formats:
+        #   - dist-api-gateway : PGHOST=["<ip>","<ip>"]  <- DB_HOST_ARRAY (JSON array, above)
+        #   - auth-v2          : PGHOST=<ip>,<ip>        <- AUTH_DB_HOSTS (comma-separated)
         # Both are written with set_service_env so one never overwrites the
         # other, and re-running install.sh stays idempotent.
         # =====================================================================
@@ -2027,13 +2030,13 @@ replace_compose_values() {
                 set_compose_env "PGPORT" "$API_DB_PORT"
         fi
 
-        # AUTH DB - auth-v2 PGHOST as a JSON array.
-        # Empty input ([]) leaves whatever is already in the file untouched.
-        if [[ -n "$AUTH_DB_HOST_ARRAY" && "$AUTH_DB_HOST_ARRAY" != "[]" ]]; then
-                if set_service_env "auth-v2" "PGHOST" "$AUTH_DB_HOST_ARRAY"; then
-                        echo "✓ auth-v2 PGHOST set to $AUTH_DB_HOST_ARRAY"
+        # AUTH DB - auth-v2 PGHOST as a comma-separated string (host1,host2).
+        # Empty input leaves whatever is already in the file untouched.
+        if [[ -n "$AUTH_DB_HOSTS" ]]; then
+                if set_service_env "auth-v2" "PGHOST" "$AUTH_DB_HOSTS"; then
+                        echo "✓ auth-v2 PGHOST set to $AUTH_DB_HOSTS"
                 else
-                        echo "⚠ Warning: auth-v2 PGHOST not found in docker-compose.yaml - set it manually to: $AUTH_DB_HOST_ARRAY"
+                        echo "⚠ Warning: auth-v2 PGHOST not found in docker-compose.yaml - set it manually to: $AUTH_DB_HOSTS"
                 fi
         fi
 
