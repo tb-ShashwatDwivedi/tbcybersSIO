@@ -374,6 +374,10 @@ const CATALOG = [
       { name: 'notification', permissions: ['Read', 'Configure'] },
       { name: 'ldap', permissions: ['CRUD'] },
       { name: 'authorization', permissions: ['Read'] },
+      { name: 'node_discovery', permissions: ['start'] },
+      { name: "discovery_creds" , permissions : ["CRUD"]},
+      { name: "discovery_jobs" , permissions : ['Read', 'Delete' , 'Toggle status']},
+      { name: "discovered_assets" , permissions : ['Read', 'sync']},
     ],
   },
 ];

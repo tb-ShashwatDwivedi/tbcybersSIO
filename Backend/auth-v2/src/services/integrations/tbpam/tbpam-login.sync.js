@@ -2,7 +2,7 @@ import * as identityRepo from '../../../repositories/tbpam-identity.repository.j
 import { getAuthToken, buildPamLoginPayload, normalizeClientIp, extractPamAuthToken } from './tbpam-http.client.js';
 import { internalUpsertUser } from './tbpam-internal.client.js';
 import { defaultPamUsername, getTbpamEligibility } from './tbpam-eligibility.js';
-import { envFlag } from './tbpam.config.js';
+import { env } from '../../../config/env.js';
 import { recordAudit } from '../../audit.service.js';
 import { tbpamInfo, tbpamWarn } from './tbpam-sync-logger.js';
 
@@ -64,7 +64,7 @@ export async function enrichLoginWithPam({ tenant, user, password, guacTotp, req
 
   if (authToken) {
     tbpamInfo('getAuthToken succeeded', { userId: user.id, pamUsername });
-  } else if (envFlag('TBPAM_SYNC_ON_LOGIN', true)) {
+  } else if (env.tbpamSyncOnLogin) {
     tbpamInfo('Login heal: attempting internal upsert before retry token', { userId: user.id, pamUsername });
     try {
       const heal = await internalUpsertUser({

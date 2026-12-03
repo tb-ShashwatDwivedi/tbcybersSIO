@@ -74,7 +74,12 @@ export const env = {
   tbpamAdminToken: process.env.TBPAM_ADMIN_TOKEN || '',
   tbpamCoreUsername: process.env.TBPAM_CORE_USERNAME || '',
   tbpamCorePassword: process.env.TBPAM_CORE_PASSWORD || '',
-  tbpamTlsRejectUnauthorized: process.env.TBPAM_TLS_REJECT_UNAUTHORIZED !== 'false',
+  tbpamTlsRejectUnauthorized: false,
+  /** Unset or empty = sync enabled; only explicit false disables */
+  tbpamSyncOnRegister: process.env.TBPAM_SYNC_ON_REGISTER !== 'false',
+  tbpamSyncOnUpdate: process.env.TBPAM_SYNC_ON_UPDATE !== 'false',
+  tbpamSyncOnDelete: process.env.TBPAM_SYNC_ON_DELETE !== 'false',
+  tbpamSyncOnLogin: process.env.TBPAM_SYNC_ON_LOGIN !== 'false',
   tbpamSyncMaxAttempts: parseInt(process.env.TBPAM_SYNC_MAX_ATTEMPTS || '8', 10),
   tbpamSyncPollMs: parseInt(process.env.TBPAM_SYNC_POLL_MS || '60000', 10),
 };
