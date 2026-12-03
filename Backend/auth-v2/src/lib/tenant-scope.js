@@ -12,6 +12,13 @@ const PLATFORM_TENANT_READ = `${CYBERSIO_PRODUCT_CODE}.tenant.read`;
 export async function resolveScopedTenantId(req) {
   const sessionTenantId = req.tenantId;
   if (req.serviceKeyAuth) {
+    // Intent: service-key role provision may target a customer tenant via body/query tenantId.
+    const requested = req.query?.tenantId || req.body?.tenantId || null;
+    if (requested && requested !== sessionTenantId) {
+      const tenant = await tenantRepo.findById(requested);
+      if (!tenant) throw new NotFoundError('Tenant not found');
+      return requested;
+    }
     return sessionTenantId;
   }
   const requested =

@@ -33,9 +33,9 @@
 - [x] `migrations` array in `pool.js` for future incremental schema changes (empty, with example)
 - [x] `qualifySchema()` — runtime schema name from `PGSCHEMA` env var
 - [x] Idempotent seeds on every startup (`bootstrap.js` → permissions + defaults)
-- [x] Generator script: `scripts/generate-pool-schema.js` (regenerate from `new_docs/new_cybersio_schema.sql`)
+- [x] Generator script: `scripts/generate-pool-schema.js` (regenerate from `docs/artifacts/new_cybersio_schema.sql`)
 - [x] Transaction helper: `withTransaction()` for atomic writes
-- [x] Reference schema & phased plan in `new_docs/`
+- [x] Reference schema & phased plan in `docs/artifacts/`
 
 ---
 
@@ -101,7 +101,7 @@
 
 ## Seeding & defaults
 
-- [x] Permission catalog seed from `new_docs/rbac_permissions` (tbSIEM, tbSOAR, CyberSIO + IAM resources under `cybersio`)
+- [x] Permission catalog seed from `docs/artifacts/rbac_permissions` (tbSIEM, tbSOAR, CyberSIO + IAM resources under `cybersio`)
 - [x] Platform tenant: `platform` (slug via `PLATFORM_TENANT_SLUG`; legacy `default` still supported for sync)
 - [x] Platform admin: `admin` / `ChangeMe123!` with `SUPER_ADMIN` role + all `cybersio.*` permissions (incl. `cybersio.tenant.*`)
 - [x] Legacy `tbiam.*` permissions purged on startup
@@ -201,9 +201,9 @@ TENANT_ADMIN (customer tenant)
 
 - [x] OpenAPI 3.0 spec: `src/docs/openapi.js` (~all endpoints documented)
 - [x] Swagger UI: `/api-docs` + `/api-docs.json` (disabled in production)
-- [x] Figma → API mapping: `new_docs/figma-api-mapping.md`
-- [x] Phased rollout plan: `new_docs/auth_rbac_service_phased_approach.md`
-- [x] Full schema reference: `new_docs/new_cybersio_schema.sql`
+- [x] Figma → API mapping: `docs/artifacts/auth-v2-master.md (Part C)`
+- [x] Phased rollout plan: `docs/artifacts/auth-v2-master.md (Part B)`
+- [x] Full schema reference: `docs/artifacts/new_cybersio_schema.sql`
 
 ---
 
@@ -299,9 +299,9 @@ TENANT_ADMIN (customer tenant)
 - [x] `migrations` array in `pool.js` for future incremental schema changes (empty, with example)
 - [x] `qualifySchema()` — runtime schema name from `PGSCHEMA` env var
 - [x] Idempotent seeds on every startup (`bootstrap.js` → permissions + defaults)
-- [x] Generator script: `scripts/generate-pool-schema.js` (regenerate from `new_docs/new_cybersio_schema.sql`)
+- [x] Generator script: `scripts/generate-pool-schema.js` (regenerate from `docs/artifacts/new_cybersio_schema.sql`)
 - [x] Transaction helper: `withTransaction()` for atomic writes
-- [x] Reference schema & phased plan in `new_docs/`
+- [x] Reference schema & phased plan in `docs/artifacts/`
 
 ---
 
@@ -367,7 +367,7 @@ TENANT_ADMIN (customer tenant)
 
 ## Seeding & defaults
 
-- [x] Permission catalog seed from `new_docs/rbac_permissions` (tbSIEM, tbSOAR, CyberSIO + IAM resources under `cybersio`)
+- [x] Permission catalog seed from `docs/artifacts/rbac_permissions` (tbSIEM, tbSOAR, CyberSIO + IAM resources under `cybersio`)
 - [x] Platform tenant: `platform` (slug via `PLATFORM_TENANT_SLUG`; legacy `default` still supported for sync)
 - [x] Platform admin: `admin` / `ChangeMe123!` with `SUPER_ADMIN` role + all `cybersio.*` permissions (incl. `cybersio.tenant.*`)
 - [x] Legacy `tbiam.*` permissions purged on startup
@@ -467,9 +467,9 @@ TENANT_ADMIN (customer tenant)
 
 - [x] OpenAPI 3.0 spec: `src/docs/openapi.js` (~all endpoints documented)
 - [x] Swagger UI: `/api-docs` + `/api-docs.json` (disabled in production)
-- [x] Figma → API mapping: `new_docs/figma-api-mapping.md`
-- [x] Phased rollout plan: `new_docs/auth_rbac_service_phased_approach.md`
-- [x] Full schema reference: `new_docs/new_cybersio_schema.sql`
+- [x] Figma → API mapping: `docs/artifacts/auth-v2-master.md (Part C)`
+- [x] Phased rollout plan: `docs/artifacts/auth-v2-master.md (Part B)`
+- [x] Full schema reference: `docs/artifacts/new_cybersio_schema.sql`
 
 ---
 

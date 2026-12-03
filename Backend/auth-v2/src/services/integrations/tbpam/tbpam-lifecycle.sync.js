@@ -2,14 +2,14 @@ import * as identityRepo from '../../../repositories/tbpam-identity.repository.j
 import * as queueRepo from '../../../repositories/tbpam-sync-queue.repository.js';
 import { internalUpsertUser, internalDeleteUser } from './tbpam-internal.client.js';
 import { defaultPamUsername, getTbpamEligibility } from './tbpam-eligibility.js';
-import { envFlag } from './tbpam.config.js';
+import { env } from '../../../config/env.js';
 import { tbpamInfo, tbpamWarn } from './tbpam-sync-logger.js';
 import { recordAudit } from '../../audit.service.js';
 
 function syncOn(action) {
-  if (action === 'register') return envFlag('TBPAM_SYNC_ON_REGISTER', true);
-  if (action === 'update') return envFlag('TBPAM_SYNC_ON_UPDATE', true);
-  if (action === 'delete') return envFlag('TBPAM_SYNC_ON_DELETE', true);
+  if (action === 'register') return env.tbpamSyncOnRegister;
+  if (action === 'update') return env.tbpamSyncOnUpdate;
+  if (action === 'delete') return env.tbpamSyncOnDelete;
   return true;
 }
 

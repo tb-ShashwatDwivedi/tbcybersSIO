@@ -41,4 +41,11 @@ describe('product-catalog-admin', () => {
       assertProductCatalogAdmin(req, 'tbsiem', 'permission', 'create')
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
+
+  test('tbpam.administer.administer bypasses IAM catalog admin for permission create', async () => {
+    resolveUserPermissions.mockResolvedValue(new Set(['tbpam.administer.administer']));
+    await expect(
+      userCanAdminProductCatalog(req, 'tbsiem', 'permission', 'create')
+    ).resolves.toBe(true);
+  });
 });

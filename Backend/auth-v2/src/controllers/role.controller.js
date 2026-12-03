@@ -33,6 +33,12 @@ export async function create(req, res) {
   return sendSuccess(res, data, 201);
 }
 
+/** POST /roles/by-permission-keys — fans out to all tenants; productName + permissionKeys in body. */
+export async function createWithPermissionKeys(req, res) {
+  const data = await roleService.createRoleWithPermissionKeysAllTenants(req.body, req);
+  return sendSuccess(res, data, 201);
+}
+
 export async function update(req, res) {
   const data = await roleService.updateRole(tenantIdFrom(req), req.params.id, req.body, req);
   return sendSuccess(res, data);
