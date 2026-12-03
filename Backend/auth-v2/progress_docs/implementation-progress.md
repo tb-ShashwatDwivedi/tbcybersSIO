@@ -1,5 +1,12 @@
 # CyberSIO Auth/RBAC — Implementation Progress
 
+**Last updated:** 2026-12-02  
+
+### 2026-12-02 — Work Architecture reverse-engineering (Auth v2)
+- Generated `Work_Architecture_CyberSIO_Auth_v2.xlsx` (index, 17 feature worksheets, evidence index) via `scripts/generate_work_architecture_workbook.py`.
+- Playwright MCP screenshots embedded in diagram sections (`docs/architecture-workbook/png/*.png`); Mermaid sources kept under `docs/architecture-workbook/mermaid/`.
+- Supporting MD: `CyberSIO_Auth_v2_*.md` in service root.
+
 **Last updated:** 2026-11-17  
 
 ### 2026-11-17 — License routes in OpenAPI
