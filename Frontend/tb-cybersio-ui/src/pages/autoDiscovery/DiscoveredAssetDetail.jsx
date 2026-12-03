@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { Loader } from '@tb/cybersio-platform-shared'
+import { Loader, useSharedUser } from '@tb/cybersio-platform-shared'
+import { canSyncDiscoveredAssets } from '../../rbac/cybersioActionAccess'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
 import { getSnmpDevice, patchData } from '../../components/api/fetchApi'
@@ -37,6 +38,8 @@ function formatBool(value) {
 function DiscoveredAssetDetail() {
   const { deviceUuid } = useParams()
   const navigate = useNavigate()
+  const { user, user_info } = useSharedUser()
+  const canSync = canSyncDiscoveredAssets(user || user_info)
   const [device, setDevice] = useState(null)
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
@@ -119,7 +122,7 @@ function DiscoveredAssetDetail() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
             </button>
-            {device ? (
+            {device && canSync ? (
               <button
                 type="button"
                 className={btnPrimary}

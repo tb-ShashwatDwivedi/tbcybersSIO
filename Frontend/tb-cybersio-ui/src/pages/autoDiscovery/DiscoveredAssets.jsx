@@ -2,7 +2,12 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { SearchInput, Table } from '@tb/cybersio-platform-shared'
+import { SearchInput, Table, useSharedUser } from '@tb/cybersio-platform-shared'
+import {
+  canReadDiscoveredAssets,
+  canStartNodeDiscovery,
+  canSyncDiscoveredAssets,
+} from '../../rbac/cybersioActionAccess'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
 import { patchData, postData } from '../../components/api/fetchApi'
@@ -13,6 +18,11 @@ import { card, input, btnPrimary, btnGhost } from './bits'
 
 function DiscoveredAssets() {
   const navigate = useNavigate()
+  const { user, user_info } = useSharedUser()
+  const sessionUser = user || user_info
+  const canViewAssets = canReadDiscoveredAssets(sessionUser)
+  const canSync = canSyncDiscoveredAssets(sessionUser)
+  const canNewDiscovery = canStartNodeDiscovery(sessionUser)
   const [searchQuery, setSearchQuery] = useState('')
   const [inputValue, setInputValue] = useState('')
   const [syncFilter, setSyncFilter] = useState('all')
@@ -84,8 +94,15 @@ function DiscoveredAssets() {
   )
 
   const columns = useMemo(
-    () => discoveredAssetColumns({ onView: handleView, onSync: handleSync, syncingId }),
-    [handleView, handleSync, syncingId]
+    () =>
+      discoveredAssetColumns({
+        onView: handleView,
+        onSync: handleSync,
+        syncingId,
+        canSync,
+        canViewAssets,
+      }),
+    [handleView, handleSync, syncingId, canSync, canViewAssets]
   )
 
   const handleBulkSync = useCallback(async () => {
@@ -123,13 +140,15 @@ function DiscoveredAssets() {
         heading="Discovered Assets"
         description="Review network assets discovered through CyberSIO AutoDiscovery."
         actions={
-          <button
-            type="button"
-            className={btnPrimary}
-            onClick={() => navigate('/cybersio/autodiscovery')}
-          >
-            <Plus className="w-4 h-4" /> New Discovery
-          </button>
+          canNewDiscovery ? (
+            <button
+              type="button"
+              className={btnPrimary}
+              onClick={() => navigate('/cybersio/autodiscovery')}
+            >
+              <Plus className="w-4 h-4" /> New Discovery
+            </button>
+          ) : null
         }
       />
 
@@ -171,19 +190,21 @@ function DiscoveredAssets() {
         <button type="button" className={btnGhost} onClick={onRefresh}>
           <RefreshCw className="w-4 h-4" /> Refresh
         </button>
-        <button
-          type="button"
-          className={btnPrimary}
-          disabled={
-            selectedRows.length === 0 || bulkSyncLoading || Boolean(syncingId)
-          }
-          onClick={handleBulkSync}
-        >
-          <RefreshCw
-            className={`w-4 h-4 ${bulkSyncLoading ? 'animate-spin' : ''}`}
-          />
-          {bulkSyncLoading ? 'Syncing…' : `Sync selected (${selectedRows.length})`}
-        </button>
+        {canSync ? (
+          <button
+            type="button"
+            className={btnPrimary}
+            disabled={
+              selectedRows.length === 0 || bulkSyncLoading || Boolean(syncingId)
+            }
+            onClick={handleBulkSync}
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${bulkSyncLoading ? 'animate-spin' : ''}`}
+            />
+            {bulkSyncLoading ? 'Syncing…' : `Sync selected (${selectedRows.length})`}
+          </button>
+        ) : null}
       </div>
 
       {bulkSyncProgress ? (
@@ -221,7 +242,7 @@ function DiscoveredAssets() {
         emptyMessage="No discovered assets found."
         rowIdKey="device_uuid"
         hover={false}
-        enableRowSelection
+        enableRowSelection={canSync}
         selectedRows={selectedRows}
         setSelectedRows={setSelectedRows}
         returnIdsOnly

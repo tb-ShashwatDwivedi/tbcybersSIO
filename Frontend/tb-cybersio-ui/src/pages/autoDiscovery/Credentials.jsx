@@ -1,6 +1,11 @@
 import React, { useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { SearchInput, Table, ConfirmDialog } from '@tb/cybersio-platform-shared'
+import { SearchInput, Table, ConfirmDialog, useSharedUser } from '@tb/cybersio-platform-shared'
+import {
+  canCreateDiscoveryCreds,
+  canDeleteDiscoveryCreds,
+  canUpdateDiscoveryCreds,
+} from '../../rbac/cybersioActionAccess'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
 import { deleteData } from '../../components/api/fetchApi'
@@ -10,6 +15,12 @@ import { snmpCredentialColumns } from './snmpCredentialColumns'
 import { card, input } from './bits'
 
 function Credentials() {
+  const { user, user_info } = useSharedUser()
+  const sessionUser = user || user_info
+  const canCreate = canCreateDiscoveryCreds(sessionUser)
+  const canUpdate = canUpdateDiscoveryCreds(sessionUser)
+  const canDelete = canDeleteDiscoveryCreds(sessionUser)
+
   const [searchQuery, setSearchQuery] = useState('')
   const [inputValue, setInputValue] = useState('')
   const [type, setType] = useState('all')
@@ -28,9 +39,7 @@ function Credentials() {
     return params
   }, [type, searchQuery])
 
-  const handleView = (row) => setSelected(row)
-
-  const handleEdit = (row) => {
+  function handleEdit(row) {
     setSelected(null)
     setEditing(row)
     setOpen(true)
@@ -60,7 +69,6 @@ function Credentials() {
 
     try {
       setDeleteLoading(true)
-      // same path as create/get — DELETE /api/snmp/credentials/:uuid
       await deleteData(API.SNMP_CREDENTIAL(uuid))
       toast.success('Credential deleted')
       if (selected?.uuid === uuid) setSelected(null)
@@ -82,8 +90,9 @@ function Credentials() {
       <Header
         heading="Discovery Credentials"
         description="Manage credentials used by CyberSIO for network asset discovery."
-        buttonText="+ Add Credentials"
-        onButtonClick={handleAdd}
+        {...(canCreate
+          ? { buttonText: '+ Add Credentials', onButtonClick: handleAdd }
+          : {})}
       />
 
       <div className={`${card} p-3 mb-4 flex flex-wrap gap-3 items-end`}>
@@ -111,7 +120,13 @@ function Credentials() {
 
       <Table
         apiEndpoint={API.SNMP_CREDENTIALS}
-        columns={snmpCredentialColumns(handleView, handleEdit, handleDeleteClick)}
+        columns={snmpCredentialColumns({
+          onView: (row) => setSelected(row),
+          onEdit: handleEdit,
+          onDelete: handleDeleteClick,
+          canEdit: canUpdate,
+          canDelete,
+        })}
         refreshTrigger={refreshTrigger}
         extraParams={extraParams}
         max={50}
@@ -127,7 +142,7 @@ function Credentials() {
       <CredentialDrawer
         credential={selected}
         onClose={() => setSelected(null)}
-        onEdit={handleEdit}
+        onEdit={canUpdate ? handleEdit : undefined}
       />
 
       <AddCredentialModal

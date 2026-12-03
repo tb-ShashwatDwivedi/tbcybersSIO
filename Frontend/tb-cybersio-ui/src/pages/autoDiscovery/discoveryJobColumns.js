@@ -19,7 +19,7 @@ function formatJobMode(mode) {
 }
 
 export function formatJobDate(value) {
-  if (!value) return '—'
+  if (!value) return 'N/A'
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return String(value)
   const dd = String(d.getDate()).padStart(2, '0')
@@ -49,6 +49,8 @@ export const discoveryJobColumns = ({
   onDelete,
   onToggleSchedule,
   togglingScheduleId,
+  canDelete = true,
+  canToggleSchedule = true,
 } = {}) => [
   {
     header: 'Job Name',
@@ -89,6 +91,12 @@ export const discoveryJobColumns = ({
     renderCell: ({ row }) => formatJobDate(row?.last_run_at || row?.inserted_at),
   },
   {
+    header: 'Next Run',
+    key: 'next_run_at',
+    width: 160,
+    renderCell: ({ row }) => formatJobDate(row?.next_run_at),
+  },
+  {
     header: 'End Time',
     key: 'updated_at',
     width: 160,
@@ -105,7 +113,7 @@ export const discoveryJobColumns = ({
       const toggling = id && togglingScheduleId === id
       return (
         <div className="inline-flex items-center gap-0.5">
-          {scheduled ? (
+          {scheduled && canToggleSchedule ? (
             <button
               type="button"
               className={`${actionBtn} ${
@@ -141,17 +149,19 @@ export const discoveryJobColumns = ({
           >
             <Eye className={actionIcon} strokeWidth={2} />
           </button>
-          <button
-            type="button"
-            className={`${actionBtn} text-red-600 hover:bg-red-500/10`}
-            title="Delete job"
-            onClick={(e) => {
-              e.stopPropagation()
-              onDelete?.(row)
-            }}
-          >
-            <Trash2 className={actionIcon} strokeWidth={2} />
-          </button>
+          {canDelete ? (
+            <button
+              type="button"
+              className={`${actionBtn} text-red-600 hover:bg-red-500/10`}
+              title="Delete job"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete?.(row)
+              }}
+            >
+              <Trash2 className={actionIcon} strokeWidth={2} />
+            </button>
+          ) : null}
         </div>
       )
     },

@@ -101,13 +101,15 @@ function CredentialDrawer({ credential, onClose, onEdit }) {
           <button type="button" className={btnGhost} onClick={onClose}>
             Close
           </button>
-          <button
-            type="button"
-            className={btnPrimary}
-            onClick={() => onEdit?.(credential)}
-          >
-            Edit Credential
-          </button>
+          {onEdit ? (
+            <button
+              type="button"
+              className={btnPrimary}
+              onClick={() => onEdit(credential)}
+            >
+              Edit Credential
+            </button>
+          ) : null}
         </div>
       </div>
     </DetailsDrawer>

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useSharedUser } from '@tb/cybersio-platform-shared'
+import { canStartNodeDiscovery } from '../../rbac/cybersioActionAccess'
 import { CalendarDays, Download, Play, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '../../components/header/Header'
@@ -43,6 +45,20 @@ function parseTimePart(value, min, max) {
   const n = Number(value)
   if (!Number.isInteger(n) || n < min || n > max) return null
   return n
+}
+
+/** HTML number min/max does not block manual typing — clamp on change. */
+function clampNumericInput(raw, min, max) {
+  const s = String(raw ?? '').trim()
+  if (s === '') return ''
+  const digits = s.replace(/\D/g, '')
+  if (digits === '') return ''
+  let n = Number(digits)
+  if (!Number.isFinite(n)) return ''
+  n = Math.trunc(n)
+  if (n > max) n = max
+  if (n < min) n = min
+  return String(n)
 }
 
 // Cron day-of-week: 0 = Sunday … 6 = Saturday (matches typical 5-field cron).
@@ -138,6 +154,9 @@ function unwrapCredList(res) {
 
 function NodeDiscovery() {
   const navigate = useNavigate()
+  const { user, user_info } = useSharedUser()
+  const sessionUser = user || user_info
+  const canStart = canStartNodeDiscovery(sessionUser)
   const [form, setForm] = useState(empty)
   const [credentials, setCredentials] = useState([])
   const [credsLoading, setCredsLoading] = useState(false)
@@ -205,6 +224,10 @@ function NodeDiscovery() {
   }, [form, isSchedule])
 
   const start = async () => {
+    if (!canStart) {
+      toast.error('You do not have permission to start node discovery')
+      return
+    }
     setSubmitError('')
     if (form.targetMethod === 'ip') {
       if (!isCompleteIpRangeValid(form.startIp, form.endIp)) {
@@ -580,7 +603,9 @@ function NodeDiscovery() {
                       className={input}
                       placeholder="1-31"
                       value={form.scheduleDayOfMonth}
-                      onChange={(e) => set('scheduleDayOfMonth', e.target.value)}
+                      onChange={(e) =>
+                        set('scheduleDayOfMonth', clampNumericInput(e.target.value, 1, 31))
+                      }
                     />
                   </div>
                 ) : null}
@@ -594,7 +619,9 @@ function NodeDiscovery() {
                     className={input}
                     placeholder="e.g. 2"
                     value={form.scheduleHour}
-                    onChange={(e) => set('scheduleHour', e.target.value)}
+                    onChange={(e) =>
+                      set('scheduleHour', clampNumericInput(e.target.value, 0, 23))
+                    }
                   />
                 </div>
                 <div>
@@ -606,7 +633,9 @@ function NodeDiscovery() {
                     className={input}
                     placeholder="e.g. 30"
                     value={form.scheduleMinute}
-                    onChange={(e) => set('scheduleMinute', e.target.value)}
+                    onChange={(e) =>
+                      set('scheduleMinute', clampNumericInput(e.target.value, 0, 59))
+                    }
                   />
                 </div>
               </div>
@@ -633,7 +662,7 @@ function NodeDiscovery() {
               type="button"
               className={`${btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
               onClick={start}
-              disabled={starting || !submitReady}
+              disabled={starting || !submitReady || !canStart}
             >
               {isSchedule ? <CalendarDays className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               {starting ? 'Starting…' : isSchedule ? 'Schedule Discovery' : 'Start Discovery'}

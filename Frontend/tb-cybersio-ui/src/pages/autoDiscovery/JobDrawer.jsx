@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { DetailsDrawer } from '@tb/cybersio-platform-shared'
+import { DetailsDrawer, useSharedUser } from '@tb/cybersio-platform-shared'
+import {
+  canReadDiscoveredAssets,
+  canSyncDiscoveredAssets,
+} from '../../rbac/cybersioActionAccess'
 import { API } from '../../components/api/main'
 import { getData, getDiscoveryJobDevices, patchData } from '../../components/api/fetchApi'
 import { formatDiscoveryApiError } from './discoveryApiError'
@@ -35,6 +39,10 @@ function formatTargets(targets) {
 
 function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
   const navigate = useNavigate()
+  const { user, user_info } = useSharedUser()
+  const sessionUser = user || user_info
+  const canSync = canSyncDiscoveredAssets(sessionUser)
+  const canViewAssets = canReadDiscoveredAssets(sessionUser)
   const isFailedTab = tab === 'failed'
   const [syncingId, setSyncingId] = useState(null)
   const [discoveredRows, setDiscoveredRows] = useState([])
@@ -113,8 +121,10 @@ function JobDevicesPanel({ jobUuid, tab, onJobMeta }) {
             onSync: handleSyncDevice,
             onView: handleViewDevice,
             syncingId,
+            canSync,
+            canViewAssets,
           }),
-    [isFailedTab, syncingId, handleSyncDevice, handleViewDevice]
+  [isFailedTab, syncingId, handleSyncDevice, handleViewDevice, canSync, canViewAssets]
   )
 
   useEffect(() => {
@@ -451,9 +461,9 @@ function JobDrawer({ job: jobProp, onClose }) {
             <Kv label="Discovered Count" value={discovered} />
             <Kv label="Failed Count" value={failed} />
             {failureSummary ? <Kv label="Failure Summary" value={failureSummary} /> : null}
-            <Kv label="Created By" value={job.inserted_by ?? '—'} />
+            {/* <Kv label="Created By" value={job.inserted_by ?? '—'} /> */}
             <Kv label="Created On" value={formatJobDate(job.inserted_at)} />
-            <Kv label="Updated By" value={job.updated_by ?? '—'} />
+            {/* <Kv label="Updated By" value={job.updated_by ?? '—'} /> */}
             <Kv label="Updated At" value={formatJobDate(job.updated_at)} />
             <Kv label="Last Run At" value={formatJobDate(job.last_run_at)} />
             <Kv label="Next Run At" value={job.next_run_at ? formatJobDate(job.next_run_at) : '—'} />

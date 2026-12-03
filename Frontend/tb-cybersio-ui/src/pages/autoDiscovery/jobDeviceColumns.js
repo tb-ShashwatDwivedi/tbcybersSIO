@@ -120,7 +120,52 @@ export const discoveredJobDeviceColumns = ({
   onSync,
   onView,
   syncingId = null,
-} = {}) => [
+  canSync = true,
+  canViewAssets = true,
+} = {}) => {
+  const showActions = canSync || canViewAssets
+  const actionColumns = showActions
+    ? [
+        {
+          header: 'Actions',
+          key: 'actions',
+          renderCell: ({ row }) => {
+            const id = deviceNodeUuid(row)
+            const isSyncing = id && syncingId === id
+            return (
+              <div className="inline-flex items-center gap-1">
+                {canSync ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-md border theme-border-primary px-2 py-1 text-xs font-medium theme-text-primary hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+                    title="Sync device to inventory"
+                    disabled={!id || isSyncing}
+                    onClick={() => onSync?.(row)}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                    Sync
+                  </button>
+                ) : null}
+                {canViewAssets ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-md border theme-border-primary px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-500/10 disabled:opacity-50"
+                    title="View device"
+                    disabled={!id}
+                    onClick={() => onView?.(row)}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    View
+                  </button>
+                ) : null}
+              </div>
+            )
+          },
+        },
+      ]
+    : []
+
+  return [
   {
     header: 'IP Address',
     key: 'management_ip',
@@ -162,36 +207,6 @@ export const discoveredJobDeviceColumns = ({
     key: 'discovered_at',
     renderCell: ({ row }) => formatJobDate(row?.discovered_at || row?.inserted_at),
   },
-  {
-    header: 'Actions',
-    key: 'actions',
-    renderCell: ({ row }) => {
-      const id = deviceNodeUuid(row)
-      const isSyncing = id && syncingId === id
-      return (
-        <div className="inline-flex items-center gap-1">
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-md border theme-border-primary px-2 py-1 text-xs font-medium theme-text-primary hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
-            title="Sync device to inventory"
-            disabled={!id || isSyncing}
-            onClick={() => onSync?.(row)}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            Sync
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-md border theme-border-primary px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-500/10 disabled:opacity-50"
-            title="View device"
-            disabled={!id}
-            onClick={() => onView?.(row)}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            View
-          </button>
-        </div>
-      )
-    },
-  },
-]
+  ...actionColumns,
+  ]
+}

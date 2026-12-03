@@ -29,7 +29,13 @@ function formatDate(value) {
 }
 
 /** Columns mapped to GET /api/snmp/credentials item shape. */
-export const snmpCredentialColumns = (onView, onEdit, onDelete) => [
+export const snmpCredentialColumns = ({
+  onView,
+  onEdit,
+  onDelete,
+  canEdit = true,
+  canDelete = true,
+} = {}) => [
   {
     key: 'uuid',
     header: '',
@@ -109,35 +115,43 @@ export const snmpCredentialColumns = (onView, onEdit, onDelete) => [
     width: 160,
     renderCell: ({ row }) => formatDate(row?.inserted_at || row?.updated_at),
   },
-  {
-    header: 'Actions',
-    key: 'actions',
-    width: 100,
-    renderCell: ({ row }) => (
-      <div className="inline-flex items-center gap-1">
-        <button
-          type="button"
-          className="p-1.5 rounded-md text-blue-600 hover:bg-blue-500/10"
-          title="Edit"
-          onClick={(e) => {
-            e.stopPropagation()
-            onEdit?.(row)
-          }}
-        >
-          <Pencil className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          className="p-1.5 rounded-md text-red-600 hover:bg-red-500/10"
-          title="Delete"
-          onClick={(e) => {
-            e.stopPropagation()
-            onDelete?.(row)
-          }}
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
-      </div>
-    ),
-  },
+  ...(canEdit || canDelete
+    ? [
+        {
+          header: 'Actions',
+          key: 'actions',
+          width: 100,
+          renderCell: ({ row }) => (
+            <div className="inline-flex items-center gap-1">
+              {canEdit ? (
+                <button
+                  type="button"
+                  className="p-1.5 rounded-md text-blue-600 hover:bg-blue-500/10"
+                  title="Edit"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onEdit?.(row)
+                  }}
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+              ) : null}
+              {canDelete ? (
+                <button
+                  type="button"
+                  className="p-1.5 rounded-md text-red-600 hover:bg-red-500/10"
+                  title="Delete"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onDelete?.(row)
+                  }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              ) : null}
+            </div>
+          ),
+        },
+      ]
+    : []),
 ]

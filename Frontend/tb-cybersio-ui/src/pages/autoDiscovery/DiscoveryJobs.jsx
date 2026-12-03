@@ -2,7 +2,12 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { ConfirmDialog, SearchInput, Table } from '@tb/cybersio-platform-shared'
+import { ConfirmDialog, SearchInput, Table, useSharedUser } from '@tb/cybersio-platform-shared'
+import {
+  canDeleteDiscoveryJobs,
+  canStartNodeDiscovery,
+  canToggleDiscoveryJobStatus,
+} from '../../rbac/cybersioActionAccess'
 import Header from '../../components/header/Header'
 import { API } from '../../components/api/main'
 import { deleteData, patchData, postData } from '../../components/api/fetchApi'
@@ -13,6 +18,11 @@ import { StatCard, card, input, btnPrimary, btnGhost } from './bits'
 
 function DiscoveryJobs() {
   const navigate = useNavigate()
+  const { user, user_info } = useSharedUser()
+  const sessionUser = user || user_info
+  const canDeleteJobs = canDeleteDiscoveryJobs(sessionUser)
+  const canToggleSchedule = canToggleDiscoveryJobStatus(sessionUser)
+  const canNewDiscovery = canStartNodeDiscovery(sessionUser)
   const [searchQuery, setSearchQuery] = useState('')
   const [inputValue, setInputValue] = useState('')
   const [status, setStatus] = useState('all')
@@ -93,8 +103,16 @@ function DiscoveryJobs() {
         onDelete: handleDeleteClick,
         onToggleSchedule: handleToggleSchedule,
         togglingScheduleId: scheduleTogglingId,
+        canDelete: canDeleteJobs,
+        canToggleSchedule,
       }),
-    [handleDeleteClick, handleToggleSchedule, scheduleTogglingId]
+    [
+      handleDeleteClick,
+      handleToggleSchedule,
+      scheduleTogglingId,
+      canDeleteJobs,
+      canToggleSchedule,
+    ]
   )
 
   const confirmDelete = async () => {
@@ -154,13 +172,15 @@ function DiscoveryJobs() {
             <button type="button" className={btnGhost} onClick={onRefresh}>
               <RefreshCw className="w-4 h-4" /> Refresh
             </button>
-            <button
-              type="button"
-              className={btnPrimary}
-              onClick={() => navigate('/cybersio/autodiscovery')}
-            >
-              <Plus className="w-4 h-4" /> New Discovery
-            </button>
+            {canNewDiscovery ? (
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => navigate('/cybersio/autodiscovery')}
+              >
+                <Plus className="w-4 h-4" /> New Discovery
+              </button>
+            ) : null}
           </div>
         }
       />
@@ -186,24 +206,26 @@ function DiscoveryJobs() {
         </div>
         <select className={`${input} w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="all">All Status</option>
-          <option value="idle">Idle</option>
-          <option value="queued">Queued</option>
-          <option value="paused">Paused</option>
+          {/* <option value="idle">Idle</option> */}
+          {/* <option value="queued">Queued</option> */}
+          {/* <option value="paused">Paused</option> */}
           <option value="running">Running</option>
           <option value="completed">Completed</option>
           <option value="failed">Failed</option>
           <option value="partial">Partial</option>
-          <option value="cancelled">Cancelled</option>
+          {/* <option value="cancelled">Cancelled</option> */}
         </select>
-        <button
-          type="button"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-b from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 border border-red-400/90 shadow-md disabled:opacity-45 disabled:cursor-not-allowed"
-          disabled={selectedRows.length === 0 || deleteLoading}
-          onClick={() => setPendingBulkDelete(true)}
-        >
-          <Trash2 className="w-4 h-4" />
-          {deleteLoading && pendingBulkDelete ? 'Deleting…' : 'Delete selected'}
-        </button>
+        {canDeleteJobs ? (
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-b from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 border border-red-400/90 shadow-md disabled:opacity-45 disabled:cursor-not-allowed"
+            disabled={selectedRows.length === 0 || deleteLoading}
+            onClick={() => setPendingBulkDelete(true)}
+          >
+            <Trash2 className="w-4 h-4" />
+            {deleteLoading && pendingBulkDelete ? 'Deleting…' : 'Delete selected'}
+          </button>
+        ) : null}
       </div>
 
       <Table
@@ -220,7 +242,7 @@ function DiscoveryJobs() {
         emptyMessage="No discovery jobs found."
         rowIdKey="job_uuid"
         hover={false}
-        enableRowSelection
+        enableRowSelection={canDeleteJobs}
         selectedRows={selectedRows}
         setSelectedRows={setSelectedRows}
         returnIdsOnly

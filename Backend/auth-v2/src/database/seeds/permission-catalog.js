@@ -46,6 +46,7 @@ function expandActions(actionText) {
       'OPEN IN DESIGNER': 'open_in_designer',
       'TOGGLE STATUS': 'toggle_status',
       'TOGGLE STATUS (ON/OFF)': 'toggle_status',
+      'START': 'start',
       'GENERATE REPORTS': 'generate_reports',
       'SCHEDULE REPORTS': 'schedule_reports',
       'CONFIGURE REPORTS': 'configure_reports',
@@ -345,6 +346,10 @@ const CATALOG = [
       { name: 'notification', permissions: ['Read', 'Configure'] },
       { name: 'ldap', permissions: ['CRUD'] },
       { name: 'authorization', permissions: ['Read'] },
+      { name: 'node_discovery', permissions: ['Start'] },
+      { name: 'discovery_creds', permissions: ['CRUD'] },
+      { name: 'discovery_jobs', permissions: ['Read', 'Delete', 'Toggle Status'] },
+      { name: 'discovered_assets', permissions: ['Read', 'Sync'] },
     ],
   },
 ];

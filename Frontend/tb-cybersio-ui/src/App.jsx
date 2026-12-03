@@ -296,7 +296,7 @@ function AppRoutes({ version }) {
                 <Route
                   path="/cybersio/autodiscovery"
                   element={
-                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                    <CybersioRouteGuard path="/cybersio/autodiscovery" {...routeOpts}>
                       <NodeDiscovery />
                     </CybersioRouteGuard>
                   }
@@ -304,7 +304,10 @@ function AppRoutes({ version }) {
                 <Route
                   path="/cybersio/autodiscovery/credentials"
                   element={
-                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                    <CybersioRouteGuard
+                      path="/cybersio/autodiscovery/credentials"
+                      {...routeOpts}
+                    >
                       <DiscoveryCredentials />
                     </CybersioRouteGuard>
                   }
@@ -312,7 +315,7 @@ function AppRoutes({ version }) {
                 <Route
                   path="/cybersio/autodiscovery/jobs"
                   element={
-                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                    <CybersioRouteGuard path="/cybersio/autodiscovery/jobs" {...routeOpts}>
                       <DiscoveryJobs />
                     </CybersioRouteGuard>
                   }
@@ -320,7 +323,7 @@ function AppRoutes({ version }) {
                 <Route
                   path="/cybersio/autodiscovery/assets"
                   element={
-                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                    <CybersioRouteGuard path="/cybersio/autodiscovery/assets" {...routeOpts}>
                       <DiscoveredAssets />
                     </CybersioRouteGuard>
                   }
@@ -328,7 +331,7 @@ function AppRoutes({ version }) {
                 <Route
                   path="/cybersio/autodiscovery/assets/:deviceUuid"
                   element={
-                    <CybersioRouteGuard path="/cybersio/assets" {...routeOpts}>
+                    <CybersioRouteGuard path="/cybersio/autodiscovery/assets" {...routeOpts}>
                       <DiscoveredAssetDetail />
                     </CybersioRouteGuard>
                   }
