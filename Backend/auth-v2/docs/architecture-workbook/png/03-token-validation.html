@@ -1,9 +1,0 @@
-<!DOCTYPE html><html><body style='margin:0;background:#fff'><svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" font-family="Segoe UI,sans-serif" font-size="13">
-  <rect width="900" height="400" fill="#fff"/>
-  <text x="30" y="28" font-size="16" font-weight="bold">Access token validation — middleware/authenticate.js</text>
-  <rect x="40" y="60" width="820" height="45" fill="#eff6ff" stroke="#3b82f6" rx="4"/><text x="60" y="88">1. Extract Bearer or cybersio_access_token cookie</text>
-  <rect x="40" y="120" width="820" height="45" fill="#eff6ff" stroke="#3b82f6" rx="4"/><text x="60" y="148">2. jwt.verify(access, JWT_ACCESS_SECRET) → jti claim</text>
-  <rect x="40" y="180" width="820" height="45" fill="#eff6ff" stroke="#3b82f6" rx="4"/><text x="60" y="208">3. JOIN user_sessions.users.tenants WHERE jwt_id = jti AND status = active</text>
-  <rect x="40" y="240" width="820" height="45" fill="#fef3c7" stroke="#d97706" rx="4"/><text x="60" y="268">4. assertSessionNotIdle (tenant.settings.session.idle_timeout_seconds)</text>
-  <rect x="40" y="300" width="820" height="45" fill="#dcfce7" stroke="#16a34a" rx="4"/><text x="60" y="328">5. touchSessionActivity → req.user populated</text>
-</svg></body></html>

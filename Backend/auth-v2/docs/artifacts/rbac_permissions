@@ -1,0 +1,123 @@
+# RBAC Permissions Matrix
+
+This document defines the RBAC resources and permissions for **tbSIEM**, **tbSOAR**, and **CyberSIO**.
+
+---
+
+# 1. tbSIEM RBAC Permissions
+
+| Resource | Permissions |
+|---|---|
+| **NG SIEM Dashboard** | CRUD AD Connection, CRUD Policies, CRUD MISP, Add Baseline, Force Train Baseline |
+| **Dashboard** | Read |
+| **Geolocation Map** | Read |
+| **Discover** | Create Dashboard |
+| **Security Events** | Read, Export |
+| **MITRE ATT&CK** | Read, Export |
+| **CDB** | CRUD, Bulk Upload, Export |
+| **PCI-DSS** | Read, Export |
+| **NIST** | Read, Export |
+| **GDPR** | Read, Export |
+| **HIPAA** | Read, Export |
+| **SOC 2** | Read, Export |
+| **GPG13** | Read, Export |
+| **DPDP** | Read, Export |
+| **CERT-In** | Create, Update |
+| **SCA** | Read, Export |
+| **Malware** | Read, Export |
+| **FIM** | Read, Export |
+| **AWS** | Read, Export |
+| **Google Cloud** | Read, Export |
+| **Docker** | Read, Export |
+| **GitHub** | Read, Export |
+| **Office 365** | Read, Export |
+| **Index Management** | Read, Delete, Open, Close |
+| **Index Policies** | CRUD |
+| **Snapshot Policies** | CRUD |
+| **Snapshot** | CRUD |
+| **Repository** | CRUD |
+| **Event Forwarding Policies** | CRUD, Toggle Status (On/Off) |
+| **Inventory Overview** | Read |
+| **Agent Summary** | Read |
+| **Network → Source Management** | CRUD, Bulk Upload |
+| **Rules** | Read, Export |
+| **Rule Files** | Delete, Create, Export |
+| **Decoder** | Read, Export |
+| **Decoder Files** | Delete, Read, Create |
+| **Status** | Read |
+| **Connector** | CRUD |
+| **Custom Dashboard** | CRUD |
+| **Visualization** | CRUD |
+| **Generate Reports** | Export, Delete |
+| **Schedule Reports** | CRUD, Toggle Status |
+
+---
+
+# 2. tbSOAR RBAC Permissions
+
+| Resource | Permissions |
+|---|---|
+| **Dashboard** | Read |
+| **Integration** | Read, CRUD Assets, Test Assets |
+| **Incidents** | Create, Read, Assign Owner, Run Playbook, Update Status, Change Severity, Change TLP, Add Comment |
+| **Playbooks** | Create Playbook, Open in Designer |
+| **Reports** | Generate Reports, Schedule Reports, Configure Reports, Toggle Schedule, Update Schedule, Delete Schedule |
+| **Audit Logs** | Read |
+
+---
+
+# 3. CyberSIO RBAC Permissions
+
+| Resource | Permissions |
+|---|---|
+| **Dashboard** | Read |
+| **AI-SOC** | Read |
+| **Audit Logs** | Read, Export |
+| **Reports** | CRUD |
+| **Schedule Reports** | CRUD, Toggle Status |
+| **Report History** | Read, Delete |
+| **User** | CRUD |
+| **Role** | CRUD |
+| **Permission** | Read |
+
+---
+
+# 4. Permission Definitions
+
+| Permission | Description |
+|---|---|
+| **Create** | Create a new resource |
+| **Read** | View or retrieve a resource |
+| **Update** | Modify an existing resource |
+| **Delete** | Delete an existing resource |
+| **CRUD** | Create, Read, Update, Delete |
+| **Export** | Export resource data |
+| **Bulk Upload** | Upload or import multiple records in bulk |
+| **Open** | Open or activate an index/resource |
+| **Close** | Close or deactivate an index/resource |
+| **Assign Owner** | Assign an incident to an owner |
+| **Run Playbook** | Execute a playbook against an incident |
+| **Change Severity** | Modify incident severity |
+| **Change TLP** | Modify Traffic Light Protocol classification |
+| **Add Comment** | Add a comment to an incident |
+| **Test Assets** | Test the connectivity/configuration of integration assets |
+| **Open in Designer** | Open a playbook in the visual designer |
+| **Toggle Status** | Enable or disable a resource/schedule |
+| **Generate Reports** | Generate a report |
+| **Schedule Reports** | Configure a report for scheduled execution |
+| **Configure Reports** | Configure report parameters/settings |
+| **Force Train Baseline** | Manually trigger baseline training |
+| **Add Baseline** | Create/add a new baseline |
+
+---
+
+# 5. Product Permission Summary
+
+| Product | No. of Resources |
+|---|---:|
+| **tbSIEM** | 45 |
+| **tbSOAR** | 6 |
+| **CyberSIO** | 9 |
+| **Total** | 60 |
+
+> **Note:** Resource counts are based on the entries currently defined in this RBAC matrix. Sub-permissions such as CRUD operations are not counted as separate resources.
