@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSharedUser } from '@tb/cybersio-platform-shared'
-import { canStartNodeDiscovery } from '../../rbac/cybersioActionAccess'
+import {
+  canCreateDiscoveryCreds,
+  canReadDiscoveryCreds,
+  canStartNodeDiscovery,
+} from '../../rbac/cybersioActionAccess'
 import { CalendarDays, Download, Play, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '../../components/header/Header'
@@ -157,6 +161,8 @@ function NodeDiscovery() {
   const { user, user_info } = useSharedUser()
   const sessionUser = user || user_info
   const canStart = canStartNodeDiscovery(sessionUser)
+  const canAddCred = canCreateDiscoveryCreds(sessionUser)
+  const canManageCreds = canReadDiscoveryCreds(sessionUser)
   const [form, setForm] = useState(empty)
   const [credentials, setCredentials] = useState([])
   const [credsLoading, setCredsLoading] = useState(false)
@@ -471,23 +477,31 @@ function NodeDiscovery() {
                 <label className={`${label} mb-0`}>
                   Discovery Credentials <span className="text-red-500">*</span>
                 </label>
-                <div className="text-xs">
-                  <button
-                    type="button"
-                    className="text-blue-600 hover:underline"
-                    onClick={() => navigate('/cybersio/autodiscovery/credentials')}
-                  >
-                    + Add
-                  </button>
-                  <span className="theme-text-tertiary mx-1">|</span>
-                  <button
-                    type="button"
-                    className="text-blue-600 hover:underline"
-                    onClick={() => navigate('/cybersio/autodiscovery/credentials')}
-                  >
-                    Manage
-                  </button>
-                </div>
+                {canAddCred || canManageCreds ? (
+                  <div className="text-xs">
+                    {canAddCred ? (
+                      <button
+                        type="button"
+                        className="text-blue-600 hover:underline"
+                        onClick={() => navigate('/cybersio/autodiscovery/credentials')}
+                      >
+                        + Add
+                      </button>
+                    ) : null}
+                    {canAddCred && canManageCreds ? (
+                      <span className="theme-text-tertiary mx-1">|</span>
+                    ) : null}
+                    {canManageCreds ? (
+                      <button
+                        type="button"
+                        className="text-blue-600 hover:underline"
+                        onClick={() => navigate('/cybersio/autodiscovery/credentials')}
+                      >
+                        Manage
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
               <select
                 className={input}

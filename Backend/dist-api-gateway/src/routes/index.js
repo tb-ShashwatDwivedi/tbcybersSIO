@@ -637,6 +637,9 @@ registerProxyRoute({
   envVarName: 'TBAUTO_DISCOVERY_SERVICE_URL',
   fallbackTarget: 'https://192.168.0.20:4070',
   productId: process.env.TBAUTO_DISCOVERY_PRODUCT_ID,
+  verifyAuth: true,
+  enableAudit: true,
+  auditServiceName: 'autodiscovery',
   healthPath: '/health'
 });
 /**

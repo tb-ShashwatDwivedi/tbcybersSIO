@@ -120,6 +120,20 @@ const ENDPOINT_LABELS = {
   //assets
   "POST /api/assets/create": "Create Asset",
 
+  // autodiscovery (CyberSIO Auto Discovery UI — /api/snmp/*)
+  "POST /api/snmp/credentials": "Create Discovery Credential",
+  "PUT /api/snmp/credentials": "Update Discovery Credential",
+  "DELETE /api/snmp/credentials": "Delete Discovery Credential",
+  "POST /api/snmp/discovery/range": "Start Node Discovery (IP range)",
+  "POST /api/snmp/discovery/import": "Start Node Discovery (CSV import)",
+  "POST /api/snmp/discovery/jobs": "Schedule Discovery Job",
+  "DELETE /api/snmp/discovery/jobs": "Delete Discovery Job",
+  "POST /api/snmp/discovery/jobs/bulk-delete": "Bulk Delete Discovery Jobs",
+  "PATCH /api/snmp/discovery/jobs/:jobUuid/schedule/pause": "Pause Discovery Job Schedule",
+  "PATCH /api/snmp/discovery/jobs/:jobUuid/schedule/resume": "Resume Discovery Job Schedule",
+  "PATCH /api/snmp/device/:deviceUuid/sync": "Sync Discovered Asset",
+  "PATCH /api/snmp/devices/bulk-sync": "Bulk Sync Discovered Assets",
+
   // "POST /api/v1/license/product-licenses": "Create Product License",
   // "POST /api/v1/license/platform-license": "Save Platform License",
   // "PATCH /api/v1/license/:licenseId/activate": "Activate Product License",

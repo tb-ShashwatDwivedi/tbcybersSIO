@@ -41,11 +41,6 @@ function getEndpointLabel(method = '', endpoint = '') {
       }
     }
 
-    if (normalizedPath.startsWith('/api/')) {
-      const fallbackKey = `${methodKey} /api/`;
-      return ENDPOINT_LABELS[fallbackKey] || null;
-    }
-
     // Match route labels that use Express-style params, e.g. /path/:id/action
     for (const [labelKey, label] of Object.entries(ENDPOINT_LABELS)) {
       if (!labelKey.startsWith(`${methodKey} `)) continue;
@@ -57,6 +52,11 @@ function getEndpointLabel(method = '', endpoint = '') {
       if (matcher.test(requestPath)) {
         return label;
       }
+    }
+
+    if (normalizedPath.startsWith('/api/')) {
+      const fallbackKey = `${methodKey} /api/`;
+      return ENDPOINT_LABELS[fallbackKey] || null;
     }
 
     return null;
