@@ -59,6 +59,21 @@
     "webpack": "^5.101.3",
     "webpack-cli": "^6.0.1"
   },
+  "overrides": {
+    "lodash": "4.18.1",
+    "js-yaml": "4.3.2",
+    "follow-redirects": "1.16.0",
+    "ip-address": "10.7.4",
+    "micromatch": {
+      "picomatch": "2.3.2"
+    },
+    "anymatch": {
+      "picomatch": "2.3.2"
+    },
+    "readdirp": {
+      "picomatch": "2.3.2"
+    }
+  },
   "pkg": {
     "scripts": [
       "src/index.js"
