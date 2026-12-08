@@ -47,3 +47,4 @@ Backend/tb-rbac-backend/logs/error.log
 /Backend/tb-rbac-backend/dist*
 /docs
 compose.backend.yaml
+.archify
