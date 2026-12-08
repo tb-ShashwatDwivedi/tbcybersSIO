@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "8c4ebffe-149d-4dca-8f83-a2f9879ca8b7",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/audit.json",
+  "output": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/audit.html",
+  "specification": {
+    "sha256": "2aaf24e8b15619e497af9a888ca325eccccd3d2a7c458234a38659fee23d108f",
+    "bytes": 2806
+  },
+  "artifact": {
+    "sha256": "96d756a418a55fcd7c91bf0b057ad906f6c3c892db4c095eb58d783b161152b5",
+    "bytes": 751364
+  }
+}

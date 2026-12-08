@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 login and authorization",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/authn.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "API client",
+      "sublabel": "email and password",
+      "pos": [28, 150],
+      "size": [156, 70],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 37, "end_line": 37, "label": "login route" }]
+    },
+    {
+      "id": "login",
+      "type": "backend",
+      "label": "auth.login",
+      "sublabel": "POST /auth/login",
+      "pos": [236, 150],
+      "size": [164, 70],
+      "sources": [{ "path": "Backend/auth-v2/src/services/auth/auth.service.js", "line": 31, "end_line": 132, "label": "local login" }]
+    },
+    {
+      "id": "users",
+      "type": "database",
+      "label": "users",
+      "sublabel": "credentials",
+      "pos": [452, 40],
+      "size": [156, 68],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 167, "end_line": 192, "label": "user identity" }]
+    },
+    {
+      "id": "issue",
+      "type": "security",
+      "label": "issueAuthTokens",
+      "sublabel": "JWT and refresh",
+      "pos": [452, 220],
+      "size": [168, 70],
+      "sources": [{ "path": "Backend/auth-v2/src/services/auth/session-issue.js", "line": 21, "end_line": 40, "label": "issue tokens" }]
+    },
+    {
+      "id": "sessions",
+      "type": "database",
+      "label": "user_sessions",
+      "sublabel": "refresh_tokens",
+      "pos": [676, 220],
+      "size": [176, 70],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 236, "end_line": 265, "label": "session tables" }]
+    },
+    {
+      "id": "authn",
+      "type": "security",
+      "label": "authenticate",
+      "sublabel": "verify JWT and session",
+      "pos": [236, 420],
+      "size": [176, 70],
+      "sources": [{ "path": "Backend/auth-v2/src/middleware/authenticate.js", "line": 16, "end_line": 40, "label": "bearer check" }]
+    },
+    {
+      "id": "authz",
+      "type": "security",
+      "label": "requirePermission",
+      "sublabel": "effective keys",
+      "pos": [468, 420],
+      "size": [176, 70],
+      "sources": [{ "path": "Backend/auth-v2/src/middleware/require-permission.js", "line": 49, "end_line": 70, "label": "route gate" }]
+    },
+    {
+      "id": "eval",
+      "type": "backend",
+      "label": "authorize",
+      "sublabel": "ALLOW or DENY",
+      "pos": [700, 420],
+      "size": [168, 70],
+      "sources": [{ "path": "Backend/auth-v2/src/services/authorization.service.js", "line": 5, "end_line": 35, "label": "evaluate" }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "auth-v2 Express process", "wraps": ["login", "issue", "authn", "authz", "eval"] }
+  ],
+  "connections": [
+    { "id": "n1", "from": "client", "to": "login", "label": "HTTPS" },
+    { "id": "n2", "from": "login", "to": "users", "label": "verify", "fromSide": "right", "toSide": "left" },
+    { "id": "n3", "from": "login", "to": "issue", "label": "on success" },
+    { "id": "n4", "from": "issue", "to": "sessions", "label": "INSERT" },
+    { "id": "n5", "from": "client", "to": "authn", "label": "Bearer", "fromSide": "bottom", "toSide": "left" },
+    { "id": "n6", "from": "authn", "to": "authz" },
+    { "id": "n7", "from": "authz", "to": "eval", "label": "evaluate" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Login gates",
+      "items": [
+        "Unknown and inactive users return the same invalid-credentials error",
+        "Failed password increments user_credentials.failed_login_attempts",
+        "Platform license is checked before the password compare for non super-admins"
+      ]
+    }
+  ]
+}

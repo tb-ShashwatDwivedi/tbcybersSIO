@@ -1,0 +1,15 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e6]:
+    - heading "Stop! This website is blocked" [level=1] [ref=f1e7]
+    - heading [level=4] [ref=f1e8]:
+      - text: The administrator of this network has restricted access to sites categorized as Information Technology.If you think this is incorrect, you may
+      - link "suggest a different category." [ref=f1e9] [cursor=pointer]:
+        - /url: "#"
+    - generic [ref=f1e10]:
+      - link "Return to previous page":
+        - /url: javascript:history.back();
+      - button "Login to network" [ref=f1e12] [cursor=pointer]
+    - link "About this request" [ref=f1e14] [cursor=pointer]:
+      - /url: javascript:toggleDiv('toggle_webcat');
+  - contentinfo [ref=f1e16]:
+    - generic [ref=f1e17]: Protected by

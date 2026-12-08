@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-cybersio-sso-pam-20261208-121845/candidate.json",
+    "sha256": "e2db875d5051d4855fa4ab75b4761b8eef7458cd3932222e2e1746102deb9a75",
+    "bytes": 5069
+  },
+  "artifact": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-cybersio-sso-pam-20261208-121845/cybersio-sso-pam.html",
+    "sha256": "cf856fb4afd2c737925d430e910630edad0fa05ed3491333f66ad353266b9811",
+    "bytes": 759965
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/root/tb-CyberSIO/.archify/architecture-cybersio-sso-pam-20261208-121845/cybersio-sso-pam.finalize.json",
+    "summaryReceipt": "/root/tb-CyberSIO/.archify/architecture-cybersio-sso-pam-20261208-121845/cybersio-sso-pam.finalize-summary.json",
+    "browserCheckReceipt": "/root/tb-CyberSIO/.archify/architecture-cybersio-sso-pam-20261208-121845/cybersio-sso-pam.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.0.1",
+    "availableVersion": "3.0.1",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-12T07:04:44.360Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 18020
+}

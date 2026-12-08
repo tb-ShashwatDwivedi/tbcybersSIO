@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 audit log write",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/audit.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "caller",
+      "type": "backend",
+      "label": "Domain services",
+      "sublabel": "auth, users, roles",
+      "pos": [36, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/auth/auth.service.js", "line": 94, "end_line": 102, "label": "login failure audit" }]
+    },
+    {
+      "id": "svc",
+      "type": "backend",
+      "label": "audit.service",
+      "sublabel": "recordAudit",
+      "pos": [288, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/audit.service.js", "line": 21, "end_line": 44, "label": "insert wrapper" }]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "audit_logs",
+      "sublabel": "cybersio schema",
+      "pos": [540, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 509, "end_line": 530, "label": "audit_logs DDL" }]
+    },
+    {
+      "id": "reader",
+      "type": "external",
+      "label": "API client",
+      "sublabel": "audit_log.read",
+      "pos": [36, 400],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 166, "end_line": 171, "label": "list and export" }]
+    },
+    {
+      "id": "list",
+      "type": "backend",
+      "label": "listAuditLogs",
+      "sublabel": "formatted message",
+      "pos": [288, 400],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/audit.service.js", "line": 47, "end_line": 56, "label": "list and message" }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "auth-v2 Express process", "wraps": ["caller", "svc", "list"] }
+  ],
+  "connections": [
+    { "id": "d1", "from": "caller", "to": "svc", "label": "event" },
+    { "id": "d2", "from": "svc", "to": "pg", "label": "INSERT" },
+    { "id": "d3", "from": "reader", "to": "list", "label": "GET" },
+    { "id": "d4", "from": "list", "to": "pg", "label": "SELECT", "fromSide": "top", "toSide": "bottom" }
+  ],
+  "cards": [
+    {
+      "dot": "slate",
+      "title": "Write behavior",
+      "items": [
+        "A failed insert is logged and does not fail the caller",
+        "Actor ip, user agent, and display fields are copied from the request",
+        "Export reuses the list query and caps the row count"
+      ]
+    }
+  ]
+}

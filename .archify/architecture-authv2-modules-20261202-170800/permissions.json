@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 permission catalog",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/permissions.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Catalog admin",
+      "sublabel": "or service key",
+      "pos": [36, 160],
+      "size": [168, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 89, "end_line": 104, "label": "permission routes" }]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "Permission routes",
+      "sublabel": "POST /permissions",
+      "pos": [276, 160],
+      "size": [180, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 95, "end_line": 103, "label": "create handlers" }]
+    },
+    {
+      "id": "admin",
+      "type": "backend",
+      "label": "permission-admin",
+      "sublabel": "create and seed",
+      "pos": [528, 160],
+      "size": [180, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/permission-admin.service.js", "line": 89, "end_line": 104, "label": "createPermission" }]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "Catalog tables",
+      "sublabel": "product.resource.action",
+      "pos": [780, 160],
+      "size": [196, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 323, "end_line": 357, "label": "catalog DDL" }]
+    },
+    {
+      "id": "resolve",
+      "type": "security",
+      "label": "resolveUserPermissions",
+      "sublabel": "effective keys",
+      "pos": [528, 390],
+      "size": [196, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/permission.service.js", "line": 43, "end_line": 67, "label": "effective keys" }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "auth-v2 Express process", "wraps": ["routes", "admin", "resolve"] }
+  ],
+  "connections": [
+    { "id": "k1", "from": "client", "to": "routes" },
+    { "id": "k2", "from": "routes", "to": "admin", "label": "catalog admin" },
+    { "id": "k3", "from": "admin", "to": "pg", "label": "upsert" },
+    { "id": "k4", "from": "resolve", "to": "pg", "label": "SELECT keys", "fromSide": "right", "toSide": "bottom" }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Key shape",
+      "items": [
+        "permission_key is unique and built from product, resource, and action",
+        "Effective keys come from direct, group, and profile roles",
+        "SUPER_ADMIN still passes gates without holding every key"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+- img [ref=f5e2]:
+  - generic [ref=f5e4]: Refresh token rotation â€” auth.service.js refresh()
+  - generic [ref=f5e6]: Opaque refresh token â†’ SHA-256 hash lookup in cybersio.refresh_tokens
+  - generic [ref=f5e8]: Reject if is_used OR expires_at passed OR session not active
+  - generic [ref=f5e10]: Issue new access JWT + new opaque refresh; mark prior refresh is_used + replaced_by
+  - generic [ref=f5e12]: Update user_sessions.jwt_id and expires_at to match new access token
+  - generic [ref=f5e14]: Audit TOKEN_REFRESHED; return via Set-Cookie (auth-cookies.js)
+  - generic [ref=f5e15]: "Note: session.expires_at check on refresh is commented out in source (lines 155-158)."

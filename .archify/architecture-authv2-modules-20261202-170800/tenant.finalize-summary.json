@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/tenant.json",
+    "sha256": "a45bb224c32ab71e2bc3100780b8c7094bf6a7de3dd5ac2daae9eca3365f91ea",
+    "bytes": 3159
+  },
+  "artifact": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/tenant.html",
+    "sha256": "5eba62c74c22b58906f827ffe87480469bbd41b05c49ae1e290c453cf0f45206",
+    "bytes": 753246
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "fail"
+  },
+  "failedStage": "browser-check",
+  "diagnostics": [
+    {
+      "code": "viewer/browser-check-runtime",
+      "severity": "error",
+      "message": "browser-check could not complete its Chrome inspection.",
+      "subject": {
+        "artifact": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/tenant.html"
+      },
+      "evidence": {
+        "reason": "Chrome navigation failed: net::ERR_FILE_NOT_FOUND"
+      },
+      "supportedFixes": [
+        "resolve the reported Chrome inspection error, then rerun browser-check"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/tenant.finalize.json",
+    "summaryReceipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/tenant.finalize-summary.json",
+    "browserCheckReceipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/tenant.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.0.1",
+    "availableVersion": "3.0.1",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-12T07:04:44.360Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3906
+}

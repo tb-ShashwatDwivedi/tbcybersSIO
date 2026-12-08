@@ -1,0 +1,394 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-12-02T11:34:38.831Z",
+  "specification": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.json",
+    "sha256": "b00b8dd1a7692c154ab4c5a596fdd7592eecfa30dd4e2b0e9001af8ab6925f1a",
+    "bytes": 4046
+  },
+  "artifact": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+    "sha256": "1310856acbf77eb6f5ec9c64bd5e3efbaa20c052c06ab955a30510477dc6a911",
+    "bytes": 758609
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.json",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/root/tb-CyberSIO",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "b00b8dd1a7692c154ab4c5a596fdd7592eecfa30dd4e2b0e9001af8ab6925f1a",
+          "bytes": 4046
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1592,
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.json",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/root/tb-CyberSIO",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "23c9f45c-7c95-441a-ae62-98f256508a77",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.json",
+        "output": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+        "specification": {
+          "sha256": "b00b8dd1a7692c154ab4c5a596fdd7592eecfa30dd4e2b0e9001af8ab6925f1a",
+          "bytes": 4046
+        },
+        "artifact": {
+          "sha256": "1310856acbf77eb6f5ec9c64bd5e3efbaa20c052c06ab955a30510477dc6a911",
+          "bytes": 758609
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "evidence": {
+          "verified": true,
+          "repository": "https://github.com/SOC-Product/tb-CyberSIO",
+          "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+          "references": 8,
+          "linkMode": "local-only"
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 608,
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "check",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+        "artifact": {
+          "sha256": "1310856acbf77eb6f5ec9c64bd5e3efbaa20c052c06ab955a30510477dc6a911",
+          "bytes": 758609
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 0,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 23.5,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 7.931769722814499,
+            "maxBends": 3,
+            "routesOverSuggestedBends": 1,
+            "maxStretch": 1,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 24,
+            "minInteriorSegmentPx": 63,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [],
+            "detours": [
+              {
+                "relationship": {
+                  "id": "n5",
+                  "from": "client",
+                  "to": "authn",
+                  "label": "Bearer",
+                  "collectionIndex": 4,
+                  "artifactIndex": 5
+                },
+                "bends": 3,
+                "stretch": 1
+              }
+            ]
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 40,
+            "emptyTopRatio": 0.069,
+            "occupiedTop": 40,
+            "viewBoxTop": 0,
+            "canvasHeight": 578,
+            "typicalNodeHeight": 70,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "recognized-declared-wide",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 930,
+            "actualBudgetPx": 930,
+            "actualReaderWidth": 960,
+            "desiredReaderWidth": 960,
+            "viewportCap": 1376,
+            "limit": "source-size",
+            "requestedTargetPx": 7.5,
+            "requestedTargetMet": true,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "edge",
+              "id": "n1",
+              "from": "client",
+              "to": "login"
+            },
+            "minimumSourceTextPx": 8,
+            "minimumProjectedTextPx": 7.931769722814499,
+            "semanticTextCount": 23
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "23c9f45c-7c95-441a-ae62-98f256508a77"
+      }
+    },
+    "browser-check": {
+      "status": "fail",
+      "exitCode": 1,
+      "durationMs": 289,
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "browser-check",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+        "--json",
+        "--require-provenance"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "fail",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "23c9f45c-7c95-441a-ae62-98f256508a77",
+        "artifact": {
+          "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html",
+          "sha256": "1310856acbf77eb6f5ec9c64bd5e3efbaa20c052c06ab955a30510477dc6a911",
+          "bytes": 758609
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "available",
+          "executable": "/snap/bin/chromium"
+        },
+        "diagnostics": [
+          {
+            "code": "viewer/browser-check-runtime",
+            "severity": "error",
+            "message": "browser-check could not complete its Chrome inspection.",
+            "subject": {
+              "artifact": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html"
+            },
+            "evidence": {
+              "reason": "Chrome navigation failed: net::ERR_FILE_NOT_FOUND"
+            },
+            "supportedFixes": [
+              "resolve the reported Chrome inspection error, then rerun browser-check"
+            ]
+          }
+        ],
+        "containment": {
+          "status": "fail",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": []
+        },
+        "themeStates": {
+          "status": "fail",
+          "viewports": []
+        },
+        "readability": {
+          "status": "fail",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": []
+        },
+        "viewerChrome": {
+          "status": "fail",
+          "viewports": []
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "receipt": "authn.browser-check.json",
+          "files": []
+        },
+        "error": "Chrome navigation failed: net::ERR_FILE_NOT_FOUND"
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "viewer/browser-check-runtime",
+      "severity": "error",
+      "message": "browser-check could not complete its Chrome inspection.",
+      "subject": {
+        "artifact": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.html"
+      },
+      "evidence": {
+        "reason": "Chrome navigation failed: net::ERR_FILE_NOT_FOUND"
+      },
+      "supportedFixes": [
+        "resolve the reported Chrome inspection error, then rerun browser-check"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.finalize.json",
+    "summaryReceipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.finalize-summary.json",
+    "browserCheckReceipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/authn.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "browser-check",
+  "finishedAt": "2026-12-02T11:34:41.782Z",
+  "durationMs": 2950,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.0.1",
+    "availableVersion": "3.0.1",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-12T07:04:44.360Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

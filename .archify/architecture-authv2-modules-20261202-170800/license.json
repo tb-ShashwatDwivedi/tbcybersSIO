@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 license enforcement",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/license.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "admin",
+      "type": "external",
+      "label": "Super admin",
+      "sublabel": "license writes",
+      "pos": [36, 150],
+      "size": [168, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 245, "end_line": 263, "label": "license routes" }]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "License routes",
+      "sublabel": "/licenses",
+      "pos": [280, 150],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 248, "end_line": 262, "label": "platform and product" }]
+    },
+    {
+      "id": "svc",
+      "type": "backend",
+      "label": "license.service",
+      "sublabel": "issue and renew",
+      "pos": [532, 150],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/license/license.service.js", "line": 116, "end_line": 156, "label": "create product license" }]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "License tables",
+      "sublabel": "platform and product",
+      "pos": [784, 150],
+      "size": [188, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 806, "end_line": 867, "label": "license DDL" }]
+    },
+    {
+      "id": "login",
+      "type": "backend",
+      "label": "auth.login",
+      "sublabel": "local password login",
+      "pos": [280, 380],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/auth/auth.service.js", "line": 73, "end_line": 73, "label": "license gate" }]
+    },
+    {
+      "id": "enforce",
+      "type": "security",
+      "label": "Login enforcement",
+      "sublabel": "platform window",
+      "pos": [560, 380],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/license/license-enforcement.service.js", "line": 23, "end_line": 29, "label": "assert platform license" }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "auth-v2 Express process", "wraps": ["routes", "svc", "login", "enforce"] }
+  ],
+  "connections": [
+    { "id": "a1", "from": "admin", "to": "routes" },
+    { "id": "a2", "from": "routes", "to": "svc", "label": "super admin" },
+    { "id": "a3", "from": "svc", "to": "pg", "label": "write" },
+    { "id": "a4", "from": "login", "to": "enforce", "label": "non super-admin" },
+    { "id": "a5", "from": "enforce", "to": "pg", "label": "read active", "fromSide": "top", "toSide": "bottom" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "What login checks",
+      "items": [
+        "SUPER_ADMIN skips the platform license check",
+        "Others need status active or validated inside the date window",
+        "Seat counts change when admin-bucket roles are assigned"
+      ]
+    }
+  ]
+}

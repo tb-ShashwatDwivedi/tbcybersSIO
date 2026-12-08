@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 user create",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/users.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "API client",
+      "sublabel": "tenant scoped",
+      "pos": [36, 180],
+      "size": [160, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 62, "end_line": 66, "label": "user routes" }]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "User routes",
+      "sublabel": "POST /users",
+      "pos": [260, 180],
+      "size": [168, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 64, "end_line": 64, "label": "create user" }]
+    },
+    {
+      "id": "svc",
+      "type": "backend",
+      "label": "user.service",
+      "sublabel": "createUser",
+      "pos": [492, 180],
+      "size": [168, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/user.service.js", "line": 81, "end_line": 131, "label": "create user" }]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "users",
+      "sublabel": "credentials and roles",
+      "pos": [724, 180],
+      "size": [180, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 167, "end_line": 192, "label": "users and credentials" }]
+    },
+    {
+      "id": "seats",
+      "type": "security",
+      "label": "Seat check",
+      "sublabel": "admin bucket",
+      "pos": [492, 400],
+      "size": [168, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/license/license-enforcement.service.js", "line": 53, "end_line": 70, "label": "seat assert" }]
+    },
+    {
+      "id": "audit",
+      "type": "database",
+      "label": "audit_logs",
+      "sublabel": "USER_CREATED",
+      "pos": [724, 400],
+      "size": [180, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/audit.service.js", "line": 21, "end_line": 44, "label": "recordAudit" }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "auth-v2 Express process", "wraps": ["routes", "svc", "seats"] }
+  ],
+  "connections": [
+    { "id": "u1", "from": "client", "to": "routes" },
+    { "id": "u2", "from": "routes", "to": "svc", "label": "user.create" },
+    { "id": "u3", "from": "svc", "to": "pg", "label": "transaction" },
+    { "id": "u4", "from": "svc", "to": "seats", "label": "if roleIds", "fromSide": "bottom", "toSide": "top" },
+    { "id": "u5", "from": "svc", "to": "audit", "label": "after commit", "fromSide": "bottom", "toSide": "top" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Identity rules",
+      "items": [
+        "Email is normalized and unique across live users",
+        "Password is hashed before user_credentials insert",
+        "tbPAM sync runs after the local user commit when eligible"
+      ]
+    }
+  ]
+}

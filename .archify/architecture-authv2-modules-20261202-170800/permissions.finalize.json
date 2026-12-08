@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-12-02T11:34:32.740Z",
+  "specification": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.json",
+    "sha256": "2ca17da01b59d1d9bd57c227a07b8c80f4ab7c08fa2209942284dd56660a9ad0",
+    "bytes": 2864
+  },
+  "artifact": {
+    "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+    "sha256": "3c5170f4c3c827acc8e3662ec8796d632e29d518508d2ee1e2644c8527e0bb64",
+    "bytes": 751633
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.json",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/root/tb-CyberSIO",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "2ca17da01b59d1d9bd57c227a07b8c80f4ab7c08fa2209942284dd56660a9ad0",
+          "bytes": 2864
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1402,
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.json",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/root/tb-CyberSIO",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "853915f0-e337-4798-8fa9-ea65f4d34b37",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.json",
+        "output": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+        "specification": {
+          "sha256": "2ca17da01b59d1d9bd57c227a07b8c80f4ab7c08fa2209942284dd56660a9ad0",
+          "bytes": 2864
+        },
+        "artifact": {
+          "sha256": "3c5170f4c3c827acc8e3662ec8796d632e29d518508d2ee1e2644c8527e0bb64",
+          "bytes": 751633
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "evidence": {
+          "verified": true,
+          "repository": "https://github.com/SOC-Product/tb-CyberSIO",
+          "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+          "references": 5,
+          "linkMode": "local-only"
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 514,
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "check",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+        "artifact": {
+          "sha256": "3c5170f4c3c827acc8e3662ec8796d632e29d518508d2ee1e2644c8527e0bb64",
+          "bytes": 751633
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 0,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 122.1,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 7.5,
+            "maxBends": 1,
+            "routesOverSuggestedBends": 0,
+            "maxStretch": 1,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 72,
+            "minInteriorSegmentPx": null,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [],
+            "detours": []
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 130,
+            "emptyTopRatio": 0.236,
+            "occupiedTop": 130,
+            "viewBoxTop": 0,
+            "canvasHeight": 550,
+            "typicalNodeHeight": 72,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "recognized-declared-wide",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 952.5,
+            "actualBudgetPx": 952.5,
+            "actualReaderWidth": 982.5,
+            "desiredReaderWidth": 982.5,
+            "viewportCap": 1376,
+            "limit": "source-size",
+            "requestedTargetPx": 7.5,
+            "requestedTargetMet": true,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "edge",
+              "id": "k2",
+              "from": "routes",
+              "to": "admin"
+            },
+            "minimumSourceTextPx": 8,
+            "minimumProjectedTextPx": 7.5,
+            "semanticTextCount": 14
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "853915f0-e337-4798-8fa9-ea65f4d34b37"
+      }
+    },
+    "browser-check": {
+      "status": "fail",
+      "exitCode": 1,
+      "durationMs": 307,
+      "command": [
+        "/root/.nvm/versions/node/v22.23.2/bin/node",
+        "/root/.agents/skills/archify/bin/archify.mjs",
+        "browser-check",
+        "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+        "--json",
+        "--require-provenance"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "fail",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "853915f0-e337-4798-8fa9-ea65f4d34b37",
+        "artifact": {
+          "path": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html",
+          "sha256": "3c5170f4c3c827acc8e3662ec8796d632e29d518508d2ee1e2644c8527e0bb64",
+          "bytes": 751633
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "available",
+          "executable": "/snap/bin/chromium"
+        },
+        "diagnostics": [
+          {
+            "code": "viewer/browser-check-runtime",
+            "severity": "error",
+            "message": "browser-check could not complete its Chrome inspection.",
+            "subject": {
+              "artifact": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html"
+            },
+            "evidence": {
+              "reason": "Chrome navigation failed: net::ERR_FILE_NOT_FOUND"
+            },
+            "supportedFixes": [
+              "resolve the reported Chrome inspection error, then rerun browser-check"
+            ]
+          }
+        ],
+        "containment": {
+          "status": "fail",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": []
+        },
+        "themeStates": {
+          "status": "fail",
+          "viewports": []
+        },
+        "readability": {
+          "status": "fail",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": []
+        },
+        "viewerChrome": {
+          "status": "fail",
+          "viewports": []
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "receipt": "permissions.browser-check.json",
+          "files": []
+        },
+        "error": "Chrome navigation failed: net::ERR_FILE_NOT_FOUND"
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "viewer/browser-check-runtime",
+      "severity": "error",
+      "message": "browser-check could not complete its Chrome inspection.",
+      "subject": {
+        "artifact": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.html"
+      },
+      "evidence": {
+        "reason": "Chrome navigation failed: net::ERR_FILE_NOT_FOUND"
+      },
+      "supportedFixes": [
+        "resolve the reported Chrome inspection error, then rerun browser-check"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.finalize.json",
+    "summaryReceipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.finalize-summary.json",
+    "browserCheckReceipt": "/root/tb-CyberSIO/.archify/architecture-authv2-modules-20261202-170800/permissions.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "browser-check",
+  "finishedAt": "2026-12-02T11:34:35.534Z",
+  "durationMs": 2794,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.0.1",
+    "availableVersion": "3.0.1",
+    "releaseNotes": null,
+    "checkedAt": "2026-10-12T07:04:44.360Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

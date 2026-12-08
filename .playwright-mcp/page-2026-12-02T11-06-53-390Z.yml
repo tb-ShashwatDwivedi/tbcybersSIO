@@ -1,0 +1,12 @@
+- img [ref=f4e2]:
+  - generic [ref=f4e4]: Login sequence â€” POST /v2/api/auth/login
+  - generic [ref=f4e5]: FE
+  - generic [ref=f4e6]: API
+  - generic [ref=f4e7]: PostgreSQL
+  - generic [ref=f4e8]: email+password
+  - generic [ref=f4e9]: findByEmail + credential Argon2
+  - generic [ref=f4e10]: user / hash
+  - generic [ref=f4e11]: session + refresh_tokens tx
+  - generic [ref=f4e12]: audit_logs AUTHENTICATION_SUCCESS
+  - generic [ref=f4e13]: JWT + cookies (sendAuthPayload)
+  - generic [ref=f4e14]: "Sources: src/services/auth/auth.service.js, session-issue.js, routes/index.js"

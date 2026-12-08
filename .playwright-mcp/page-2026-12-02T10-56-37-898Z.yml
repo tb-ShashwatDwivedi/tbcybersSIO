@@ -1,0 +1,24 @@
+- generic [active] [ref=f4e1]:
+  - heading "How do I develop this microfrontend?" [level=2] [ref=f4e2]
+  - list [ref=f4e3]:
+    - listitem [ref=f4e4]:
+      - text: Copy the URL to your microfrontend entrypoint from
+      - link "webpack-dev-server assets" [ref=f4e5] [cursor=pointer]:
+        - /url: /webpack-dev-server
+      - text: to your clipboard
+    - listitem [ref=f4e6]: In a new browser tab, go to the your single-spa web app. This is where your "root config" is running. You do not have to run the root config locally if it is already running on a deployed environment - go to the deployed environment directly.
+    - listitem [ref=f4e7]:
+      - text: In the browser console, run
+      - code [ref=f4e8]: localStorage.setItem('devtools', true);
+      - text: Refresh the page.
+    - listitem [ref=f4e9]: A yellowish rectangle should appear at the bottom right of your screen. Click on it. Find the name of your microfrontend entrypoint and click on it. If it is not present, click on Add New Module.
+    - listitem [ref=f4e10]: Paste the URL above into the input that appears. Refresh the page.
+    - listitem [ref=f4e11]: Congrats, your local code is now being used!
+  - paragraph [ref=f4e12]: "For further information about \"integrated\" mode, see the following links:"
+  - list [ref=f4e13]:
+    - listitem [ref=f4e14]:
+      - link "Local Development Overview" [ref=f4e15] [cursor=pointer]:
+        - /url: https://single-spa.js.org/docs/recommended-setup#local-development
+    - listitem [ref=f4e16]:
+      - link "Import Map Overrides Documentation" [ref=f4e17] [cursor=pointer]:
+        - /url: https://github.com/joeldenning/import-map-overrides

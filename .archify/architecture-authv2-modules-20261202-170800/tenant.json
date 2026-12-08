@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 tenant create",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/tenant.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "API client",
+      "sublabel": "Bearer access token",
+      "pos": [36, 180],
+      "size": [168, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 117, "end_line": 121, "label": "tenant routes" }]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "Tenant routes",
+      "sublabel": "POST /tenants",
+      "pos": [280, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 117, "end_line": 121, "label": "CRUD routes" }]
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "Permission gate",
+      "sublabel": "tenant.create",
+      "pos": [532, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/middleware/require-permission.js", "line": 49, "end_line": 70, "label": "permission match" }]
+    },
+    {
+      "id": "svc",
+      "type": "backend",
+      "label": "tenant.service",
+      "sublabel": "createTenant",
+      "pos": [784, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/tenant.service.js", "line": 78, "end_line": 149, "label": "create tenant" }]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "cybersio.tenants",
+      "pos": [1036, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 135, "end_line": 144, "label": "tenants table" }]
+    },
+    {
+      "id": "audit",
+      "type": "database",
+      "label": "audit_logs",
+      "sublabel": "TENANT_CREATED",
+      "pos": [784, 400],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/audit.service.js", "line": 21, "end_line": 44, "label": "recordAudit" }]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "auth-v2 Express process",
+      "wraps": ["routes", "gate", "svc"]
+    }
+  ],
+  "connections": [
+    { "id": "c1", "from": "client", "to": "routes" },
+    { "id": "c2", "from": "routes", "to": "gate", "label": "after auth" },
+    { "id": "c3", "from": "gate", "to": "svc" },
+    { "id": "c4", "from": "svc", "to": "pg", "label": "INSERT" },
+    { "id": "c5", "from": "svc", "to": "audit", "label": "recordAudit", "fromSide": "bottom", "toSide": "top" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Create side effects",
+      "items": [
+        "Slug is normalized and unique among live tenants",
+        "A TENANT_ADMIN role is seeded in the same transaction",
+        "Optional first admin user, credential, and user_roles row"
+      ]
+    }
+  ]
+}

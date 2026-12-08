@@ -1,0 +1,7 @@
+- img [ref=f6e2]:
+  - generic [ref=f6e4]: user_sessions.status (enum session_status)
+  - generic [ref=f6e6]: active
+  - generic [ref=f6e8]: revoked
+  - generic [ref=f6e10]: expired
+  - generic [ref=f6e12]: logout / idle / admin
+  - generic [ref=f6e14]: expires_at

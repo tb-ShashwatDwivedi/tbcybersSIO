@@ -1,0 +1,7 @@
+- img [ref=f3e2]:
+  - generic [ref=f3e4]: Access token validation â€” middleware/authenticate.js
+  - generic [ref=f3e6]: 1. Extract Bearer or cybersio_access_token cookie
+  - generic [ref=f3e8]: 2. jwt.verify(access, JWT_ACCESS_SECRET) â†’ jti claim
+  - generic [ref=f3e10]: 3. JOIN user_sessions.users.tenants WHERE jwt_id = jti AND status = active
+  - generic [ref=f3e12]: 4. assertSessionNotIdle (tenant.settings.session.idle_timeout_seconds)
+  - generic [ref=f3e14]: 5. touchSessionActivity â†’ req.user populated

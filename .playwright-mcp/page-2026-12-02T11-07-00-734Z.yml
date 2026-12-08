@@ -1,0 +1,9 @@
+- img [ref=f7e2]:
+  - generic [ref=f7e4]: Effective permissions resolution
+  - generic [ref=f7e6]: user_roles
+  - generic [ref=f7e8]: group_roles â†’ groups
+  - generic [ref=f7e10]: profile_roles â†’ profiles
+  - generic [ref=f7e12]: role_permissions
+  - generic [ref=f7e14]: permission_key Set
+  - generic [ref=f7e16]: requirePermission
+  - generic [ref=f7e20]: SUPER_ADMIN bypasses key check; tbpam.administer.administer bypasses IAM resources

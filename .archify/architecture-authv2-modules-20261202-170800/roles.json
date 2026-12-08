@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 role assignment",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/roles.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "API client",
+      "sublabel": "tenant admin",
+      "pos": [36, 180],
+      "size": [160, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 68, "end_line": 77, "label": "role routes" }]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "Role routes",
+      "sublabel": "POST /roles",
+      "pos": [268, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 76, "end_line": 76, "label": "create role" }]
+    },
+    {
+      "id": "svc",
+      "type": "backend",
+      "label": "role.service",
+      "sublabel": "createRole",
+      "pos": [516, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/role.service.js", "line": 42, "end_line": 66, "label": "create role" }]
+    },
+    {
+      "id": "catalog",
+      "type": "database",
+      "label": "permissions",
+      "sublabel": "same product",
+      "pos": [516, 400],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/role.service.js", "line": 11, "end_line": 16, "label": "product check" }]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "roles",
+      "sublabel": "role_permissions",
+      "pos": [768, 180],
+      "size": [188, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 358, "end_line": 376, "label": "roles DDL" }]
+    },
+    {
+      "id": "audit",
+      "type": "database",
+      "label": "audit_logs",
+      "sublabel": "ROLE_CREATED",
+      "pos": [768, 400],
+      "size": [188, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/audit.service.js", "line": 21, "end_line": 44, "label": "recordAudit" }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "auth-v2 Express process", "wraps": ["routes", "svc"] }
+  ],
+  "connections": [
+    { "id": "r1", "from": "client", "to": "routes" },
+    { "id": "r2", "from": "routes", "to": "svc", "label": "role.create" },
+    { "id": "r3", "from": "svc", "to": "catalog", "label": "validate ids", "fromSide": "bottom", "toSide": "top" },
+    { "id": "r4", "from": "svc", "to": "pg", "label": "INSERT" },
+    { "id": "r5", "from": "svc", "to": "audit", "label": "ROLE_CREATED", "fromSide": "bottom", "toSide": "top" }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Role rules",
+      "items": [
+        "productId is required and permission ids must match that product",
+        "SUPER_ADMIN is hidden from ordinary get and list",
+        "Service key can create the same role in every tenant by permission key"
+      ]
+    }
+  ]
+}

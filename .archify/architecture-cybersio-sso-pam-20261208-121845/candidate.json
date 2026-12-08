@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "CyberSIO SSO into tbPAM",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-cybersio-sso-pam-20261208-121845/cybersio-sso-pam.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "3d4a9b597d65fbd80e0d93e3ea65ee1526c0266c"
+    }
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "User",
+      "sublabel": "Browser",
+      "pos": [32, 246],
+      "size": [148, 68]
+    },
+    {
+      "id": "login",
+      "type": "frontend",
+      "label": "CyberSIO login",
+      "sublabel": "Login with SSO",
+      "pos": [280, 242],
+      "size": [176, 76],
+      "sources": [
+        {
+          "path": "Frontend/root-container/src/pages/login/Login.js",
+          "line": 581,
+          "end_line": 596,
+          "label": "SSO button redirect"
+        },
+        {
+          "path": "Frontend/shared-lib/src/api/users/tbiamSsoApi.js",
+          "line": 359,
+          "end_line": 374,
+          "label": "tbIAM auth URL"
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "type": "backend",
+      "label": "API gateway",
+      "sublabel": "SSO callback",
+      "pos": [560, 238],
+      "size": [196, 84],
+      "sources": [
+        {
+          "path": "Backend/dist-api-gateway/src/routes/auth.js",
+          "line": 554,
+          "end_line": 581,
+          "label": "OIDC callback"
+        },
+        {
+          "path": "Backend/dist-api-gateway/src/services/authIntegration.js",
+          "line": 1486,
+          "end_line": 1504,
+          "label": "code exchange"
+        },
+        {
+          "path": "Backend/dist-api-gateway/src/services/authIntegration.js",
+          "line": 1316,
+          "end_line": 1457,
+          "label": "SSO session only"
+        }
+      ]
+    },
+    {
+      "id": "tbiam",
+      "type": "security",
+      "label": "tbIAM",
+      "sublabel": "OIDC realm",
+      "tag": "preferred_username",
+      "pos": [560, 24],
+      "size": [196, 76]
+    },
+    {
+      "id": "tbpam",
+      "type": "backend",
+      "label": "tbPAM API",
+      "sublabel": "port 4002",
+      "pos": [880, 238],
+      "size": [196, 84]
+    },
+    {
+      "id": "guac",
+      "type": "backend",
+      "label": "Guacamole",
+      "sublabel": "core :4003",
+      "tag": "header auth",
+      "pos": [880, 456],
+      "size": [196, 76]
+    },
+    {
+      "id": "pamstore",
+      "type": "frontend",
+      "label": "pam_token",
+      "sublabel": "localStorage",
+      "pos": [280, 460],
+      "size": [176, 68],
+      "sources": [
+        {
+          "path": "Frontend/shared-lib/src/helper/pamLoginToken.js",
+          "line": 4,
+          "end_line": 29,
+          "label": "read authToken"
+        },
+        {
+          "path": "Frontend/shared-lib/src/api/users/tbiamSsoApi.js",
+          "line": 249,
+          "end_line": 252,
+          "label": "store after SSO"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "CyberSIO",
+      "wraps": ["login", "gateway", "pamstore"]
+    },
+    {
+      "kind": "region",
+      "label": "tbPAM host",
+      "wraps": ["tbpam", "guac"]
+    },
+    {
+      "kind": "security-group",
+      "label": "Guacamole not browser-reachable",
+      "wraps": ["guac"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "click-sso",
+      "from": "user",
+      "to": "login",
+      "label": "SSO click",
+      "variant": "emphasis"
+    },
+    {
+      "id": "login-url",
+      "from": "login",
+      "to": "gateway",
+      "label": "login-url"
+    },
+    {
+      "id": "oidc",
+      "from": "gateway",
+      "to": "tbiam",
+      "label": "code exchange",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "sso-session",
+      "from": "gateway",
+      "to": "tbpam",
+      "label": "add sso-session",
+      "variant": "dashed"
+    },
+    {
+      "id": "guac-token",
+      "from": "tbpam",
+      "to": "guac",
+      "label": "POST /api/tokens",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "pam-token",
+      "from": "gateway",
+      "to": "pamstore",
+      "label": "pam_token",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Today",
+      "items": [
+        "SSO ends in finalizeSsoLogin with a CyberSIO JWT and no tbpamToken",
+        "Password login already calls GET /v1/tbpam/getAuthToken"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Add this hop",
+      "items": [
+        "Gateway calls tbPAM, not Guacamole",
+        "tbPAM skips the CyberSIO password sync on that route"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Guacamole",
+      "items": [
+        "Server sets X-Auth-Request-User; the browser never hits port 4003",
+        "Header must run before LDAP, and the name is lowercased"
+      ]
+    }
+  ]
+}

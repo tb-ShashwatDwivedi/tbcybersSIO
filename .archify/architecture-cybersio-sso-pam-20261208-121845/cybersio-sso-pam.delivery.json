@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "c3c56585-ba2a-4a57-becd-3af97f17df02",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/root/tb-CyberSIO/.archify/architecture-cybersio-sso-pam-20261208-121845/candidate.json",
+  "output": "/root/tb-CyberSIO/.archify/architecture-cybersio-sso-pam-20261208-121845/cybersio-sso-pam.html",
+  "specification": {
+    "sha256": "e2db875d5051d4855fa4ab75b4761b8eef7458cd3932222e2e1746102deb9a75",
+    "bytes": 5069
+  },
+  "artifact": {
+    "sha256": "cf856fb4afd2c737925d430e910630edad0fa05ed3491333f66ad353266b9811",
+    "bytes": 759965
+  }
+}

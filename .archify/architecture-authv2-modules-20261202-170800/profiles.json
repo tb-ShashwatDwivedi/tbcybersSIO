@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Auth v2 profile binding",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-authv2-modules-20261202-170800/profiles.html",
+    "repository": {
+      "url": "https://github.com/SOC-Product/tb-CyberSIO.git",
+      "revision": "f32ebf09fc784207468a499bd2e11f444461e84e",
+      "provider": "github",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "API client",
+      "sublabel": "catalog admin",
+      "pos": [36, 180],
+      "size": [160, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 129, "end_line": 133, "label": "profile routes" }]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "Profile routes",
+      "sublabel": "POST /profiles",
+      "pos": [268, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/routes/index.js", "line": 131, "end_line": 131, "label": "create profile" }]
+    },
+    {
+      "id": "svc",
+      "type": "backend",
+      "label": "profile.service",
+      "sublabel": "createProfile",
+      "pos": [516, 180],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/profile.service.js", "line": 66, "end_line": 88, "label": "create profile" }]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "profiles",
+      "sublabel": "roles and users",
+      "pos": [768, 180],
+      "size": [188, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/database/pool.js", "line": 157, "end_line": 165, "label": "profiles table" }]
+    },
+    {
+      "id": "roles",
+      "type": "database",
+      "label": "roles",
+      "sublabel": "same product",
+      "pos": [516, 400],
+      "size": [176, 72],
+      "sources": [{ "path": "Backend/auth-v2/src/services/profile.service.js", "line": 23, "end_line": 37, "label": "role product check" }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "auth-v2 Express process", "wraps": ["routes", "svc"] }
+  ],
+  "connections": [
+    { "id": "p1", "from": "client", "to": "routes" },
+    { "id": "p2", "from": "routes", "to": "svc", "label": "catalog admin" },
+    { "id": "p3", "from": "svc", "to": "roles", "label": "validate", "fromSide": "bottom", "toSide": "top" },
+    { "id": "p4", "from": "svc", "to": "pg", "label": "INSERT" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "How a profile grants access",
+      "items": [
+        "profile_roles links the profile to roles of the same product",
+        "user_profiles attaches users in the same tenant",
+        "resolveUserPermissions unions those roles with direct and group roles"
+      ]
+    }
+  ]
+}

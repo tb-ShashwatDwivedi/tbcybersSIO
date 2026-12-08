@@ -1,0 +1,10 @@
+- img [ref=f2e2]:
+  - generic [ref=f2e5]: Frontend
+  - generic [ref=f2e7]: API Gateway
+  - generic [ref=f2e9]: auth-v2
+  - generic [ref=f2e10]: Express /v2/api
+  - generic [ref=f2e12]: PostgreSQL cybersio.*
+  - generic [ref=f2e14]: Notification Engine
+  - generic [ref=f2e16]: tbPAM (optional)
+  - generic [ref=f2e18]: LDAP directory
+  - generic [ref=f2e23]: "Figure â€” CyberSIO Auth v2 system context (evidence: src/app.js, src/server.js)"
