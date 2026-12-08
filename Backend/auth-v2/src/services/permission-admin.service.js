@@ -1,9 +1,21 @@
 import { ConflictError, NotFoundError, ValidationError } from '../lib/app-error.js';
+import {
+  normalizeSeedPermissionItem,
+  shouldUpsertCatalogPermissionItem,
+} from '../lib/seed-permission-normalize.js';
 import { isCatalogHiddenPermissionKey } from '../lib/super-admin-only-permissions.js';
 import { assertProductCatalogAdmin } from '../lib/product-catalog-admin.js';
 import * as permissionRepo from '../repositories/permission.repository.js';
 import { recordAudit } from './audit.service.js';
-import { seedPermissions, purgeLegacyTbiamPermissions } from '../database/seeds/permission-catalog.js';
+import { logger } from '../logger/logger.js';
+import {
+  seedPermissions,
+  purgeLegacyTbiamPermissions,
+  purgeTbsoarCatalogPermissions,
+  upsertCatalogPermissionByKey,
+  countCatalogPermissionsByProduct,
+  catalogMatchesPermissionKeys,
+} from '../database/seeds/permission-catalog.js';
 import { syncPlatformSuperAdminPermissions, syncTenantAdminPermissions } from './tenant.service.js';
 
 function slugifyResource(value) {
@@ -43,6 +55,7 @@ export async function getPermission(permissionId) {
 }
 
 const BULK_CREATE_MAX = 100;
+const SEED_BODY_PERMISSIONS_MAX = 500;
 
 // Intent: new catalog rows must reach SUPER_ADMIN/TENANT_ADMIN role_permissions without process restart.
 async function syncSystemRolesAfterCatalogChange() {
@@ -51,11 +64,13 @@ async function syncSystemRolesAfterCatalogChange() {
 }
 
 async function insertCatalogPermission(body, req) {
-  const productCode = String(body?.productCode || '').trim();
-  const resourceInput = body?.resourceCode ?? body?.resource;
-  const actionCode = normalizeActionCode(body?.actionCode);
+  const productCode = String(body?.productCode ?? body?.product_code ?? body?.product ?? '').trim();
+  const resourceInput = body?.resourceCode ?? body?.resource_code ?? body?.resource;
+  const actionInput = body?.actionCode ?? body?.action_code ?? body?.action;
+  const actionCode = normalizeActionCode(actionInput);
   const resourceCode = slugifyResource(resourceInput);
-  const resourceName = String(body?.resourceName || resourceCode).trim() || resourceCode;
+  const resourceName =
+    String(body?.resourceName ?? body?.resource_name ?? resourceCode).trim() || resourceCode;
   const description = body?.description != null ? String(body.description).trim() : '';
 
   if (!productCode) {
@@ -120,8 +135,22 @@ export async function createPermissionsBulk(body, req) {
 
   for (let index = 0; index < raw.length; index += 1) {
     try {
-      const row = await insertCatalogPermission(raw[index], req);
-      created.push(row);
+      if (req.serviceKeyAuth && shouldUpsertCatalogPermissionItem(raw[index])) {
+        const normalized = normalizeSeedPermissionItem(raw[index]);
+        const permissionKey = await upsertCatalogPermissionByKey(
+          normalized.permissionKey,
+          normalized.description,
+          {
+            resourceName: normalized.resourceName,
+            productName: normalized.productName,
+            isEnabled: normalized.isEnabled,
+          }
+        );
+        created.push({ permission_key: permissionKey });
+      } else {
+        const row = await insertCatalogPermission(raw[index], req);
+        created.push(row);
+      }
     } catch (err) {
       errors.push({
         index,
@@ -177,35 +206,156 @@ export async function updatePermission(permissionId, body, req) {
   return row;
 }
 
+async function upsertSeedBodyPermissions(rawBodyPermissions, req) {
+  const permissionsFromBodyErrors = [];
+  let permissionsFromBodyUpserted = 0;
+  if (!Array.isArray(rawBodyPermissions) || rawBodyPermissions.length === 0) {
+    return { permissionsFromBodyUpserted, permissionsFromBodyErrors };
+  }
+  if (rawBodyPermissions.length > SEED_BODY_PERMISSIONS_MAX) {
+    throw new ValidationError(`permissions exceeds maximum of ${SEED_BODY_PERMISSIONS_MAX}`);
+  }
+  const upsertOne = async (item, index) => {
+    try {
+      if (shouldUpsertCatalogPermissionItem(item)) {
+        const normalized = normalizeSeedPermissionItem(item);
+        await upsertCatalogPermissionByKey(normalized.permissionKey, normalized.description, {
+          resourceName: normalized.resourceName,
+          productName: normalized.productName,
+          isEnabled: normalized.isEnabled,
+        });
+      } else {
+        await insertCatalogPermission(item, req);
+      }
+      permissionsFromBodyUpserted += 1;
+    } catch (err) {
+      permissionsFromBodyErrors.push({
+        index,
+        message: err.message,
+        code: err.code || 'ERROR',
+      });
+    }
+  };
+
+  // Intent: finish tbSOAR body upsert before clients time out / call role seed (~79 rows).
+  const BODY_UPSERT_CHUNK = 16;
+  for (let offset = 0; offset < rawBodyPermissions.length; offset += BODY_UPSERT_CHUNK) {
+    const slice = rawBodyPermissions.slice(offset, offset + BODY_UPSERT_CHUNK);
+    await Promise.all(slice.map((item, j) => upsertOne(item, offset + j)));
+  }
+  return { permissionsFromBodyUpserted, permissionsFromBodyErrors };
+}
+
+function bodyPermissionKeys(rawBodyPermissions) {
+  if (!Array.isArray(rawBodyPermissions)) return [];
+  const keys = [];
+  for (const item of rawBodyPermissions) {
+    keys.push(normalizeSeedPermissionItem(item).permissionKey);
+  }
+  return keys;
+}
+
 /** Re-run static catalog seed (idempotent). Optional legacy purge + role permission sync. */
 export async function seedPermissionCatalog(body, req) {
   const purgeLegacyTbiam = body?.purgeLegacyTbiam !== false;
   const syncRoles = body?.syncRoles !== false;
+  const purgeTbsoar = body?.purgeTbsoar === true;
+  const rawBodyPermissions = body?.permissions ?? body?.items;
+
+  let bodyKeys = [];
+  try {
+    bodyKeys = bodyPermissionKeys(rawBodyPermissions);
+  } catch (err) {
+    throw new ValidationError(err.message || 'Invalid permissions in request body');
+  }
+
+  const alreadySeeded =
+    bodyKeys.length > 0 && (await catalogMatchesPermissionKeys(bodyKeys));
+
+  logger.info('Permission catalog seed API body', {
+    purgeTbsoar,
+    bodyPermissionRows: Array.isArray(rawBodyPermissions) ? rawBodyPermissions.length : 0,
+    alreadySeeded,
+  });
+
+  let tbsoarPurged = 0;
+  let permissionsFromBodyUpserted = 0;
+  const permissionsFromBodyErrors = [];
+
+  // Intent: body product keys first so role-by-permission-keys can succeed while static IAM seed runs.
+  if (!alreadySeeded && bodyKeys.length > 0) {
+    if (purgeTbsoar) {
+      const purge = await purgeTbsoarCatalogPermissions();
+      tbsoarPurged = purge.removed;
+    }
+    const bodyResult = await upsertSeedBodyPermissions(rawBodyPermissions, req);
+    permissionsFromBodyUpserted = bodyResult.permissionsFromBodyUpserted;
+    permissionsFromBodyErrors.push(...bodyResult.permissionsFromBodyErrors);
+    logger.info('Permission catalog seed body upsert finished', {
+      permissionsFromBodyUpserted,
+      permissionsFromBodyErrorCount: permissionsFromBodyErrors.length,
+    });
+  } else if (alreadySeeded) {
+    logger.info('Permission catalog seed skipped body upsert — catalog already matches', {
+      permissionKeys: bodyKeys.length,
+    });
+  }
 
   const seedResult = await seedPermissions();
+
   if (purgeLegacyTbiam) {
     await purgeLegacyTbiamPermissions();
   }
-  if (syncRoles) {
+  if (syncRoles && !alreadySeeded) {
     await syncPlatformSuperAdminPermissions();
     await syncTenantAdminPermissions();
   }
 
-  await recordAudit(
-    {
-      tenantId: req.tenantId,
-      eventType: 'USER_UPDATED',
-      resourceCode: 'permission',
-      actionCode: 'create',
-      reason: 'Permission catalog seeded via API',
-    },
-    req
-  );
+  const catalogCountsByProduct = await countCatalogPermissionsByProduct([
+    'tbsiem',
+    'tbsoar',
+    'tbnac',
+    'cybersio',
+  ]);
+
+  if (!req.serviceKeyAuth) {
+    await recordAudit(
+      {
+        tenantId: req.tenantId,
+        eventType: 'USER_UPDATED',
+        resourceCode: 'permission',
+        actionCode: 'create',
+        reason:
+          permissionsFromBodyUpserted > 0
+            ? `Permission catalog seeded via API (body upserted=${permissionsFromBodyUpserted})`
+            : 'Permission catalog seeded via API',
+      },
+      req
+    );
+  }
+
+  logger.info('Permission catalog seed API complete', {
+    permissionsProcessed: seedResult.permissionsProcessed,
+    permissionsFromBodyUpserted,
+    alreadySeeded,
+    catalogCountsByProduct,
+  });
 
   return {
     ...seedResult,
+    alreadySeeded,
+    message: alreadySeeded
+      ? 'Permission catalog already seeded; no purge or body upsert needed'
+      : undefined,
+    catalogCountsByProduct,
+    permissionsFromBodyUpserted,
+    permissionsFromBodyErrorCount: permissionsFromBodyErrors.length,
+    permissionsFromBodyErrors:
+      permissionsFromBodyErrors.length > 0 ? permissionsFromBodyErrors : undefined,
+    tbsoarPurged,
+    purgeTbsoar,
     purgeLegacyTbiam,
-    syncRoles,
+    syncRoles: syncRoles && !alreadySeeded,
   };
 }
 

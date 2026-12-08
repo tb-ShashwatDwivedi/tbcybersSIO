@@ -2,6 +2,9 @@ import { query } from '../pool.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../logger/logger.js';
 import { CYBERSIO_PRODUCT_CODE } from '../../config/constants.js';
+import { parsePermissionKey } from '../../lib/permission-key.js';
+
+export { parsePermissionKey } from '../../lib/permission-key.js';
 
 const SCHEMA = env.pgSchema;
 
@@ -124,20 +127,7 @@ const CATALOG = [
       { name: 'profile', permissions: ['CRUD'] },
     ],
   },
-  {
-    product: 'tbsoar',
-    resources: [
-      { name: 'dashboard', permissions: ['Read'] },
-      { name: 'integration', permissions: ['Read', 'CRUD Assets', 'Test Assets'] },
-      { name: 'incident', permissions: ['Create', 'Read', 'Assign Owner', 'Run Playbook', 'Update Status', 'Change Severity', 'Change TLP', 'Add Comment'] },
-      { name: 'playbook', permissions: ['Create Playbook', 'Open in Designer'] },
-      { name: 'report', permissions: ['Generate Reports', 'Schedule Reports', 'Configure Reports', 'Toggle Schedule', 'Update Schedule', 'Delete Schedule'] },
-      { name: 'audit_log', permissions: ['Read'] },
-      { name: 'role', permissions: ['CRUD'] },
-      { name: 'permission', permissions: ['CRUD'] },
-      { name: 'profile', permissions: ['CRUD'] },
-    ],
-  },
+  /* Intent: tbSOAR keys live in tbsoar-backend permissions.json — upserted via POST /permissions/seed `body.permissions`. */
   /* Intent: tbPAM catalog seed disabled — re-enable when IAM should own tbpam.* permissions.
   {
     product: 'tbpam',
@@ -378,6 +368,7 @@ const CATALOG = [
       { name: "discovery_creds" , permissions : ["CRUD"]},
       { name: "discovery_jobs" , permissions : ['Read', 'Delete' , 'Toggle status']},
       { name: "discovered_assets" , permissions : ['Read', 'sync']},
+      { name: 'integration', permissions: ['CRUD'] },
     ],
   },
 ];
@@ -421,17 +412,26 @@ async function upsertAction(code) {
   return res.rows[0].id;
 }
 
-async function upsertPermission(productId, resourceId, actionId, permissionKey) {
+async function upsertPermission(
+  productId,
+  resourceId,
+  actionId,
+  permissionKey,
+  description = permissionKey,
+  isEnabled = true
+) {
   // Intent: conflict on (product, resource, action) too — permission_key-only ON CONFLICT missed legacy rows.
+  const enabled = isEnabled !== false;
   await query(
-    `INSERT INTO ${SCHEMA}.permissions (product_id, resource_id, action_id, permission_key, description)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO ${SCHEMA}.permissions (product_id, resource_id, action_id, permission_key, description, is_enabled)
+     VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (product_id, resource_id, action_id)
      DO UPDATE SET
        permission_key = EXCLUDED.permission_key,
        description = EXCLUDED.description,
+       is_enabled = EXCLUDED.is_enabled,
        updated_at = now()`,
-    [productId, resourceId, actionId, permissionKey, permissionKey],
+    [productId, resourceId, actionId, permissionKey, description, enabled],
     { isWrite: true }
   );
 }
@@ -471,19 +471,131 @@ export async function purgeLegacyTbiamPermissions() {
   logger.info('Removed legacy tbiam permissions', { count: ids.length });
 }
 
-export async function seedPermissions() {
-  const productNames = {
-    tbsiem: 'tbSIEM',
-    tbsoar: 'tbSOAR',
-    // tbpam: 'tbPAM',
-    tbnac: 'tbNAC',
-    cybersio: 'CyberSIO',
-  };
+/** True when every key exists enabled and no extra tbsoar.* rows (skip purge/re-upsert). */
+export async function catalogMatchesPermissionKeys(permissionKeys) {
+  const expected = [...new Set(permissionKeys.map((k) => String(k).trim().toLowerCase()).filter(Boolean))];
+  if (!expected.length) return false;
 
+  const found = await query(
+    `SELECT permission_key FROM ${SCHEMA}.permissions
+     WHERE permission_key = ANY($1::text[]) AND is_enabled = true`,
+    [expected]
+  );
+  if (found.rows.length !== expected.length) return false;
+
+  if (expected.every((k) => k.startsWith('tbsoar.'))) {
+    const extra = await query(
+      `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.permissions
+       WHERE permission_key LIKE 'tbsoar.%'
+         AND is_enabled = true
+         AND NOT (permission_key = ANY($1::text[]))`,
+      [expected]
+    );
+    if (extra.rows[0].n !== 0) return false;
+  }
+
+  return true;
+}
+
+/** Remove IAM-seeded tbsoar catalog; products row kept for licensing. */
+export async function purgeTbsoarCatalogPermissions() {
+  const legacy = await query(
+    `SELECT id FROM ${SCHEMA}.permissions WHERE permission_key LIKE 'tbsoar.%'`
+  );
+  if (legacy.rows.length === 0) {
+    const product = await query(`SELECT id FROM ${SCHEMA}.products WHERE code = 'tbsoar'`);
+    if (product.rows[0]) {
+      await query(`DELETE FROM ${SCHEMA}.resources WHERE product_id = $1`, [product.rows[0].id], { isWrite: true });
+    }
+    return { removed: 0 };
+  }
+
+  const ids = legacy.rows.map((r) => r.id);
+  await query(
+    `DELETE FROM ${SCHEMA}.role_permissions WHERE permission_id = ANY($1::uuid[])`,
+    [ids],
+    { isWrite: true }
+  );
+  await query(
+    `DELETE FROM ${SCHEMA}.api_route_permissions WHERE permission_id = ANY($1::uuid[])`,
+    [ids],
+    { isWrite: true }
+  );
+  await query(
+    `DELETE FROM ${SCHEMA}.permissions WHERE permission_key LIKE 'tbsoar.%'`,
+    [],
+    { isWrite: true }
+  );
+
+  const product = await query(`SELECT id FROM ${SCHEMA}.products WHERE code = 'tbsoar'`);
+  if (product.rows[0]) {
+    await query(`DELETE FROM ${SCHEMA}.resources WHERE product_id = $1`, [product.rows[0].id], { isWrite: true });
+  }
+
+  logger.info('Removed tbsoar catalog permissions', { count: ids.length });
+  return { removed: ids.length };
+}
+
+const CATALOG_PRODUCT_NAMES = {
+  tbsiem: 'tbSIEM',
+  tbsoar: 'tbSOAR',
+  tbnac: 'tbNAC',
+  cybersio: 'CyberSIO',
+};
+
+/** Idempotent upsert one catalog row from a permission_key (tbSOAR permissions.json, etc.). */
+export async function upsertCatalogPermissionByKey(
+  permissionKey,
+  description,
+  { resourceName, productName, isEnabled } = {}
+) {
+  const parsed = parsePermissionKey(permissionKey);
+  const productId = await upsertProduct(
+    parsed.productCode,
+    productName || CATALOG_PRODUCT_NAMES[parsed.productCode] || parsed.productCode
+  );
+  const resName = resourceName || parsed.resourceCode;
+  const resourceId = await upsertResource(productId, parsed.resourceCode, resName);
+  const actionId = await upsertAction(parsed.actionCode);
+  const desc = description != null && String(description).trim() !== ''
+    ? String(description).trim()
+    : parsed.permissionKey;
+  await upsertPermission(
+    productId,
+    resourceId,
+    actionId,
+    parsed.permissionKey,
+    desc,
+    isEnabled
+  );
+  return parsed.permissionKey;
+}
+
+/** Intent: post-seed DB row counts so seed API/logs prove catalog landed in permissions table. */
+export async function countCatalogPermissionsByProduct(codes) {
+  const res = await query(
+    `SELECT pr.code, COUNT(p.id)::int AS count
+     FROM ${SCHEMA}.permissions p
+     INNER JOIN ${SCHEMA}.products pr ON pr.id = p.product_id
+     WHERE pr.code = ANY($1::text[])
+     GROUP BY pr.code`,
+    [codes]
+  );
+  const counts = Object.fromEntries(codes.map((code) => [code, 0]));
+  for (const row of res.rows) {
+    counts[row.code] = row.count;
+  }
+  return counts;
+}
+
+export async function seedPermissions() {
   let count = 0;
 
   for (const productDef of CATALOG) {
-    const productId = await upsertProduct(productDef.product, productNames[productDef.product] || productDef.product);
+    const productId = await upsertProduct(
+      productDef.product,
+      CATALOG_PRODUCT_NAMES[productDef.product] || productDef.product
+    );
 
     for (const resourceDef of productDef.resources) {
       const resourceId = await upsertResource(productId, resourceDef.name, resourceDef.name);
@@ -504,6 +616,13 @@ export async function seedPermissions() {
     }
   }
 
-  logger.info('Permission catalog seeded', { permissionsProcessed: count });
-  return { permissionsProcessed: count };
+  const catalogCountsByProduct = await countCatalogPermissionsByProduct(
+    [...new Set([...CATALOG.map((def) => def.product), 'tbsoar'])]
+  );
+
+  logger.info('Permission catalog seeded', {
+    permissionsProcessed: count,
+    catalogCountsByProduct,
+  });
+  return { permissionsProcessed: count, catalogCountsByProduct };
 }

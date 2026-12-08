@@ -1101,6 +1101,38 @@ export const openApiSpec = {
         type: 'object',
         properties: {
           permissionsProcessed: { type: 'integer' },
+          catalogCountsByProduct: {
+            type: 'object',
+            additionalProperties: { type: 'integer' },
+            description: 'Rows in permissions table per catalog product code after upsert (from DB).',
+          },
+          alreadySeeded: {
+            type: 'boolean',
+            description:
+              'When true, every body permission_key already exists (enabled) with no extra tbsoar.* rows — purge and body upsert were skipped.',
+          },
+          message: { type: 'string' },
+          permissionsFromBodyUpserted: {
+            type: 'integer',
+            description: 'Rows upserted from request body `permissions` (e.g. tbSOAR permissions.json).',
+          },
+          permissionsFromBodyErrorCount: { type: 'integer' },
+          permissionsFromBodyErrors: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                index: { type: 'integer' },
+                message: { type: 'string' },
+                code: { type: 'string' },
+              },
+            },
+          },
+          tbsoarPurged: {
+            type: 'integer',
+            description: 'tbsoar.* rows removed when purgeTbsoar was true (before seed).',
+          },
+          purgeTbsoar: { type: 'boolean' },
           purgeLegacyTbiam: { type: 'boolean' },
           syncRoles: { type: 'boolean' },
         },
@@ -2013,7 +2045,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Create multiple permission catalog entries',
         description:
-          'Same rules as single create per item. Processes up to 100 entries; failures are returned in `errors` without rolling back successful rows. Authorize with a user access token that can create catalog permissions, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. When at least one row is created, runs the same `SUPER_ADMIN` / `TENANT_ADMIN` role permission backfill as single create.',
+          'Same rules as single create per item for bearer tokens. With `x-auth-v2-service-key`, each `permissions[]` entry is normalized (including tbSOAR snake_case batch rows where `description` is the canonical key) and upserted idempotently. Processes up to 100 entries; failures are returned in `errors` without rolling back successful rows. When at least one row is created/upserted, runs `SUPER_ADMIN` / `TENANT_ADMIN` role permission backfill.',
         security: catalogCreateSecurity,
         parameters: [catalogServiceKeyHeader],
         requestBody: jsonBody('#/components/schemas/CreatePermissionsBulkRequest'),
@@ -2048,7 +2080,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Seed permission catalog',
         description:
-          'Upserts the static catalog. Requires super admin, or header `x-auth-v2-service-key` with no bearer.',
+          'Always upserts IAM static catalog (tbSIEM, tbNAC, CyberSIO). Optional `permissions` adds product-specific rows: tbSOAR snake_case batch rows (or permission_key strings) are upserted idempotently; camelCase `{ productCode, resourceCode, actionCode }` rows use the same create rules as POST `/permissions` (duplicate keys return per-item errors, not a rolled-back batch). Optional `purgeTbsoar: true` removes all `tbsoar.*` rows before seeding. Other tools may call with an empty body to refresh only the static catalog. Requires super admin, or `x-auth-v2-service-key`.',
         security: catalogCreateSecurity,
         parameters: [catalogServiceKeyHeader],
         requestBody: {
@@ -2058,6 +2090,34 @@ export const openApiSpec = {
               schema: {
                 type: 'object',
                 properties: {
+                  permissions: {
+                    type: 'array',
+                    description:
+                      'Extra catalog rows to upsert after static seed (tbSOAR permissions.json). Each entry may be a permission_key string, camelCase create fields, or snake_case batch rows (`product_code`, `resource_code`, `action_code`, `description` = canonical key).',
+                    items: {
+                      oneOf: [
+                        { type: 'string' },
+                        { $ref: '#/components/schemas/CreatePermissionRequest' },
+                        {
+                          type: 'object',
+                          properties: {
+                            product_code: { type: 'string' },
+                            resource_code: { type: 'string' },
+                            action_code: { type: 'string' },
+                            description: { type: 'string' },
+                            resource_name: { type: 'string' },
+                            product_name: { type: 'string' },
+                            is_enabled: { type: 'boolean' },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  purgeTbsoar: {
+                    type: 'boolean',
+                    default: false,
+                    description: 'When true, remove all tbsoar.* catalog permissions (and role links) before seeding.',
+                  },
                   purgeLegacyTbiam: { type: 'boolean', default: true },
                   syncRoles: { type: 'boolean', default: true },
                 },

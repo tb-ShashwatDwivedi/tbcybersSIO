@@ -203,18 +203,15 @@ export async function deleteTenant(tenantId, req) {
 
 /** Idempotent: SUPER_ADMIN role gets every enabled permission (all products). */
 export async function grantAllEnabledPermissionsToRole(roleId, client = null) {
-  const selectPerms = `SELECT id FROM ${SCHEMA}.permissions WHERE is_enabled = true`;
   const insertSql = `INSERT INTO ${SCHEMA}.role_permissions (role_id, permission_id)
-     VALUES ($1, $2)
+     SELECT $1, p.id
+     FROM ${SCHEMA}.permissions p
+     WHERE p.is_enabled = true
      ON CONFLICT DO NOTHING`;
-
-  const perms = client ? await client.query(selectPerms) : await query(selectPerms);
-  for (const { id: permissionId } of perms.rows) {
-    if (client) {
-      await client.query(insertSql, [roleId, permissionId]);
-    } else {
-      await query(insertSql, [roleId, permissionId], { isWrite: true });
-    }
+  if (client) {
+    await client.query(insertSql, [roleId]);
+  } else {
+    await query(insertSql, [roleId], { isWrite: true });
   }
 }
 
