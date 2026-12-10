@@ -264,7 +264,7 @@ export const openApiSpec = {
         in: 'header',
         name: 'x-auth-v2-service-key',
         description:
-          'Shared secret `PERMISSION_CATALOG_SERVICE_API_KEY`. On permission catalog and POST `/roles/by-permission-keys` this replaces the access token. Alias header: `x-api-key`.',
+          'Shared secret `PERMISSION_CATALOG_SERVICE_API_KEY`. On permission catalog create routes this replaces the access token. Alias header: `x-api-key`.',
       },
     },
     schemas: {
@@ -623,6 +623,19 @@ export const openApiSpec = {
           refreshToken: { type: 'string', example: 'opaque-refresh-token' },
         },
       },
+      TbiamSsoRequest: {
+        type: 'object',
+        required: ['username', 'email', 'externalSubject', 'realm'],
+        properties: {
+          username: { type: 'string' },
+          email: { type: 'string' },
+          externalSubject: { type: 'string', description: 'tbIAM sub' },
+          realm: { type: 'string' },
+          displayName: { type: 'string' },
+          roles: { type: 'array', items: { type: 'string' } },
+          clientIp: { type: 'string' },
+        },
+      },
       TokenResponse: {
         type: 'object',
         properties: {
@@ -962,57 +975,6 @@ export const openApiSpec = {
           permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
         },
       },
-      CreateRoleByPermissionKeysRequest: {
-        type: 'object',
-        required: ['name', 'productName', 'permissionKeys'],
-        properties: {
-          productName: {
-            type: 'string',
-            example: 'tbPAM',
-            description: 'Catalog product display name (case-insensitive exact match). Required.',
-          },
-          name: { type: 'string', example: 'PAM Operator' },
-          description: { type: 'string', example: 'Provisioned via automation' },
-          status: { type: 'string', enum: ['active', 'inactive'] },
-          permissionKeys: {
-            type: 'array',
-            minItems: 1,
-            items: { type: 'string', example: 'tbpam.administer.administer' },
-            description: 'Catalog permission_key values; all must exist, be enabled, and belong to productName.',
-          },
-        },
-      },
-      CreateRoleByPermissionKeysResult: {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          productId: { type: 'string', format: 'uuid' },
-          productName: { type: 'string' },
-          permissionKeys: { type: 'array', items: { type: 'string' } },
-          tenantCount: { type: 'integer' },
-          created: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                tenantId: { type: 'string', format: 'uuid' },
-                roleId: { type: 'string', format: 'uuid' },
-              },
-            },
-          },
-          skipped: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                tenantId: { type: 'string', format: 'uuid' },
-                roleId: { type: 'string', format: 'uuid', nullable: true },
-                reason: { type: 'string' },
-              },
-            },
-          },
-        },
-      },
       UpdateRoleRequest: {
         type: 'object',
         properties: {
@@ -1101,39 +1063,6 @@ export const openApiSpec = {
         type: 'object',
         properties: {
           permissionsProcessed: { type: 'integer' },
-          catalogCountsByProduct: {
-            type: 'object',
-            additionalProperties: { type: 'integer' },
-            description: 'Rows in permissions table per catalog product code after upsert (from DB).',
-          },
-          alreadySeeded: {
-            type: 'boolean',
-            description:
-              'When true, every body permission_key already exists (enabled) with no extra tbsoar.* rows — purge and body upsert were skipped.',
-          },
-          message: { type: 'string' },
-          permissionsFromBodyUpserted: {
-            type: 'integer',
-            description: 'Rows upserted from request body `permissions` (e.g. tbSOAR permissions.json).',
-          },
-          permissionsFromBodyErrorCount: { type: 'integer' },
-          permissionsFromBodyErrors: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                index: { type: 'integer' },
-                message: { type: 'string' },
-                code: { type: 'string' },
-              },
-            },
-          },
-          tbsoarPurged: {
-            type: 'integer',
-            description: 'tbsoar.* rows removed when purgeTbsoar was true (before seed).',
-          },
-          purgeTbsoar: { type: 'boolean' },
-          purgeLegacyTbiam: { type: 'boolean' },
           syncRoles: { type: 'boolean' },
         },
       },
@@ -1770,6 +1699,22 @@ export const openApiSpec = {
         },
       },
     },
+    [`${API_PREFIX}/auth/sso/tbiam`]: {
+      post: {
+        tags: ['Auth'],
+        summary: 'Provision an Auth v2 session from a gateway-verified tbIAM identity',
+        description:
+          'Service key only. Realm selects the tenant from an enabled oidc auth_providers row. Does not call tbIAM or tbPAM.',
+        parameters: [catalogServiceKeyHeader],
+        requestBody: jsonBody('#/components/schemas/TbiamSsoRequest'),
+        responses: {
+          200: successResponse('#/components/schemas/TokenResponse'),
+          401: errorResponse(401, 'Missing or invalid service key'),
+          404: errorResponse(404, 'No oidc provider for realm'),
+          409: errorResponse(409, 'Email or username conflict'),
+        },
+      },
+    },
     [`${API_PREFIX}/auth/ldap/login`]: {
       post: {
         tags: ['Auth'],
@@ -1947,27 +1892,6 @@ export const openApiSpec = {
       tenantScoped: true,
       listExtraParameters: productListQueries,
     }),
-    [`${API_PREFIX}/roles/by-permission-keys`]: {
-      post: {
-        tags: ['Roles'],
-        summary: 'Create role with permission keys in every tenant',
-        description:
-          'Provisions the same role in **all** non-deleted tenants. Body uses `productName` (display name) and `permissionKeys` instead of `productId` / `permissionIds`. ' +
-          'Authorize with platform super-admin bearer, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. ' +
-          '**400** `VALIDATION_ERROR`: `productName is required`, `Unknown product name: …`, `Unknown or disabled permission keys: …`, or keys not linked to that product. ' +
-          'Tenants that already have the same role name for that product are listed in `skipped` (others still created).',
-        security: catalogCreateSecurity,
-        parameters: [catalogServiceKeyHeader],
-        requestBody: jsonBody('#/components/schemas/CreateRoleByPermissionKeysRequest'),
-        responses: {
-          201: createdResponse('#/components/schemas/CreateRoleByPermissionKeysResult'),
-          400: errorResponse(400, 'Validation error'),
-          401: errorResponse(401, 'Unauthorized'),
-          403: errorResponse(403, 'Forbidden'),
-          409: errorResponse(409, 'Conflict'),
-        },
-      },
-    },
     [`${API_PREFIX}/permissions/meta/actions`]: {
       get: {
         tags: ['Permissions'],
@@ -2045,7 +1969,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Create multiple permission catalog entries',
         description:
-          'Same rules as single create per item for bearer tokens. With `x-auth-v2-service-key`, each `permissions[]` entry is normalized (including tbSOAR snake_case batch rows where `description` is the canonical key) and upserted idempotently. Processes up to 100 entries; failures are returned in `errors` without rolling back successful rows. When at least one row is created/upserted, runs `SUPER_ADMIN` / `TENANT_ADMIN` role permission backfill.',
+          'Same rules as single create per item. Processes up to 100 entries; failures are returned in `errors` without rolling back successful rows. Authorize with a user access token that can create catalog permissions, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. When at least one row is created, runs the same `SUPER_ADMIN` / `TENANT_ADMIN` role permission backfill as single create.',
         security: catalogCreateSecurity,
         parameters: [catalogServiceKeyHeader],
         requestBody: jsonBody('#/components/schemas/CreatePermissionsBulkRequest'),
@@ -2080,7 +2004,7 @@ export const openApiSpec = {
         tags: ['Permissions'],
         summary: 'Seed permission catalog',
         description:
-          'Always upserts IAM static catalog (tbSIEM, tbNAC, CyberSIO). Optional `permissions` adds product-specific rows: tbSOAR snake_case batch rows (or permission_key strings) are upserted idempotently; camelCase `{ productCode, resourceCode, actionCode }` rows use the same create rules as POST `/permissions` (duplicate keys return per-item errors, not a rolled-back batch). Optional `purgeTbsoar: true` removes all `tbsoar.*` rows before seeding. Other tools may call with an empty body to refresh only the static catalog. Requires super admin, or `x-auth-v2-service-key`.',
+          'Upserts the static catalog. Requires super admin, or header `x-auth-v2-service-key` with no bearer.',
         security: catalogCreateSecurity,
         parameters: [catalogServiceKeyHeader],
         requestBody: {
@@ -2090,35 +2014,6 @@ export const openApiSpec = {
               schema: {
                 type: 'object',
                 properties: {
-                  permissions: {
-                    type: 'array',
-                    description:
-                      'Extra catalog rows to upsert after static seed (tbSOAR permissions.json). Each entry may be a permission_key string, camelCase create fields, or snake_case batch rows (`product_code`, `resource_code`, `action_code`, `description` = canonical key).',
-                    items: {
-                      oneOf: [
-                        { type: 'string' },
-                        { $ref: '#/components/schemas/CreatePermissionRequest' },
-                        {
-                          type: 'object',
-                          properties: {
-                            product_code: { type: 'string' },
-                            resource_code: { type: 'string' },
-                            action_code: { type: 'string' },
-                            description: { type: 'string' },
-                            resource_name: { type: 'string' },
-                            product_name: { type: 'string' },
-                            is_enabled: { type: 'boolean' },
-                          },
-                        },
-                      ],
-                    },
-                  },
-                  purgeTbsoar: {
-                    type: 'boolean',
-                    default: false,
-                    description: 'When true, remove all tbsoar.* catalog permissions (and role links) before seeding.',
-                  },
-                  purgeLegacyTbiam: { type: 'boolean', default: true },
                   syncRoles: { type: 'boolean', default: true },
                 },
               },

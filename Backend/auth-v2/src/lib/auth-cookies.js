@@ -78,8 +78,15 @@ export function clearAuthCookies(res) {
   appendSetCookie(res, serialize(REFRESH_COOKIE, '', attrs));
 }
 
-/** Bearer first, else access cookie. */
+/**
+ * When AUTH_V2_SSO is on, the v2 cookie wins over Bearer.
+ * The gateway proxy replaces Authorization with the gateway JWT.
+ */
 export function getAccessTokenFromRequest(req) {
+  if (env.authV2Sso) {
+    const v2 = getCookie(req, env.authV2AccessCookie);
+    if (v2) return v2;
+  }
   const header = req.headers?.authorization;
   if (header?.startsWith('Bearer ')) {
     const token = header.slice(7).trim();
@@ -88,8 +95,12 @@ export function getAccessTokenFromRequest(req) {
   return getCookie(req, ACCESS_COOKIE);
 }
 
-/** Body refreshToken if non-empty, else refresh cookie. */
+/** V2 refresh cookie first when AUTH_V2_SSO is on, else body, else gateway refresh cookie. */
 export function getRefreshTokenFromRequest(req) {
+  if (env.authV2Sso) {
+    const v2 = getCookie(req, env.authV2RefreshCookie);
+    if (v2) return v2;
+  }
   const fromBody = req.body?.refreshToken;
   if (fromBody != null && String(fromBody).trim() !== '') {
     return String(fromBody).trim();

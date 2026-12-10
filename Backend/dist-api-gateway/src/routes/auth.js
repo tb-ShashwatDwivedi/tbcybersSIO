@@ -26,6 +26,7 @@ const {
   getAccessTokenFromReq,
   getRefreshTokenFromReq,
 } = require('../utils/authCookies');
+const { revokeAuthV2SessionFromRequest } = require('../services/authV2SsoClient');
 
 const loginRateLimiter = rateLimit({
   windowMs: parseInt(process.env.LOGIN_RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
@@ -686,6 +687,7 @@ router.post('/sso/tbiam/logout',
 
     logger.info('Keycloak SSO logout via gateway', { realm: result.realm });
 
+    await revokeAuthV2SessionFromRequest(req);
     clearAuthCookies(res, req);
     res.json(result);
   })
@@ -955,6 +957,7 @@ router.post('/logout',
       req.user.sessionId,
       req.user.accountType || 'local'
     );
+    await revokeAuthV2SessionFromRequest(req);
     clearAuthCookies(res, req);
     res.json({
       message: 'Logout successful'

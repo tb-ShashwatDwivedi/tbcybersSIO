@@ -8,9 +8,13 @@ jest.unstable_mockModule('../config/env.js', () => ({
     jwtRefreshTtlSeconds: 604800,
     cookieSameSite: 'lax',
     cookieDomain: '',
+    authV2Sso: false,
+    authV2AccessCookie: 'cybersio_v2_access_token',
+    authV2RefreshCookie: 'cybersio_v2_refresh_token',
   },
 }));
 
+const { env } = await import('../config/env.js');
 const {
   parseCookies,
   getAccessTokenFromRequest,
@@ -50,6 +54,18 @@ describe('auth-cookies', () => {
       },
     };
     expect(getAccessTokenFromRequest(req)).toBe('from-header');
+  });
+
+  test('getAccessTokenFromRequest prefers the v2 cookie over Bearer when SSO is on', () => {
+    env.authV2Sso = true;
+    const req = {
+      headers: {
+        authorization: 'Bearer gateway-jwt',
+        cookie: 'cybersio_v2_access_token=v2-jwt',
+      },
+    };
+    expect(getAccessTokenFromRequest(req)).toBe('v2-jwt');
+    env.authV2Sso = false;
   });
 
   test('getAccessTokenFromRequest falls back to cookie', () => {

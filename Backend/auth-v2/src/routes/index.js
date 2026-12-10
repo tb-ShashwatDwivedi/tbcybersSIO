@@ -8,6 +8,7 @@ import { attachScopedTenant } from '../middleware/tenant-context.js';
 import { requireCatalogAdmin } from '../lib/product-catalog-admin.js';
 
 import * as authController from '../controllers/auth.controller.js';
+import * as tbiamSsoController from '../controllers/tbiam-sso.controller.js';
 import * as userController from '../controllers/user.controller.js';
 import * as roleController from '../controllers/role.controller.js';
 import * as permissionController from '../controllers/permission.controller.js';
@@ -35,6 +36,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
 router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
 
 router.post('/auth/login', authLimiter, decryptTransportFields(['email', 'username', 'password', 'guacTotp']), asyncHandler(authController.login));
+router.post('/auth/sso/tbiam', authLimiter, asyncHandler(tbiamSsoController.tbiamSso));
 router.get('/auth/ldap/providers', asyncHandler(authController.listPublicLdapProviders));
 router.post('/auth/ldap/login', authLimiter, decryptTransportFields(['username', 'password', 'guacTotp']), asyncHandler(authController.ldapLogin));
 router.post('/auth/otp/request', authLimiter, asyncHandler(authController.requestOtp));

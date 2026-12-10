@@ -68,6 +68,10 @@ export const env = {
   authReturnTokensInBody: process.env.AUTH_RETURN_TOKENS_IN_BODY === 'true',
   /** When set, POST catalog seed/write routes (/permissions*, /roles/seed) accept x-auth-v2-service-key instead of a user session */
   permissionCatalogServiceApiKey: process.env.PERMISSION_CATALOG_SERVICE_API_KEY || 'your-long-random-secret',
+  /** Off: ignore cybersio_v2_* so a gateway JWT in Authorization stays the session. */
+  authV2Sso: process.env.AUTH_V2_SSO === 'true',
+  authV2AccessCookie: process.env.AUTH_V2_ACCESS_COOKIE_NAME || 'cybersio_v2_access_token',
+  authV2RefreshCookie: process.env.AUTH_V2_REFRESH_COOKIE_NAME || 'cybersio_v2_refresh_token',
   tbpamServiceUrl: process.env.TBPAM_SERVICE_URL || '',
   tbpamGatewayBaseUrl: process.env.TBPAM_GATEWAY_BASE_URL || '',
   tbpamApiKey: process.env.TBPAM_API_KEY || '',

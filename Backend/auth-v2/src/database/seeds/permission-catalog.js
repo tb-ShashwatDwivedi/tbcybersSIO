@@ -436,41 +436,6 @@ async function upsertPermission(
   );
 }
 
-/** Remove deprecated tbiam product and permissions (replaced by cybersio.*). */
-export async function purgeLegacyTbiamPermissions() {
-  const legacy = await query(
-    `SELECT id FROM ${SCHEMA}.permissions WHERE permission_key LIKE 'tbiam.%'`
-  );
-  if (legacy.rows.length === 0) {
-    const product = await query(`SELECT id FROM ${SCHEMA}.products WHERE code = 'tbiam'`);
-    if (product.rows[0]) {
-      await query(`DELETE FROM ${SCHEMA}.resources WHERE product_id = $1`, [product.rows[0].id], { isWrite: true });
-      await query(`DELETE FROM ${SCHEMA}.products WHERE code = 'tbiam'`, [], { isWrite: true });
-    }
-    return;
-  }
-
-  const ids = legacy.rows.map((r) => r.id);
-  await query(
-    `DELETE FROM ${SCHEMA}.role_permissions WHERE permission_id = ANY($1::uuid[])`,
-    [ids],
-    { isWrite: true }
-  );
-  await query(
-    `DELETE FROM ${SCHEMA}.permissions WHERE permission_key LIKE 'tbiam.%'`,
-    [],
-    { isWrite: true }
-  );
-
-  const product = await query(`SELECT id FROM ${SCHEMA}.products WHERE code = 'tbiam'`);
-  if (product.rows[0]) {
-    await query(`DELETE FROM ${SCHEMA}.resources WHERE product_id = $1`, [product.rows[0].id], { isWrite: true });
-    await query(`DELETE FROM ${SCHEMA}.products WHERE code = 'tbiam'`, [], { isWrite: true });
-  }
-
-  logger.info('Removed legacy tbiam permissions', { count: ids.length });
-}
-
 /** True when every key exists enabled and no extra tbsoar.* rows (skip purge/re-upsert). */
 export async function catalogMatchesPermissionKeys(permissionKeys) {
   const expected = [...new Set(permissionKeys.map((k) => String(k).trim().toLowerCase()).filter(Boolean))];

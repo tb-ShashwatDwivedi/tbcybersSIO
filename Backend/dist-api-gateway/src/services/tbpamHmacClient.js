@@ -1,4 +1,5 @@
 const axios = require('axios');
+const crypto = require('crypto');
 const https = require('https');
 
 const httpsAgent = new https.Agent({ rejectUnauthorized: false });
@@ -54,6 +55,40 @@ const resolveTbpamServiceBaseUrl = (fallback = '') =>
 
 const isTbpamPeerConfigured = () => Boolean(resolveTbpamServiceBaseUrl());
 
+/**
+ * POST /internal/sso-session. Signs the exact JSON bytes with INTERNAL_SERVICE_SECRET.
+ * Returns null when the peer URL or secret is unset so SSO can still finish.
+ */
+const tbpamSsoSession = async ({ username, forwardedFor }) => {
+  const base = resolveTbpamServiceBaseUrl();
+  const secret = String(process.env.INTERNAL_SERVICE_SECRET || '').trim();
+  if (!base || !secret) return null;
+
+  const path = '/internal/sso-session';
+  const rawBody = JSON.stringify({ username });
+  const timestamp = Date.now();
+  const bodyHash = crypto.createHash('sha256').update(rawBody).digest('hex');
+  const payload = `${timestamp}\nPOST\n${path}\n${bodyHash}`;
+  const signature = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+
+  return axios({
+    method: 'POST',
+    url: `${base}${path}`,
+    data: rawBody,
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Forwarded-For': forwardedFor,
+      'X-Internal-Timestamp': String(timestamp),
+      'X-Internal-Signature': signature,
+    },
+    timeout: 20000,
+    httpsAgent: base.startsWith('https://') ? httpsAgent : undefined,
+    validateStatus: () => true,
+    transformRequest: [(data) => data],
+  });
+};
+
 const tbpamInternalRequest = async ({ method, path, body }) => {
   const base = resolveTbpamServiceBaseUrl();
   if (!base) {
@@ -82,4 +117,5 @@ module.exports = {
   isTbpamPeerConfigured,
   resolveTbpamServiceBaseUrl,
   tbpamInternalRequest,
+  tbpamSsoSession,
 };

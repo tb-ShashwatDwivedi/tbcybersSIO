@@ -10,7 +10,6 @@ import { recordAudit } from './audit.service.js';
 import { logger } from '../logger/logger.js';
 import {
   seedPermissions,
-  purgeLegacyTbiamPermissions,
   purgeTbsoarCatalogPermissions,
   upsertCatalogPermissionByKey,
   countCatalogPermissionsByProduct,
@@ -257,7 +256,6 @@ function bodyPermissionKeys(rawBodyPermissions) {
 
 /** Re-run static catalog seed (idempotent). Optional legacy purge + role permission sync. */
 export async function seedPermissionCatalog(body, req) {
-  const purgeLegacyTbiam = body?.purgeLegacyTbiam !== false;
   const syncRoles = body?.syncRoles !== false;
   const purgeTbsoar = body?.purgeTbsoar === true;
   const rawBodyPermissions = body?.permissions ?? body?.items;
@@ -303,9 +301,6 @@ export async function seedPermissionCatalog(body, req) {
 
   const seedResult = await seedPermissions();
 
-  if (purgeLegacyTbiam) {
-    await purgeLegacyTbiamPermissions();
-  }
   if (syncRoles && !alreadySeeded) {
     await syncPlatformSuperAdminPermissions();
     await syncTenantAdminPermissions();
@@ -354,7 +349,6 @@ export async function seedPermissionCatalog(body, req) {
       permissionsFromBodyErrors.length > 0 ? permissionsFromBodyErrors : undefined,
     tbsoarPurged,
     purgeTbsoar,
-    purgeLegacyTbiam,
     syncRoles: syncRoles && !alreadySeeded,
   };
 }

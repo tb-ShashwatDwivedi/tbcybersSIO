@@ -1,6 +1,6 @@
 import { env } from '../config/env.js';
 import { logger } from '../logger/logger.js';
-import { seedPermissions, purgeLegacyTbiamPermissions } from './seeds/permission-catalog.js';
+import { seedPermissions } from './seeds/permission-catalog.js';
 import { seedDefaults } from './seeds/defaults.js';
 import {
   syncPlatformSuperAdminPermissions,
@@ -18,7 +18,6 @@ export async function runSeeds() {
   logger.info('Running database seeds', { schema: env.pgSchema });
   await seedPermissions();
   await seedLicenseProducts();
-  await purgeLegacyTbiamPermissions();
   await seedDefaults();
   await backfillTenantPasswordSettings();
   await repairOpenApiPlaceholderRoleNames();

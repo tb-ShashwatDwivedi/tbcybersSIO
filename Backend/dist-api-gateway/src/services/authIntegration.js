@@ -31,6 +31,7 @@ const ldapAuthService = require('./ldap/ldapAuthService');
 const { isLdapAuthConfigured } = require('../ldap/config');
 const { log } = require('console');
 const { ApiError } = require('../middleware/errorHandler');
+const { authV2SsoEnabled, issueAuthV2SsoSession } = require('./authV2SsoClient');
 const mfaService = require('../modules/mfa/mfa.service');
 const accountLockout = require('./accountLockout.service');
 const passwordExpiration = require('./passwordExpiration.service');
@@ -38,7 +39,7 @@ const passwordResetOtp = require('./passwordResetOtp.service');
 const tbiamIntegration = require('./tbiamIntegration');
 const profileService = require('./profileService');
 const { enqueueTbpamSyncJob } = require('./tbpamSyncQueue');
-const { isTbpamPeerConfigured, tbpamInternalRequest, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
+const { isTbpamPeerConfigured, tbpamInternalRequest, tbpamSsoSession, resolveTbpamServiceBaseUrl } = require('./tbpamHmacClient');
 const { validatePasswordComplexity } = require('../utils/passwordPolicy');
 const { assertUsernameAllowed } = require('../utils/usernamePolicy');
 
@@ -1421,7 +1422,47 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
   const token = generateToken(sessionPayload);
   const refreshToken = generateRefreshToken(sessionPayload);
 
+  // Password login calls getAuthToken. SSO has no password, so tbPAM mints the Guacamole token.
+  let tbpamToken = null;
+  let tbpamresponse = null;
+  try {
+    const pamUsername = String(user.user_name || '').trim().toLowerCase();
+    if (pamUsername) {
+      ({ tbpamToken, tbpamresponse } = await fetchTbpamSsoBundle(pamUsername, reqMeta.ipAddress));
+    }
+  } catch (e) {
+    logger.warn('SSO tbPAM session skipped', { error: e.message, username: user.user_name });
+  }
+
   user.keycloak_realm = kcConfig.realm;
+
+  let authV2AccessToken;
+  let authV2RefreshToken;
+  let authV2Clear = !authV2SsoEnabled();
+  if (authV2SsoEnabled()) {
+    const externalSubject = String(user.keycloak_id || '').trim();
+    if (!externalSubject) {
+      logger.warn('Auth v2 SSO skipped: missing tbIAM subject', { username: user.user_name });
+      authV2Clear = true;
+    } else {
+      const issued = await issueAuthV2SsoSession({
+        username: user.user_name,
+        email: user.user_email,
+        externalSubject,
+        realm,
+        displayName: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.user_name,
+        roles: tbiamRoles,
+        clientIp: reqMeta.ipAddress || null,
+      });
+      if (issued) {
+        authV2AccessToken = issued.accessToken;
+        authV2RefreshToken = issued.refreshToken;
+        authV2Clear = false;
+      } else {
+        authV2Clear = true;
+      }
+    }
+  }
 
   const formattedUser = formatUser({
     ...user,
@@ -1454,6 +1495,11 @@ const finalizeSsoLogin = async (user, tokens, reqMeta = {}, kcOpts = {}) => {
     user: formattedUser,
     data: formattedUser,
     user_profiles: sessionPayload.user_profiles,
+    tbpamToken,
+    tbpamresponse,
+    authV2AccessToken,
+    authV2RefreshToken,
+    authV2Clear,
   };
 };
 
@@ -1772,7 +1818,6 @@ const keycloakRopcLogin = async (username, password, reqMeta = {}) => {
     return {
       ...result,
       message: 'ROPC login successful',
-      tbpamToken: null
     };
   } catch (error) {
     logger.error('Failed to process Keycloak ROPC login', {
@@ -3709,6 +3754,29 @@ const normalizeForwardedFor = (forwardedFor) => {
   if (forwardedFor == null || String(forwardedFor).trim() === '') return null;
   const first = String(forwardedFor).split(',')[0].trim();
   return first.replace(/^::ffff:/i, '') || null;
+};
+
+/** tbPAM header session after tbIAM. Missing IP, URL, or secret leaves pam_token empty. */
+const fetchTbpamSsoBundle = async (username, forwardedFor) => {
+  const clientIp = normalizeForwardedFor(forwardedFor);
+  if (!clientIp) {
+    logger.warn('SSO tbPAM session skipped: client IP required', { username });
+    return { tbpamToken: null, tbpamresponse: null };
+  }
+  const response = await tbpamSsoSession({ username, forwardedFor: clientIp });
+  if (!response) {
+    logger.warn('SSO tbPAM session skipped: TBPAM_SERVICE_URL or INTERNAL_SERVICE_SECRET missing', { username });
+    return { tbpamToken: null, tbpamresponse: null };
+  }
+  if (response.status >= 400 || !extractTbpamAuthToken(response.data)) {
+    logger.warn('SSO tbPAM session failed', {
+      username,
+      status: response.status,
+      message: response.data?.message
+    });
+    return { tbpamToken: null, tbpamresponse: response.data || null };
+  }
+  return resolveTbpamLoginBundle(response.data);
 };
 
 const resolveGatewayBaseUrl = () => {

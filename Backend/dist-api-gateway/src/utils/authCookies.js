@@ -3,6 +3,8 @@ const jwt = require('jsonwebtoken');
 
 const ACCESS_COOKIE = process.env.AUTH_ACCESS_COOKIE_NAME || 'cybersio_access_token';
 const REFRESH_COOKIE = process.env.AUTH_REFRESH_COOKIE_NAME || 'cybersio_refresh_token';
+const v2AccessCookie = () => process.env.AUTH_V2_ACCESS_COOKIE_NAME || 'cybersio_v2_access_token';
+const v2RefreshCookie = () => process.env.AUTH_V2_REFRESH_COOKIE_NAME || 'cybersio_v2_refresh_token';
 
 const DEFAULT_ACCESS_MAX_AGE = 15 * 60;
 const DEFAULT_REFRESH_MAX_AGE = 7 * 24 * 60 * 60;
@@ -101,9 +103,36 @@ const setAuthCookies = (res, req, { accessToken, refreshToken } = {}) => {
 const clearAuthCookies = (res, req) => {
   if (!res || !req) return;
   const clearOpts = { ...baseCookieOptions(req, 0), maxAge: 0, expires: new Date(0) };
-  const serializedAccess = cookie.serialize(ACCESS_COOKIE, '', clearOpts);
-  const serializedRefresh = cookie.serialize(REFRESH_COOKIE, '', clearOpts);
-  res.setHeader('Set-Cookie', [serializedAccess, serializedRefresh]);
+  res.setHeader('Set-Cookie', [
+    cookie.serialize(ACCESS_COOKIE, '', clearOpts),
+    cookie.serialize(REFRESH_COOKIE, '', clearOpts),
+    cookie.serialize(v2AccessCookie(), '', clearOpts),
+    cookie.serialize(v2RefreshCookie(), '', clearOpts),
+  ]);
+};
+
+const applyAuthV2Cookies = (res, req, { accessToken, refreshToken, clear } = {}) => {
+  if (!res || !req) return;
+  if (accessToken && refreshToken) {
+    appendSetCookie(res, v2AccessCookie(), accessToken, req, maxAgeFromJwt(accessToken, DEFAULT_ACCESS_MAX_AGE));
+    appendSetCookie(res, v2RefreshCookie(), refreshToken, req, maxAgeFromJwt(refreshToken, DEFAULT_REFRESH_MAX_AGE));
+    return;
+  }
+  if (!clear) return;
+  const clearOpts = { ...baseCookieOptions(req, 0), maxAge: 0, expires: new Date(0) };
+  const existing = res.getHeader('Set-Cookie');
+  const list = !existing ? [] : Array.isArray(existing) ? existing : [existing];
+  res.setHeader('Set-Cookie', [
+    ...list,
+    cookie.serialize(v2AccessCookie(), '', clearOpts),
+    cookie.serialize(v2RefreshCookie(), '', clearOpts),
+  ]);
+};
+
+const getAuthV2AccessTokenFromReq = (req) => {
+  const cookies = parseReqCookies(req);
+  const value = cookies[v2AccessCookie()];
+  return value && String(value).trim() ? String(value).trim() : null;
 };
 
 const stripAuthTokensFromPayload = (payload) => {
@@ -122,7 +151,18 @@ const sendAuthJson = (res, req, payload, statusCode = 200) => {
   const body = payload && typeof payload === 'object' ? { ...payload } : {};
   const accessToken = body.token;
   const refreshToken = body.refreshToken;
+  const authV2AccessToken = body.authV2AccessToken;
+  const authV2RefreshToken = body.authV2RefreshToken;
+  const authV2Clear = body.authV2Clear === true;
+  delete body.authV2AccessToken;
+  delete body.authV2RefreshToken;
+  delete body.authV2Clear;
   setAuthCookies(res, req, { accessToken, refreshToken });
+  applyAuthV2Cookies(res, req, {
+    accessToken: authV2AccessToken,
+    refreshToken: authV2RefreshToken,
+    clear: authV2Clear,
+  });
   res.status(statusCode).json(stripAuthTokensFromPayload(body));
 };
 
@@ -134,6 +174,7 @@ module.exports = {
   getRefreshTokenFromReq,
   setAuthCookies,
   clearAuthCookies,
+  getAuthV2AccessTokenFromReq,
   stripAuthTokensFromPayload,
   sendAuthJson,
 };
