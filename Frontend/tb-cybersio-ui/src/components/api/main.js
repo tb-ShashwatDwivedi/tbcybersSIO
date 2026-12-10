@@ -176,6 +176,29 @@ export const API = {
     IMPORT_ASSETS: '/api/assets/importAssets',
     DELETE_ASSETS: '/api/assets/deleteAsset',
     BULK_IMPORT_ASSETS: '/api/assets/bulkImport',
+    SNMP_CREDENTIALS: '/api/snmp/credentials',
+    SNMP_CREDENTIAL: (uuid) =>
+      `/api/snmp/credentials/${encodeURIComponent(String(uuid))}`,
+    SNMP_DISCOVERY_RANGE: '/api/snmp/discovery/range',
+    SNMP_DISCOVERY_IMPORT: '/api/snmp/discovery/import',
+    /** POST create job (schedule: run false) — gateway → …/auto-discovery/snmp/discovery/jobs */
+    SNMP_DISCOVERY_JOBS: '/api/snmp/discovery/jobs',
+    SNMP_DISCOVERY_JOBS_LIST: '/api/snmp/discovery/jobs/list',
+    SNMP_DISCOVERY_JOB: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}`,
+    SNMP_DISCOVERY_JOB_DEVICES: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/devices`,
+    SNMP_DISCOVERY_JOB_SCHEDULE_PAUSE: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/schedule/pause`,
+    SNMP_DISCOVERY_JOB_SCHEDULE_RESUME: (jobUuid) =>
+      `/api/snmp/discovery/jobs/${encodeURIComponent(String(jobUuid))}/schedule/resume`,
+    SNMP_DISCOVERY_JOBS_BULK_DELETE: '/api/snmp/discovery/jobs/bulk-delete',
+    SNMP_DEVICE_SYNC: (deviceUuid) =>
+      `/api/snmp/device/${encodeURIComponent(String(deviceUuid))}/sync`,
+    SNMP_DEVICE: (deviceUuid) =>
+      `/api/snmp/device/${encodeURIComponent(String(deviceUuid))}`,
+    SNMP_DEVICES: '/api/snmp/devices',
+    SNMP_DEVICES_BULK_SYNC: '/api/snmp/devices/bulk-sync',
     LICENSE_PRODUCTS: '/api/v1/license/products',
     CREATE_PLATFORM_LICENSE: '/api/v1/license/platform-license',
     CREATE_PRODUCT_LICENSES: '/api/v1/license/product-licenses',

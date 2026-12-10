@@ -4,6 +4,7 @@ import {
   appendSseTokenQuery,
   openCredentialedEventSource,
 } from '@tb/cybersio-platform-shared';
+import { API } from './main';
 
 export const NAC_NODE_HTTPS_PORT = 9005;
 
@@ -70,6 +71,56 @@ function hasPaginationMeta(pagination) {
   );
 }
 
+/** Normalize GET …/devices body so failed_devices[] is always at top level. */
+function normalizeJobDevicesEnvelope(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  let data = raw.data
+  let failed_devices = raw.failed_devices
+  let job = raw.job
+  let pagination = raw.pagination
+
+  if (data && !Array.isArray(data) && typeof data === 'object') {
+    failed_devices = failed_devices ?? data.failed_devices
+    job = job ?? data.job
+    pagination = pagination ?? data.pagination
+    if (Array.isArray(data.data)) data = data.data
+    else if (Array.isArray(data.items)) data = data.items
+    else data = []
+  }
+  if (!Array.isArray(data)) data = []
+  if (!Array.isArray(failed_devices)) failed_devices = []
+
+  return { ...raw, data, failed_devices, job, pagination }
+}
+
+/** Full SNMP job devices envelope: { data, failed_devices, job, pagination }. */
+export const getDiscoveryJobDevices = async (jobUuid, params = {}) => {
+  const backend = await getBackendAPI();
+  const response = await api.get(`${backend}${API.SNMP_DISCOVERY_JOB_DEVICES(jobUuid)}`, {
+    params,
+    withCredentials: true,
+  });
+  return normalizeJobDevicesEnvelope(response?.data ?? null);
+};
+
+/** Unwrap `{ success, message, data: { device_uuid, … } }` or a bare device row. */
+export function normalizeSnmpDeviceResponse(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (payload.device_uuid) return payload;
+  const inner = payload.data;
+  if (inner && typeof inner === 'object' && inner.device_uuid) return inner;
+  return null;
+}
+
+export const getSnmpDevice = async (deviceUuid) => {
+  const backend = await getBackendAPI();
+  const response = await api.get(
+    `${backend}${API.SNMP_DEVICE(deviceUuid)}`,
+    { withCredentials: true },
+  );
+  return normalizeSnmpDeviceResponse(response?.data);
+};
+
 export const getData = async (apiUrl, params = {}) => {
     const backend = await getBackendAPI();
     const response = await api.get(`${backend}${apiUrl}`, {
@@ -91,6 +142,21 @@ export const postData = async (apiUrl, payload = {}, headers = {}) => {
     const response = await api.post(`${backend}${apiUrl}`, payload, { headers, withCredentials: true });
     return response?.data?.data ?? response?.data ?? null;
 }
+
+/** Multipart upload — strip default application/json so File bytes are sent. */
+export const postFormData = async (apiUrl, formData) => {
+  const backend = await getBackendAPI();
+  const response = await api.post(`${backend}${apiUrl}`, formData, {
+    withCredentials: true,
+    transformRequest: [(data, headers) => {
+      if (data instanceof FormData) {
+        delete headers['Content-Type'];
+      }
+      return data;
+    }],
+  });
+  return response?.data?.data ?? response?.data ?? null;
+};
 
 export const deleteData = async (apiUrl, payload = {}, headers = {}) => {
     const backend = await getBackendAPI();

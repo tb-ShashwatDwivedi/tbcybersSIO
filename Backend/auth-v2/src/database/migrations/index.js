@@ -14,3 +14,5 @@ export const fileMigrations = [
 
 /** Data migrations needing JS (e.g. password hashing); run after runSeeds(). */
 export const asyncMigrations = [runSeedGuacAdminUser];
+
+

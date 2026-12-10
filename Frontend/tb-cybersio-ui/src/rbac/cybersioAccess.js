@@ -18,7 +18,30 @@ export const CYBERSIO_ROUTE_PERMISSIONS = {
   '/cybersio/reports/history': ['cybersio.report_history.read'],
   '/cybersio/notifications': ['cybersio.notification.read'],
   '/cybersio/assets': ['cybersio.asset.read'],
+  '/cybersio/autodiscovery': ['cybersio.node_discovery.start'],
+  '/cybersio/autodiscovery/credentials': ['cybersio.discovery_creds.read'],
+  '/cybersio/autodiscovery/jobs': ['cybersio.discovery_jobs.read'],
+  '/cybersio/autodiscovery/assets': ['cybersio.discovered_assets.read'],
 };
+
+function findNavItemByPath(path) {
+  for (const item of menuItems) {
+    if (item.href === path) return item;
+    if (Array.isArray(item.childList)) {
+      const child = item.childList.find((c) => c.href === path);
+      if (child) return child;
+    }
+  }
+  return null;
+}
+
+/** Legacy autodiscovery routes still gate on Assets catalog product + roles. */
+function legacyAutodiscoveryRoutePath(path) {
+  if (String(path || '').startsWith('/cybersio/autodiscovery')) {
+    return '/cybersio/assets';
+  }
+  return path;
+}
 
 const REPORT_NAV_PERMISSIONS = [
   'cybersio.report.read',
@@ -113,14 +136,16 @@ export function canAccessCybersioRoute(path, sessionUser, roles, opts = {}) {
       return false;
     }
     const products = collectAssignedProducts(userProfile, sessionUser);
-    const item = menuItems.find((m) => m.href === path);
+    const legacyPath = legacyAutodiscoveryRoutePath(path);
+    const item =
+      menuItems.find((m) => m.href === legacyPath) || findNavItemByPath(legacyPath);
     if (item) {
       return legacyCanAccessMenuItem(item, products, roles, sessionUser);
     }
-    return legacyProductAllowsMenu(path, products);
+    return legacyProductAllowsMenu(legacyPath, products);
   }
   const userPermissions = getEffectivePermissions(sessionUser);
-  const item = menuItems.find((m) => m.href === path);
+  const item = findNavItemByPath(path) || menuItems.find((m) => m.href === path);
   if (!item) return true;
   if ((path === '/cybersio/ai-soc' || path === '/cybersio/ai-soc/v2') && !hasAiSoc) {
     return false;
@@ -139,6 +164,20 @@ export function getFirstAllowedCybersioPath(sessionUser, roles, opts = {}) {
   if (useLegacyRBAC) {
     const products = collectAssignedProducts(userProfile, sessionUser);
     for (const item of menuItems) {
+      if (Array.isArray(item.childList) && item.childList.length) {
+        for (const child of item.childList) {
+          if (
+            (child.href === '/cybersio/ai-soc' || child.href === '/cybersio/ai-soc/v2') &&
+            !hasAiSoc
+          ) {
+            continue;
+          }
+          if (legacyCanAccessMenuItem(child, products, roles, sessionUser)) {
+            return child.href;
+          }
+        }
+        continue;
+      }
       if (
         (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') &&
         !hasAiSoc
@@ -152,6 +191,21 @@ export function getFirstAllowedCybersioPath(sessionUser, roles, opts = {}) {
   const userPermissions = getEffectivePermissions(sessionUser);
 
   for (const item of menuItems) {
+    if (Array.isArray(item.childList) && item.childList.length) {
+      for (const child of item.childList) {
+        if (
+          (child.href === '/cybersio/ai-soc' || child.href === '/cybersio/ai-soc/v2') &&
+          !hasAiSoc
+        ) {
+          continue;
+        }
+        if (canAccessNavItem(child, roles, userPermissions)) {
+          return child.href;
+        }
+      }
+      continue;
+    }
+    if (!item.href) continue;
     if (
       (item.href === '/cybersio/ai-soc' || item.href === '/cybersio/ai-soc/v2') &&
       !hasAiSoc
@@ -217,7 +271,10 @@ export {
   canBulkImportAssets,
   canConfigureNotifications,
   canCreateAssets,
+  canCreateDiscoveryCreds,
   canDeleteAssets,
+  canDeleteDiscoveryCreds,
+  canDeleteDiscoveryJobs,
   canDeleteReportHistory,
   canExportReportHistory,
   canExportAuditLogs,
@@ -227,9 +284,14 @@ export {
   canDeleteScheduledReports,
   canManageScheduledReports,
   canToggleScheduledReports,
+  canToggleDiscoveryJobStatus,
   canUpdateScheduledReports,
   canSendNotifications,
   canUpdateAssets,
+  canUpdateDiscoveryCreds,
+  canReadDiscoveryCreds,
+  canReadDiscoveryJobs,
+  canStartNodeDiscovery,
   legacyReportAdminAccess,
   usesV2CybersioRbac,
 } from './cybersioActionAccess';

@@ -1,12 +1,17 @@
 import {
+  Activity,
   Bell,
   Brain,
   CalendarClock,
+  Database,
   FileBarChart,
   FileClock,
+  Globe,
   HardDrive,
+  KeyRound,
   LayoutDashboard,
   Logs,
+  Radar,
   Settings,
 } from 'lucide-react';
 
@@ -70,6 +75,54 @@ export const menuItems = [
     icon: HardDrive,
     roles: ['admin', 'user'],
     permissions: ['cybersio.asset.read'],
+  },
+  {
+    id: 9,
+    name: 'AutoDiscovery',
+    icon: Radar,
+    defaultOpen: true,
+    // legacy: asset.read + admin/user; v2: any discovery read/start perm (children filtered separately)
+    roles: ['admin', 'user', 'test-user'],
+    permissions: [
+      'cybersio.node_discovery.start',
+      'cybersio.discovery_creds.read',
+      'cybersio.discovery_jobs.read',
+      'cybersio.discovered_assets.read',
+    ],
+    childList: [
+      {
+        id: 91,
+        name: 'Node Discovery',
+        href: '/cybersio/autodiscovery',
+        icon: Globe,
+        roles: ['admin', 'user', 'test-user'],
+        permissions: ['cybersio.node_discovery.start'],
+      },
+      {
+        id: 92,
+        name: 'Discovery Credentials',
+        href: '/cybersio/autodiscovery/credentials',
+        icon: KeyRound,
+        roles: ['admin', 'user', 'test-user'],
+        permissions: ['cybersio.discovery_creds.read'],
+      },
+      {
+        id: 93,
+        name: 'Discovery Jobs',
+        href: '/cybersio/autodiscovery/jobs',
+        icon: Activity,
+        roles: ['admin', 'user', 'test-user'],
+        permissions: ['cybersio.discovery_jobs.read'],
+      },
+      {
+        id: 94,
+        name: 'Discovered Assets',
+        href: '/cybersio/autodiscovery/assets',
+        icon: Database,
+        roles: ['admin', 'user', 'test-user'],
+        permissions: ['cybersio.discovered_assets.read'],
+      },
+    ],
   },
   {
     id: 31,

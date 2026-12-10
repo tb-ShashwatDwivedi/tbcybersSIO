@@ -264,7 +264,7 @@ export const openApiSpec = {
         in: 'header',
         name: 'x-auth-v2-service-key',
         description:
-          'Shared secret `PERMISSION_CATALOG_SERVICE_API_KEY`. On permission catalog create routes this replaces the access token. Alias header: `x-api-key`.',
+          'Shared secret `PERMISSION_CATALOG_SERVICE_API_KEY`. On permission catalog and POST `/roles/by-permission-keys` this replaces the access token. Alias header: `x-api-key`.',
       },
     },
     schemas: {
@@ -973,6 +973,57 @@ export const openApiSpec = {
           description: { type: 'string', example: 'Read-only SOC access' },
           status: { type: 'string', enum: ['active', 'inactive'] },
           permissionIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
+        },
+      },
+      CreateRoleByPermissionKeysRequest: {
+        type: 'object',
+        required: ['name', 'productName', 'permissionKeys'],
+        properties: {
+          productName: {
+            type: 'string',
+            example: 'tbPAM',
+            description: 'Catalog product display name (case-insensitive exact match). Required.',
+          },
+          name: { type: 'string', example: 'PAM Operator' },
+          description: { type: 'string', example: 'Provisioned via automation' },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          permissionKeys: {
+            type: 'array',
+            minItems: 1,
+            items: { type: 'string', example: 'tbpam.administer.administer' },
+            description: 'Catalog permission_key values; all must exist, be enabled, and belong to productName.',
+          },
+        },
+      },
+      CreateRoleByPermissionKeysResult: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          productId: { type: 'string', format: 'uuid' },
+          productName: { type: 'string' },
+          permissionKeys: { type: 'array', items: { type: 'string' } },
+          tenantCount: { type: 'integer' },
+          created: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                tenantId: { type: 'string', format: 'uuid' },
+                roleId: { type: 'string', format: 'uuid' },
+              },
+            },
+          },
+          skipped: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                tenantId: { type: 'string', format: 'uuid' },
+                roleId: { type: 'string', format: 'uuid', nullable: true },
+                reason: { type: 'string' },
+              },
+            },
+          },
         },
       },
       UpdateRoleRequest: {
@@ -1892,6 +1943,27 @@ export const openApiSpec = {
       tenantScoped: true,
       listExtraParameters: productListQueries,
     }),
+    [`${API_PREFIX}/roles/by-permission-keys`]: {
+      post: {
+        tags: ['Roles'],
+        summary: 'Create role with permission keys in every tenant',
+        description:
+          'Provisions the same role in **all** non-deleted tenants. Body uses `productName` (display name) and `permissionKeys` instead of `productId` / `permissionIds`. ' +
+          'Authorize with platform super-admin bearer, or with header `x-auth-v2-service-key` (`PERMISSION_CATALOG_SERVICE_API_KEY`) and no bearer. ' +
+          '**400** `VALIDATION_ERROR`: `productName is required`, `Unknown product name: …`, `Unknown or disabled permission keys: …`, or keys not linked to that product. ' +
+          'Tenants that already have the same role name for that product are listed in `skipped` (others still created).',
+        security: catalogCreateSecurity,
+        parameters: [catalogServiceKeyHeader],
+        requestBody: jsonBody('#/components/schemas/CreateRoleByPermissionKeysRequest'),
+        responses: {
+          201: createdResponse('#/components/schemas/CreateRoleByPermissionKeysResult'),
+          400: errorResponse(400, 'Validation error'),
+          401: errorResponse(401, 'Unauthorized'),
+          403: errorResponse(403, 'Forbidden'),
+          409: errorResponse(409, 'Conflict'),
+        },
+      },
+    },
     [`${API_PREFIX}/permissions/meta/actions`]: {
       get: {
         tags: ['Permissions'],

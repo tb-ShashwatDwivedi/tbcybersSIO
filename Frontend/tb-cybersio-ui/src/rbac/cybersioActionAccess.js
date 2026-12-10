@@ -135,6 +135,76 @@ export function canBulkImportAssets(sessionUser) {
   return canCreateAssets(sessionUser);
 }
 
+export function canReadDiscoveryCreds(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovery_creds.read']);
+  }
+  return true;
+}
+
+export function canCreateDiscoveryCreds(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovery_creds.create']);
+  }
+  return true;
+}
+
+export function canUpdateDiscoveryCreds(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovery_creds.update']);
+  }
+  return true;
+}
+
+export function canDeleteDiscoveryCreds(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovery_creds.delete']);
+  }
+  return true;
+}
+
+export function canReadDiscoveryJobs(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovery_jobs.read']);
+  }
+  return true;
+}
+
+export function canDeleteDiscoveryJobs(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovery_jobs.delete']);
+  }
+  return true;
+}
+
+export function canToggleDiscoveryJobStatus(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovery_jobs.toggle_status']);
+  }
+  return true;
+}
+
+export function canStartNodeDiscovery(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.node_discovery.start']);
+  }
+  return true;
+}
+
+export function canReadDiscoveredAssets(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovered_assets.read']);
+  }
+  return true;
+}
+
+export function canSyncDiscoveredAssets(sessionUser) {
+  if (usesV2CybersioRbac(sessionUser)) {
+    return hasAnyCybersioPermission(sessionUser, ['cybersio.discovered_assets.sync']);
+  }
+  return true;
+}
+
 /** Rule-based alerts export: v2 needs SIEM export action; legacy unchanged. */
 export function canExportRuleAlerts(sessionUser) {
   if (usesV2CybersioRbac(sessionUser)) {

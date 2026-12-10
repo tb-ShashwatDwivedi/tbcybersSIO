@@ -196,6 +196,18 @@ export {
   hasCybersioPlatformPermission,
   hasAnyCybersioPermission,
 } from "./helper/effectivePermissions";
+export {
+  DISCOVERY_MODULE_REQUIRED_KEYS,
+  NODE_DISCOVERY_START_AUTO_ASSIGN_HINT,
+  CYBERSIO_ROLE_PERMISSION_AUTO_ASSIGN_HINT,
+  expandPermissionIds,
+  expandRolePermissionKeys,
+  minimalExplicitGrantKeys,
+  selectedPermissionKeysAfterCheck,
+  selectedPermissionKeysAfterUncheck,
+  canUncheckPermissionKey,
+  isPermissionKeyRequired,
+} from "./helper/cybersioPermissionDependencies";
 export { default as handleCSVDownload } from "./helper/downloadCsv";
 export { default as fetchSwitchGroups } from "./helper/fetchSwitchGroups";
 export { fetchUserRoles } from "./helper/fetchUserRoles";

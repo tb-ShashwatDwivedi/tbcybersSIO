@@ -5,6 +5,15 @@ import { Endpoints } from "../../../utils/api/Endpoints";
 import { useRbacTenant } from "../../../context/RbacTenantContext";
 import { IAM_PRODUCT_CODE } from "../../../constants/iam";
 import { API_NOTICE_TEXT_CLASS } from "../../../utils/apiNotice";
+import {
+  canUncheckPermissionKey,
+  NODE_DISCOVERY_START_AUTO_ASSIGN_HINT,
+  expandRolePermissionKeys,
+  isPermissionKeyRequired,
+  minimalExplicitGrantKeys,
+  selectedPermissionKeysAfterCheck,
+  selectedPermissionKeysAfterUncheck,
+} from "@tb/cybersio-platform-shared";
 
 const ACTION_ORDER = ["create", "read", "update", "delete", "execute", "connect", "deploy", "rotate"];
 
@@ -169,24 +178,56 @@ export default function PermissionPicker({
       .filter(Boolean);
   }, [grouped, search]);
 
-  const setSelected = (ids) => {
-    onChange?.([...ids]);
+  const permissionIdsForKeys = (keys) => {
+    const byKey = new Map(
+      permissions
+        .filter((p) => p?.permission_key && p?.id)
+        .map((p) => [p.permission_key, p.id])
+    );
+    return keys.map((k) => byKey.get(k)).filter(Boolean);
   };
 
+  const selectedKeys = useMemo(
+    () =>
+      permissions
+        .filter((p) => selectedIds.has(p.id))
+        .map((p) => p.permission_key)
+        .filter(Boolean),
+    [permissions, selectedIds]
+  );
+
   const togglePermission = (id) => {
-    const next = new Set(selectedIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelected(next);
+    const perm = permissions.find((p) => p.id === id);
+    const key = perm?.permission_key;
+    if (!key) return;
+    let nextKeys;
+    if (selectedIds.has(id)) {
+      if (!canUncheckPermissionKey(key, selectedKeys)) return;
+      nextKeys = selectedPermissionKeysAfterUncheck(key, selectedKeys);
+    } else {
+      nextKeys = selectedPermissionKeysAfterCheck(key, selectedKeys);
+    }
+    onChange?.(permissionIdsForKeys(nextKeys));
   };
 
   const toggleMany = (ids, select) => {
-    const next = new Set(selectedIds);
-    ids.forEach((id) => {
-      if (select) next.add(id);
-      else next.delete(id);
-    });
-    setSelected(next);
+    if (select) {
+      let explicit = minimalExplicitGrantKeys(selectedKeys);
+      for (const id of ids) {
+        const key = permissions.find((p) => p.id === id)?.permission_key;
+        if (key && !explicit.includes(key)) explicit.push(key);
+      }
+      onChange?.(permissionIdsForKeys(expandRolePermissionKeys(explicit)));
+      return;
+    }
+    let explicit = minimalExplicitGrantKeys(selectedKeys);
+    for (const id of ids) {
+      const key = permissions.find((p) => p.id === id)?.permission_key;
+      if (!key || !selectedIds.has(id)) continue;
+      if (!canUncheckPermissionKey(key, selectedKeys)) continue;
+      explicit = explicit.filter((k) => k !== key);
+    }
+    onChange?.(permissionIdsForKeys(expandRolePermissionKeys(explicit)));
   };
 
   const toggleProductExpand = (productKey) => {
@@ -217,6 +258,8 @@ export default function PermissionPicker({
   const countSelectedInResource = (resource) =>
     getResourceIds(resource).filter((id) => selectedIds.has(id)).length;
 
+  const showNodeDiscoveryStartHint = selectedKeys.includes("cybersio.node_discovery.start");
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -229,6 +272,15 @@ export default function PermissionPicker({
       {productCodeFilter ? (
         <p className="text-xs text-slate-500">
           Showing {productCodeFilter} permissions only.
+        </p>
+      ) : null}
+
+      {showNodeDiscoveryStartHint ? (
+        <p
+          className="rounded-lg border border-amber-200/80 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-100/90"
+          role="note"
+        >
+          {NODE_DISCOVERY_START_AUTO_ASSIGN_HINT}
         </p>
       ) : null}
 
@@ -327,17 +379,27 @@ export default function PermissionPicker({
 
                             {resourceOpen ? (
                               <div className="ml-4 grid grid-cols-1 gap-2 border-l border-slate-200 pb-3 pl-4 dark:border-slate-700 sm:grid-cols-2">
-                                {resource.permissions.map((permission) => (
+                                {resource.permissions.map((permission) => {
+                                  const key = permission.permission_key;
+                                  const requiredLock =
+                                    key &&
+                                    isPermissionKeyRequired(key, selectedKeys);
+                                  return (
                                   <Checkbox
                                     key={permission.id}
                                     className="min-w-0"
                                     checked={selectedIds.has(permission.id)}
-                                    disabled={disabled}
+                                    disabled={disabled || requiredLock}
                                     onChange={() => togglePermission(permission.id)}
                                     label={
                                       <span className="block min-w-0 text-sm text-slate-700 dark:text-slate-300">
                                         <span className="font-medium">
                                           {permissionActionLabel(permission)}
+                                          {requiredLock ? (
+                                            <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                                              Required
+                                            </span>
+                                          ) : null}
                                         </span>
                                         <span
                                           className="mt-0.5 block truncate font-mono text-[11px] text-slate-500"
@@ -348,7 +410,8 @@ export default function PermissionPicker({
                                       </span>
                                     }
                                   />
-                                ))}
+                                  );
+                                })}
                               </div>
                             ) : null}
                           </div>
